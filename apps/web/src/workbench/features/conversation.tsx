@@ -61,7 +61,6 @@ export function ConversationView({
   steeringDraft,
   sendErrorResetKey,
   workspaceControl,
-  toolSelection,
   traceSource,
   traceReady = true,
   pending = [],
@@ -95,7 +94,6 @@ export function ConversationView({
   onStartInOtherDirectory?: () => Promise<void>;
   headingLevel?: 1 | 2;
   workspaceControl?: ReactNode;
-  toolSelection?: ReactNode;
   traceSource?: TraceSource;
   traceReady?: boolean;
   pending?: StoredPendingRequest[];
@@ -201,7 +199,6 @@ export function ConversationView({
           {workspaceControl}
         </div>
       </header>
-      {toolSelection}
       <BrowserTakeoverCards source={requestSource} active={readingActive} conversationId={conversation.id} />
       {executions
         .filter((item) => item.status === "configuration-blocked")

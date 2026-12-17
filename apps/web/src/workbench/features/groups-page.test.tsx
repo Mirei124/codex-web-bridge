@@ -422,6 +422,7 @@ it("keeps unsaved routing across a pause and requires explicit comparison on CAS
     };
     return f.groups.g.group;
   });
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   fireEvent.click(screen.getByRole("button", { name: "暂停后续派发" }));
   await screen.findByRole("button", { name: "解除手动暂停" });
   expect(screen.getByLabelText("回复模式")).toHaveValue("assistant");
@@ -486,6 +487,7 @@ it("keeps manual pause separate from limit continuation and never treats unknown
   };
   await screen.findByRole("heading", { name: "设计群" });
   fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   await screen.findByRole("button", { name: "继续自动协作，增加50回合" });
   expect(screen.getByRole("button", { name: "继续自动协作，增加50回合" })).toBeDisabled();
   expect(screen.getByText("原执行待核对")).toBeInTheDocument();
@@ -588,6 +590,7 @@ it("hides historical delivery errors after reconciliation succeeds while keeping
 it("offers the shared local browser only for local group members", async () => {
   const onBrowser = vi.fn();
   setup("g", onBrowser, true);
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "查看浏览器" })).toBeInTheDocument());
   expect(screen.getAllByRole("button", { name: "查看浏览器" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "查看浏览器" }));
@@ -600,6 +603,7 @@ it("manages the original member from the group page and preserves a stale select
   fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
   fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "保留草稿" } });
   fireEvent.click(screen.getByText("管理 助手一"));
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   const form = screen.getByRole("form", { name: "群成员资料" });
   fireEvent.change(within(form).getByLabelText("群内别名"), { target: { value: "群助手" } });
   fireEvent.change(within(form).getByLabelText("群内职责"), { target: { value: "审阅" } });

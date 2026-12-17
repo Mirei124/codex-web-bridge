@@ -1,7 +1,7 @@
 import { OpenTabMenu } from "./components/open-tab-menu";
 import { ConversationStatusLabels, conversationStatus, pendingConversationIds } from "./navigation/conversation-status";
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
-import { useId, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { Button } from "./components/ui/button";
 import {
   DropdownMenu,
@@ -55,6 +55,8 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const { projectClient, browserClient, devicesClient } = useWorkbenchClients();
   const { hosts } = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   const prefix = useId();
+  const [view, setView] = useState<"projects" | "conversations" | "agents">();
+  const section = view ?? (snapshot?.conversations.some((item) => !item.purpose) ? "conversations" : "projects");
   const status =
     desktop.status === "starting"
       ? "正在连接"
@@ -114,8 +116,28 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           scopeLabel={scopeLabel}
         />
       </form>
+      <nav className="workspace-nav-segments" aria-label="会话导航分类">
+        {(
+          [
+            ["projects", "项目"],
+            ["conversations", "对话"],
+            ["agents", "Agent"],
+          ] as const
+        ).map(([target, label]) => (
+          <Button
+            key={target}
+            type="button"
+            size="sm"
+            variant={section === target ? "secondary" : "ghost"}
+            aria-pressed={section === target}
+            onClick={() => setView(target)}
+          >
+            {label}
+          </Button>
+        ))}
+      </nav>
       <div className="workspace-navigation-content">
-        <nav className="navigation-section project-navigation" aria-label="项目">
+        <nav className="navigation-section project-navigation" aria-label="项目" hidden={section !== "projects"}>
           <div className="navigation-heading">
             <h2>项目</h2>
             <Button
@@ -260,7 +282,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             </p>
           )}
         </nav>
-        <div className="navigation-section">
+        <div className="navigation-section" hidden={section !== "agents"}>
           <div className="navigation-heading">
             <h2>Agent</h2>
             <Button
@@ -315,21 +337,21 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           ) : (
             <p className="nav-empty">{snapshot ? "还没有 Agent" : "尚未读取 Agent"}</p>
           )}
-        </div>
-        {agent && (
-          <Button
-            type="button"
-            variant="ghost"
+          {agent && (
+            <Button
+              type="button"
+              variant="ghost"
 
-            disabled={!ready}
-            onClick={() =>
-              selectedAgent && navigate({ kind: "agent-configuration", ...context, agentId: selectedAgent })
-            }
-          >
-            Agent 配置
-          </Button>
-        )}
-        <div className="navigation-section conversation-navigation">
+              disabled={!ready}
+              onClick={() =>
+                selectedAgent && navigate({ kind: "agent-configuration", ...context, agentId: selectedAgent })
+              }
+            >
+              Agent 配置
+            </Button>
+          )}
+        </div>
+        <div className="navigation-section conversation-navigation" hidden={section !== "conversations"}>
           <div className="navigation-heading">
             <h2>会话</h2>
             <Button

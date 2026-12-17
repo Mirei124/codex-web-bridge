@@ -199,6 +199,8 @@ export function ConnectedPreferencesPage({
   setTheme,
   setAppearance,
   desktopBridge,
+  onQuit,
+  quitting,
   openLocalServer,
   ...props
 }: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client"> & {
@@ -206,6 +208,8 @@ export function ConnectedPreferencesPage({
   setTheme(value: WorkbenchTheme): void;
   openLocalServer?: () => void;
   desktopBridge?: DesktopBridge;
+  onQuit?(): void;
+  quitting?: boolean;
   setAppearance: ReturnType<typeof useAppearanceSettings>["setAppearance"];
 }) {
   const { preferencesClient } = useWorkbenchClients();
@@ -275,6 +279,11 @@ export function ConnectedPreferencesPage({
         >
           关于
         </Button>
+        {onQuit && (
+          <Button type="button" variant="ghost" disabled={quitting} onClick={onQuit}>
+            {desktopBridge ? "退出" : "退出登录"}
+          </Button>
+        )}
       </nav>
       <div className="workbench-settings-content">
         {nativeError && (

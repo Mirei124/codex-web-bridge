@@ -102,6 +102,7 @@ it("opens project and conversation row actions as distinct tabs and restores the
   const chat = await screen.findByRole("button", { name: "Conversation tab" });
   fireEvent(chat, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
   fireEvent.change(await screen.findByRole("textbox", { name: "消息" }), { target: { value: "会话草稿" } });
+  fireEvent.click(screen.getByRole("button", { name: "项目" }));
   fireEvent.contextMenu(screen.getByRole("button", { name: "Project tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "在新标签中打开" }));
   await screen.findByRole("heading", { name: "Project tab" });
@@ -130,4 +131,23 @@ it("returns from a newly configured first Agent to workspace navigation instead 
   await screen.findByRole("button", { name: "新建项目" });
   expect(window.location.hash).toBe("#/welcome");
   expect(f.bridge.setupAgent).toHaveBeenCalledOnce();
+});
+
+it("keeps the automatic workspace split, hiding it outside the owning conversation", async () => {
+  const f = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Agent", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/fixture", title: "Working conversation" }],
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Working conversation" }));
+  fireEvent.click(await screen.findByRole("button", { name: "历史" }));
+  const history = await screen.findByRole("tab", { name: /历史.*Working conversation/ });
+  const label = history.querySelector(".dock-tab-label")!;
+  expect(label).not.toHaveAttribute("data-cwb-hidden-auto");
+  fireEvent.click(screen.getByRole("button", { name: "知识库" }));
+  await screen.findByRole("button", { name: "新建文档" });
+  expect(label).toHaveAttribute("data-cwb-hidden-auto", "true");
+  fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  await waitFor(() => expect(label).not.toHaveAttribute("data-cwb-hidden-auto"));
 });

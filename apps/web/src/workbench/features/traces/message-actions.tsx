@@ -56,6 +56,7 @@ export function MessageActions({
   children: ReactNode;
 }) {
   const container = usePortalContainer();
+  const [menuDocument, setMenuDocument] = useState<Document>();
   const trigger = useRef<HTMLDivElement>(null);
   const copied = useRef(text);
   const [feedback, setFeedback] = useState("");
@@ -80,7 +81,9 @@ export function MessageActions({
           tabIndex={0}
           ref={trigger}
           onContextMenu={(event) => {
-            const selection = event.currentTarget.ownerDocument.getSelection();
+            const owner = event.currentTarget.ownerDocument;
+            setMenuDocument(owner);
+            const selection = owner.getSelection();
             copied.current =
               selection?.anchorNode &&
               selection.focusNode &&
@@ -109,7 +112,7 @@ export function MessageActions({
           {children}
         </div>
       </ContextMenu.Trigger>
-      <ContextMenu.Portal container={container}>
+      <ContextMenu.Portal container={menuDocument?.body ?? container}>
         <ContextMenu.Content className="message-context-menu" aria-label={`${label}操作`}>
           <ContextMenu.Item
             aria-label={`复制${label}`}

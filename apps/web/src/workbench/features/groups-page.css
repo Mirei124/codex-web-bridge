@@ -44,7 +44,7 @@
 }
 .group-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 285px);
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -181,6 +181,12 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.group-workspace[data-management-open] {
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 285px);
+}
+.group-management[hidden] {
+  display: none;
+}
 .group-management {
   overflow: auto;
   border-inline-start: 1px solid var(--border);
@@ -298,7 +304,8 @@
   .groups-layout {
     grid-template-columns: minmax(120px, 155px) minmax(0, 1fr);
   }
-  .group-workspace {
+  .group-workspace,
+  .group-workspace[data-management-open] {
     grid-template-columns: minmax(0, 1fr);
     overflow: auto;
     display: block;
@@ -333,7 +340,8 @@
     flex-shrink: 0;
     max-width: 220px;
   }
-  .group-workspace {
+  .group-workspace,
+  .group-workspace[data-management-open] {
     flex: 1;
     min-height: 0;
   }

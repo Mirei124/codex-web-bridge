@@ -14,7 +14,7 @@
 
 项目可预选同设备的 Agent。创建或更新项目时，`defaultAgentId` 只接受本设备未归档的 Agent。更新时省略表示保留，传 `null` 清除默认值。旧项目不需要迁移，未传此字段的请求沿用原来的回执校验方式。新会话仍提交明确的 `agentId`，修改项目不会重新绑定已有会话。项目关联文档按[知识库固定范围](knowledge-base.md)查询，不按目录猜测。
 
-会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。
+会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。自动创建的文件树、Git 和历史面板记录所属会话，打开其他任务时隐藏，返回后恢复。手动移动或移出窗口解除自动跟随，不共享跨任务固定状态。
 
 ## 边界与故障处理
 

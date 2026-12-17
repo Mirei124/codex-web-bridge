@@ -67,6 +67,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
   await screen.findByText("此 Agent 的引擎当前不可用。");
   expect(screen.getByLabelText("Agent")).toHaveValue("default");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "对话" }));
   const newChat = within(screen.getByRole("heading", { name: "会话" }).parentElement!).getByRole("button", {
     name: "新建",
   });

@@ -148,6 +148,7 @@ it("starts an Agent-scoped edit from the saved binding", async () => {
   bridge.engineConfigurations.mockResolvedValue([{ ...summary, boundAgents: [{ id: agent.id, name: agent.name }] }]);
   bridge.agentEngineConfiguration.mockResolvedValue({ agentId: agent.id, configurationId: summary.id });
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
   fireEvent.click(await screen.findByRole("button", { name: "编辑已绑定配置" }));
   expect(await screen.findByLabelText("副本仅绑定到")).toHaveValue(agent.id);
@@ -213,7 +214,8 @@ it("does not auto-bind a profile, preserves an explicit pending choice, and igno
 it("opens global configuration without Agents and gates an unconfigured conversation with a direct setup entry", async () => {
   const empty = makeBridge();
   const initial = render(<Workbench bridge={empty.bridge} />);
-  fireEvent.click(screen.getByRole("button", { name: "引擎配置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "引擎配置" }));
   expect(await screen.findByRole("heading", { name: "引擎配置" })).toBeVisible();
   initial.unmount();
   const { bridge } = makeBridge({
@@ -222,7 +224,8 @@ it("opens global configuration without Agents and gates an unconfigured conversa
     conversations: [{ id: "c", agentId: "a", cwd: "/tmp", title: "会话一" }],
   });
   render(<Workbench bridge={bridge} />);
-  fireEvent.click(screen.getByRole("button", { name: "引擎配置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "引擎配置" }));
   await screen.findByRole("heading", { name: "引擎配置" });
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
   fireEvent.click(await screen.findByRole("button", { name: "会话一" }));

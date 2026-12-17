@@ -1,3 +1,4 @@
+import { PortalContainer } from "../components/ui/portal-container";
 import { PopoutDesignProvider } from "../components/design-provider";
 import { restoreConversationDock, saveConversationDock } from "./persisted-conversation-dock";
 import { DockWindowContext, reportDockDrafts, windowTabs } from "./electron-dock";
@@ -164,7 +165,21 @@ export function ConversationDockView(props: Props) {
       if (node.getName() !== name) dock.model.doAction(Actions.updateNodeAttributes(panel.id, { name }));
     }
   }, [conversations, dock]);
+  const followsConversation = (node: TabNode) => {
+    const panel = dock.panels.get(node.getId());
+    return (
+      panel?.automatic &&
+      node.getLayoutId() === Model.MAIN_LAYOUT_ID &&
+      (!!props.requestedSurface || panel.conversationId !== props.selectedConversationId)
+    );
+  };
+  const manual = (id: string) => {
+    const panel = dock.panels.get(id);
+    if (panel?.automatic) dock.panels.set(id, { ...panel, automatic: undefined });
+  };
   const changed = (_model: Model, action: Action) => {
+    if (action.type === Actions.MOVE_NODE) manual(action.data.fromNode);
+    if (action.type === Actions.POPOUT_TAB) manual(action.data.node);
     updateCounts();
     if (dock.nativeWindows && live.current.layoutOwner)
       saveConversationDock(live.current.layoutOwner, dock, live.current.conversations);
@@ -202,7 +217,7 @@ export function ConversationDockView(props: Props) {
       internalSurface.current = surface;
       current.onSelectSurface?.(surface);
     }
-    if (current.visible && panel && current.selectedConversationId !== panel.conversationId) {
+    if (current.visible && panel && panel.kind !== "file" && current.selectedConversationId !== panel.conversationId) {
       internalNavigation.current = panel.conversationId;
       current.onSelect(panel.conversationId);
     }
@@ -218,7 +233,7 @@ export function ConversationDockView(props: Props) {
     if (!target) return;
     dock.model.doAction(Actions.moveNode(node.getId(), target.getId(), DockLocation.CENTER, -1, true));
     const panel = dock.panels.get(node.getId());
-    if (panel) live.current.onSelect(panel.conversationId);
+    if (panel && panel.kind !== "file") live.current.onSelect(panel.conversationId);
     const surface = dock.surfaces.get(node.getId());
     if (surface) live.current.onSelectSurface?.(surface);
     window.cwbDockWindows?.focus(null);
@@ -362,7 +377,11 @@ export function ConversationDockView(props: Props) {
                   ? conversations.find(({ id }) => id === panel.conversationId)
                   : undefined;
               values.content = (
-                <span className="dock-tab-label" data-cwb-tab={node.getId()}>
+                <span
+                  className="dock-tab-label"
+                  data-cwb-tab={node.getId()}
+                  data-cwb-hidden-auto={followsConversation(node) || undefined}
+                >
                   <span>{values.content}</span>
                   {conversation && (
                     <ConversationStatusLabels
@@ -388,22 +407,50 @@ export function ConversationDockView(props: Props) {
                   </button>,
                 );
             }}
-            onContextMenu={
-              dock.nativeWindows
-                ? (node, event) => {
-                    if (!(node instanceof TabNode)) return;
-                    event.preventDefault();
-                    const anchor = event.currentTarget as HTMLElement;
-                    showPopupMenu({
-                      anchor: { x: event.clientX, y: event.clientY },
-                      container: node.getLayoutRef() ?? anchor.ownerDocument.body,
-                      returnFocusTo: anchor,
-                      items: [{ key: "transfer-window", label: transferLabel(node), onSelect: () => transfer(node) }],
-                      onClose: () => {},
-                    });
-                  }
-                : undefined
-            }
+            onContextMenu={(node, event) => {
+              if (!(node instanceof TabNode)) return;
+              event.preventDefault();
+              const anchor = event.currentTarget as HTMLElement;
+              const ownGroup = node.getParent();
+              if (!(ownGroup instanceof TabSetNode)) return;
+              const groups = dockGroups(dock.model, node.getLayoutId()).filter(
+                (group) => group !== ownGroup && !group.getTabNodes().every(followsConversation),
+              );
+              const moves = groups.map((group, index) => {
+                const operation = Actions.moveNode(node.getId(), group.getId(), DockLocation.CENTER, -1, true);
+                return {
+                  key: group.getId(),
+                  label: `移到分栏 · ${group.getSelectedNode()?.getName() ?? index + 1}`,
+                  onSelect: () => dock.model.doAction(operation),
+                };
+              });
+              const splits = [
+                [DockLocation.TOP, "上方"],
+                [DockLocation.BOTTOM, "下方"],
+                [DockLocation.LEFT, "左侧"],
+                [DockLocation.RIGHT, "右侧"],
+              ] as const;
+              const target = ownGroup.getTabNodes().length > 1 ? ownGroup : groups[0];
+              const splitActions = target
+                ? splits.flatMap(([direction, label]) => {
+                    const action = Actions.moveNode(node.getId(), target.getId(), direction, -1, true);
+                    return dock.allow(action)
+                      ? [{ key: label, label: `拆分到${label}`, onSelect: () => dock.model.doAction(action) }]
+                      : [];
+                  })
+                : [];
+              const windowItems = dock.nativeWindows
+                ? [{ key: "transfer-window", label: transferLabel(node), onSelect: () => transfer(node) }]
+                : [];
+              if (!moves.length && !splitActions.length && !windowItems.length) return;
+              showPopupMenu({
+                anchor: { x: event.clientX, y: event.clientY },
+                container: node.getLayoutRef() ?? anchor.ownerDocument.body,
+                returnFocusTo: anchor,
+                items: [...windowItems, ...moves, ...splitActions],
+                onClose: () => {},
+              });
+            }}
             onPopoutOpen={
               dock.nativeWindows
                 ? (layout, popout, document) => {
@@ -477,7 +524,11 @@ export function ConversationDockView(props: Props) {
               const panel = dock.panels.get(node.getId());
               const surface = dock.surfaces.get(node.getId());
               if (surface) return <SurfacePane node={node} surface={surface} />;
-              return panel ? <DockPane node={node} panel={panel} /> : <p>标签目标不可用。</p>;
+              return panel ? (
+                <DockPane node={node} panel={panel} hiddenAuto={!!followsConversation(node)} />
+              ) : (
+                <p>标签目标不可用。</p>
+              );
             }}
           />
         </div>
@@ -485,18 +536,23 @@ export function ConversationDockView(props: Props) {
     </section>
   );
 }
-function DockPane({ node, panel }: { node: TabNode; panel: DockPanel }) {
+function DockPane({ node, panel, hiddenAuto }: { node: TabNode; panel: DockPanel; hiddenAuto: boolean }) {
   const presentation = useContext(PresentationContext)!;
   const parent = node.getParent();
   return (
-    <DockWindowContext.Provider value={node.getLayoutId()}>
-      {presentation.render(
-        panel,
-        (presentation.visible || node.getLayoutId() !== Model.MAIN_LAYOUT_ID) &&
-          parent instanceof TabSetNode &&
-          parent.getSelectedNode() === node,
-      )}
-    </DockWindowContext.Provider>
+    <PortalContainer.Provider value={() => node.getDocument()?.body}>
+      <DockWindowContext.Provider value={node.getLayoutId()}>
+        <div className="dock-pane-presentation" hidden={hiddenAuto} data-cwb-hidden-auto-pane={hiddenAuto || undefined}>
+          {presentation.render(
+            panel,
+            !hiddenAuto &&
+              (presentation.visible || node.getLayoutId() !== Model.MAIN_LAYOUT_ID) &&
+              parent instanceof TabSetNode &&
+              parent.getSelectedNode() === node,
+          )}
+        </div>
+      </DockWindowContext.Provider>
+    </PortalContainer.Provider>
   );
 }
 
@@ -506,14 +562,16 @@ function SurfacePane({ node, surface }: { node: TabNode; surface: WorkbenchSurfa
   const detached = node.getLayoutId() !== Model.MAIN_LAYOUT_ID;
   const active = (visible || detached) && parent instanceof TabSetNode && parent.getSelectedNode() === node;
   return (
-    <DockWindowContext.Provider value={node.getLayoutId()}>
-      {renderSurface?.(
-        surface,
-        active,
-        detached,
-        (title, entity) => identifySurface(node, surface, title, entity),
-        node.getId(),
-      )}
-    </DockWindowContext.Provider>
+    <PortalContainer.Provider value={() => node.getDocument()?.body}>
+      <DockWindowContext.Provider value={node.getLayoutId()}>
+        {renderSurface?.(
+          surface,
+          active,
+          detached,
+          (title, entity) => identifySurface(node, surface, title, entity),
+          node.getId(),
+        )}
+      </DockWindowContext.Provider>
+    </PortalContainer.Provider>
   );
 }

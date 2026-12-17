@@ -94,6 +94,7 @@ export function ResizableNavigation({
 export function ChromeLayoutControls({ client, browserMode }: { client: ChromeLayoutClient; browserMode: boolean }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const busy = state.phase === "preparing" || state.phase === "saving";
+  if (!browserMode && state.phase === "idle") return null;
   return (
     <div className="chrome-layout-controls">
       {state.phase === "idle" ? (

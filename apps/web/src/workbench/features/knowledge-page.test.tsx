@@ -212,7 +212,9 @@ describe("device knowledge workbench", () => {
     });
     expect(bridge.saveKnowledgeDocument).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^会话$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "项目" }));
     fireEvent.click(await screen.findByRole("button", { name: "项目甲" }));
+    fireEvent.click(screen.getByRole("button", { name: "对话" }));
     fireEvent.click(await screen.findByRole("button", { name: "目标会话" }));
     fireEvent.click(await screen.findByRole("button", { name: "引用已固定知识" }));
     const choices = await screen.findByRole("region", { name: "此会话可引用的固定知识" });

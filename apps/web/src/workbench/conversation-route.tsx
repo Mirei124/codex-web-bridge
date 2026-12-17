@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { useAgentBinding } from "./use-workbench-session";
 import { hasLocalPrimaryServer, type DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
-import { ConversationTools } from "./features/conversation-tools";
 import { ConversationView } from "./features/conversation";
 import { engineName } from "./features/engine-label";
 import { ConnectedRenameConversation as RenameConversation } from "./features/quick-conversation/titles";
@@ -33,8 +32,7 @@ export function PrimaryConversationPane({
   active: boolean;
   workspaceControl: import("react").ReactNode;
 }) {
-  const { quickClient, conversationPanes, executionPreferencesSources, browserClient, resourceClient } =
-    useWorkbenchClients();
+  const { quickClient, conversationPanes, executionPreferencesSources, browserClient } = useWorkbenchClients();
   useSyncExternalStore(quickClient.subscribe, quickClient.getSnapshot);
   const paneBridge = useMemo(
     () => ({
@@ -202,15 +200,6 @@ export function PrimaryConversationPane({
               );
             },
           }}
-          toolSelection={
-            <ConversationTools
-              key={conversation.id}
-              client={resourceClient}
-              agentId={agent.id}
-              ready={ready && active}
-              onManage={() => navigate({ kind: "resources", agentId: agent.id, projectId: conversation.projectId })}
-            />
-          }
           workspaceControl={
             <>
               <RenameConversation conversation={conversation} ready={ready} />

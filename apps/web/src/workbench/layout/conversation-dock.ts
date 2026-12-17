@@ -9,6 +9,7 @@ export interface DockPanel {
   conversationId: string;
   kind: DockPanelKind;
   filePath?: string;
+  automatic?: boolean;
 }
 export type WorkbenchSurface = {
   kind: "groups" | "knowledge" | "browser" | "project";
@@ -75,7 +76,13 @@ export class ConversationDockModel {
       if (node.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(node.getLayoutId());
       return;
     }
-    const active = this.model.getActiveTabset() ?? this.model.getFirstTabSet();
+    const currentTabset = this.model.getActiveTabset();
+    const isAutomaticGroup = (group: NonNullable<typeof currentTabset>) =>
+      group.getTabNodes().length > 0 && group.getTabNodes().every((item) => this.panels.get(item.getId())?.automatic);
+    const active =
+      currentTabset && !isAutomaticGroup(currentTabset)
+        ? currentTabset
+        : dockGroups(this.model).find((group) => !isAutomaticGroup(group));
     const target = active ?? this.model.getRootRow();
     if (!target) return;
     const selected = active?.getSelectedNode();
@@ -104,13 +111,24 @@ export class ConversationDockModel {
       if (existing.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(existing.getLayoutId());
       return;
     }
-    this.panels.set(id, { id, conversationId, kind, filePath });
+    const automatic = kind === "files" || kind === "git" || kind === "history";
+    this.panels.set(id, { id, conversationId, kind, filePath, ...(automatic ? { automatic } : {}) });
     const conversation = this.model.getNodeById(this.panelId(conversationId, "conversation"));
     const workspaceLayout = kind === "conversation" ? undefined : conversation?.getLayoutId();
     const workspace = workspaceLayout
       ? dockGroups(this.model, workspaceLayout).find((group) => {
           const existing = group.getTabNodes().map((node) => this.panels.get(node.getId()));
-          return existing.length > 0 && existing.every((panel) => panel && panel.kind !== "conversation");
+          return (
+            existing.length > 0 &&
+            existing.every((panel) =>
+              kind === "activity"
+                ? panel?.kind === "activity" && panel.conversationId === conversationId
+                : panel &&
+                  panel.kind !== "conversation" &&
+                  panel.kind !== "activity" &&
+                  panel.conversationId === conversationId,
+            )
+          );
         })
       : undefined;
     const anchor = workspaceLayout ? conversation?.getParent() : undefined;

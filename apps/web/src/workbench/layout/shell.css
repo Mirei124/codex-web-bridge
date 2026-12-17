@@ -71,3 +71,13 @@
 #group-message-text {
   font-size: var(--conversation-font-size, 15px);
 }
+
+.workspace-nav-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px 8px;
+}
+.workspace-navigation-content > [hidden] {
+  display: none;
+}

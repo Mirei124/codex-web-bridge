@@ -1,10 +1,11 @@
+import { PendingFocusContext } from "./pending/focus";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { type StoredPendingRequest } from "@cwb/runtime-core";
 import { primaryPendingSource, requestKey } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
 import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-core";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -68,6 +69,7 @@ function GroupsPageView({
   onCronRun?: OpenGroupCronRun;
   onOpenGroup?(id: string): void;
 }) {
+  const [managingGroup, setManagingGroup] = useState<string>();
   const {
     client,
     bridge,
@@ -138,6 +140,17 @@ function GroupsPageView({
     entryBox.current?.focus();
     pathPicker.close();
   };
+  const pendingFocus = useContext(PendingFocusContext);
+  const focusedGroup =
+    pendingFocus &&
+    instanceId &&
+    pendingFocus.source === primaryPendingSource(instanceId) &&
+    snapshot?.conversations.find(({ id }) => id === pendingFocus.conversationId)?.purpose?.groupId === group?.id
+      ? group?.id
+      : undefined;
+  useLayoutEffect(() => {
+    if (active && focusedGroup) setManagingGroup(focusedGroup);
+  }, [active, pendingFocus, focusedGroup]);
   const lastMessage = current?.messages.at(-1)?.id;
   const quoted = current?.messages.find((message) => message.id === messageDraft?.quoteMessageId);
   const excerpt = quoted && plainGroupMessage(quoted);
@@ -165,15 +178,18 @@ function GroupsPageView({
     target.scrollIntoView?.({ block: "nearest" });
   };
   const jumpToRequest = (request: StoredPendingRequest) => {
-    if (!instanceId) return;
+    if (!instanceId || !group) return;
+    setManagingGroup(group.id);
     const source = primaryPendingSource(instanceId);
-    const card = Array.from(document.querySelectorAll<HTMLElement>("[data-pending-target]")).find(
-      (element) => element.dataset.pendingTarget === requestKey(request) && element.dataset.pendingSource === source,
-    );
-    const details = card?.closest("details");
-    if (details) details.open = true;
-    card?.focus({ preventScroll: true });
-    card?.scrollIntoView?.({ block: "nearest" });
+    requestAnimationFrame(() => {
+      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-pending-target]")).find(
+        (element) => element.dataset.pendingTarget === requestKey(request) && element.dataset.pendingSource === source,
+      );
+      const details = card?.closest("details");
+      if (details) details.open = true;
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView?.({ block: "nearest" });
+    });
   };
   useLayoutEffect(() => {
     if (!active) {
@@ -405,13 +421,22 @@ function GroupsPageView({
             )}
           </form>
         ) : group && current && messageDraft ? (
-          <div className="group-workspace">
+          <div className="group-workspace" data-management-open={managingGroup === group.id || undefined}>
             <section className="group-thread" aria-labelledby="group-title">
               <header className="group-thread-header">
                 <h2 id="group-title">{group.name}</h2>
                 <Badge variant="outline">
                   {members.length}位成员 · {group.mode === "assistant" ? "助理分派" : "仅@"}
                 </Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={managingGroup === group.id}
+                  onClick={() => setManagingGroup(managingGroup === group.id ? undefined : group.id)}
+                >
+                  群成员与设置
+                </Button>
               </header>
               <ol
                 ref={list}
@@ -859,7 +884,9 @@ function GroupsPageView({
                 <p id="group-send-hint" className="muted">
                   勾选或选择成员才是显式@。选择路径不改变收件人。
                   {group.mode === "assistant"
-                    ? "未勾选时交给助理；普通成员回复不会再唤醒助理。"
+                    ? members.some((member) => member.id === group.assistantMemberId)
+                      ? `未勾选时交给群助理 ${memberName(members.find((member) => member.id === group.assistantMemberId))}；普通成员回复不会再次唤醒助理。`
+                      : "未勾选且没有可用群助理时，仅保存消息。"
                     : "未勾选时只保存消息，不执行成员。"}{" "}
                   Enter发送，Shift+Enter换行。
                   {group.rounds?.manualPaused ? "当前手动暂停，消息仍可保存，已入队继续。" : ""}
@@ -885,7 +912,7 @@ function GroupsPageView({
                 )}
               </form>
             </section>
-            <aside className="group-management" aria-label="群成员与设置">
+            <aside className="group-management" aria-label="群成员与设置" hidden={managingGroup !== group.id}>
               <details open>
                 <summary>成员与运行状态</summary>
                 <ul>
@@ -1170,7 +1197,7 @@ function GroupsPageView({
                   label="本群本机执行与授权"
                   source={instanceId ? primaryPendingSource(instanceId) : undefined}
                   responseOwner={bridge}
-                  focusRequests={active}
+                  focusRequests={active && managingGroup === group.id}
                   offline={!ready}
                   onContinueConfiguration={async (id) => {
                     await bridge.continueConfigurationConflict(id);

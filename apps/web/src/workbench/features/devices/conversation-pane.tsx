@@ -10,7 +10,6 @@ import { AgentPauseNotice } from "../agent-pause";
 import { assertRemoteSnapshot, beforeRemoteDispatch } from "./source-scope";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
-import { ConversationTools } from "../conversation-tools";
 import { ConversationView } from "../conversation";
 import { ConversationExecutionOptions, useExecutionOptions } from "../execution-preferences/control";
 import { RenameConversation } from "../quick-conversation/titles";
@@ -268,15 +267,6 @@ export function RemoteConversationPane({
             (value) => value.agentId === agent.id && value.status === "unknown",
           )}
           onStartInOtherDirectory={() => source.chooseDirectory(conversation.id)}
-          toolSelection={
-            <ConversationTools
-              key={conversation.id}
-              client={source.resources}
-              agentId={agent.id}
-              ready={active && availability.writable}
-              onManage={source.manageResources}
-            />
-          }
           workspaceControl={
             <>
               <RenameConversation

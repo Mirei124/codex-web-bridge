@@ -35,6 +35,7 @@ it("uses the same prompt draft from the real Workbench resource entry and Agent 
   fireEvent.change(await screen.findByLabelText("提示词"), { target: { value: "Shared draft" } });
   expect(screen.queryByLabelText("Memory")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "提示词与记忆" }), { button: 0 });
   await waitFor(() => expect(screen.getByLabelText("提示词")).toHaveValue("Shared draft"));
@@ -149,6 +150,7 @@ it("guards real Agent detail navigation and keeps each tab draft while comparing
     return current.memory;
   });
   render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
   const tab = async (name: string) => fireEvent.mouseDown(await screen.findByRole("tab", { name }), { button: 0 });
   await tab("提示词与记忆");
@@ -197,6 +199,7 @@ it("guards real Agent detail navigation and keeps each tab draft while comparing
   fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
   await screen.findByText("管理 Agent 启动提示词");
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   fireEvent.click(screen.getByRole("button", { name: "Agent 配置" }));
   await tab("Skills 与 MCP");
   expect(await screen.findByRole("checkbox", { name: /Docs/ })).not.toBeChecked();

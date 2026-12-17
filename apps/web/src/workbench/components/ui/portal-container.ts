@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
 
-export const PortalContainer = createContext<HTMLElement | undefined>(undefined);
+export const PortalContainer = createContext<HTMLElement | (() => HTMLElement | undefined) | undefined>(undefined);
 
 export function usePortalContainer() {
-  return useContext(PortalContainer);
+  const value = useContext(PortalContainer);
+  return typeof value === "function" ? value() : value;
 }

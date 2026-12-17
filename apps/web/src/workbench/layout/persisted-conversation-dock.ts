@@ -14,7 +14,8 @@ import { dockGroups } from "./dock-model";
 import type { ConversationDockModel, DockPanel, WorkbenchSurface } from "./conversation-dock";
 
 type SavedSurface = { surface: WorkbenchSurface["kind"]; entity?: string };
-type SavedPanel = (Pick<DockPanel, "kind" | "conversationId" | "filePath"> & { agentId: string }) | SavedSurface;
+type SavedPanel =
+  (Pick<DockPanel, "kind" | "conversationId" | "filePath" | "automatic"> & { agentId: string }) | SavedSurface;
 const surfaceTitles = { groups: "群聊", knowledge: "知识库", browser: "浏览器", project: "项目" };
 function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefined {
   const { surface: kind, entity } = value;
@@ -139,9 +140,19 @@ export function saveConversationDock(
           if (surface) return [{ surface: surface.kind, entity: surface.entity }];
           const panel = dock.panels.get(node.getId());
           if (!panel) return [];
-          const { kind, conversationId, filePath } = panel;
+          const { kind, conversationId, filePath, automatic } = panel;
           const agentId = agents.get(conversationId);
-          return agentId ? [{ kind, conversationId, agentId, ...(filePath ? { filePath } : {}) }] : [];
+          return agentId
+            ? [
+                {
+                  kind,
+                  conversationId,
+                  agentId,
+                  ...(filePath ? { filePath } : {}),
+                  ...(automatic ? { automatic: true } : {}),
+                },
+              ]
+            : [];
         }),
       })),
       ...(id === Model.MAIN_LAYOUT_ID ? {} : { rect: rectangle(json.subLayouts?.[id]?.rect) }),
@@ -206,6 +217,10 @@ export function restoreConversationDock(
           kind: value.kind as DockPanel["kind"],
           conversationId: conversation.id,
           filePath: value.filePath as string | undefined,
+          ...((value.kind === "file" || value.kind === "files" || value.kind === "git" || value.kind === "history") &&
+          value.automatic === true
+            ? { automatic: true }
+            : {}),
         };
         const id = dock.panelId(panel.conversationId, panel.kind, panel.filePath);
         if (seen.has(id)) return [];

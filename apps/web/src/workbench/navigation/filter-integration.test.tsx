@@ -44,8 +44,10 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   expect(sidebar.getByRole("button", { name: "Conversation A" })).toBeInTheDocument();
   expect(sidebar.getByRole("button", { name: "Conversation B" })).toBeInTheDocument();
   expect(sidebar.queryByRole("button", { name: "Dedicated hidden" })).not.toBeInTheDocument();
+  fireEvent.click(sidebar.getByRole("button", { name: "项目" }));
   fireEvent.click(sidebar.getByRole("button", { name: "Project B" }));
   await screen.findByRole("heading", { name: "Project B", level: 1 });
+  fireEvent.click(sidebar.getByRole("button", { name: "对话" }));
   expect(sidebar.getByRole("button", { name: "Conversation A" })).toBeInTheDocument();
   fireEvent.click(sidebar.getByRole("button", { name: "Conversation A" }));
   await screen.findByRole("heading", { name: "Conversation A", level: 1 });

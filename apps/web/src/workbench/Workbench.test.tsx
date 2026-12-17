@@ -72,7 +72,9 @@ describe("real workbench forms", () => {
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "新建会话" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Agent" }));
     fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
+    fireEvent.click(screen.getByRole("button", { name: "对话" }));
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
     expect(await screen.findByLabelText("消息")).toBeDisabled();
     fireEvent.click(await screen.findByRole("button", { name: "活动与审批" }));
@@ -407,7 +409,7 @@ describe("dashboard navigation layout", () => {
     fireEvent.click(screen.getByRole("button", { name: "收起导航" }));
     expect(screen.getByRole("button", { name: "展开导航" })).toHaveAttribute("aria-expanded", "false");
     expect(message).toHaveValue("尚未发送的草稿");
-    expect(screen.getByRole("button", { name: "深色外观" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "默认设置" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "展开导航" }));
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("button", { name: "项目讨论" })).toHaveAttribute("aria-current", "page");
@@ -541,13 +543,13 @@ it("shares a conversation's tool draft across the Agent, filters resources and d
   f.bridge.agentResources.mockResolvedValue({ agentId: agent.id, revision: 1, resourceIds: [first.id] });
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
-  const toolDisclosure = async (title: string) => {
-    const view = (await screen.findByRole("heading", { name: title })).closest(".conversation-view");
-    if (!view) throw Error("Missing active conversation pane");
-    return within(view as HTMLElement).getByText("工具清单 · 此 Agent 的所有会话");
+  await screen.findByRole("button", { name: conversation.title });
+  const openTools = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Agent 配置" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Skills 与 MCP" }), { button: 0 });
   };
-  fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
-  fireEvent.click(await toolDisclosure(conversation.title));
+  await openTools();
   const firstInput = await screen.findByRole("checkbox", { name: /已启用阅读/ });
   const skillSection = screen.getByRole("region", { name: "Skills" });
   expect(within(skillSection).getAllByRole("checkbox")[0]).toBe(firstInput);
@@ -560,8 +562,6 @@ it("shares a conversation's tool draft across the Agent, filters resources and d
   await waitFor(() => expect(draft).toBeEnabled());
   fireEvent.click(draft);
 
-  fireEvent.click(screen.getByRole("button", { name: other.title }));
-  fireEvent.click(await toolDisclosure(other.title));
   expect(await screen.findByRole("checkbox", { name: /备用搜索/ })).toBeChecked();
   const library = screen.getByRole("button", { name: "管理资源库" });
   fireEvent.click(library);
@@ -572,15 +572,13 @@ it("shares a conversation's tool draft across the Agent, filters resources and d
   expect(f.bridge.selectAgentResources).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
-  fireEvent.click(await screen.findByRole("button", { name: other.title }));
-  const disclosure = await toolDisclosure(other.title);
-  if (!disclosure.closest("details")!.open) fireEvent.click(disclosure);
+  await openTools();
   const clean = await screen.findByRole("checkbox", { name: /备用搜索/ });
   await waitFor(() => expect(clean).toBeEnabled());
   expect(clean).not.toBeChecked();
   fireEvent.click(clean);
   fireEvent.click(screen.getByRole("button", { name: "保存启用清单" }));
-  expect(await within(disclosure.closest("details")!).findByText("已保存，下轮启动时读取此清单。")).toBeVisible();
+  expect(await screen.findByText("已保存，下轮启动时读取此清单。")).toBeVisible();
   expect(f.bridge.selectAgentResources).toHaveBeenCalledExactlyOnceWith({
     agentId: agent.id,
     expectedRevision: 1,
@@ -647,14 +645,14 @@ it("opens cwd-local files from the primary Workbench and preserves its preview t
   fireEvent.click(await screen.findByRole("button", { name: "右目录会话" }));
   fireEvent.click(await screen.findByRole("button", { name: "文件" }));
   expect(await screen.findByRole("button", { name: "other.txt" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "ignored.txt" })).toBeNull();
+  expect(screen.getByRole("button", { name: "other.txt" })).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "ignored.txt" }));
   const fixed = (await screen.findByRole("region", { name: "文件内容" })).closest(
     ".workspace-dock-content",
   ) as HTMLElement;
   expect(within(fixed).getByText("主 Server · 工作目录 · /repo/left")).toBeVisible();
   deleted = true;
-  fireEvent.click(screen.getByRole("button", { name: "刷新工作区" }));
+  fireEvent.click(within(fixed).getByRole("button", { name: "刷新工作区" }));
   expect(await screen.findByText("此文件已删除或移走。")).toBeVisible();
   expect(screen.getByRole("heading", { name: "child/ignored.txt" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();

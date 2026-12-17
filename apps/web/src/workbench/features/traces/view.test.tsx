@@ -5,7 +5,7 @@ import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 import { ConversationView } from "../conversation";
 import { RemoteWorkspace } from "../devices/workspace";
-import { copyMessage } from "./message-actions";
+import { copyMessage, MessageActions } from "./message-actions";
 const agent = { id: "a", engine: "codex", name: "轨迹助理" },
   conversation = { id: "c", agentId: "a", cwd: "/workspace", title: "轨迹会话" },
   execution = {
@@ -75,7 +75,9 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   const { bridge } = makeBridge(snapshot);
   bridge.conversationTraces.mockImplementation(async (query) => page(query));
   render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   fireEvent.click(await screen.findByRole("button", { name: /轨迹助理/ }));
+  fireEvent.click(screen.getByRole("button", { name: "对话" }));
   fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
   await waitFor(() =>
     expect(bridge.conversationTraces).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c" })),
@@ -121,7 +123,9 @@ it("names the original pending message, navigation archive, and expanded trace s
   bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
   bridge.sendMessage.mockRejectedValueOnce(Error("controlled lost acknowledgement"));
   render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
   fireEvent.click(await screen.findByRole("button", { name: /轨迹助理/ }));
+  fireEvent.click(screen.getByRole("button", { name: "对话" }));
   fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
   const message = await screen.findByLabelText("消息");
   await waitFor(() => expect(message).toBeEnabled());
@@ -253,4 +257,24 @@ it("uses the dedicated desktop clipboard without attempting browser permission",
   const native = vi.fn(async () => {});
   await copyMessage("合成文本", document, native);
   expect(native).toHaveBeenCalledExactlyOnceWith("合成文本");
+});
+
+it("opens the message menu in the document that owns a moved pane", async () => {
+  const iframe = document.createElement("iframe");
+  document.body.append(iframe);
+  const target = iframe.contentDocument!;
+  const view = render(
+    <MessageActions text="内容" label="独立消息" quote={() => {}}>
+      内容
+    </MessageActions>,
+  );
+  target.body.append(view.container);
+  try {
+    fireEvent.contextMenu(view.container.querySelector(".conversation-message-text")!);
+    await within(target.body).findByRole("menuitem", { name: "复制独立消息" });
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+  } finally {
+    view.unmount();
+    iframe.remove();
+  }
 });

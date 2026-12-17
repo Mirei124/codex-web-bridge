@@ -205,7 +205,9 @@ it("keeps project groups distinct, filters status explicitly and retains the ope
   await screen.findByRole("button", { name: /Archived project/ });
   expect(screen.getByRole("heading", { name: "Plain project" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Plain project" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  const reopen = screen.getByRole("button", { name: "筛选列表" });
+  await waitFor(() => expect(reopen).toBeEnabled());
+  fireEvent.click(reopen);
   const reopened = await screen.findByRole("dialog", { name: "筛选当前设备的列表" });
   fireEvent.click(within(reopened).getByLabelText("项目分组"));
   view.rerender(<RemoteProjects {...f.props} active={false} preparePresentation={async () => release} />);

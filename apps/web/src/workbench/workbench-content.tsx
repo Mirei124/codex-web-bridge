@@ -369,6 +369,15 @@ export function WorkbenchContent({
           theme={shell.theme}
           setTheme={shell.setTheme}
           setAppearance={setAppearance}
+          quitting={shell.quitting}
+          onQuit={() => {
+            if (shell.agentDetailLeave.current?.("exit") === false) return;
+            shell.setQuitting(true);
+            void bridge
+              .requestQuit()
+              .catch((failure) => setNavigationError(errorMessage(failure, "退出未确认，请重试。")))
+              .finally(() => shell.setQuitting(false));
+          }}
           desktopBridge={clientKind === "electron" ? bridge : undefined}
           onConfigure={() => page("engine-configurations")}
           openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}

@@ -9,7 +9,8 @@ it("keeps the Electron management entry usable when the primary is offline and o
   const { bridge } = makeBridge();
   bridge.state.mockResolvedValue({ status: "failed", ownership: "owned", message: "offline" });
   const first = render(<Workbench bridge={bridge} />);
-  fireEvent.click(screen.getByRole("button", { name: "本机服务" }));
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "本机服务" }));
   await screen.findByRole("heading", { name: "Electron 自有 Server" });
   expect(await screen.findByRole("button", { name: "启动自有 Server" })).toBeEnabled();
   expect(bridge.localOwnedServerState).toHaveBeenCalled();
