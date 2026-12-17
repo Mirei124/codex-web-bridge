@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { RuntimeTraceItem, StoredExecution, StoredPendingRequest, StoredSteering } from "@cwb/runtime-core";
 import { X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
@@ -87,12 +87,14 @@ export function TraceWaterfall({
   pending,
   steering,
   focusedEvent,
+  renderRoundContext,
 }: {
   items: RuntimeTraceItem[];
   executions: StoredExecution[];
   pending: readonly StoredPendingRequest[];
   steering: readonly StoredSteering[];
   focusedEvent?: string;
+  renderRoundContext?(execution: StoredExecution): ReactNode;
 }) {
   const [selected, select] = useState(focusedEvent);
   const list = useRef<HTMLDivElement>(null);
@@ -193,6 +195,9 @@ export function TraceWaterfall({
               <>
                 <h4>{current.label}</h4>
                 <pre tabIndex={0}>{current.body}</pre>
+                {current.kind !== "interaction" &&
+                  executions[current.round - 1] &&
+                  renderRoundContext?.(executions[current.round - 1]!)}
               </>
             )}
           </aside>

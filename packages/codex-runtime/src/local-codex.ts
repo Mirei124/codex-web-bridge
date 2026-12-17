@@ -20,6 +20,7 @@ import {
   type NativeRequestTarget,
   type NativeToolCompletion,
   type NativeTraceObservation,
+  type NativeTraceContext,
   type NativeMcpServer,
   type NativeSkill,
 } from "@cwb/runtime-core";
@@ -101,6 +102,7 @@ export interface LocalCodexOptions {
   onLifecycleError?(executionId: string, error: unknown): void;
   onToolCompleted?(completion: NativeToolCompletion): void;
   onTrace?(observation: NativeTraceObservation): void;
+  onTraceContext?(observation: NativeTraceContext): void;
   onAuthenticationRequired?(executionId: string): void;
   /** Test seam for an actual JSONL fixture subprocess; production uses Codex's stdio transport. */
   transportFactory?: (cwd: string) => StdioCodexTransport;
@@ -586,7 +588,8 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (stopping()) return;
       if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
       nativeThreadId = response.thread.id;
-      if (launch?.mcpServers !== undefined) await assertMcpReady(client, nativeThreadId, launch.mcpServers);
+      const catalog =
+        launch?.mcpServers === undefined ? undefined : await assertMcpReady(client, nativeThreadId, launch.mcpServers);
       if (stopping()) return;
       // A new thread that failed readiness has no model history and may have no resumable rollout.
       if (this.options.purpose !== "title") await this.options.sessions.save(request.conversation.id, nativeThreadId);
@@ -622,6 +625,20 @@ export class LocalCodexAdapter implements EngineAdapter {
           this.options.onTrace,
         );
       await this.options.onTurnStarted?.(request.execution.id, nativeThreadId, turnId);
+      if (this.options.purpose !== "title") {
+        try {
+          this.options.onTraceContext?.({
+            executionId: request.execution.id,
+            attempt: request.execution.attempts,
+            nativeThreadId,
+            nativeTurnId: turnId,
+            ...(catalog?.tools ? { tools: catalog.tools } : {}),
+            limited: catalog?.limited ?? false,
+          });
+        } catch {
+          // Optional trace metadata never changes the native turn result.
+        }
+      }
       startingTurn = false;
       ready.resolve();
       for (const notification of earlyNotifications) onNotification(notification);

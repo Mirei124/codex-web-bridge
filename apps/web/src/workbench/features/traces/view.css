@@ -237,3 +237,24 @@
     display: none;
   }
 }
+
+.trace-round-context {
+  padding-block: 8px;
+  border-block: 1px solid var(--border);
+}
+.trace-round-context input {
+  width: 4.5em;
+}
+.trace-round-context summary {
+  cursor: pointer;
+}
+.trace-round-context ul {
+  list-style: disc;
+  padding-inline-start: 1.2rem;
+}
+.trace-round-context pre {
+  max-block-size: 24rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

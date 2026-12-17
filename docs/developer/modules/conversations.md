@@ -2,9 +2,15 @@
 
 > 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`
+> 对应代码：`apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
+
+## 引擎提示与工具来源
+
+`GET /conversations/:conversationId/traces` 通过 `executionId` 和 `contextAttempt` 点读某次尝试。服务核对归属及尝试编号。`runtime_trace_context` 按执行和尝试保存原生轮次标识、公开的工具名及来源和清单受限标志，最多 128 项。不会把工具定义、密钥或环境写入清单。工具调用沿用原有事件记录，不能用调用事件或当前配置重建历史清单。
+
+Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务标识。`trace-rollout.ts` 在所属 Agent 的原生目录中按线程读取首条 `session_meta` 的 `base_instructions.text`，脱敏后最多返回 32 KiB。该提示属于原生会话，不能据此还原某次完整模型请求。历史无确切身份、文件缺失或超出读取限制时省略正文。Claude 取本轮 `system.init` 工具名及启动预设标识 `claude_code`。应用启动提示另作存在性标识。预设正文不另存入轨迹库，也不经全局事件广播。
 
 ## 职责与行为
 

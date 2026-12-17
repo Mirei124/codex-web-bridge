@@ -159,3 +159,36 @@ it("bounds display summaries by Unicode code points without changing the origina
   expect(summary).not.toContain("\n");
   expect(original.input).toBe("  🙂\n".repeat(110));
 });
+
+it("reads the selected event's attempt only after opening engine info and keeps public tools separate from calls", async () => {
+  const readContext = vi.fn(async (_id: string, attempt: number) =>
+    attempt === 1
+      ? {
+          engine: "codex" as const,
+          attempt,
+          applicationPrompt: true,
+          limited: false,
+          tools: [{ name: "catalog_read", source: "codex-mcp" as const, server: "manuals" }],
+          baseInstructions: { text: "native instructions only", truncated: false },
+        }
+      : undefined,
+  );
+  render(<TraceTimeline {...props()} executions={[{ ...execution, attempts: 2 }]} readContext={readContext} />);
+  fireEvent.click(screen.getByRole("button", { name: "第 1 轮 用户输入" }));
+  const detail = screen.getByRole("complementary", { name: "事件详情" });
+  expect(readContext).not.toHaveBeenCalled();
+  const summary = within(detail).getByText("本轮引擎信息");
+  const disclosure = summary.parentElement as HTMLDetailsElement;
+  disclosure.open = true;
+  fireEvent(disclosure, new Event("toggle"));
+  await within(detail).findByText("基础提示不可用。");
+  expect(readContext).toHaveBeenCalledWith("e", 2);
+  fireEvent.change(within(detail).getByRole("spinbutton", { name: "执行尝试" }), { target: { value: "1" } });
+  await within(detail).findByText("catalog_read");
+  expect(within(detail).getByText("safe command")).toBeVisible();
+  expect(within(detail).getByText(/Codex 仅公开 MCP/)).toBeVisible();
+  expect(within(detail).getByText("此会话另有应用 Agent 启动提示。")).toBeVisible();
+  expect(within(detail).getByText("native instructions only")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "只读刷新" }));
+  expect(readContext).toHaveBeenLastCalledWith("e", 1);
+});

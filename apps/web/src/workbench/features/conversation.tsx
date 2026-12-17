@@ -359,6 +359,7 @@ export function ConversationView({
             steering={steering}
             title={conversation.titleGeneration}
             focusedEvent={traceFocus}
+            readContext={traceReady ? traceClient?.readContext : undefined}
             refresh={() => void traceClient?.refresh()}
             more={() => void traceClient?.loadMore()}
           />

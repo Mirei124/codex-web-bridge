@@ -5,6 +5,7 @@ import {
   type RuntimeEventEnvelope,
   type RuntimeTraceItem,
   type TracePage,
+  type TraceContext,
 } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export interface TraceSource {
@@ -124,6 +125,22 @@ export class TraceClient {
     this.dirty = true;
     return this.scope ? this.run(this.through === undefined) : Promise.resolve();
   };
+  readContext = async (executionId: string, attempt: number): Promise<TraceContext | undefined> => {
+    const scope = this.scope;
+    if (!scope || (scope.executionId && scope.executionId !== executionId)) return;
+    const generation = this.generation;
+    const page = await this.source.read({ ...scope, executionId, contextAttempt: attempt, limit: 1 });
+    if (generation !== this.generation) return;
+    if (
+      !isTracePage(page) ||
+      page.executionId !== executionId ||
+      page.conversationId !== scope.conversationId ||
+      page.after !== 0 ||
+      (page.context && page.context.attempt !== attempt)
+    )
+      throw Error("引擎轨迹详情不属于所选执行尝试。");
+    return page.context;
+  };
   private merge(page: TracePage) {
     for (const row of page.items) {
       const item = row.item,
@@ -152,6 +169,7 @@ export class TraceClient {
     if (generation !== this.generation) return;
     if (
       !isTracePage(page) ||
+      page.context !== undefined ||
       page.conversationId !== query.conversationId ||
       page.executionId !== query.executionId ||
       page.after !== (query.after ?? 0) ||

@@ -12,6 +12,9 @@ import {
   type NativeRequestTarget,
   type NativeToolCompletion,
   type NativeTraceObservation,
+  type NativeTraceContext,
+  traceToolLimit,
+  traceToolName,
   type EngineExecution,
   type EngineStartRequest,
   type ConversationImageData,
@@ -47,6 +50,7 @@ export interface LocalClaudeOptions {
   onLifecycleError?(executionId: string, error: unknown): void;
   onToolCompleted?(completion: NativeToolCompletion): void;
   onTrace?(observation: NativeTraceObservation): void;
+  onTraceContext?(observation: NativeTraceContext): void;
   stopTimeoutMs?: number;
   /** Controlled test seam; production uses the owned POSIX process group. */
   processFactory?: () => OwnedClaudeProcess;
@@ -442,7 +446,36 @@ export class LocalClaudeAdapter implements NativeAdapter {
           this.options.beforeTurn?.(id);
         }
         admission.resolve();
+        let recordedContext = false;
         for await (const message of handle) {
+          if (
+            !recordedContext &&
+            this.options.purpose !== "title" &&
+            !cancelled &&
+            !closed &&
+            !active.finishing &&
+            this.active.get(id) === active &&
+            message.type === "system" &&
+            message.subtype === "init" &&
+            message.session_id === sessionId
+          ) {
+            recordedContext = true;
+            const names = Array.isArray(message.tools)
+              ? message.tools.slice(0, traceToolLimit).filter(traceToolName)
+              : undefined;
+            try {
+              this.options.onTraceContext?.({
+                executionId: id,
+                attempt: request.execution.attempts,
+                nativeThreadId: sessionId,
+                nativeTurnId: active.target.nativeTurnId,
+                ...(names ? { tools: [...new Set(names)].map((name) => ({ name, source: "claude-init" })) } : {}),
+                limited: !names || names.length !== message.tools.length,
+              });
+            } catch {
+              // Optional trace metadata never changes the native turn result.
+            }
+          }
           if (
             !cancelled &&
             !closed &&

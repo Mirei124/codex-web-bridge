@@ -50,3 +50,30 @@ it("validates fixed query identities, cursor bounds and strict public row shape"
   ])
     expect(isTracePage(value)).toBe(false);
 });
+
+it("requires a scoped execution and only accepts the public attempt context fields", () => {
+  expect(isConversationTraceQuery({ conversationId: "c", contextAttempt: 1 })).toBe(false);
+  expect(isConversationTraceQuery({ conversationId: "c", executionId: "e", contextAttempt: 0 })).toBe(false);
+  expect(isConversationTraceQuery({ conversationId: "c", executionId: "e", contextAttempt: 2 })).toBe(true);
+  const context = {
+    attempt: 2,
+    engine: "codex",
+    applicationPrompt: true,
+    limited: false,
+    tools: [{ name: "read_file", source: "codex-mcp", server: "docs" }],
+    baseInstructions: { text: "visible", truncated: false },
+  };
+  expect(isTracePage({ ...page, context })).toBe(false);
+  expect(isTracePage({ ...page, executionId: "e", context })).toBe(true);
+  expect(
+    isTracePage({
+      ...page,
+      executionId: "e",
+      context: {
+        ...context,
+        tools: [{ ...context.tools[0], inputSchema: {} }],
+      },
+    }),
+  ).toBe(false);
+  expect(isTracePage({ ...page, executionId: "e", context: { ...context, engine: "claude" } })).toBe(false);
+});

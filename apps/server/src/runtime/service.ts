@@ -42,7 +42,7 @@ import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict } from "./agent-files.js";
 import { AgentMemory } from "./agent-memory.js";
 import { AgentDocumentService } from "./agent-document-service.js";
-import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeStorage, tracePrefix } from "@cwb/storage/runtime";
 import { LocalCodexAdapter, type LocalCodexOptions } from "@cwb/codex-runtime";
 import { LocalClaudeAdapter, type LocalClaudeOptions, type ClaudePendingRequest } from "@cwb/claude-runtime";
 
@@ -76,8 +76,19 @@ import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { groupConversations } from "./groups/conversations.js";
 import { BrowserService } from "./browser/service.js";
-import { normalizeTrace } from "./traces.js";
-import { isNativeTraceObservation, traceIdentityText, type NativeTraceObservation } from "@cwb/runtime-core";
+import { normalizeTrace, safeTraceDisplay } from "./traces.js";
+import { readCodexBaseInstructions } from "./trace-rollout.js";
+import {
+  isNativeTraceObservation,
+  isNativeTraceContext,
+  traceIdentityText,
+  traceBaseInstructionLimit,
+  type NativeTraceContext,
+  type NativeTraceObservation,
+  type TraceContext,
+  type TracePage,
+  type TraceQuery,
+} from "@cwb/runtime-core";
 export { RuntimeServiceError };
 export interface RuntimeServiceOptions {
   store: RuntimeStorage;
@@ -348,6 +359,7 @@ export class RuntimeService {
       },
       onToolCompleted: (completion) => this.toolCompleted(completion),
       onTrace: (observation) => this.traceObserved(observation),
+      onTraceContext: (observation) => this.traceContextObserved(observation),
       onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
         this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
       onPendingRequest: async (request) =>
@@ -385,6 +397,7 @@ export class RuntimeService {
         onLifecycleError: callbacks.onLifecycleError,
         onToolCompleted: callbacks.onToolCompleted,
         onTrace: callbacks.onTrace,
+        onTraceContext: callbacks.onTraceContext,
         prepareLaunch: (request) => {
           const profile = this.executionConfiguration(request.execution.id);
           if (profile.engine !== "claude") throw new EngineConfigurationError("执行引擎与配置不匹配。", 409);
@@ -1037,6 +1050,79 @@ export class RuntimeService {
       );
       return this.store.traces.save(normalized, observation.eventId);
     });
+  }
+  private traceContextObserved(observation: NativeTraceContext): void {
+    if (this.closing || this.fault || !isNativeTraceContext(observation)) return;
+    try {
+      const execution = this.store.execution(observation.executionId);
+      if (
+        !execution ||
+        execution.status !== "running" ||
+        execution.attempts !== observation.attempt ||
+        execution.nativeTurnId !== observation.nativeTurnId ||
+        this.store.nativeThreadId(execution.conversationId) !== observation.nativeThreadId
+      )
+        return;
+      const engine = this.store.agents().find(({ id }) => id === execution.agentId)?.engine;
+      if (engine !== "codex" && engine !== "claude") return;
+      const secrets = this.traceContextSecrets(execution.id);
+      const source = engine === "codex" ? "codex-mcp" : "claude-init";
+      const tools = observation.tools?.filter(
+        ({ name, server, source: toolSource }) =>
+          toolSource === source &&
+          [name, ...(server ? [server] : [])].every((text) => this.traceContextDisplay(text, secrets) === text),
+      );
+      this.store.traces.saveContext({
+        ...observation,
+        ...(tools ? { tools } : {}),
+        limited: observation.limited || observation.tools?.length !== tools?.length,
+      });
+    } catch {
+      // A failed optional metadata write must not fault the execution or native adapter.
+    }
+  }
+  private traceContextSecrets(executionId: string) {
+    return [
+      ...this.engineConfigurations.store.secretValues(),
+      ...this.resources.secrets(),
+      ...this.toolSecrets(executionId),
+    ];
+  }
+  private traceContextDisplay(text: string, secrets: string[]) {
+    return safeTraceDisplay(new SecretOutput(secrets).push(text, true));
+  }
+  async tracePageWithContext(conversationId: string, query: TraceQuery): Promise<TracePage> {
+    const { contextAttempt: attempt, ...pageQuery } = query;
+    const page = this.tracePage(conversationId, pageQuery);
+    if (attempt === undefined) return page;
+    const execution = pageQuery.executionId ? this.store.execution(pageQuery.executionId) : undefined;
+    const conversation = this.store.conversation(conversationId);
+    if (!execution || !conversation || !Number.isSafeInteger(attempt) || attempt < 1 || attempt > execution.attempts)
+      throw new RuntimeServiceError("执行尝试不存在。", 404);
+    const engine = this.store.agents().find(({ id }) => id === execution.agentId)?.engine;
+    if (engine !== "codex" && engine !== "claude") return page;
+    const identity = this.store.traces.context(conversationId, execution.id, attempt);
+    const context: TraceContext = {
+      attempt,
+      engine,
+      applicationPrompt: !!conversation.promptSnapshot?.text,
+      limited: identity?.limited ?? false,
+      ...(identity?.tools ? { tools: identity.tools } : {}),
+      ...(engine === "claude" && identity?.engineRecorded ? { preset: "claude_code" } : {}),
+    };
+    if (engine === "codex" && identity)
+      try {
+        const home = agentNativeHome(this.codexHomeDirectory, execution.agentId, false);
+        const raw = await readCodexBaseInstructions(home, identity.nativeThreadId);
+        if (raw) {
+          const safe = this.traceContextDisplay(raw, this.traceContextSecrets(execution.id));
+          const text = tracePrefix(safe, traceBaseInstructionLimit);
+          return { ...page, context: { ...context, baseInstructions: { text, truncated: text !== safe } } };
+        }
+      } catch {
+        // Native history is best effort and does not change the trace page or execution.
+      }
+    return { ...page, context };
   }
   tracePage(
     conversationId: string,

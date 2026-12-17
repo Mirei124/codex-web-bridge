@@ -1,3 +1,5 @@
+import type { TraceContext } from "./trace-context.js";
+
 /** Normalized adapter observations only; never raw RPC/SDK objects or image bodies. */
 export interface NativeTraceObservation {
   readonly executionId: string;
@@ -58,8 +60,10 @@ export interface TracePage {
   readonly hasMore: boolean;
   readonly limited: boolean;
   readonly availability: "recorded" | "unavailable";
+  readonly context?: TraceContext;
 }
 export interface TraceQuery {
+  contextAttempt?: number;
   executionId?: string;
   after?: number;
   limit?: number;

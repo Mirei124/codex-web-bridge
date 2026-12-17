@@ -1,3 +1,4 @@
+import { isTraceContext } from "./trace-context.js";
 import { isNativeTraceObservation, traceIdentityText, type TracePage } from "./trace-contracts.js";
 import type { ConversationTraceQuery } from "./trace-contracts.js";
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -13,11 +14,13 @@ const date = (value: unknown) =>
 export function isConversationTraceQuery(value: unknown): value is ConversationTraceQuery {
   return (
     record(value) &&
-    keys(value, ["conversationId", "executionId", "after", "limit", "through"]) &&
+    keys(value, ["conversationId", "executionId", "after", "limit", "through", "contextAttempt"]) &&
     typeof value.conversationId === "string" &&
     /^[A-Za-z0-9_-]{1,100}$/.test(value.conversationId) &&
     (value.executionId === undefined ||
       (typeof value.executionId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value.executionId))) &&
+    (value.contextAttempt === undefined ||
+      (value.executionId !== undefined && integer(value.contextAttempt) && value.contextAttempt > 0)) &&
     ["after", "limit", "through"].every((key) => value[key] === undefined || integer(value[key])) &&
     (value.limit === undefined || ((value.limit as number) >= 1 && (value.limit as number) <= 100)) &&
     (value.through === undefined || (value.through as number) >= ((value.after as number | undefined) ?? 0))
@@ -37,8 +40,10 @@ export function isTracePage(value: unknown): value is TracePage {
       "hasMore",
       "limited",
       "availability",
+      "context",
     ]) ||
     !traceIdentityText(value.conversationId) ||
+    (value.context !== undefined && (value.executionId === undefined || !isTraceContext(value.context))) ||
     (value.executionId !== undefined && !traceIdentityText(value.executionId)) ||
     !Array.isArray(value.items) ||
     value.items.length > 100 ||

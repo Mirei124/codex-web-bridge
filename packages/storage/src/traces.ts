@@ -1,11 +1,12 @@
 import type {
   RuntimeTraceItem,
+  NativeTraceContext,
   RuntimeServiceEvent,
   RuntimeEventEnvelope,
   TracePage,
   TraceTextField,
 } from "@cwb/runtime-core";
-import { traceIdentityText } from "@cwb/runtime-core";
+import { isNativeTraceContext, traceIdentityText } from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 const fields = ["name", "text", "input", "output"] as const;
 const maxItems = 256,
@@ -44,8 +45,33 @@ export class TraceLedger {
       CREATE TABLE IF NOT EXISTS runtime_trace_items(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,thread_id TEXT NOT NULL,turn_id TEXT NOT NULL,item_id TEXT NOT NULL,sequence INTEGER NOT NULL,payload TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(execution_id,attempt,thread_id,turn_id,item_id));
       CREATE INDEX IF NOT EXISTS runtime_trace_items_sequence ON runtime_trace_items(sequence);
       CREATE TABLE IF NOT EXISTS runtime_trace_events(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,thread_id TEXT NOT NULL,turn_id TEXT NOT NULL,event_id TEXT NOT NULL,PRIMARY KEY(execution_id,attempt,thread_id,turn_id,event_id));
+      CREATE TABLE IF NOT EXISTS runtime_trace_context(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt));
       CREATE TABLE IF NOT EXISTS runtime_trace_limits(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,items INTEGER NOT NULL,events INTEGER NOT NULL,bytes INTEGER NOT NULL,limited INTEGER NOT NULL,PRIMARY KEY(execution_id,attempt));
     `);
+  }
+  saveContext(value: NativeTraceContext) {
+    if (!isNativeTraceContext(value)) return;
+    this.db
+      .prepare("INSERT OR IGNORE INTO runtime_trace_context VALUES(?,?,?)")
+      .run(value.executionId, value.attempt, JSON.stringify(value));
+  }
+  context(conversationId: string, executionId: string, attempt: number) {
+    const row = this.db
+      .prepare(
+        "SELECT c.payload FROM runtime_trace_context c JOIN runtime_executions e ON e.id=c.execution_id WHERE e.conversation_id=? AND c.execution_id=? AND c.attempt=?",
+      )
+      .get(conversationId, executionId, attempt) as { payload: string } | undefined;
+    const saved: unknown = row ? JSON.parse(row.payload) : undefined;
+    if (isNativeTraceContext(saved) && saved.executionId === executionId && saved.attempt === attempt)
+      return { ...saved, engineRecorded: true };
+    const existing = this.db
+      .prepare(
+        "SELECT DISTINCT t.thread_id AS nativeThreadId,t.turn_id AS nativeTurnId FROM runtime_trace_items t JOIN runtime_executions e ON e.id=t.execution_id WHERE e.conversation_id=? AND t.execution_id=? AND t.attempt=? LIMIT 2",
+      )
+      .all(conversationId, executionId, attempt) as Pick<NativeTraceContext, "nativeThreadId" | "nativeTurnId">[];
+    if (existing.length !== 1) return;
+    const legacy = { executionId, attempt, ...existing[0], limited: false };
+    if (isNativeTraceContext(legacy)) return { ...legacy, engineRecorded: false };
   }
   save(value: Omit<RuntimeTraceItem, "firstObservedAt">, eventId: string): RuntimeEventEnvelope | undefined {
     return this.transaction(() => {

@@ -8,6 +8,7 @@ import {
   EngineOutcomeUnknown,
   type NativeToolCompletion,
   type NativeTraceObservation,
+  type NativeTraceContext,
   type EngineStartRequest,
 } from "@cwb/runtime-core";
 import { LocalClaudeAdapter, type ClaudePendingRequest, type LocalClaudeOptions } from "../src/local-claude.js";
@@ -351,14 +352,32 @@ it("natural completion also stops a descendant that holds the native stdout pipe
 it("reports only this attempt's correlated tool results, including errors, before terminal completion", async () => {
   const completions: NativeToolCompletion[] = [],
     traces: NativeTraceObservation[] = [],
+    contexts: NativeTraceContext[] = [],
     f = await setup("tool-events", {
       onTrace: (value) => traces.push(value),
+      onTraceContext: (value) => {
+        contexts.push(value);
+        throw Error("Optional trace observer unavailable");
+      },
       onToolCompleted: (completion) => {
         completions.push(completion);
       },
     }),
     run = f.adapter.start(request());
   await vi.waitFor(() => expect(completions).toHaveLength(2));
+  expect(contexts).toEqual([
+    {
+      executionId: "e",
+      attempt: 1,
+      nativeThreadId: f.sessions.get("c"),
+      nativeTurnId: f.turns[0],
+      tools: [
+        { name: "Bash", source: "claude-init" },
+        { name: "AskUserQuestion", source: "claude-init" },
+      ],
+      limited: false,
+    },
+  ]);
   expect(completions).toEqual([
     expect.objectContaining({ executionId: "e", attempt: 1, toolId: "tool-1", toolKind: "tool", outcome: "failed" }),
     expect.objectContaining({ toolId: "tool-2", outcome: "completed" }),

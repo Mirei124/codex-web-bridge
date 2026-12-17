@@ -1,3 +1,5 @@
+import { TraceRoundContext } from "./round-context";
+import type { TraceClient } from "./client";
 import type {
   ConversationTitleGeneration,
   RuntimeTraceItem,
@@ -29,12 +31,16 @@ export function ExecutionTraceDetails({
   steering,
   pending,
   title,
+  readContext,
+  refreshContext = 0,
 }: {
   execution: StoredExecution;
   items: RuntimeTraceItem[];
   steering: readonly StoredSteering[];
   pending: readonly StoredPendingRequest[];
   title?: ConversationTitleGeneration;
+  readContext?: TraceClient["readContext"];
+  refreshContext?: number;
 }) {
   const bounds = observedBounds(items);
   const start = Date.parse(title?.startedAt ?? ""),
@@ -87,6 +93,7 @@ export function ExecutionTraceDetails({
           {Number.isFinite(start) && Number.isFinite(end) && end >= start ? traceDuration(end - start) : "时长未记录"}
         </p>
       )}
+      <TraceRoundContext execution={execution} items={items} read={readContext} refresh={refreshContext} />
       <TraceDetails items={items} />
     </div>
   );

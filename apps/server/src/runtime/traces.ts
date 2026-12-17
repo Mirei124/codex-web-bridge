@@ -1,7 +1,7 @@
 import { tracePrefix } from "@cwb/storage/runtime";
 import type { NativeTraceObservation, RuntimeTraceItem, TraceTextField } from "@cwb/runtime-core";
 const limits = { name: 200, text: 32 * 1024, input: 32 * 1024, output: 64 * 1024 } as const;
-function safeDisplay(text: string) {
+export function safeTraceDisplay(text: string) {
   if (text.includes("\u0089PNG") || text.includes("data:image/")) return "[image omitted]";
   return text
     .replace(/\b(?:wss?|devtools):\/\/[^\s<>"'`]+/gi, "[endpoint omitted]")
@@ -44,7 +44,7 @@ export function normalizeTrace(
         ? "[oversized detail omitted]"
         : binary
           ? "[image or encoded data omitted]"
-          : Buffer.from(safeDisplay(redact(raw)), "utf8").toString("utf8"),
+          : Buffer.from(safeTraceDisplay(redact(raw)), "utf8").toString("utf8"),
       text = tracePrefix(safe, limits[field]);
     body[field] = text;
     if (oversized || text !== safe || raw === "[oversized native detail omitted]") truncatedFields.push(field);

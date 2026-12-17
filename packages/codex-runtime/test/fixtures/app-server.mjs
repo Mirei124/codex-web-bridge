@@ -75,7 +75,10 @@ input.on("line", (line) => {
       data: Object.entries(mcpDefinitions).map(([name, definition]) => ({
         name,
         runtimeStatus: definition.enabled === false ? "disabled" : mode === "mcp-fail" ? "failed" : "connected",
-        tools: {},
+        tools:
+          mode === "mcp-catalog"
+            ? { public_read: { inputSchema: { never: "PRIVATE_SCHEMA_CANARY" } }, "bad name": {} }
+            : {},
         toolsError: null,
       })),
       nextCursor: null,
@@ -237,7 +240,14 @@ input.on("line", (line) => {
         method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
         params: { threadId, turnId, command: "fixture-only" },
       });
-    } else if (mode === "complete" || mode === "title" || mode === "mcp-ready" || mode === "skill-ready") complete();
+    } else if (
+      mode === "complete" ||
+      mode === "title" ||
+      mode === "mcp-ready" ||
+      mode === "mcp-catalog" ||
+      mode === "skill-ready"
+    )
+      complete();
   }
   if (rpc.method === "turn/steer") {
     if (mode === "steer-timeout") return;

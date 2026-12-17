@@ -1,3 +1,4 @@
+import { tracePrefix } from "@cwb/storage/runtime";
 import { RemoteDeviceHistory } from "./device-history.js";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -26,6 +27,7 @@ import {
   type RemoteBootstrapTarget,
   isConversationTraceQuery,
   isTracePage,
+  traceBaseInstructionLimit,
   type TraceQuery,
   isNativeResourceDiscovery,
   isNativeMcpImportReceipt,
@@ -1851,7 +1853,8 @@ export class RemoteHostService {
           value.conversationId !== conversationId ||
           value.executionId !== query.executionId ||
           value.after !== (query.after ?? 0) ||
-          (query.through !== undefined && value.snapshotSequence !== query.through)
+          (query.through !== undefined && value.snapshotSequence !== query.through) ||
+          (value.context !== undefined && value.context.attempt !== query.contextAttempt)
         )
           throw new RemoteError("远端轨迹响应无效。", 502);
         const items = value.items.map(({ sequence, item }) => {
@@ -1872,7 +1875,25 @@ export class RemoteHostService {
             },
           };
         });
-        const result = { ...value, items };
+        const secrets = [...session.secrets, ...(session.password ? [session.password] : [])];
+        const original = value.context;
+        const tools = original?.tools?.filter(
+          ({ name, server }) =>
+            redact(name, secrets, "text") === name &&
+            (server === undefined || redact(server, secrets, "text") === server),
+        );
+        const preview = original?.baseInstructions;
+        const redacted = preview && (redact(preview.text, secrets, "text") as string);
+        const text = redacted === undefined ? undefined : tracePrefix(redacted, traceBaseInstructionLimit);
+        const context = original && {
+          ...original,
+          ...(tools ? { tools } : {}),
+          limited: original.limited || original.tools?.length !== tools?.length,
+          ...(preview && text !== undefined
+            ? { baseInstructions: { text, truncated: preview.truncated || text !== redacted } }
+            : {}),
+        };
+        const result = { ...value, items, ...(context ? { context } : {}) };
         if (!isTracePage(result)) throw new RemoteError("远端轨迹响应超限。", 502);
         return result;
       },

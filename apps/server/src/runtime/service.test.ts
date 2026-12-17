@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -178,6 +178,112 @@ it("persists only exact active trace identities with pre-storage redaction and m
   await flush();
   callbacks.onTrace!({ ...base, revision: 2, eventId: "late" });
   expect(f.service.tracePage("c").items[0]!.item.revision).toBe(1);
+});
+
+it("reads only the Codex rollout proved for a requested attempt and persists only public tool names", async () => {
+  const f = await setup();
+  await f.create();
+  await f.post("/conversations", { id: "other", agentId: "a", cwd: f.directory });
+  const canary = "ROLL_OUT_CONFIGURATION_CANARY";
+  configureFixtureAgent(f.service, "a", canary);
+  await f.post("/executions", { id: "e", conversationId: "c", input: "run" });
+  await flush();
+  const callback = f.callbacks();
+  await callback.sessions.save("c", "owned-thread");
+  await callback.onTurnStarted!("e", "owned-thread", "owned-turn");
+  const identity = { executionId: "e", attempt: 1, nativeThreadId: "owned-thread", nativeTurnId: "owned-turn" };
+  callback.onTraceContext!({
+    ...identity,
+    nativeThreadId: "foreign",
+    limited: false,
+    tools: [{ name: "wrong", source: "codex-mcp", server: "m" }],
+  });
+  callback.onTraceContext!({
+    ...identity,
+    limited: false,
+    tools: [
+      { name: "allowed", source: "codex-mcp", server: "m" },
+      { name: canary, source: "codex-mcp", server: "m" },
+    ],
+  });
+  const sessions = join(f.directory, "codex-homes", "a", "sessions", "2026", "12", "17");
+  await mkdir(sessions, { recursive: true });
+  const rollout = join(sessions, "rollout-2026-12-17-owned-thread.jsonl");
+  const first = (id: string, text: string) =>
+    JSON.stringify({
+      type: "session_meta",
+      payload: { id, base_instructions: { text }, model_provider: "PRIVATE_PROVIDER_CONFIG" },
+    }) +
+    "\n" +
+    JSON.stringify({ type: "message", payload: "LATER_RAW_NATIVE_MESSAGE" }) +
+    "\n";
+  await writeFile(rollout, first("owned-thread", `trace-rollout-only ${canary}`));
+  const get = (conversation = "c", query = "executionId=e&contextAttempt=1&limit=1") =>
+    f.app.inject({ url: `/conversations/${conversation}/traces?${query}`, headers });
+  const result = await get();
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json().context).toMatchObject({
+    engine: "codex",
+    attempt: 1,
+    applicationPrompt: false,
+    limited: true,
+    tools: [{ name: "allowed", source: "codex-mcp", server: "m" }],
+    baseInstructions: { text: expect.stringContaining("trace-rollout-only"), truncated: false },
+  });
+  expect(result.body).not.toMatch(
+    new RegExp([canary, "PRIVATE_PROVIDER_CONFIG", "LATER_RAW_NATIVE_MESSAGE", "wrong"].join("|")),
+  );
+  expect((await get("other")).statusCode).toBe(404);
+  expect((await get("c", "contextAttempt=1")).statusCode).toBe(400);
+  expect((await get("c", "executionId=e&contextAttempt=2")).statusCode).toBe(404);
+  expect((await get("c", "executionId=e")).json().context).toBeUndefined();
+  const db = (await readFile(f.path)).toString("utf8") + (await readFile(f.path + "-wal")).toString("utf8");
+  expect(db).toContain("allowed");
+  expect(db).not.toMatch(/trace-rollout-only|LATER_RAW_NATIVE_MESSAGE|PRIVATE_PROVIDER_CONFIG/);
+  const projections = JSON.stringify({
+    events: f.store.eventsAfter(0, 500),
+    snapshot: (await f.app.inject({ url: "/snapshot", headers })).json(),
+  });
+  expect(projections).not.toMatch(/trace-rollout-only|allowed|LATER_RAW_NATIVE_MESSAGE/);
+
+  await writeFile(rollout, first("another-session", "WRONG_THREAD_PROMPT"));
+  expect((await get()).json().context.baseInstructions).toBeUndefined();
+  await rm(rollout);
+  const foreign = join(f.directory, "foreign.jsonl");
+  await writeFile(foreign, first("owned-thread", "NOT_OWNED"));
+  await symlink(foreign, rollout);
+  expect((await get()).json().context.baseInstructions).toBeUndefined();
+  await rm(rollout);
+  f.starts[0]!.result.resolve({ output: "first" });
+  await flush();
+
+  // Prior versions recorded tool/reasoning identity but did not store a catalog.
+  await f.post("/executions", { id: "old", conversationId: "c", input: "old" });
+  await flush();
+  await callback.sessions.save("c", "old-thread");
+  await callback.onTurnStarted!("old", "old-thread", "old-turn");
+  callback.onTrace!({
+    executionId: "old",
+    attempt: 1,
+    nativeThreadId: "old-thread",
+    nativeTurnId: "old-turn",
+    itemId: "tool",
+    eventId: "event",
+    revision: 1,
+    kind: "tool",
+    toolKind: "tool",
+    state: "completed",
+  });
+  await callback.sessions.save("c", "current-thread");
+  await writeFile(join(sessions, "rollout-2026-12-17-old-thread.jsonl"), first("old-thread", "Prior proven prompt"));
+  await writeFile(
+    join(sessions, "rollout-2026-12-17-current-thread.jsonl"),
+    first("current-thread", "CURRENT_ONLY_PROMPT"),
+  );
+  const legacy = await get("c", "executionId=old&contextAttempt=1");
+  expect(legacy.json().context).toMatchObject({ baseInstructions: { text: "Prior proven prompt" } });
+  expect(legacy.json().context.tools).toBeUndefined();
+  expect(legacy.body).not.toContain("CURRENT_ONLY_PROMPT");
 });
 
 async function setup(seed?: (store: RuntimeStorage) => void) {

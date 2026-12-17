@@ -4,6 +4,7 @@ import {
   type NativeMcpServer,
   type NativeToolCompletion,
   type NativeTraceObservation,
+  type NativeTraceContext,
   type NativeSkill,
 } from "@cwb/runtime-core";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
@@ -46,6 +47,7 @@ async function setup(
   const authenticationRequired: string[] = [];
   const toolCompletions: NativeToolCompletion[] = [];
   const traces: NativeTraceObservation[] = [];
+  const contexts: NativeTraceContext[] = [];
   const adapter = new LocalCodexAdapter({
     executable: process.execPath,
     ...(mode.startsWith("image-")
@@ -84,6 +86,9 @@ async function setup(
       },
     },
     onTrace: (value) => traces.push(value),
+    onTraceContext: (value) => {
+      contexts.push(value);
+    },
     onToolCompleted: (completion) => {
       toolCompletions.push(completion);
     },
@@ -126,6 +131,7 @@ async function setup(
     authenticationRequired,
     toolCompletions,
     traces,
+    contexts,
     saved,
     output,
     resolved,
@@ -219,6 +225,23 @@ describe("local Codex subprocess adapter (controlled fixture, no model)", () => 
     await vi.waitFor(() => expect(state.runtime.getExecution("corrected").status).toBe("completed"));
     expect(state.saved).toEqual(["native-thread"]);
     expect(state.output).toEqual(["hello"]);
+  });
+  it("reports only successful native MCP tool names for the registered attempt", async () => {
+    const f = await setup("mcp-catalog", undefined, undefined, {
+      selected: { transport: "stdio", command: process.execPath, args: [], env: {} },
+    });
+    f.submit("catalog");
+    await vi.waitFor(() => expect(f.runtime.getExecution("catalog").status).toBe("completed"));
+    expect(f.contexts).toEqual([
+      expect.objectContaining({
+        executionId: "catalog",
+        attempt: 1,
+        nativeThreadId: "native-thread",
+        tools: [{ name: "public_read", source: "codex-mcp", server: "selected" }],
+        limited: true,
+      }),
+    ]);
+    expect(JSON.stringify(f.contexts)).not.toMatch(/PRIVATE_SCHEMA_CANARY|bad name/);
   });
   it("reuses the shared client for handshake, native session binding, output and completion", async () => {
     const { runtime, submit, saved, output } = await setup();

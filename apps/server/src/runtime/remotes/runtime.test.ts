@@ -329,6 +329,34 @@ it("reads only instance-bound trace pages, redacts text without rewriting native
     durationMs: 10,
     observedWindow: { finishedAt: "2026-11-17T00:00:00.012Z" },
   });
+  f.store.traces.saveContext({
+    executionId: "trace-execution",
+    attempt: 1,
+    nativeThreadId: "thread-fixture-ssh-password",
+    nativeTurnId: "turn",
+    limited: false,
+    tools: [
+      { name: "visible", source: "codex-mcp", server: "worker" },
+      { name: "fixture-ssh-password", source: "codex-mcp", server: "worker" },
+    ],
+  });
+  const { default: Fastify } = await import("fastify");
+  const { registerRemoteApi } = await import("./api.js");
+  const primary = Fastify();
+  registerRemoteApi(primary, f.manager, randomUUID());
+  cleanup.push(() => primary.close());
+  const contextResponse = await primary.inject({
+    url: `/remote-hosts/${f.hostId}/runtime/conversations/trace-conversation/traces?instanceId=${f.instanceId}&executionId=trace-execution&contextAttempt=1`,
+    headers: { authorization: `Bearer ${f.token}` },
+  });
+  expect(contextResponse.statusCode, contextResponse.body).toBe(200);
+  expect(contextResponse.json().context).toEqual({
+    attempt: 1,
+    engine: "codex",
+    applicationPrompt: false,
+    limited: true,
+    tools: [{ name: "visible", source: "codex-mcp", server: "worker" }],
+  });
   expect(() => f.manager.runtimeConversationTraces(f.hostId, randomUUID(), "trace-conversation")).toThrow(
     "设备已断开或实例已变化",
   );
