@@ -34,6 +34,7 @@ export function ConversationTranscript({
   executions,
   steering,
   quote,
+  onTrace,
   readImage,
   previewAddresses,
   readKnowledge,
@@ -49,6 +50,7 @@ export function ConversationTranscript({
   executions: readonly StoredExecution[];
   steering: readonly StoredSteering[];
   quote(text: string): void;
+  onTrace?(key: string): void;
   readImage?: ReadConversationImage;
   previewAddresses?: PreviewAddressSource;
   readKnowledge?: ReadKnowledgeReference;
@@ -170,6 +172,7 @@ export function ConversationTranscript({
               round={start + index}
               steering={steering}
               quote={quote}
+              onTrace={onTrace}
               readImage={active ? readImage : undefined}
               previewAddresses={previewAddresses}
               readKnowledge={active ? readKnowledge : undefined}

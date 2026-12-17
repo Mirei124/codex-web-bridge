@@ -1,12 +1,14 @@
 # 知识库
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
+> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
 >
 > 历史记录：[基础实现](../archive/implementation/knowledge-base.md)、[阅读与搜索](../archive/implementation/2026-12-09-knowledge-reading-and-search.md)、[会话引用](../archive/implementation/2026-12-09-knowledge-conversation-references.md)、[命名空间](../archive/implementation/2026-12-09-knowledge-namespaces.md)、[Agent 搜索](../archive/implementation/2026-12-09-knowledge-agent-search.md)、[Agent 写入](../archive/implementation/2026-12-09-knowledge-agent-writes.md)、[历史与回收站](../archive/implementation/2026-12-09-knowledge-history-trash.md)
 
 ## 文件、固定与版本
+
+主工作区的知识库可和会话并排显示。文档标签以服务实例和文档标识区分，列表及编辑内容由知识库客户端加载，布局不保存文档正文。
 
 每台执行设备维护自己的 Markdown 库。Server 读写设备上的文件，工作台通过选定的主服务或 Worker 访问。应用内的项目、Agent 和全局命名空间用固定关系表达。一篇文档可同时固定到多个项目、多个 Agent 和本设备全局；编辑共享正文会影响所有引用者。固定关系不复制文档，也不自动将正文发给模型。规格见[第 16、38–40 项](../archive/product/2026-11-24-confirmed-workbench.md)。
 

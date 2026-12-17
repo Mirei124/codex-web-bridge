@@ -1,39 +1,73 @@
 import { useWorkbenchClients } from "./clients-context";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchShell } from "./use-workbench-shell";
 import { primaryDock } from "./layout/primary-dock";
 import { ConversationDockView } from "./layout/conversation-dock-view";
 import { PrimaryConversationPane } from "./conversation-route";
+import { pendingConversationIds } from "./navigation/conversation-status";
+import type { WorkbenchSurface } from "./layout/conversation-dock";
 import { PrimaryWorkspacePane } from "./features/workspace/primary-dock-pane";
-export function PrimaryDock({ shell, bridge }: { shell: WorkbenchShell; bridge: DesktopBridge }) {
-  const instanceId = shell.desktop.instanceId;
-  return instanceId ? (
-    <PrimaryDockSession key={instanceId} shell={shell} bridge={bridge} instanceId={instanceId} />
-  ) : null;
-}
-function PrimaryDockSession({
-  shell,
-  bridge,
-  instanceId,
-}: {
+type PrimaryDockProps = {
   shell: WorkbenchShell;
   bridge: DesktopBridge;
-  instanceId: string;
-}) {
+  renderSurface?(
+    surface: WorkbenchSurface,
+    active: boolean,
+    detached: boolean,
+    rename: (title: string, entity?: string) => void,
+    tabId: string,
+  ): ReactNode;
+};
+export function PrimaryDock(props: PrimaryDockProps) {
+  const instanceId = props.shell.desktop.instanceId;
+  return instanceId ? <PrimaryDockSession key={instanceId} {...props} instanceId={instanceId} /> : null;
+}
+function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: PrimaryDockProps & { instanceId: string }) {
   const { quickClient } = useWorkbenchClients();
   const [dock] = useState(() => primaryDock(bridge, instanceId));
+  const route = shell.route;
+  const group =
+    route.kind === "groups" ? shell.groupsState.groups.find((item) => item.id === route.groupId) : undefined;
+  const surface: WorkbenchSurface | undefined = !renderSurface
+    ? undefined
+    : route.kind === "groups"
+      ? { kind: "groups", entity: route.groupId, title: group?.name ?? "群聊" }
+      : route.kind === "knowledge"
+        ? {
+            kind: "knowledge",
+            entity: "documentId" in route ? route.documentId : undefined,
+            title: "documentId" in route ? (route.documentId?.split("/").at(-1) ?? "知识库") : "知识库",
+          }
+        : route.kind === "browser"
+          ? { kind: "browser", title: "浏览器" }
+          : undefined;
   return (
     <ConversationDockView
       dock={dock}
       layoutOwner={shell.desktop.layoutOwner ? JSON.stringify(["primary", shell.desktop.layoutOwner]) : undefined}
       restoreReady={shell.ready && !!shell.snapshot}
-      visible={shell.mode === "conversation"}
+      visible={
+        shell.mode === "conversation" ||
+        (!!surface && (surface.kind !== "browser" || shell.desktop.browserControl !== "native"))
+      }
+      requestedSurface={surface}
+      onSelectSurface={(next) => {
+        if (next.kind === "groups") void shell.navigate({ kind: "groups", groupId: next.entity });
+        else if (next.kind === "knowledge") void shell.navigate({ kind: "knowledge", documentId: next.entity });
+        else void shell.navigate({ kind: "browser" });
+      }}
+      renderSurface={renderSurface}
       dark={shell.dark}
       conversations={shell.desktop.instanceId === instanceId ? (shell.snapshot?.conversations ?? []) : []}
       navigationToken={shell.route}
       requestedConversationId={shell.route.kind === "conversation" ? shell.route.conversationId : undefined}
       selectedConversationId={shell.conversation?.id}
+      pendingConversationIds={pendingConversationIds(
+        shell.snapshot?.pending ?? [],
+        shell.snapshot?.executions ?? [],
+        shell.snapshot?.browserTakeoverRequests,
+      )}
       onEmpty={() => shell.navigate({ kind: "welcome" })}
       onSelect={(conversationId) => shell.navigate({ kind: "conversation", conversationId })}
       draftCount={{

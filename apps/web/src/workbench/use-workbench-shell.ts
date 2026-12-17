@@ -205,8 +205,8 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const openConversation = (value: Conversation) => {
     navigate({ kind: "conversation", conversationId: value.id });
   };
-  const beginConversation = (forProject = false) => {
-    const currentProject = forProject ? project : undefined;
+  const beginConversation = (forProject = false, selected = project) => {
+    const currentProject = forProject ? selected : undefined;
     if (currentProject?.archived) {
       const prior = quickState.drafts.get(`project:${currentProject.id}`);
       if (prior && !prior.receipt)
@@ -228,7 +228,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     if (currentProject) navigate({ kind: "project-conversation", projectId: currentProject.id, agentId: candidate });
     else navigate({ kind: "create-conversation", agentId: candidate });
   };
-  const beginProjectConversation = () => beginConversation(true);
+  const beginProjectConversation = (target = project) => beginConversation(true, target);
   const beginDirectoryConversation = (source: Conversation, cwd: string) => {
     const draftId = quickClient.beginInDirectory(source, cwd);
     navigate({ kind: "directory-conversation", draftId });

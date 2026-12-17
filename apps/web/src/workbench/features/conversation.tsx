@@ -120,6 +120,7 @@ export function ConversationView({
   };
 }) {
   const fieldId = useId();
+  const [traceFocus, setTraceFocus] = useState<string>();
   const [tab, setTab] = useState<"messages" | "traces">("messages");
   const composer = useRef<HTMLTextAreaElement>(null);
   const { state: traceState, client: traceClient } = useConversationTraces(traceSource, conversation.id, traceReady);
@@ -277,7 +278,10 @@ export function ConversationView({
             id={`${fieldId}-${value}-tab`}
             aria-selected={tab === value}
             tabIndex={tab === value ? 0 : -1}
-            onClick={() => setTab(value)}
+            onClick={() => {
+              setTraceFocus(undefined);
+              setTab(value);
+            }}
             onKeyDown={(event) => {
               if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
               event.preventDefault();
@@ -289,6 +293,7 @@ export function ConversationView({
                     : value === "messages"
                       ? "traces"
                       : "messages";
+              setTraceFocus(undefined);
               setTab(next);
               document.getElementById(`${fieldId}-${next}-tab`)?.focus();
             }}
@@ -307,6 +312,7 @@ export function ConversationView({
             pending={pending}
             steering={steering}
             title={conversation.titleGeneration}
+            focusedEvent={traceFocus}
             refresh={() => void traceClient?.refresh()}
             more={() => void traceClient?.loadMore()}
           />
@@ -330,6 +336,10 @@ export function ConversationView({
             : undefined
         }
         quote={quote}
+        onTrace={(key) => {
+          setTraceFocus(key);
+          setTab("traces");
+        }}
       >
         {traceState.error && (
           <p className="form-error" role="alert">

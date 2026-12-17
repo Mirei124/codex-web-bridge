@@ -1,12 +1,14 @@
 # 网页操作与人工接管
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`
+> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`
 >
 > 历史记录：[embedded-browser.md](../archive/implementation/embedded-browser.md)
 
 ## 职责与行为
+
+浏览器状态页可以出现在标签中。原生网页仍由同机 Electron 主窗口呈现，独立窗口提供回到主窗口的入口。Dashboard 不会通过移动或恢复标签获得网页控制权。
 
 执行服务管理每个 Agent 的租约、操作和续行记录。同机 Electron 提供实际浏览器与登录状态；独立主服务通过私有本地绑定登记宿主。Dashboard 和远端客户端可看状态。
 

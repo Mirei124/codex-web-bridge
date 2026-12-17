@@ -24,10 +24,14 @@ export function KnowledgePage({
   headingLevel = 1,
   pinTargets,
   referenceTargets,
+  onOpenDocument,
+  onDocumentTitle,
 }: {
   deviceLabel?: string;
   pinTargets?: KnowledgePinTargets;
   referenceTargets?: KnowledgeReferenceTargets;
+  onOpenDocument?(id: string): void;
+  onDocumentTitle?(title: string, entity?: string): void;
   headingLevel?: 1 | 2;
   client: KnowledgeClient;
   ready: boolean;
@@ -49,6 +53,15 @@ export function KnowledgePage({
     };
   }, [client, ready]);
   const draft = state.selectedId ? state.drafts.get(state.selectedId) : undefined;
+  const documentTitle =
+    draft?.base?.title ?? state.listing?.documents.find((doc) => doc.id === state.selectedId)?.title;
+  useEffect(() => {
+    if (ready)
+      onDocumentTitle?.(
+        documentTitle || (state.selectedId ? "新文档" : "知识库"),
+        documentTitle ? state.selectedId : undefined,
+      );
+  }, [documentTitle, onDocumentTitle, ready, state.selectedId]);
   const pendingDrafts = [...state.drafts.values()].filter(
     (item) =>
       !state.query &&
@@ -159,7 +172,7 @@ export function KnowledgePage({
                 <Button
                   type="button"
                   variant={state.selectedId === item.id ? "secondary" : "ghost"}
-                  onClick={() => client.select(item.id)}
+                  onClick={() => (onOpenDocument ? onOpenDocument(item.id) : client.select(item.id))}
                 >
                   {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
                 </Button>
@@ -173,7 +186,15 @@ export function KnowledgePage({
                   <button
                     type="button"
                     className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
-                    onClick={() => client.select(document.id, state.query || undefined)}
+                    onClick={() => {
+                      client.select(document.id, state.query || undefined);
+                    }}
+                    onAuxClick={(event) => {
+                      if (event.button === 1 && onOpenDocument) {
+                        event.preventDefault();
+                        onOpenDocument(document.id);
+                      }
+                    }}
                   >
                     <strong>{document.title}</strong>
                     {dirty && <span className="knowledge-unsaved">未保存</span>}
@@ -550,8 +571,18 @@ function KnowledgeEditor({
 /** Production entry; the underlying view remains independently testable. */
 export function ConnectedKnowledgePage({
   instanceId,
+  documentId,
+  tabId,
   ...props
-}: Omit<import("react").ComponentProps<typeof KnowledgePage>, "client"> & { instanceId?: string }) {
+}: Omit<import("react").ComponentProps<typeof KnowledgePage>, "client"> & {
+  instanceId?: string;
+  documentId?: string;
+  tabId?: string;
+}) {
   const clients = useWorkbenchClients();
-  return <KnowledgePage key={instanceId} {...props} client={clients.primaryKnowledge(instanceId)} />;
+  const client = clients.primaryKnowledge(instanceId, tabId);
+  useEffect(() => {
+    if (props.ready && documentId && client.getState().selectedId !== documentId) client.select(documentId);
+  }, [client, documentId, props.ready]);
+  return <KnowledgePage key={JSON.stringify([instanceId, tabId])} {...props} client={client} />;
 }

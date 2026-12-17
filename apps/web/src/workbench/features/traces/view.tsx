@@ -38,6 +38,7 @@ export function TraceTimeline({
   pending,
   title,
   steering = [],
+  focusedEvent,
   refresh,
   more,
 }: {
@@ -48,6 +49,7 @@ export function TraceTimeline({
   pending: StoredPendingRequest[];
   title?: ConversationTitleGeneration;
   steering?: readonly StoredSteering[];
+  focusedEvent?: string;
   refresh(): void;
   more(): void;
 }) {
@@ -77,7 +79,13 @@ export function TraceTimeline({
       {state.availability === "unavailable" && <p>公开轨迹暂不可用。</p>}
       {outstanding > 0 && <p role="status">有 {outstanding} 个授权或提问待处理，可在会话工作区查看。</p>}
       {!executions.length && <p>发送第一条消息后，这里展示各轮公开轨迹。</p>}
-      <TraceWaterfall executions={executions} items={state.items.map(({ item }) => item)} />
+      <TraceWaterfall
+        executions={executions}
+        items={state.items.map(({ item }) => item)}
+        pending={pending}
+        steering={steering}
+        focusedEvent={focusedEvent}
+      />
       <div>
         {executions.map((execution) => {
           const items = state.items

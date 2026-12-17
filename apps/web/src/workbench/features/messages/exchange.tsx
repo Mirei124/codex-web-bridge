@@ -21,6 +21,7 @@ export function ConversationExchange({
   round,
   steering,
   quote,
+  onTrace,
   readImage,
   previewAddresses,
   readKnowledge,
@@ -30,6 +31,7 @@ export function ConversationExchange({
   round: number;
   steering: readonly StoredSteering[];
   quote(text: string): void;
+  onTrace?(key: string): void;
   readImage?: ReadConversationImage;
   previewAddresses?: PreviewAddressSource;
   readKnowledge?: ReadKnowledgeReference;
@@ -66,7 +68,18 @@ export function ConversationExchange({
             查看该次计划运行
           </Button>
         )}
-        <div className="conversation-message-text">{continuation ? "人工接管已完成，继续原任务" : execution.input}</div>
+        {continuation ? (
+          <div className="conversation-message-text">人工接管已完成，继续原任务</div>
+        ) : (
+          <MessageActions
+            text={execution.input}
+            label={`${label}用户消息`}
+            quote={quote}
+            trace={onTrace ? () => onTrace(execution.id + ":input") : undefined}
+          >
+            {execution.input}
+          </MessageActions>
+        )}
         <HistoricalImages execution={execution} read={readImage} />
         {!!execution.knowledgeReferences?.length && (
           <HistoricalKnowledgeReferences paths={execution.knowledgeReferences} read={readKnowledge} />
@@ -85,7 +98,6 @@ export function ConversationExchange({
               从历史取回图片消息
             </Button>
           )}
-        {!execution.origin && <MessageActions text={execution.input} label={`${label}用户消息`} quote={quote} />}
       </div>
       {showAssistant && (
         <div
@@ -94,15 +106,19 @@ export function ConversationExchange({
           aria-label={`${label}助手消息`}
         >
           {execution.output && (
-            <div className="conversation-message-text">
+            <MessageActions
+              text={execution.output}
+              label={`${label}助手消息`}
+              quote={quote}
+              trace={onTrace ? () => onTrace(execution.id + ":output") : undefined}
+            >
               {execution.output}
               <span className="conversation-reply-end" aria-hidden />
-            </div>
+            </MessageActions>
           )}
           {execution.output && previewAddresses && execution.status !== "running" && (
             <ReplyPreviewAddresses text={execution.output} source={previewAddresses} />
           )}
-          {execution.output && <MessageActions text={execution.output} label={`${label}助手消息`} quote={quote} />}
           {execution.status !== "completed" && (
             <p
               className={`conversation-execution-notice execution-${execution.status}`}
@@ -124,8 +140,14 @@ export function ConversationExchange({
               aria-label={`${label}追加消息`}
               key={item.id}
             >
-              <div className="conversation-message-text">{item.input}</div>
-              <MessageActions text={item.input} label={`${label}追加消息`} quote={quote} />
+              <MessageActions
+                text={item.input}
+                label={`${label}追加消息`}
+                quote={quote}
+                trace={onTrace ? () => onTrace(`${execution.id}:steering:${item.id}`) : undefined}
+              >
+                {item.input}
+              </MessageActions>
               <p
                 className="conversation-execution-notice"
                 role={item.state === "unknown" || item.state === "rejected" ? "alert" : "status"}

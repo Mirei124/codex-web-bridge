@@ -254,7 +254,8 @@ it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into 
   expect(within(alphaRegion()).getByText("New while reading")).toBeInTheDocument();
   expect(round().getBoundingClientRect().top).toBe(-6);
 
-  fireEvent.click(within(round()).getByRole("button", { name: "引用第50轮助手消息" }));
+  fireEvent.contextMenu(within(round()).getByLabelText("第50轮助手消息", { selector: ".conversation-message-text" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "引用第50轮助手消息" }));
   expect(alphaView.getByRole("textbox", { name: "消息" })).toHaveValue("> Answer 50\n\n");
   const betaView = within(screen.getByRole("heading", { name: "Beta" }).closest<HTMLElement>(".conversation-view")!);
   expect(betaView.getByRole("textbox", { name: "消息" })).toHaveValue("");

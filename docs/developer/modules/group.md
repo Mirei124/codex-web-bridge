@@ -1,12 +1,14 @@
 # 群聊与成员通信
 
-> 状态：现行 | 最后核对：2026-12-11
+> 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`
+> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
 ## 职责与行为
+
+一个群聊标签对应一个群标识，打开具体群时显示群名。关闭标签只改变视图，不删除群聊或撤回已派发的任务。
 
 主 Server 协调成员、公开消息、投递与回执；每个成员使用群内专属会话。运行前补上自上次消费以来可见的群消息。离群后再入群按新成员身份处理，显示名变化不改变原成员身份。
 

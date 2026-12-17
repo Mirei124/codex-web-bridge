@@ -8,12 +8,27 @@ import {
   type IJsonRect,
   type IJsonRowNode,
 } from "flexlayout-react";
-import type { Conversation } from "@cwb/runtime-core";
+import { isKnowledgeDocumentId, type Conversation } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { dockGroups } from "./dock-model";
-import type { ConversationDockModel, DockPanel } from "./conversation-dock";
+import type { ConversationDockModel, DockPanel, WorkbenchSurface } from "./conversation-dock";
 
-type SavedPanel = Pick<DockPanel, "kind" | "conversationId" | "filePath"> & { agentId: string };
+type SavedSurface = { surface: WorkbenchSurface["kind"]; entity?: string };
+type SavedPanel = (Pick<DockPanel, "kind" | "conversationId" | "filePath"> & { agentId: string }) | SavedSurface;
+const surfaceTitles = { groups: "群聊", knowledge: "知识库", browser: "浏览器" };
+function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefined {
+  const { surface: kind, entity } = value;
+  if (kind !== "groups" && kind !== "knowledge" && kind !== "browser") return;
+  if (
+    entity !== undefined &&
+    (typeof entity !== "string" ||
+      (kind === "groups"
+        ? !/^[A-Za-z0-9_-]{1,100}$/.test(entity)
+        : kind !== "knowledge" || !isKnowledgeDocumentId(entity)))
+  )
+    return;
+  return { kind, entity, title: surfaceTitles[kind] };
+}
 type SavedGroup = { panels: SavedPanel[]; weight: number; selected: number };
 type SavedTree = number | { weight: number; children: SavedTree[] };
 type SavedWindow = { groups: SavedGroup[]; tree?: SavedTree; rect?: IJsonRect };
@@ -118,7 +133,9 @@ export function saveConversationDock(
       groups: groups.map((group) => ({
         weight: group.getWeight(),
         selected: group.getSelected(),
-        panels: group.getTabNodes().flatMap((node) => {
+        panels: group.getTabNodes().flatMap<SavedPanel>((node) => {
+          const surface = dock.surfaces.get(node.getId());
+          if (surface) return [{ surface: surface.kind, entity: surface.entity }];
           const panel = dock.panels.get(node.getId());
           if (!panel) return [];
           const { kind, conversationId, filePath } = panel;
@@ -163,9 +180,19 @@ export function restoreConversationDock(
       if (!record(group) || !Array.isArray(group.panels)) return undefined;
       const candidates = group.panels.slice(0, 64);
       const panels = candidates.flatMap((value, position) => {
+        if (count >= 64 || !record(value)) return [];
+        if (value.surface !== undefined) {
+          const surface = readSurface(value);
+          if (!surface) return [];
+          const identity = JSON.stringify([surface.kind, surface.entity]);
+          if (seen.has(identity)) return [];
+          seen.add(identity);
+          count++;
+          const id = "surface-" + randomId();
+          dock.surfaces.set(id, surface);
+          return [{ position, node: { id, type: "tab", name: surface.title, component: "surface" } }];
+        }
         if (
-          count >= 64 ||
-          !record(value) ||
           typeof value.conversationId !== "string" ||
           typeof value.kind !== "string" ||
           !supportedKinds.has(value.kind) ||
@@ -227,5 +254,5 @@ export function restoreConversationDock(
   dock.restoreModel(json);
   const selected = dock.model.getActiveTabset() ?? dock.model.getFirstTabSet();
   const panel = selected?.getSelectedNode();
-  return panel instanceof TabNode ? dock.panels.get(panel.getId()) : undefined;
+  if (panel instanceof TabNode) return dock.panels.get(panel.getId()) ?? dock.surfaces.get(panel.getId());
 }

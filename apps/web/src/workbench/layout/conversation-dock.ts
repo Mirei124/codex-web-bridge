@@ -10,12 +10,18 @@ export interface DockPanel {
   kind: DockPanelKind;
   filePath?: string;
 }
+export type WorkbenchSurface = {
+  kind: "groups" | "knowledge" | "browser";
+  entity?: string;
+  title: string;
+};
 const labels = { conversation: "会话", files: "文件", git: "Git", history: "历史", activity: "活动" };
 /** Bridge-instance-owned tabs. Relative file paths stay in the private registry. */
 export class ConversationDockModel {
   readonly identity = randomId();
   readonly nativeWindows = Boolean(globalThis.window?.cwbDockWindows);
   readonly panels = new Map<string, DockPanel>();
+  readonly surfaces = new Map<string, WorkbenchSurface>();
   private ids = new Map<string, string>();
   panelId(conversationId: string, kind: DockPanelKind, filePath?: string) {
     const key = JSON.stringify([kind, conversationId, filePath]);
@@ -56,6 +62,32 @@ export class ConversationDockModel {
       (this.nativeWindows && action.type === Actions.POPOUT_TAB && action.data.type === "window") ||
       allowWorkspaceDockAction(this.model, action, "four-way")
     );
+  }
+  showSurface(surface: WorkbenchSurface) {
+    const previous = [...this.surfaces.entries()].find(
+      ([, entry]) => entry.kind === surface.kind && entry.entity === surface.entity,
+    );
+    const id = previous?.[0] ?? "surface-" + randomId();
+    const node = this.model.getNodeById(id);
+    if (node instanceof TabNode) {
+      if (node.getName() !== surface.title && surface.entity) this.model.doAction(Actions.renameTab(id, surface.title));
+      this.model.doAction(Actions.selectTab(id));
+      if (node.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(node.getLayoutId());
+      return;
+    }
+    const active = this.model.getActiveTabset() ?? this.model.getFirstTabSet();
+    const target = active ?? this.model.getRootRow();
+    if (!target) return;
+    const selected = active?.getSelectedNode();
+    const current = selected ? this.surfaces.get(selected.getId()) : undefined;
+    this.surfaces.set(id, surface);
+    this.model.doAction(
+      Actions.addTab({ id, name: surface.title, component: "surface" }, target.getId(), DockLocation.CENTER, -1, true),
+    );
+    if (selected && current?.kind === "groups" && !current.entity && surface.kind === "groups" && surface.entity) {
+      this.surfaces.delete(selected.getId());
+      this.model.doAction(Actions.deleteTab(selected.getId()));
+    }
   }
   open(conversationId: string, kind: DockPanelKind, title?: string, filePath?: string) {
     if (!this.model.getRootRow()?.getChildren().length && !this.nativeWindows) {

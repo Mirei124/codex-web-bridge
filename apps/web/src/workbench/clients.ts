@@ -58,8 +58,9 @@ export class WorkbenchClients {
     this.browserClient = new BrowserClient(bridge);
     this.chromeClient = new ChromeLayoutClient(bridge, this.browserClient);
   }
-  primaryKnowledge(instanceId?: string) {
-    const existing = this.knowledgeSources.get(instanceId);
+  primaryKnowledge(instanceId?: string, tabId?: string) {
+    const key = tabId ? JSON.stringify([instanceId, tabId]) : instanceId;
+    const existing = this.knowledgeSources.get(key);
     if (existing) return existing;
     const bridge = this.bridge;
     const current = <T>(work: () => Promise<T>) => {
@@ -74,7 +75,7 @@ export class WorkbenchClients {
       saveKnowledgeDocument: (input) => current(() => bridge.saveKnowledgeDocument(input)),
       pinKnowledgeDocument: (input) => current(() => bridge.pinKnowledgeDocument(input)),
     });
-    this.knowledgeSources.set(instanceId, scoped);
+    this.knowledgeSources.set(key, scoped);
     return scoped;
   }
 }

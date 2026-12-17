@@ -39,3 +39,24 @@
   color: var(--foreground);
   background: transparent;
 }
+
+.project-nav-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  align-items: center;
+}
+.project-nav-menu {
+  width: 30px;
+  height: 28px;
+  opacity: 0;
+}
+.project-nav-row:hover .project-nav-menu,
+.project-nav-row:focus-within .project-nav-menu,
+.project-nav-menu[data-state="open"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .project-nav-menu {
+    opacity: 1;
+  }
+}

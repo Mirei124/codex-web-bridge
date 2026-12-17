@@ -69,3 +69,23 @@ it("does not remember an old primary route as the new primary workspace even wit
   await waitFor(() => expect(window.location.hash).toBe("#/welcome"));
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 });
+
+it("returns to the adjacent conversation after closing the selected knowledge tab", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const f = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Agent", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/fixture", title: "Adjacent conversation" }],
+  });
+  render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Adjacent conversation" }));
+  const composer = await screen.findByRole("textbox", { name: "消息" });
+  fireEvent.change(composer, { target: { value: "保留草稿" } });
+  fireEvent.click(screen.getByRole("button", { name: "知识库" }));
+  const tab = await screen.findByRole("tab", { name: /知识库/ });
+  const close = tab.querySelector<HTMLElement>(".flexlayout__tab_button_trailing");
+  expect(close).not.toBeNull();
+  fireEvent.click(close!);
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("保留草稿"));
+  expect(window.location.hash).toContain("conversationId=c");
+});

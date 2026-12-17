@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { ConversationExchange } from "./exchange";
 afterEach(cleanup);
@@ -14,25 +14,24 @@ const execution: StoredExecution = {
   effectivePreferences: { preferencesRevision: 1, model: "historical/model", reasoningEffort: "high" },
   resolvedReasoningEffort: "high",
 };
-it("places only icon actions after each exact multiline message body and quotes without changing text", () => {
+it("keeps precise multiline text and offers quoting from the message context menu", async () => {
   const quote = vi.fn();
   render(<ConversationExchange execution={execution} round={0} steering={[]} quote={quote} />);
   const user = screen.getByRole("group", { name: "第1轮用户消息" }),
     assistant = screen.getByRole("group", { name: "第1轮助手消息" });
-  for (const [group, text, role] of [
-    [user, execution.input, "用户"],
-    [assistant, execution.output!, "助手"],
+  for (const [group, text] of [
+    [user, execution.input],
+    [assistant, execution.output!],
   ] as const) {
     const body = group.querySelector(".conversation-message-text")!;
     expect(body.textContent).toBe(text);
-    const actions = within(group).getByRole("group", { name: `第1轮${role}消息操作` });
-    expect(body.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(actions).getAllByRole("button")).toHaveLength(2);
+    expect(body).toHaveAttribute("tabindex", "0");
   }
   expect(screen.queryByText("historical/model")).toBeNull();
   expect(screen.queryByText("high")).toBeNull();
   expect(screen.queryByText("已完成")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "引用第1轮助手消息" }));
+  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "引用第1轮助手消息" }));
   expect(quote).toHaveBeenCalledWith(execution.output);
 });
 it.each(["queued", "running", "retrying", "failed", "unknown", "paused", "cancelled"] as const)(

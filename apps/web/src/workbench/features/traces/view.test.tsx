@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationTraceQuery, TracePage, RuntimeTraceItem } from "@cwb/runtime-core";
 import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
@@ -88,6 +88,19 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus();
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
+  const waterfall = within(screen.getByRole("region", { name: "公开事件时间线" }));
+  const userEvent = waterfall.getByRole("button", { name: "第 1 轮 用户输入" });
+  const commandEvent = waterfall.getByRole("button", { name: "第 1 轮 Command" });
+  const outputEvent = waterfall.getByRole("button", { name: "第 1 轮 助手回复" });
+  expect(userEvent.compareDocumentPosition(commandEvent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(commandEvent.compareDocumentPosition(outputEvent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(outputEvent).toHaveTextContent("时间未记录");
+  fireEvent.click(waterfall.getByRole("button", { name: "定位第 1 轮 Command" }));
+  expect(commandEvent).toHaveFocus();
+  expect(
+    within(waterfall.getByRole("complementary", { name: "事件详情" })).getByText("printf hello"),
+  ).toBeInTheDocument();
+  fireEvent.click(waterfall.getByRole("button", { name: "关闭详情" }));
   const round = screen.getByRole("button", { name: /用户原文/ });
   expect(round).toHaveAttribute("aria-expanded", "false");
   fireEvent.keyDown(round, { key: "Enter", keyCode: 13 });
@@ -145,13 +158,21 @@ it("quotes original text into the existing draft without sending and reports cli
     />,
   );
   fireEvent.change(screen.getByLabelText("消息"), { target: { value: "已有草稿" } });
-  fireEvent.click(screen.getByRole("button", { name: "引用第1轮助手消息" }));
+  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "引用第1轮助手消息" }));
   expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
   expect(screen.getByLabelText("消息")).toHaveFocus();
   expect(bridge.sendMessage).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "复制第1轮用户消息" }));
+  fireEvent.contextMenu(screen.getByLabelText("第1轮用户消息", { selector: ".conversation-message-text" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "复制第1轮用户消息" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith("用户原文"));
   expect(await screen.findByText("denied")).toBeInTheDocument();
+  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "定位到轨迹" }));
+  expect(screen.getByRole("button", { name: "第 1 轮 助手回复" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("complementary", { name: "事件详情" })).getByText("助手原文")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "对话" }));
+  expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
 });
 it("supports an explicit HTTP copy fallback and keeps focus, with clear failure when the fallback is unavailable", async () => {
   vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: undefined } }));

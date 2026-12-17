@@ -15,8 +15,9 @@ import {
 import type { Conversation } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { dockGroups } from "./dock-model";
-import type { ConversationDockModel, DockPanel, OpenDockPanel } from "./conversation-dock";
+import type { ConversationDockModel, DockPanel, OpenDockPanel, WorkbenchSurface } from "./conversation-dock";
 import { workspaceDockTranslation } from "../features/workspace/dock";
+import { ConversationStatusLabels, conversationStatus } from "../navigation/conversation-status";
 import "./conversation-dock.css";
 interface Props {
   dock: ConversationDockModel;
@@ -29,6 +30,16 @@ interface Props {
   navigationToken: unknown;
   requestedConversationId?: string;
   selectedConversationId?: string;
+  pendingConversationIds?: ReadonlySet<string>;
+  requestedSurface?: WorkbenchSurface;
+  onSelectSurface?(surface: WorkbenchSurface): void;
+  renderSurface?(
+    surface: WorkbenchSurface,
+    active: boolean,
+    detached: boolean,
+    rename: (title: string, entity?: string) => void,
+    tabId: string,
+  ): ReactNode;
   onSelect(conversationId: string): void;
   onEmpty?(): void;
   onCloseConversation(conversationId: string, detached?: boolean): void;
@@ -39,6 +50,8 @@ interface Presentation {
   visible: boolean;
   revision: number;
   render(panel: DockPanel, active: boolean): ReactNode;
+  renderSurface?: Props["renderSurface"];
+  identifySurface(node: TabNode, surface: WorkbenchSurface, title: string, entity?: string): void;
 }
 const PresentationContext = createContext<Presentation | undefined>(undefined);
 const kinds = ["files", "git", "history", "activity"] as const;
@@ -63,6 +76,7 @@ export function ConversationDockView(props: Props) {
       window.cwbDockWindows?.counts(dock.identity, 0, {});
     };
   }, [dock]);
+  const internalSurface = useRef<WorkbenchSurface>(undefined);
   const internalNavigation = useRef<string | undefined>(undefined);
   const programmatic = useRef(false);
   const handled = useRef<unknown>(Symbol("unhandled"));
@@ -86,9 +100,14 @@ export function ConversationDockView(props: Props) {
     if (restored.current || !dock.nativeWindows || !props.layoutOwner || !props.restoreReady) return;
     restored.current = true;
     const panel = restoreConversationDock(props.layoutOwner, dock, conversations);
-    if (panel && !requestedConversationId) {
-      internalNavigation.current = panel.conversationId;
-      props.onSelect(panel.conversationId);
+    if (panel && !requestedConversationId && !props.requestedSurface) {
+      if ("conversationId" in panel) {
+        internalNavigation.current = panel.conversationId;
+        props.onSelect(panel.conversationId);
+      } else {
+        internalSurface.current = panel;
+        props.onSelectSurface?.(panel);
+      }
     }
     setRevision((value) => value + 1);
   }, [dock, props.layoutOwner, props.restoreReady, conversations]);
@@ -96,6 +115,20 @@ export function ConversationDockView(props: Props) {
     if (handled.current === navigationToken) return;
     if (!requestedConversationId) {
       handled.current = navigationToken;
+      const surface = props.requestedSurface;
+      if (surface) {
+        if (internalSurface.current?.kind === surface.kind && internalSurface.current?.entity === surface.entity) {
+          internalSurface.current = undefined;
+          return;
+        }
+        programmatic.current = true;
+        try {
+          dock.showSurface(surface);
+        } finally {
+          programmatic.current = false;
+        }
+        setRevision((value) => value + 1);
+      }
       return;
     }
     if (!conversations.some((value) => value.id === requestedConversationId && !value.purpose)) return;
@@ -106,7 +139,19 @@ export function ConversationDockView(props: Props) {
     }
     internalNavigation.current = undefined;
     open(requestedConversationId, "conversation");
-  }, [navigationToken, requestedConversationId, conversations]);
+  }, [navigationToken, requestedConversationId, conversations, props.requestedSurface]);
+  const activeSurface = props.requestedSurface;
+  useEffect(() => {
+    if (!activeSurface || !activeSurface.entity || activeSurface.kind !== "groups") return;
+    const matches = [...dock.surfaces].filter(
+      ([, surface]) => surface.kind === "groups" && surface.entity === activeSurface.entity,
+    );
+    for (const [id] of matches) {
+      const node = dock.model.getNodeById(id);
+      if (node instanceof TabNode && node.getName() !== activeSurface.title)
+        dock.model.doAction(Actions.renameTab(id, activeSurface.title));
+    }
+  }, [dock, activeSurface?.kind, activeSurface?.entity, activeSurface?.title]);
   useEffect(() => {
     for (const panel of dock.panels.values()) {
       const conversation = conversations.find((value) => value.id === panel.conversationId);
@@ -133,8 +178,10 @@ export function ConversationDockView(props: Props) {
       return;
     const selected = dock.model.getActiveTabset()?.getSelectedNode();
     const panel = selected && dock.panels.get(selected.getId());
+    const surface = selected && dock.surfaces.get(selected.getId());
     const current = live.current;
     if (action.type === Actions.DELETE_TAB) {
+      dock.surfaces.delete(action.data.node);
       const closed = dock.panels.get(action.data.node);
       if (closed?.kind === "file") dock.panels.delete(closed.id);
       if (closed?.kind === "conversation")
@@ -144,9 +191,17 @@ export function ConversationDockView(props: Props) {
       dock.nativeWindows &&
       current.visible &&
       action.type === Actions.DELETE_TAB &&
-      ![...dock.panels.keys()].some((id) => dock.model.getNodeById(id) instanceof TabNode)
+      ![...dock.panels.keys(), ...dock.surfaces.keys()].some((id) => dock.model.getNodeById(id) instanceof TabNode)
     )
       current.onEmpty?.();
+    if (
+      current.visible &&
+      surface &&
+      (surface.kind !== current.requestedSurface?.kind || surface.entity !== current.requestedSurface?.entity)
+    ) {
+      internalSurface.current = surface;
+      current.onSelectSurface?.(surface);
+    }
     if (current.visible && panel && current.selectedConversationId !== panel.conversationId) {
       internalNavigation.current = panel.conversationId;
       current.onSelect(panel.conversationId);
@@ -164,6 +219,8 @@ export function ConversationDockView(props: Props) {
     dock.model.doAction(Actions.moveNode(node.getId(), target.getId(), DockLocation.CENTER, -1, true));
     const panel = dock.panels.get(node.getId());
     if (panel) live.current.onSelect(panel.conversationId);
+    const surface = dock.surfaces.get(node.getId());
+    if (surface) live.current.onSelectSurface?.(surface);
     window.cwbDockWindows?.focus(null);
   };
   const controls = (conversationId: string) => (
@@ -230,6 +287,23 @@ export function ConversationDockView(props: Props) {
         value={{
           visible,
           revision,
+          renderSurface: props.renderSurface,
+          identifySurface(node, surface, title, entity) {
+            if (entity && surface.entity !== entity) {
+              const existing = [...dock.surfaces].find(
+                ([id, other]) => id !== node.getId() && other.kind === surface.kind && other.entity === entity,
+              );
+              if (existing) {
+                dock.model.doAction(Actions.selectTab(existing[0]));
+                dock.model.doAction(Actions.deleteTab(node.getId()));
+                return;
+              }
+              dock.surfaces.set(node.getId(), { ...surface, title, entity });
+              if (dock.nativeWindows && props.layoutOwner) saveConversationDock(props.layoutOwner, dock, conversations);
+              setRevision((value) => value + 1);
+            }
+            if (node.getName() !== title) dock.model.doAction(Actions.renameTab(node.getId(), title));
+          },
           render: (panel, active) =>
             props.renderPanel(panel, active, controls(panel.conversationId), (kind, filePath) =>
               open(panel.conversationId, kind, filePath),
@@ -248,6 +322,25 @@ export function ConversationDockView(props: Props) {
                 ? ({ children, popoutDocument, layout }) => (
                     <PopoutDesignProvider target={popoutDocument} dark={dark}>
                       <div className="dock-popout-header">
+                        <details className="dock-popout-navigation">
+                          <summary>标签导航</summary>
+                          <nav aria-label="独立窗口标签">
+                            {windowTabs(layout).map((tab) => (
+                              <Button
+                                key={tab.getId()}
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={(event) => {
+                                  dock.model.doAction(Actions.selectTab(tab.getId()));
+                                  event.currentTarget.closest("details")?.removeAttribute("open");
+                                }}
+                              >
+                                {tab.getName()}
+                              </Button>
+                            ))}
+                          </nav>
+                        </details>
                         <Button
                           type="button"
                           variant="ghost"
@@ -262,28 +355,39 @@ export function ConversationDockView(props: Props) {
                   )
                 : undefined
             }
-            onRenderTab={
-              dock.nativeWindows
-                ? (node, values) => {
-                    values.content = <span data-cwb-tab={node.getId()}>{values.content}</span>;
-                    values.buttons.push(
-                      <button
-                        type="button"
-                        key="detach"
-                        className="dock-window-action"
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          transfer(node);
-                        }}
-                        aria-label={transferLabel(node)}
-                      >
-                        {node.getLayoutId() === Model.MAIN_LAYOUT_ID ? "↗" : "↙"}
-                      </button>,
-                    );
-                  }
-                : undefined
-            }
+            onRenderTab={(node, values) => {
+              const panel = dock.panels.get(node.getId());
+              const conversation =
+                panel?.kind === "conversation"
+                  ? conversations.find(({ id }) => id === panel.conversationId)
+                  : undefined;
+              values.content = (
+                <span className="dock-tab-label" data-cwb-tab={node.getId()}>
+                  <span>{values.content}</span>
+                  {conversation && (
+                    <ConversationStatusLabels
+                      {...conversationStatus(conversation, props.pendingConversationIds ?? new Set())}
+                    />
+                  )}
+                </span>
+              );
+              if (dock.nativeWindows)
+                values.buttons.push(
+                  <button
+                    type="button"
+                    key="detach"
+                    className="dock-window-action"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      transfer(node);
+                    }}
+                    aria-label={transferLabel(node)}
+                  >
+                    {node.getLayoutId() === Model.MAIN_LAYOUT_ID ? "↗" : "↙"}
+                  </button>,
+                );
+            }}
             onContextMenu={
               dock.nativeWindows
                 ? (node, event) => {
@@ -319,6 +423,7 @@ export function ConversationDockView(props: Props) {
                       const panel = dock.panels.get(node.getId());
                       if (panel?.kind === "conversation") live.current.onCloseConversation(panel.conversationId, true);
                       dock.panels.delete(node.getId());
+                      dock.surfaces.delete(node.getId());
                       dock.model.doAction(Actions.deleteTab(node.getId()));
                     }
                   }
@@ -370,6 +475,8 @@ export function ConversationDockView(props: Props) {
             onModelChange={changed}
             factory={(node) => {
               const panel = dock.panels.get(node.getId());
+              const surface = dock.surfaces.get(node.getId());
+              if (surface) return <SurfacePane node={node} surface={surface} />;
               return panel ? <DockPane node={node} panel={panel} /> : <p>标签目标不可用。</p>;
             }}
           />
@@ -388,6 +495,24 @@ function DockPane({ node, panel }: { node: TabNode; panel: DockPanel }) {
         (presentation.visible || node.getLayoutId() !== Model.MAIN_LAYOUT_ID) &&
           parent instanceof TabSetNode &&
           parent.getSelectedNode() === node,
+      )}
+    </DockWindowContext.Provider>
+  );
+}
+
+function SurfacePane({ node, surface }: { node: TabNode; surface: WorkbenchSurface }) {
+  const { visible, renderSurface, identifySurface } = useContext(PresentationContext)!;
+  const parent = node.getParent();
+  const detached = node.getLayoutId() !== Model.MAIN_LAYOUT_ID;
+  const active = (visible || detached) && parent instanceof TabSetNode && parent.getSelectedNode() === node;
+  return (
+    <DockWindowContext.Provider value={node.getLayoutId()}>
+      {renderSurface?.(
+        surface,
+        active,
+        detached,
+        (title, entity) => identifySurface(node, surface, title, entity),
+        node.getId(),
       )}
     </DockWindowContext.Provider>
   );

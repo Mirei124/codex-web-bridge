@@ -1,3 +1,4 @@
+import { isKnowledgeDocumentId } from "@cwb/runtime-core";
 /** URL state contains identifiers only. Drafts and transport capabilities belong to their clients. */
 export type NavigationContext = { agentId?: string; projectId?: string };
 export const plainKinds = [
@@ -19,6 +20,7 @@ export type WorkbenchRoute =
   | { kind: "project-editor"; projectId?: string; agentId?: string }
   | { kind: "create-conversation"; agentId?: string; projectId?: string }
   | { kind: "agent-configuration"; agentId: string; projectId?: string }
+  | ({ kind: "knowledge"; documentId?: string } & NavigationContext)
   | ({ kind: "groups"; groupId?: string } & NavigationContext)
   | ({ kind: "browser"; browserAgentId?: string } & NavigationContext)
   | ({
@@ -47,6 +49,7 @@ const fields = [
   "remoteInstanceId",
   "remoteCronRunId",
   "browserAgentId",
+  "documentId",
 ] as const;
 const identifier = (value: string) => value.length > 0 && value.length <= 512 && !/[\u0000-\u0020\u007f]/u.test(value);
 export function routeToHash(route: WorkbenchRoute): string {
@@ -91,10 +94,17 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
             ? ["agentId", "projectId", "browserAgentId"]
             : kind === "groups"
               ? ["agentId", "projectId", "groupId"]
-              : ["agentId", "projectId"];
+              : kind === "knowledge"
+                ? ["agentId", "projectId", "documentId"]
+                : ["agentId", "projectId"];
   const values: Record<string, string> = {};
   for (const [key, value] of params) {
-    if (!allowed.includes(key) || key in values || !identifier(value)) return undefined;
+    if (
+      !allowed.includes(key) ||
+      key in values ||
+      !(key === "documentId" ? isKnowledgeDocumentId(value) : identifier(value))
+    )
+      return undefined;
     values[key] = value;
   }
   if (kind === "authorizations") return { kind: "welcome" };

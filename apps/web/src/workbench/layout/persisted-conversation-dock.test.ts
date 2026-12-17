@@ -103,3 +103,22 @@ it("restores three panes with the same horizontal and vertical nesting", () => {
   expect(stack?.type).toBe("row");
   expect(stack?.children).toHaveLength(2);
 });
+
+it("restores selected authenticated presentation targets alongside existing conversation tabs", () => {
+  const source = new ConversationDockModel();
+  source.open("a", "conversation", "A");
+  source.showSurface({ kind: "groups", entity: "example-group", title: "示例群" });
+  source.showSurface({ kind: "knowledge", entity: "发布/本周 计划.md", title: "示例文档" });
+  saveConversationDock("owned", source, conversations);
+
+  const restored = new ConversationDockModel();
+  expect(restoreConversationDock("owned", restored, conversations)).toMatchObject({
+    kind: "knowledge",
+    entity: "发布/本周 计划.md",
+  });
+  expect(restored.panels.size).toBe(1);
+  expect([...restored.surfaces.values()]).toEqual([
+    { kind: "groups", entity: "example-group", title: "群聊" },
+    { kind: "knowledge", entity: "发布/本周 计划.md", title: "知识库" },
+  ]);
+});

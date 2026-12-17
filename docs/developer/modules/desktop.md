@@ -2,16 +2,18 @@
 
 > 状态：现行 | 最后核对：2026-12-17
 >
-> 对应代码：`apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
 ## 职责与行为
 
+主工作区复用同一套标签模型呈现会话、群聊、知识库和浏览器状态。管理页仍可独立打开。面板所属服务实例发生变化时重建主工作区。标签节点使用不含资料路径的独立标识，避免把业务标识当成 DOM 选择器。
+
 主进程拥有窗口、浏览器视图、选择框和系统通知。会话工作台与其他页面共享 React 界面；工作区标签可以分栏和独立成窗。原生网页和工作台渲染器分别管理，呈现前必须验证窗口与来源。
 
 主窗口和独立窗口使用 FlexLayout。Electron 按主服务和执行设备隔离保存布局。
-`cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。Dashboard 不读取桌面布局。
+`cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。群聊和文档等标签保存类型和实体标识，恢复时校验标识并重新请求内容。独立窗口通过「标签导航」选择当前窗口的标签。Dashboard 不读取桌面布局。
 
 主题通过客户端本地的 `cwb-workbench-theme` 保存，支持 `light`、`dark` 和 `system`。跟随系统时监听颜色偏好变化。独立窗口使用自己的文档根元素及弹层容器。
 

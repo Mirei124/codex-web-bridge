@@ -164,3 +164,24 @@
     min-height: 110px;
   }
 }
+
+.dock-tab-label,
+.dock-popout-navigation nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-tab-label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-popout-navigation {
+  margin-inline-end: auto;
+}
+.dock-popout-navigation nav {
+  flex-wrap: wrap;
+}
+.dock-popout-navigation summary {
+  cursor: pointer;
+}

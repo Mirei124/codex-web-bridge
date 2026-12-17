@@ -2,8 +2,14 @@ import { ConversationStatusLabels, conversationStatus, pendingConversationIds } 
 import { ConversationIntentArchives } from "./features/conversation/intent-status";
 import { useId, useSyncExternalStore } from "react";
 import { Button } from "./components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
-import { Layers, MessageSquare, Search } from "lucide-react";
+import { Ellipsis, Layers, MessageSquare, Search } from "lucide-react";
 import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterDialog } from "./navigation/filter-dialog";
@@ -34,6 +40,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     conversations,
     openConversation,
     beginConversation,
+    beginProjectConversation,
     desktop,
     snapshot,
     ready,
@@ -168,7 +175,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                 <h3>{group.name === undefined ? "无分组标签" : `分组：${group.name}`}</h3>
                 <ul>
                   {group.projects.map((value) => (
-                    <li key={value.id}>
+                    <li key={value.id} className="project-nav-row">
                       <Button
                         type="button"
 
@@ -180,6 +187,52 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                         {value.name}
                         {value.archived && <small>已归档</small>}
                       </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="project-nav-menu"
+                            aria-label={`${value.name}更多操作`}
+                          >
+                            <Ellipsis aria-hidden />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            disabled={!ready || value.archived}
+                            onSelect={() => beginProjectConversation(value)}
+                          >
+                            新建会话
+                          </DropdownMenuItem>
+                          {["项目设置", "重命名"].map((label) => (
+                            <DropdownMenuItem
+                              key={label}
+                              disabled={!ready}
+                              onSelect={() => {
+                                setProjectDraftKey(projectClient.editDraft(value));
+                                navigate({ kind: "project-editor", projectId: value.id, agentId: selectedAgent });
+                              }}
+                            >
+                              {label}
+                            </DropdownMenuItem>
+                          ))}
+                          <DropdownMenuItem
+                            disabled={
+                              !ready ||
+                              projectState.drafts.get(`archive:${value.id}`)?.busy ||
+                              !!projectState.drafts.get(`archive:${value.id}`)?.pending
+                            }
+                            onSelect={() => {
+                              navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
+                              void projectClient.archive(value);
+                            }}
+                          >
+                            {value.archived ? "恢复项目" : "归档"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </li>
                   ))}
                 </ul>

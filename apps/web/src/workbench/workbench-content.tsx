@@ -1,3 +1,7 @@
+import { ConnectedKnowledgePage as KnowledgePage } from "./features/knowledge-page";
+import { ConnectedGroupsPage as GroupsPage } from "./features/groups-page";
+import { ConnectedBrowserPage as BrowserPage } from "./features/browser/page";
+import type { WorkbenchSurface } from "./layout/conversation-dock";
 import { CronSourceNavigation } from "./features/cron/source";
 import { PendingCenterButton, usePendingCenter } from "./features/pending/center";
 import { hasLocalPrimaryServer } from "@cwb/desktop-contracts";
@@ -42,10 +46,6 @@ const AgentConfiguration = routePage(async () => {
   const module = await import("./features/agent-configuration");
   return { default: module.ConnectedAgentConfiguration };
 });
-const BrowserPage = routePage(async () => {
-  const module = await import("./features/browser/page");
-  return { default: module.ConnectedBrowserPage };
-});
 const CreateAgent = routePage(async () => {
   const module = await import("./features/create-forms");
   return { default: module.ConnectedCreateAgent };
@@ -65,14 +65,6 @@ const EngineBinding = routePage(async () => {
 const EngineConfigurations = routePage(async () => {
   const module = await import("./features/engine-configurations");
   return { default: module.ConnectedEngineConfigurations };
-});
-const GroupsPage = routePage(async () => {
-  const module = await import("./features/groups-page");
-  return { default: module.ConnectedGroupsPage };
-});
-const KnowledgePage = routePage(async () => {
-  const module = await import("./features/knowledge-page");
-  return { default: module.ConnectedKnowledgePage };
 });
 const LocalServerPage = routePage(async () => {
   const module = await import("./features/local-server/page");
@@ -170,7 +162,6 @@ export function WorkbenchContent({
     conversation,
     selectedAgent,
     selectedProject,
-    selectedGroup,
     browserAgent,
     context,
     page,
@@ -202,6 +193,109 @@ export function WorkbenchContent({
     },
     [quickClient, setupText],
   );
+  function renderBrowser(native: boolean, active = true) {
+    return (
+      <BrowserPage
+        nativeControl={native}
+        snapshot={snapshot}
+        requestedAgent={browserAgent}
+        onSelectAgent={(browserAgentId) => navigate({ kind: "browser", ...context, browserAgentId })}
+        ready={ready && active}
+        onPending={pendingCenter.count ? pendingCenter.open : undefined}
+        onSource={(id) => {
+          const value = snapshot?.conversations.find((item) => item.id === id);
+          if (value?.purpose) {
+            navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
+          } else if (value && !value.purpose) {
+            openConversation(value);
+          } else setNavigationError("原任务暂时无法打开，请核对本机状态。");
+        }}
+      />
+    );
+  }
+  function renderSurface(
+    surface: WorkbenchSurface,
+    active: boolean,
+    detached: boolean,
+    rename: (title: string, entity?: string) => void,
+    tabId: string,
+  ) {
+    if (surface.kind === "groups")
+      return (
+        <GroupsPage
+          bridge={bridge}
+          snapshot={snapshot}
+          active={active}
+          ready={ready}
+          selected={surface.entity}
+          onSelect={(groupId) => navigate({ kind: "groups", ...context, groupId })}
+          onCronRun={(runId, hostId) => {
+            if (hostId) navigate({ kind: "devices", ...context, hostId, remoteCronRunId: runId });
+            else {
+              setFocusedCronRun(runId);
+              navigate({ kind: "cron", ...context });
+            }
+          }}
+          onDevices={(hostId, conversationId, _groupName, groupId, remoteInstanceId) => {
+            navigate({
+              kind: "devices",
+              ...context,
+              hostId,
+              remoteConversationId: conversationId,
+              groupId,
+              remoteInstanceId,
+            });
+          }}
+          onConfigureAgent={(agentId, hostId) => {
+            if (hostId) navigate({ kind: "devices", hostId, remoteAgentId: agentId });
+            else navigate({ kind: "agent-configuration", agentId });
+          }}
+          instanceId={desktop.instanceId}
+          onBrowser={(agentId) => {
+            navigate({ kind: "browser", ...context, browserAgentId: agentId });
+          }}
+        />
+      );
+    if (surface.kind === "knowledge")
+      return (
+        <KnowledgePage
+          instanceId={desktop.instanceId}
+          documentId={surface.entity}
+          tabId={tabId}
+          onDocumentTitle={rename}
+          onOpenDocument={(documentId) => navigate({ kind: "knowledge", documentId })}
+          ready={ready && active}
+          pinTargets={snapshot ? { projects: snapshot.projects ?? [], agents: snapshot.agents } : undefined}
+          onServiceCheck={() => void refresh()}
+          referenceTargets={
+            ready && desktop.instanceId && snapshot
+              ? {
+                  conversations: snapshot.conversations,
+                  add: (id, path) => quickClient.addKnowledgeReference(desktop.instanceId!, id, path),
+                  open: (id) => navigate({ kind: "conversation", conversationId: id }),
+                }
+              : undefined
+          }
+        />
+      );
+    if (desktop.browserControl === "native")
+      return (
+        <div className="creation-pane">
+          <h2>浏览器</h2>
+          <p>原生网页由主窗口呈现。</p>
+          <Button
+            type="button"
+            onClick={() => {
+              if (detached) window.cwbDockWindows?.focus(null);
+              navigate({ kind: "browser", ...context });
+            }}
+          >
+            打开主窗口浏览器
+          </Button>
+        </div>
+      );
+    return renderBrowser(false, active);
+  }
   return (
     <main className="workspace-body">
       {pendingCenter.count > 0 && (
@@ -216,7 +310,7 @@ export function WorkbenchContent({
           navigate({ kind: "cron", ...context });
         }}
       >
-        <PrimaryDock shell={shell} bridge={bridge} />
+        <PrimaryDock shell={shell} bridge={bridge} renderSurface={renderSurface} />
       </CronSourceNavigation.Provider>
       {navigationError && (
         <div className="connection-banner" role="alert">
@@ -265,39 +359,6 @@ export function WorkbenchContent({
         onProgramsChanged={() => void refresh()}
         onLocal={() => page("welcome")}
       />
-      <GroupsPage
-        bridge={bridge}
-        snapshot={snapshot}
-        active={mode === "groups"}
-        ready={ready}
-        selected={selectedGroup}
-        onSelect={(groupId) => navigate({ kind: "groups", ...context, groupId })}
-        onCronRun={(runId, hostId) => {
-          if (hostId) navigate({ kind: "devices", ...context, hostId, remoteCronRunId: runId });
-          else {
-            setFocusedCronRun(runId);
-            navigate({ kind: "cron", ...context });
-          }
-        }}
-        onDevices={(hostId, conversationId, _groupName, groupId, remoteInstanceId) => {
-          navigate({
-            kind: "devices",
-            ...context,
-            hostId,
-            remoteConversationId: conversationId,
-            groupId,
-            remoteInstanceId,
-          });
-        }}
-        onConfigureAgent={(agentId, hostId) => {
-          if (hostId) navigate({ kind: "devices", hostId, remoteAgentId: agentId });
-          else navigate({ kind: "agent-configuration", agentId });
-        }}
-        instanceId={desktop.instanceId}
-        onBrowser={(agentId) => {
-          navigate({ kind: "browser", ...context, browserAgentId: agentId });
-        }}
-      />
       {mode === "engine-configurations" && returnToAgentSetup && (
         <div className="project-context-bar">
           <Button
@@ -338,23 +399,11 @@ export function WorkbenchContent({
       mode === "local-server" ||
       mode === "devices" ||
       mode === "cron" ||
-      mode === "engine-configurations" ? null : mode === "browser" ? (
-        <BrowserPage
-          nativeControl={desktop?.browserControl === "native"}
-          snapshot={snapshot}
-          requestedAgent={browserAgent}
-          onSelectAgent={(browserAgentId) => navigate({ kind: "browser", ...context, browserAgentId })}
-          ready={ready}
-          onPending={pendingCenter.count ? pendingCenter.open : undefined}
-          onSource={(id) => {
-            const value = snapshot?.conversations.find((item) => item.id === id);
-            if (value?.purpose) {
-              navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
-            } else if (value && !value.purpose) {
-              openConversation(value);
-            } else setNavigationError("原任务暂时无法打开，请核对本机状态。");
-          }}
-        />
+      mode === "engine-configurations" ||
+      mode === "knowledge" ? null : mode === "browser" ? (
+        desktop.browserControl === "native" || !desktop.instanceId ? (
+          renderBrowser(desktop.browserControl === "native")
+        ) : null
       ) : mode === "project-editor" && projectDraftKey ? (
         <ProjectEditor
           draftKey={projectDraftKey}
@@ -410,22 +459,6 @@ export function WorkbenchContent({
           }}
           onNewConversation={beginProjectConversation}
           onConversation={openConversation}
-        />
-      ) : mode === "knowledge" ? (
-        <KnowledgePage
-          instanceId={desktop.instanceId}
-          ready={ready}
-          pinTargets={snapshot ? { projects: snapshot.projects ?? [], agents: snapshot.agents } : undefined}
-          onServiceCheck={() => void refresh()}
-          referenceTargets={
-            ready && desktop.instanceId && snapshot
-              ? {
-                  conversations: snapshot.conversations,
-                  add: (id, path) => quickClient.addKnowledgeReference(desktop.instanceId!, id, path),
-                  open: (id) => navigate({ kind: "conversation", conversationId: id }),
-                }
-              : undefined
-          }
         />
       ) : mode === "resources" ? (
         <ResourcesPage
