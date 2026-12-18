@@ -25,6 +25,11 @@ it("opens without an Agent and retains create fields across rejected submission"
   expect(screen.queryByRole("form", { name: "新建计划" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   expect(screen.getByText("请先创建 Agent 和会话，再创建计划。")).toBeVisible();
+  const back = screen.getByRole("button", { name: "返回计划列表" });
+  expect(back.closest(".panel-header")).toBeTruthy();
+  fireEvent.click(back);
+  expect(screen.queryByRole("form", { name: "新建计划" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "中文任务" } });
   fireEvent.change(screen.getByLabelText("发送消息"), { target: { value: "中文内容" } });
   // Exercise the submit handler with controlled service validation; native required constraints remain on real controls.
@@ -346,4 +351,28 @@ it("filters the plan table and keeps the list state while opening and closing a 
   fireEvent.click(row);
   expect(screen.getByRole("heading", { name: paused.name })).toBeVisible();
   expect(bridge.editCronPlan).not.toHaveBeenCalled();
+});
+
+it("returns from editing to precisely the open plan detail at the top of the side pane", async () => {
+  const { bridge } = makeBridge();
+  bridge.cronSnapshot.mockResolvedValue({ timezone: "UTC", ready: true, plans: [plan], runs: [] });
+  const client = new CronClient(bridge);
+  render(
+    <CronPage
+      client={client}
+      active
+      ready
+      snapshot={emptySnapshot()}
+      onConversation={() => {}}
+      back={{ label: "返回远端会话", onBack: () => {} }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: plan.name }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+  expect(screen.queryByRole("button", { name: "返回远端会话" })).toBeNull();
+  const back = screen.getByRole("button", { name: "返回计划详情" });
+  expect(back.closest(".panel-header")).toBeTruthy();
+  fireEvent.click(back);
+  expect(screen.getByRole("button", { name: "编辑" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "返回远端会话" })).toBeVisible();
 });

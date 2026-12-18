@@ -1,4 +1,3 @@
-import { BackButton } from "../../components/back-button";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { CronPage } from "../cron-page";
@@ -40,9 +39,6 @@ export function RemoteCron({
   const pending = (deviceState.mutations[workspace.target.hostId] ?? []).filter(isCronOperation);
   return active ? (
     <section className="remote-cron">
-      <div className="device-actions">
-        <BackButton label="返回远端会话" onBack={onClose} />
-      </div>
       <p className="muted">执行设备：{deviceLabel}</p>
       {!!pending.length && (
         <section className="cron-confirm" aria-label="原计划操作索引">
@@ -69,6 +65,7 @@ export function RemoteCron({
       <CronPage
         key={workspace.target.instanceId}
         client={adapter.cron}
+        back={{ label: "返回远端会话", onBack: onClose }}
         headingLevel={2}
         snapshot={workspace.snapshot}
         active

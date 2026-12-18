@@ -165,6 +165,8 @@ it("creates a remote project from only its selected directory and grants, withou
   const f = fixture();
   render(<RemoteProjects {...f.props} />);
   fireEvent.click(screen.getByRole("button", { name: "新建远端项目" }));
+  expect(screen.queryByRole("button", { name: "返回远端会话" })).toBeNull();
+  expect(screen.getByRole("button", { name: "返回项目列表" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
   await screen.findByRole("dialog", { name: "选择远端工作目录" });
   await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录" })).toBeEnabled());

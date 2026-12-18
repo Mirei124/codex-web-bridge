@@ -4,7 +4,7 @@ import { PanelHeader } from "../components/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw } from "lucide-react";
 import "./engine-configurations/styles.css";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -85,6 +85,14 @@ function EngineConfigurationsView({
     originInstanceId,
   } = model;
   const [detailId, setDetailId] = useState<string | null>();
+  const [newParentId, setNewParentId] = useState<string>();
+  const [importParentLabel, setImportParentLabel] = useState<string>();
+  useEffect(() => {
+    if (!active) {
+      setImportParentLabel(undefined);
+      setNewParentId(undefined);
+    }
+  }, [active]);
   const unusedDraft =
     draft.revision === undefined &&
     !draft.name &&
@@ -107,6 +115,30 @@ function EngineConfigurationsView({
     select(profile);
     setDetailId(null);
   };
+  const lockedBack = locked || importUnknown || !!authImport;
+  const newParent = profiles.find((profile) => profile.id === newParentId);
+  const showDetail = (profile: (typeof profiles)[number]) => {
+    select(profile);
+    setDetailId(profile.id);
+    setNewParentId(undefined);
+    setTab("manual");
+  };
+  // A child form returns to its direct parent inside engine settings; only the outer view returns to the source page.
+  const pageBack: BackAction | undefined =
+    tab === "import" && importParentLabel
+      ? {
+          label: importParentLabel,
+          disabled: lockedBack,
+          onBack: () => {
+            cancelNativePreview();
+            setTab("manual");
+          },
+        }
+      : tab === "manual" && !summary && current && draft.revision !== undefined
+        ? { label: "返回详情", disabled: lockedBack, onBack: () => showDetail(current) }
+        : tab === "manual" && !summary && draft.revision === undefined && newParent
+          ? { label: "返回详情", disabled: lockedBack, onBack: () => showDetail(newParent) }
+          : back && { ...back, disabled: back.disabled || lockedBack };
   const importSource = previewSource?.previewId === preview?.id ? previewSource : undefined;
   const boundAgents = draft.revision === undefined ? undefined : current?.boundAgents;
   const copyTarget = boundAgents?.find((agent) => agent.id === copyAgentId);
@@ -176,9 +208,7 @@ function EngineConfigurationsView({
                     className={`engine-profile ${tab === "manual" && (summary?.id ?? draft.id) === value.id ? "selected" : ""}`}
                     disabled={locked || importUnknown}
                     onClick={() => {
-                      select(value);
-                      setDetailId(value.id);
-                      setTab("manual");
+                      showDetail(value);
                     }}
                   >
                     <strong>{value.name}</strong>
@@ -208,13 +238,14 @@ function EngineConfigurationsView({
         </ManagementNavigation>
         <ManagementContent className="engine-settings-content">
           <div className="engine-settings-actions form-actions">
-            {back && <BackButton {...back} />}
+            {pageBack && <BackButton {...pageBack} />}
             <Button
               type="button"
               variant="outline"
 
               disabled={locked || importUnknown}
               onClick={() => {
+                setNewParentId(summary?.id ?? current?.id ?? newParentId);
                 setDetailId(null);
                 select();
                 setTab("manual");
@@ -227,7 +258,10 @@ function EngineConfigurationsView({
               variant="ghost"
 
               disabled={locked || importUnknown}
-              onClick={() => setTab("import")}
+              onClick={() => {
+                if (tab !== "import") setImportParentLabel(summary ? "返回详情" : "返回配置表单");
+                setTab("import");
+              }}
             >
               从原生配置导入
             </Button>
@@ -337,19 +371,6 @@ function EngineConfigurationsView({
             >
               <div className="engine-profile-summary-header">
                 <Subheading>{draft.revision === undefined ? "新建配置" : (current?.name ?? "编辑配置")}</Subheading>
-                {current && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={locked || !!authImport}
-                    onClick={() => {
-                      select(current);
-                      setDetailId(current.id);
-                    }}
-                  >
-                    返回详情
-                  </Button>
-                )}
               </div>
               {current && (
                 <EngineModelVerification

@@ -471,6 +471,7 @@ export function WorkbenchContent({
       ) : mode === "project-editor" && projectDraftKey ? (
         <ProjectEditor
           draftKey={projectDraftKey}
+          backLabel={selectedProject ? "返回项目" : "返回工作台"}
           agents={snapshot?.agents}
           bridge={bridge}
           ready={ready}

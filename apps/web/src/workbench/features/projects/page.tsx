@@ -25,6 +25,7 @@ export function ProjectEditor({
   ready,
   onSaved,
   onCancel,
+  backLabel = "返回",
   deviceLabel = "主 Server ",
   headingLevel = 1,
   idPrefix = "project",
@@ -36,6 +37,7 @@ export function ProjectEditor({
   ready: boolean;
   onSaved: (project: Project) => void;
   onCancel: () => void;
+  backLabel?: string;
   deviceLabel?: string;
   headingLevel?: 1 | 2;
   idPrefix?: string;
@@ -83,7 +85,7 @@ export function ProjectEditor({
   };
   return (
     <section className="creation-pane project-editor">
-      <BackButton label="返回" onBack={onCancel} />
+      <BackButton label={backLabel} onBack={onCancel} />
       <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
       <p className="muted">
         {deviceLabel}项目

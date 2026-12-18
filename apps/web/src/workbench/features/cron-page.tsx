@@ -1,3 +1,4 @@
+import { BackButton, type BackAction } from "../components/back-button";
 import { DetailPane, DetailSplit } from "../components/detail-split";
 import { PanelHeader } from "../components/panel";
 import { IconButton } from "../components/ui/icon-button";
@@ -182,6 +183,7 @@ export function CronPage({
   headingLevel = 1,
   deviceLabel = "主 Server",
   focusedRun,
+  back,
 }: {
   client: CronClient;
   snapshot?: RuntimeSnapshot;
@@ -194,6 +196,7 @@ export function CronPage({
   headingLevel?: 1 | 2;
   deviceLabel?: string;
   focusedRun?: string;
+  back?: BackAction;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
     SectionHeading = headingLevel === 1 ? "h2" : "h3";
@@ -284,6 +287,7 @@ export function CronPage({
       : "—";
   return (
     <section className="cron-page" hidden={!active} aria-labelledby={prefix + "-cron-title"}>
+      {back && !creating && !editing && <BackButton {...back} />}
       <PanelHeader
         className="cron-header"
         actions={
@@ -453,18 +457,32 @@ export function CronPage({
         >
           <PanelHeader
             actions={
-              <IconButton
-                icon={<X />}
-                label="关闭计划详情"
-                disabled={!!editing}
-                onClick={() => {
+              !creating && !editing ? (
+                <IconButton icon={<X />} label="关闭计划详情" onClick={() => setDetailsOpen(false)} />
+              ) : undefined
+            }
+          >
+            {creating ? (
+              <BackButton
+                label="返回计划列表"
+                disabled={locked || !!busy}
+                onBack={() => {
                   setCreating(false);
                   setDetailsOpen(false);
                 }}
               />
-            }
-          >
-            <span>{creating ? "计划表单" : editing ? "计划编辑" : "计划详情"}</span>
+            ) : editing ? (
+              <BackButton
+                label="返回计划详情"
+                disabled={locked || !!busy}
+                onBack={() => {
+                  client.endEdit();
+                  setDetailsOpen(true);
+                }}
+              />
+            ) : (
+              <span>计划详情</span>
+            )}
           </PanelHeader>
           {!creating &&
             !editing &&
@@ -718,9 +736,6 @@ export function CronPage({
               <Button type="submit" disabled={!ready || locked || !!busy}>
                 {busy === "create" ? "正在创建…" : "创建并启用"}
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setCreating(false)}>
-                返回计划列表
-              </Button>
             </form>
           )}
           {editing && (
@@ -762,9 +777,6 @@ export function CronPage({
               />
               <Button type="submit" disabled={!ready || locked || !!busy}>
                 保存修改
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => client.endEdit()}>
-                取消编辑
               </Button>
             </form>
           )}

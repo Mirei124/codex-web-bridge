@@ -25,6 +25,12 @@ it("preserves a device draft across panels and typing during its own save, with 
   };
   const view = render(<RemoteCron {...props} />);
   await screen.findByText("UTC");
+  expect(screen.getByRole("button", { name: "返回远端会话" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
+  expect(screen.queryByRole("button", { name: "返回远端会话" })).toBeNull();
+  expect(screen.getByRole("button", { name: "返回计划列表" }).closest(".panel-header")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "返回计划列表" }));
+  expect(screen.getByRole("button", { name: "返回远端会话" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "新建计划" }));
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "submitted" } });
   fireEvent.submit(screen.getByRole("form", { name: "新建计划" }));
@@ -51,6 +57,7 @@ it("preserves a device draft across panels and typing during its own save, with 
   expect(screen.getByLabelText("名称")).toHaveValue("later typing");
   await screen.findByRole("heading", { name: "原操作待核对" });
   expect(screen.getByRole("button", { name: "创建并启用" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "返回计划列表" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "只读核对原操作" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "结束核对（不撤销原提交）" })).toBeEnabled());
   expect(bridge.createRemoteCronPlan).toHaveBeenCalledOnce();

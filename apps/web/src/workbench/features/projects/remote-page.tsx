@@ -155,7 +155,7 @@ export function RemoteProjects({
     <section className="remote-projects" hidden={!active} aria-label="远端项目">
       {active && (
         <>
-          <BackButton label="返回远端会话" onBack={onClose} />
+          {mode !== "editor" && mode !== "conversation" && <BackButton label="返回远端会话" onBack={onClose} />}
           <header className="remote-projects-heading">
             <div>
               <h2>{deviceLabel}的项目</h2>
@@ -255,6 +255,7 @@ export function RemoteProjects({
             <ProjectEditor
               client={client}
               draftKey={draftKey}
+              backLabel={project ? "返回项目" : "返回项目列表"}
               agents={workspace.snapshot.agents}
               bridge={pickerBridge}
               ready={ready}

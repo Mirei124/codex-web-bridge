@@ -32,7 +32,15 @@ function fill() {
 }
 it("opens an existing profile as a read-only detail and edits only after an explicit action", async () => {
   const bridge = setup();
-  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  render(
+    <EngineConfigurations
+      bridge={bridge}
+      active
+      ready
+      onChanged={() => {}}
+      back={{ label: "返回 Agent 设置", onBack: vi.fn() }}
+    />,
+  );
   const detail = await screen.findByRole("region", { name: "引擎配置详情" });
   expect(within(detail).getByRole("heading", { name: summary.name })).toBeVisible();
   expect(within(detail).getByText(summary.model)).toBeVisible();
@@ -42,8 +50,16 @@ it("opens an existing profile as a read-only detail and edits only after an expl
   fireEvent.click(within(detail).getByRole("button", { name: "编辑配置" }));
   expect(screen.getByLabelText("配置名称")).toHaveValue(summary.name);
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "未保存的名称" } });
-  fireEvent.click(screen.getByRole("button", { name: "返回详情" }));
+  const back = screen.getByRole("button", { name: "返回详情" });
+  expect(back.closest(".engine-settings-actions")?.firstElementChild).toBe(back);
+  expect(screen.queryByRole("button", { name: "返回 Agent 设置" })).toBeNull();
+  fireEvent.click(back);
+  expect(screen.getByRole("button", { name: "返回 Agent 设置" })).toBeVisible();
   expect(await screen.findByRole("heading", { name: summary.name })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  expect(screen.queryByRole("button", { name: "返回 Agent 设置" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "返回详情" }));
+  expect(screen.getByRole("region", { name: "引擎配置详情" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
   expect(screen.getByLabelText("配置名称")).toHaveValue("未保存的名称");
   expect(bridge.updateEngineConfiguration).not.toHaveBeenCalled();
