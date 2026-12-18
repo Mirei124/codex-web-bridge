@@ -16,8 +16,16 @@ import { useNavigationFilters } from "./navigation/use-filters";
 import { applyWorkbenchTheme, readWorkbenchTheme, systemPrefersDark } from "./components/design-provider";
 
 export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
-  const { chromeClient, agentSetupClient, quickClient, preferencesClient, projectClient, groupsClient, browserClient } =
-    useWorkbenchClients();
+  const {
+    chromeClient,
+    agentSetupClient,
+    quickClient,
+    preferencesClient,
+    projectClient,
+    groupsClient,
+    browserClient,
+    devicesClient,
+  } = useWorkbenchClients();
   const session = useWorkbenchSession(bridge);
   const { desktop, snapshot: observedSnapshot, ready } = session;
   const [agentSetupFromSettings, setAgentSetupFromSettings] = useState(false);
@@ -128,8 +136,27 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   useEffect(() => {
     rememberedRoutes.current.set(route.kind, route);
   }, [route]);
+  const [agentSettingsVisit, setAgentSettingsVisit] = useState(0);
+  const openAgentSettingsDevice = (hostId?: string, expectedInstanceId?: string) => {
+    if (!hostId) return navigate({ kind: "agent-settings", ...context });
+    const devices = devicesClient.getSnapshot();
+    const remoteInstanceId =
+      expectedInstanceId ??
+      devices.states[hostId]?.runtime?.instanceId ??
+      devices.workspaces[hostId]?.target.instanceId;
+    return Promise.resolve(navigate({ kind: "devices", hostId, remoteInstanceId, remoteView: "agent-settings" })).then(
+      (accepted) => {
+        if (accepted) setAgentSettingsVisit((value) => value + 1);
+        return accepted;
+      },
+    );
+  };
   const page = (kind: PlainKind | "browser" | "groups" | "devices") => {
+    if (kind === "agent-settings" && route.kind === "devices" && route.hostId)
+      return openAgentSettingsDevice(route.hostId, route.remoteInstanceId);
     const previous = rememberedRoutes.current.get(kind);
+    if (kind === "devices" && previous?.kind === "devices" && previous.remoteView === "agent-settings")
+      return navigate({ kind: "devices", hostId: previous.hostId, ...context });
     return navigate({
       ...previous,
       ...context,
@@ -158,10 +185,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
               route.remoteCronRunId ||
               route.groupId
             ),
-            nonce: 0,
+            nonce: route.remoteView === "agent-settings" ? agentSettingsVisit : 0,
           }
         : undefined,
-    [route, groupsState.groups],
+    [route, groupsState.groups, agentSettingsVisit],
   );
   useEffect(() => {
     if (route.kind === "devices" && route.groupId && desktop.status === "ready")
@@ -331,6 +358,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     context,
     page,
     deviceRequest,
+    openAgentSettingsDevice,
     dark,
     setDark,
     theme,

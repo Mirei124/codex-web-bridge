@@ -18,6 +18,7 @@ import { type ProjectRequest } from "../projects/remote-page";
 import { knownRejection, type DevicesClient, type DeviceWorkspace } from "./client";
 type Panel =
   | "conversation"
+  | "agent-settings"
   | "agent"
   | "new-agent"
   | "new-conversation"
@@ -37,6 +38,7 @@ export function useRemoteWorkspaceModel({
   pollPaused,
   requestedGroup,
   onOpenGroup,
+  onAgentDevice,
   onSelectConversation,
   visible = true,
   leaveRegistration: sharedLeaveRegistration,
@@ -60,11 +62,12 @@ export function useRemoteWorkspaceModel({
   leaveRegistration?: AgentDetailLeaveRef;
   onSelectConversation?: (conversationId?: string) => void;
   onOpenGroup?: (groupId: string) => void;
+  onAgentDevice?: (hostId?: string) => void;
   requestedGroup?: {
     conversationId?: string;
     agentId?: string;
     projectId?: string;
-    view?: "projects";
+    view?: "projects" | "agent-settings" | "conversation";
     cronRunId?: string;
     groupName?: string;
     groupId?: string;
@@ -217,6 +220,11 @@ export function useRemoteWorkspaceModel({
       setAgentId(requestedGroup.agentId);
       setConversationIdState(undefined);
       setPanelState("agent");
+      return;
+    }
+    if (requestedGroup.view === "agent-settings") {
+      appliedRoute.current = key;
+      setPanelState("agent-settings");
       return;
     }
     if (requestedGroup.view === "projects") {
@@ -489,6 +497,7 @@ export function useRemoteWorkspaceModel({
     busy,
     requestedGroup,
     onOpenGroup,
+    onAgentDevice,
     visible,
     groupActivity,
     projectRequest,

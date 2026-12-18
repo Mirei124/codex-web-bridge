@@ -41,6 +41,7 @@ export function DevicesPage({
   onProgramsChanged,
   requested,
   onSelectHost,
+  onAgentDevice,
   leaveRegistration,
   onSelectConversation,
   onOpenGroup,
@@ -58,6 +59,7 @@ export function DevicesPage({
   onProgramsChanged?: () => void;
   leaveRegistration?: AgentDetailLeaveRef;
   onSelectHost?: (hostId: string) => void;
+  onAgentDevice?: (hostId?: string) => void;
   onOpenGroup?: (groupId: string) => void;
   onSelectConversation?: (hostId: string, conversationId?: string) => void;
   requested?: {
@@ -71,7 +73,7 @@ export function DevicesPage({
     groupId?: string;
     nonce: number;
     openWorkspace?: boolean;
-    view?: "projects";
+    view?: "projects" | "agent-settings" | "conversation";
   };
 }) {
   const viewGeneration = useRef(0);
@@ -106,6 +108,7 @@ export function DevicesPage({
   const [businessDraft, setBusinessDraft] = useState<{ hostId: string; address: string }>();
   const [register, setRegister] = useState<false | "direct" | "ssh">(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const previousRequestedView = useRef(requested?.view);
   const [readingWorkspace, setReadingWorkspace] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>(),
@@ -131,6 +134,8 @@ export function DevicesPage({
   }, [client, desktop]);
   useEffect(() => {
     if (active && (online || desktop.instanceId) && requested) {
+      if (previousRequestedView.current === "agent-settings" && !requested.openWorkspace) setWorkspaceOpen(false);
+      previousRequestedView.current = requested.view;
       setSelected(requested.hostId);
       setDetailClosed(false);
       setRegister(false);
@@ -205,9 +210,11 @@ export function DevicesPage({
         } else {
           setWorkspaceOpen(false);
           setNotice(
-            requested.view === "projects"
-              ? "请先显式连接此执行设备，再查看项目。"
-              : "请先显式连接此执行设备，再处理群成员执行与授权。",
+            requested.view === "agent-settings"
+              ? "请先显式连接此执行设备，再管理 Agent。"
+              : requested.view === "projects"
+                ? "请先显式连接此执行设备，再查看项目。"
+                : "请先显式连接此执行设备，再处理群成员执行与授权。",
           );
         }
       })
@@ -706,7 +713,7 @@ export function DevicesPage({
                   onConnected={() => {
                     setNotice("业务连接已重新验证。");
                     const target = client.getSnapshot().states[host.id]?.runtime;
-                    if (requested?.view === "projects" && target) {
+                    if (requested?.view && target) {
                       const generation = viewGeneration.current;
                       void client
                         .refresh({ hostId: host.id, instanceId: target.instanceId })
@@ -965,6 +972,7 @@ export function DevicesPage({
                   executionPreferencesSources={executionPreferencesSources}
                   visible={active && !register && workspaceOpen && selected === hostId}
                   onOpenGroup={onOpenGroup}
+                  onAgentDevice={onAgentDevice}
                   requestedGroup={requested?.hostId === hostId ? requested : undefined}
                   onSelectConversation={onSelectConversation ? (id) => onSelectConversation(hostId, id) : undefined}
                   workspace={value}

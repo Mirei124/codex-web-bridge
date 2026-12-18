@@ -53,7 +53,15 @@ export function WorkbenchRail({
                 label={label}
                 icon={target === "agent-settings" ? <Settings2 /> : <WorkbenchIcon name={target} />}
                 aria-current={
-                  mode === target || (target === "agent-settings" && mode === "agent-configuration")
+                  (mode === target &&
+                    !(
+                      target === "devices" &&
+                      shell.route.kind === "devices" &&
+                      shell.route.remoteView === "agent-settings"
+                    )) ||
+                  (target === "agent-settings" &&
+                    (mode === "agent-configuration" ||
+                      (shell.route.kind === "devices" && shell.route.remoteView === "agent-settings")))
                     ? "page"
                     : undefined
                 }

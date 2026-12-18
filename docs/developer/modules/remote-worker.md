@@ -1,8 +1,8 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
-> 对应代码：`apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+> 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
 > 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
 
@@ -11,6 +11,10 @@
 设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。
 
 设备列表按名称或地址筛选，可用引擎来自已读取的设备快照。设备表格和计划页共用 `DetailSplit` 及 `DetailPane`，详情可关闭，窄窗按上下排列。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。
+
+## 远端 Agent 管理
+
+从远端工作区进入左栏「Agent 设置」时，按设备和实例定位远端工作区的管理视图。主服务与 Worker 共用目录组件，读写仍走各自客户端。相同的 Agent ID 不能作为跨设备定位依据。会话工具栏不常驻配置动作，保留首次创建与异常修复入口。
 
 ## 边界与故障处理
 

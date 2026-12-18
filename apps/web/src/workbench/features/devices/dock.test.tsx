@@ -437,7 +437,8 @@ it("edits a Worker conversation tool list through the bound device and opens its
     result: { agentId: input.agentId, revision: input.expectedRevision + 1, resourceIds: input.resourceIds },
   }));
   f.choose("one");
-  fireEvent.click(await screen.findByRole("button", { name: "配置 Agent" }));
+  f.view.rerender(<RemoteWorkspace {...f.props} requestedGroup={{ view: "agent-settings", nonce: 1 }} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Agent A/ }));
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Skills 与 MCP" }), { button: 0 });
   const choice = await screen.findByRole("checkbox", { name: /Worker 阅读器/ });
   await waitFor(() => expect(choice).toBeEnabled());

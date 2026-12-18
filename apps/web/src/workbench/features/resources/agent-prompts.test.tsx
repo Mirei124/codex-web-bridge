@@ -92,7 +92,7 @@ it("opens the worker resource prompt editor from its actual workspace and shares
   bridge.remoteMcp.mockResolvedValue([]);
   bridge.remoteAgentResources.mockResolvedValue({ agentId: agent.id, resourceIds: [], revision: 0 });
   bridge.remoteAgentDocuments.mockImplementation(async ({ agentId }) => document(agentId));
-  render(
+  const view = render(
     <RemoteWorkspace
       client={devices}
       workspace={{ target, snapshot, profiles: [], bindings: {} }}
@@ -103,12 +103,26 @@ it("opens the worker resource prompt editor from its actual workspace and shares
       pollPaused={() => {}}
     />,
   );
+  const openAgentDirectory = (nonce: number) =>
+    view.rerender(
+      <RemoteWorkspace
+        client={devices}
+        workspace={{ target, snapshot, profiles: [], bindings: {} }}
+        connected
+        connectionGeneration={1}
+        writable
+        busy={false}
+        pollPaused={() => {}}
+        requestedGroup={{ view: "agent-settings", nonce }}
+      />,
+    );
   fireEvent.click(screen.getByRole("button", { name: "资源库" }));
   fireEvent.click(screen.getByText("管理 Agent 启动提示词"));
   fireEvent.change(await screen.findByLabelText("提示词"), { target: { value: "Worker draft" } });
   fireEvent.click(screen.getByRole("button", { name: "返回远端会话" }));
   fireEvent.change(screen.getByLabelText("远端 Agent"), { target: { value: "a" } });
-  fireEvent.click(screen.getByRole("button", { name: "配置 Agent" }));
+  openAgentDirectory(1);
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(agent.name ?? agent.id) }));
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "提示词与记忆" }), { button: 0 });
   await waitFor(() => expect(screen.getByLabelText("提示词")).toHaveValue("Worker draft"));
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Skills 与 MCP" }), { button: 0 });
@@ -122,7 +136,8 @@ it("opens the worker resource prompt editor from its actual workspace and shares
   fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
   await screen.findByText("管理 Agent 启动提示词");
   fireEvent.click(screen.getByRole("button", { name: "返回远端会话" }));
-  fireEvent.click(screen.getByRole("button", { name: "配置 Agent" }));
+  openAgentDirectory(2);
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(agent.name ?? agent.id) }));
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Skills 与 MCP" }), { button: 0 });
   expect(await screen.findByRole("checkbox", { name: /Worker Skill/ })).not.toBeChecked();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "提示词与记忆" }), { button: 0 });

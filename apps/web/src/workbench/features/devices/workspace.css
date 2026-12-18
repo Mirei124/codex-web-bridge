@@ -34,7 +34,9 @@
   min-height: 0;
 }
 .remote-workspace-shell[hidden],
-.remote-dock-region[hidden] {
+.remote-dock-region[hidden],
+.remote-workspace-toolbar[hidden],
+.remote-navigation-filters[hidden] {
   display: none;
 }
 .remote-workspace-shell,

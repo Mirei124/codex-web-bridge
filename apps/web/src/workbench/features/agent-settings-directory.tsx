@@ -1,10 +1,14 @@
-import type { Agent } from "@cwb/runtime-core";
+import type { Agent, RemoteHost } from "@cwb/runtime-core";
 import { ManagementContent } from "../components/management";
 import { PanelHeader } from "../components/panel";
 import { Button } from "../components/ui/button";
 import { AgentAvatar } from "./agent-profile";
+import { BackButton } from "../components/back-button";
 import { engineName } from "./engine-label";
 
+export function agentSettingsDeviceLabel(host: RemoteHost) {
+  return host.name + " · " + (host.kind === "direct" ? host.apiOrigin : (host.businessOrigin ?? host.apiOrigin));
+}
 export function AgentSettingsDirectory({
   agents,
   ready,
@@ -12,6 +16,12 @@ export function AgentSettingsDirectory({
   onCreate,
   onAgent,
   onEngines,
+  deviceLabel = "主服务",
+  hostId,
+  hosts = [],
+  onDevice,
+  onBack,
+  managementDisabled = false,
 }: {
   agents?: readonly Agent[];
   ready: boolean;
@@ -19,23 +29,44 @@ export function AgentSettingsDirectory({
   onCreate(): void;
   onAgent(agentId: string): void;
   onEngines(): void;
+  deviceLabel?: string;
+  hostId?: string;
+  hosts?: readonly RemoteHost[];
+  onDevice?(hostId?: string): void;
+  onBack?(): void;
+  managementDisabled?: boolean;
 }) {
   return (
     <ManagementContent>
+      {onBack && <BackButton label="返回远端会话" onBack={onBack} />}
       <PanelHeader
         actions={
           <>
-            <Button type="button" size="sm" variant="outline" onClick={onEngines}>
+            <Button type="button" size="sm" variant="outline" disabled={managementDisabled} onClick={onEngines}>
               引擎配置
             </Button>
-            <Button type="button" size="sm" disabled={!ready} onClick={onCreate}>
+            <Button type="button" size="sm" disabled={!ready || managementDisabled} onClick={onCreate}>
               新建 Agent
             </Button>
           </>
         }
       >
         <h1>Agent 设置</h1>
+        <p className="muted">{deviceLabel}</p>
       </PanelHeader>
+      {onDevice && (
+        <label className="field management-field">
+          <span>管理执行设备</span>
+          <select value={hostId ?? ""} onChange={(event) => onDevice(event.target.value || undefined)}>
+            <option value="">主服务</option>
+            {hosts.map((host) => (
+              <option key={host.id} value={host.id}>
+                {agentSettingsDeviceLabel(host)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {agents?.length ? (
         <ul className="agent-list management-section" aria-label="Agent 配置列表">
           {agents.map((agent) => (
@@ -44,6 +75,7 @@ export function AgentSettingsDirectory({
                 type="button"
                 variant="ghost"
                 className={"agent-nav-item" + (agent.id === selectedAgent ? " selected" : "")}
+                disabled={managementDisabled}
                 onClick={() => onAgent(agent.id)}
               >
                 <AgentAvatar agent={agent} />

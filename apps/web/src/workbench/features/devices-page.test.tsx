@@ -597,3 +597,55 @@ it("previews an exact Worker stop and reads a lost receipt without dispatching a
   expect(bridge.reviewRemoteStop).toHaveBeenCalledWith({ ...target, operationId: sent.operationId });
   expect(bridge.stopRemoteHost).toHaveBeenCalledTimes(1);
 });
+it("opens current Worker Agent settings from the function rail without exposing management in its conversation toolbar", async () => {
+  const { bridge } = fixture();
+  bridge.snapshot.mockResolvedValue({ ...emptySnapshot(), agents: [{ id: "a", name: "主 Agent", engine: "codex" }] });
+  const otherTarget = { hostId: "other", instanceId: "other-instance" };
+  bridge.remoteHosts.mockResolvedValue([
+    host,
+    { ...host, id: otherTarget.hostId, apiOrigin: "https://api.example.test:43210" },
+  ]);
+  bridge.remoteHostState.mockImplementation(async (id) =>
+    id === otherTarget.hostId
+      ? { ...connected, hostId: id, runtime: { ...connected.runtime!, instanceId: otherTarget.instanceId } }
+      : connected,
+  );
+  bridge.remoteSnapshot.mockImplementation(async (requested) => ({
+    ...requested,
+    snapshot: {
+      ...emptySnapshot(),
+      agents: [
+        { id: "a", name: requested.hostId === target.hostId ? "远端 Agent A" : "远端 Agent B", engine: "codex" },
+      ],
+      conversations: [{ id: "worker-c", agentId: "a", cwd: "/tmp", title: "远端会话 A" }],
+    },
+  }));
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "设备" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "工作设备" }))[0]!);
+  fireEvent.click(await screen.findByRole("button", { name: "打开远端工作区" }));
+  await screen.findByLabelText("远端会话");
+  expect(screen.queryByRole("button", { name: "配置 Agent" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "引擎配置" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "新建 Agent" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
+  expect(await screen.findByRole("heading", { name: "Agent 设置" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /远端 Agent A/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /主 Agent/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Agent 设置" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("button", { name: "设备" })).not.toHaveAttribute("aria-current");
+  const picker = screen.getByLabelText("管理执行设备");
+  expect(picker).toHaveValue("host");
+  fireEvent.change(picker, { target: { value: "other" } });
+  await screen.findByRole("button", { name: /远端 Agent B/ });
+  expect(screen.queryByRole("button", { name: /远端 Agent A/ })).toBeNull();
+  expect(screen.getByLabelText("管理执行设备")).toHaveValue("other");
+  fireEvent.click(screen.getByRole("button", { name: "设备" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Agent 设置" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
+  await screen.findByRole("button", { name: /远端 Agent B/ });
+  fireEvent.change(screen.getByLabelText("管理执行设备"), { target: { value: "" } });
+  expect(await screen.findByRole("button", { name: /主 Agent/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /远端 Agent B/ })).toBeNull();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});

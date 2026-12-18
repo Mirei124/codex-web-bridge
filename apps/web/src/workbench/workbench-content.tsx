@@ -161,6 +161,7 @@ export function WorkbenchContent({
     context,
     page,
     deviceRequest,
+    openAgentSettingsDevice,
     agent,
     project,
     openConversation,
@@ -186,7 +187,12 @@ export function WorkbenchContent({
   const pendingCenter = usePendingCenter();
   const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
-  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient } = useWorkbenchClients();
+  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient, devicesClient } =
+    useWorkbenchClients();
+  const devicesState = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
+  useEffect(() => {
+    if (mode === "agent-settings" && ready) void devicesClient.inventory().catch(() => {});
+  }, [mode, ready, devicesClient]);
   const [setupDraft, setSetupDraft] = useState<{ owner?: string; text: string }>();
   const setupText = setupDraft?.owner === desktop.instanceId ? (setupDraft?.text ?? "") : "";
   const consumeSetupDraft = useCallback(
@@ -390,6 +396,8 @@ export function WorkbenchContent({
       {mode === "agent-settings" && (
         <AgentSettingsDirectory
           agents={snapshot?.agents}
+          hosts={devicesState.hosts}
+          onDevice={openAgentSettingsDevice}
           ready={ready}
           selectedAgent={shell.selectedAgent}
           onCreate={() => shell.beginAgentSetup(true)}
@@ -407,10 +415,22 @@ export function WorkbenchContent({
         requested={deviceRequest}
         leaveRegistration={agentDetailLeave}
         onOpenGroup={(groupId) => navigate({ kind: "groups", ...context, groupId })}
+        onAgentDevice={openAgentSettingsDevice}
         onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId }, true)}
         onSelectConversation={(hostId, remoteConversationId) => {
           if (currentNavigation() && route.kind === "devices" && route.hostId === hostId)
-            navigate({ kind: "devices", ...context, hostId, remoteConversationId }, true);
+            navigate(
+              {
+                kind: "devices",
+                ...context,
+                hostId,
+                remoteConversationId,
+                ...(remoteConversationId === undefined && route.remoteView === "agent-settings"
+                  ? { remoteView: "conversation" as const }
+                  : {}),
+              },
+              true,
+            );
         }}
         active={mode === "devices"}
         desktop={desktop}
