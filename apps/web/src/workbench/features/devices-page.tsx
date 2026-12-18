@@ -466,23 +466,34 @@ export function DevicesPage({
             onChange={(event) => setDeviceSearch(event.target.value)}
           />
           <div className="device-table-scroll">
-            <table className="device-table" aria-label="设备列表">
-              <thead>
-                <tr>
-                  <th>名称</th>
-                  <th>业务地址</th>
-                  <th>连接状态</th>
-                  <th>可用引擎</th>
-                  <th>运行任务</th>
+            <table role="table" className="device-table" aria-label="设备列表">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">
+                    名称
+                  </th>
+                  <th role="columnheader" scope="col">
+                    业务地址
+                  </th>
+                  <th role="columnheader" scope="col">
+                    连接状态
+                  </th>
+                  <th role="columnheader" scope="col">
+                    可用引擎
+                  </th>
+                  <th role="columnheader" scope="col">
+                    运行任务
+                  </th>
                 </tr>
               </thead>
-              <tbody>
-                <tr data-selected={(!selected && !detailClosed && !register && !installing) || undefined}>
-                  <td>
+              <tbody role="rowgroup">
+                <tr role="row" data-selected={(!selected && !detailClosed && !register && !installing) || undefined}>
+                  <td role="cell">
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
+                      title={desktop.ownership === "owned" ? "本机" : "主 Server"}
                       onClick={() => {
                         if (!allowLeave()) return;
                         viewGeneration.current++;
@@ -497,10 +508,10 @@ export function DevicesPage({
                       {desktop.ownership === "owned" ? "本机" : "主 Server"}
                     </Button>
                   </td>
-                  <td>—</td>
-                  <td>{online ? "已连接" : desktop.status === "starting" ? "正在连接" : "未连接"}</td>
-                  <td>—</td>
-                  <td>—</td>
+                  <td role="cell">—</td>
+                  <td role="cell">{online ? "已连接" : desktop.status === "starting" ? "正在连接" : "未连接"}</td>
+                  <td role="cell">—</td>
+                  <td role="cell">—</td>
                 </tr>
                 {visibleHosts.map((value) => {
                   const address = value.apiOrigin;
@@ -517,23 +528,30 @@ export function DevicesPage({
                       : undefined;
                   const chosen = selected === value.id && !register && !detailClosed;
                   return (
-                    <tr key={value.id} data-selected={chosen || undefined}>
-                      <td>
+                    <tr role="row" key={value.id} data-selected={chosen || undefined}>
+                      <td role="cell">
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
                           className="device-record"
+                          title={value.name}
                           aria-current={chosen ? "page" : undefined}
                           onClick={() => choose(value.id)}
                         >
                           {value.name}
                         </Button>
                       </td>
-                      <td>{address}</td>
-                      <td>{phases[state.states[value.id]?.phase ?? "disconnected"]}</td>
-                      <td>{engines || "—"}</td>
-                      <td>{running ?? "—"}</td>
+                      <td role="cell" title={address}>
+                        {address}
+                      </td>
+                      <td role="cell" title={phases[state.states[value.id]?.phase ?? "disconnected"]}>
+                        {phases[state.states[value.id]?.phase ?? "disconnected"]}
+                      </td>
+                      <td role="cell" title={engines || "—"}>
+                        {engines || "—"}
+                      </td>
+                      <td role="cell">{running ?? "—"}</td>
                     </tr>
                   );
                 })}

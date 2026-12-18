@@ -68,3 +68,45 @@
     max-height: 155px;
   }
 }
+
+/* The compact list keeps each address under its device name when a workspace
+   occupies the rest of the page. The full table remains available below 950px. */
+@container devices (width > 950px) {
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table {
+    display: block;
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table tbody {
+    display: block;
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 4px 0;
+    border-block-end: 1px solid var(--border);
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table tbody td {
+    min-width: 0;
+    padding: 2px 5px;
+    border: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table tbody td:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+  .devices-layout:has(.remote-workspace-shell:not([hidden])) .device-table td:first-child button {
+    display: block;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-inline: 4px;
+  }
+}

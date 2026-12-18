@@ -62,6 +62,8 @@ function fillProfile() {
 }
 it("filters by the business address and restores detail without changing the table query", async () => {
   const { bridge, client } = fixture();
+  const second = { ...host, id: "other-device", name: host.name, apiOrigin: "https://api.example.test:8443" };
+  bridge.remoteHosts.mockResolvedValue([host, second]);
   render(
     <DevicesPage
       client={client}
@@ -71,20 +73,23 @@ it("filters by the business address and restores detail without changing the tab
     />,
   );
   const table = screen.getByRole("table", { name: "设备列表" });
-  const row = await within(table).findByRole("button", { name: "工作设备" });
-  expect(within(table).getByText("https://api.example.test")).toBeVisible();
+  const rows = await within(table).findAllByRole("button", { name: "工作设备" });
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toHaveAttribute("title", host.name);
+  expect(within(table).getByText("https://api.example.test")).toHaveAttribute("title", host.apiOrigin);
+  expect(within(table).getByText(second.apiOrigin)).toHaveAttribute("title", second.apiOrigin);
   const search = screen.getByRole("searchbox", { name: "搜索执行设备" });
   fireEvent.change(search, { target: { value: "missing" } });
   expect(within(table).queryByRole("button", { name: "工作设备" })).not.toBeInTheDocument();
   expect(within(table).getByRole("button", { name: "本机" })).toBeVisible();
-  fireEvent.change(search, { target: { value: "api.example.test" } });
-  fireEvent.click(within(table).getByRole("button", { name: row.textContent! }));
+  fireEvent.change(search, { target: { value: "8443" } });
+  fireEvent.click(within(table).getByRole("button", { name: host.name }));
   expect(
     within(screen.getByRole("complementary", { name: "设备详情" })).getByRole("heading", { name: host.name }),
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "关闭设备详情" }));
   expect(screen.queryByRole("complementary", { name: "设备详情" })).not.toBeInTheDocument();
-  expect(search).toHaveValue("api.example.test");
+  expect(search).toHaveValue("8443");
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });
 

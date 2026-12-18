@@ -170,9 +170,13 @@ it("keeps the automatic workspace split, hiding it outside the owning conversati
   expect(label).not.toHaveAttribute("data-cwb-hidden-auto");
   fireEvent.click(screen.getByRole("button", { name: "知识库" }));
   await screen.findByRole("button", { name: "新建文档" });
-  expect(label).toHaveAttribute("data-cwb-hidden-auto", "true");
+  await waitFor(() => {
+    const visible = screen.queryAllByRole("tab", { name: /历史.*Working conversation/ });
+    expect(visible.filter((tab) => !tab.querySelector("[data-cwb-hidden-auto]"))).toHaveLength(0);
+  });
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
-  await waitFor(() => expect(label).not.toHaveAttribute("data-cwb-hidden-auto"));
+  const restored = await screen.findByRole("tab", { name: /历史.*Working conversation/, selected: true });
+  expect(restored.querySelector(".dock-tab-label")).not.toHaveAttribute("data-cwb-hidden-auto");
 });
 
 it("opens the separate Agent settings directory without a configuration button in conversation navigation", async () => {
