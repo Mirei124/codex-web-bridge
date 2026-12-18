@@ -1,4 +1,19 @@
-# TODO
+# CWB 需求总清单
+
+[协作协议](docs/developer/collaboration.md) · [历史核对与决定变更](docs/developer/requirements/README.md) · [源码和测试](docs/developer/source-map.md)
+
+按顺序逐单实施。主 Agent 维护下表，详细条件与证据在对应工单。待核对项不计为已确认缺陷。
+
+| 工单                                                      | 状态   | 下一步                                 |
+| --------------------------------------------------------- | ------ | -------------------------------------- |
+| [R01 轨迹时间轴](docs/developer/requirements/R01.md)      | 开发中 | 复现真实计时结构、事件交错和未启动占轮 |
+| [R02 远端 Agent 管理](docs/developer/requirements/R02.md) | 待开发 | 移除会话常驻管理按钮，保留正确设备入口 |
+| [R03 返回导航](docs/developer/requirements/R03.md)        | 待开发 | 核对编辑、计划创建和远端返回层级       |
+| [R04 全局搜索](docs/developer/requirements/R04.md)        | 待开发 | 接入知识库文档并分组                   |
+| [R05 Mac 补证](docs/developer/requirements/R05.md)        | 待核对 | 集中核对实机输入、窗口及原模型         |
+| [R06 快照范围](docs/developer/requirements/R06.md)        | 待核对 | 评估既有启动提示字段，不改接口         |
+
+## 旧清单原文（历史勾选，不作为当前验收）
 
 当前模块和验证入口见[源码路由表](docs/developer/source-map.md)，协作分工见[开发者入口](docs/developer/README.md)。下列各批的负责人和验收状态保留在[当时的进度记录](docs/developer/archive/implementation/2026-11-24-progress-and-collaboration.md)。
 
@@ -8,7 +23,7 @@
 
 - [x] 首次发送后固定会话工作目录，换目录时新建独立草稿。[主端与 Worker 验收](docs/developer/archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
-## 26-11-22 用户手册与实现
+### 26-11-22 用户手册与实现
 
 - [x] 浏览器版支持同机、同用户双终端零参数启动，对应[启动与连接](docs/user/features/connect.md)。
   - Server：直接运行 `./cwb-server` 即启动独立 primary。默认数据目录为 `~/.local/share/cwb-server`；首次生成私有 token 和默认连接描述文件，重启复用数据与凭据。服务就绪后打印可用地址。
@@ -16,7 +31,7 @@
   - 保留现有显式启动命令和参数覆盖能力。默认连接使用实际回环地址；网络访问仍需显式 public origin。端口被占用时提示冲突端口及覆盖参数。
   - 验收：用发布二进制和全新用户数据目录复跑手册两条命令，登录工作台；重启后数据保留、登录口令轮换。验证显式连接其他 Server、Server 未启动及端口占用。Linux x64 发布包已通过。[验收记录](docs/developer/archive/implementation/zero-argument-startup.md)
 
-## 26-11-16 已实现的产品功能
+### 26-11-16 已实现的产品功能
 
 以下勾选记录功能实现。当前界面接入见[工作台接入记录](docs/developer/archive/implementation/2026-12-17-workbench-integration.md)。早期迁移见 [Semi 主清单](docs/developer/archive/implementation/semi-refactor-master-todo.md)，实现入口见[功能审计](docs/developer/archive/implementation/semi-refactor-audit.md)。
 
@@ -31,7 +46,7 @@
 - [x] 9. 资源库支持管理各 Agent 的启动提示词。
 - [x] 10. Desktop 支持本机 Server 管理以及远端安装、启停与状态核对。
 
-## 26-11-21 已验收的界面调整
+### 26-11-21 已验收的界面调整
 
 编号对应 Semi 主清单的 U1–U6。
 
