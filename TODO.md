@@ -10,8 +10,8 @@
 | [R02 远端 Agent 管理](docs/developer/requirements/R02.md) | 待开发 | 移除会话常驻管理按钮，保留正确设备入口 |
 | [R03 返回导航](docs/developer/requirements/R03.md)        | 待开发 | 核对编辑、计划创建和远端返回层级       |
 | [R04 全局搜索](docs/developer/requirements/R04.md)        | 待开发 | 接入知识库文档并分组                   |
-| [R05 Mac 补证](docs/developer/requirements/R05.md)        | 待核对 | 集中核对实机输入、窗口及原模型         |
-| [R06 快照范围](docs/developer/requirements/R06.md)        | 待核对 | 评估既有启动提示字段，不改接口         |
+| [R05 Mac 补证](docs/developer/requirements/R05.md)        | 延期   | 先只测 Linux，开发稳定后再测 Mac       |
+| [R06 快照范围](docs/developer/requirements/R06.md)        | 已关闭 | 仅调查，已认证客户端仍可读取提示原文   |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 
