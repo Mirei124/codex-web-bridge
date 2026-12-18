@@ -137,6 +137,12 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     rememberedRoutes.current.set(route.kind, route);
   }, [route]);
   const [agentSettingsVisit, setAgentSettingsVisit] = useState(0);
+  const [remoteDocumentVisit, setRemoteDocumentVisit] = useState(0);
+  const openKnowledgeDocument = async (target: WorkbenchRoute) => {
+    const accepted = await navigate(target);
+    if (accepted && target.kind === "devices" && target.remoteDocumentId) setRemoteDocumentVisit((value) => value + 1);
+    return accepted;
+  };
   const openAgentSettingsDevice = (hostId?: string, expectedInstanceId?: string) => {
     if (!hostId) return navigate({ kind: "agent-settings", ...context });
     const devices = devicesClient.getSnapshot();
@@ -174,6 +180,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
             projectId: route.remoteProjectId,
             view: route.remoteView,
             cronRunId: route.remoteCronRunId,
+            documentId: route.remoteDocumentId,
             instanceId: route.remoteInstanceId,
             groupId: route.groupId,
             groupName: groupsState.groups.find((group) => group.id === route.groupId)?.name,
@@ -183,12 +190,18 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
               route.remoteProjectId ||
               route.remoteView ||
               route.remoteCronRunId ||
+              route.remoteDocumentId ||
               route.groupId
             ),
-            nonce: route.remoteView === "agent-settings" ? agentSettingsVisit : 0,
+            nonce:
+              route.remoteView === "agent-settings"
+                ? agentSettingsVisit
+                : route.remoteDocumentId
+                  ? remoteDocumentVisit
+                  : 0,
           }
         : undefined,
-    [route, groupsState.groups, agentSettingsVisit],
+    [route, groupsState.groups, agentSettingsVisit, remoteDocumentVisit],
   );
   useEffect(() => {
     if (route.kind === "devices" && route.groupId && desktop.status === "ready")
@@ -359,6 +372,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     page,
     deviceRequest,
     openAgentSettingsDevice,
+    openKnowledgeDocument,
     dark,
     setDark,
     theme,

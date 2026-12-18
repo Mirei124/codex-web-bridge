@@ -69,6 +69,7 @@ export function useRemoteWorkspaceModel({
     projectId?: string;
     view?: "projects" | "agent-settings" | "conversation";
     cronRunId?: string;
+    documentId?: string;
     groupName?: string;
     groupId?: string;
     nonce: number;
@@ -206,9 +207,15 @@ export function useRemoteWorkspaceModel({
       requestedGroup.projectId,
       requestedGroup.view,
       requestedGroup.cronRunId,
+      requestedGroup.documentId,
       requestedGroup.nonce,
     ]);
     if (appliedRoute.current === key) return;
+    if (requestedGroup.documentId) {
+      appliedRoute.current = key;
+      setPanelState("knowledge");
+      return;
+    }
     if (requestedGroup.cronRunId) {
       appliedRoute.current = key;
       setPanelState("cron");

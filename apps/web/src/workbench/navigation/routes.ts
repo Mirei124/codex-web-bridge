@@ -33,6 +33,7 @@ export type WorkbenchRoute =
       remoteView?: "projects" | "agent-settings" | "conversation";
       remoteInstanceId?: string;
       remoteCronRunId?: string;
+      remoteDocumentId?: string;
       groupId?: string;
     } & NavigationContext);
 export const invalidRouteMessage = "此链接无效或目标已不存在，已返回工作台首页。";
@@ -49,6 +50,7 @@ const fields = [
   "remoteView",
   "remoteInstanceId",
   "remoteCronRunId",
+  "remoteDocumentId",
   "browserAgentId",
   "documentId",
 ] as const;
@@ -89,6 +91,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
               "remoteView",
               "remoteInstanceId",
               "remoteCronRunId",
+              "remoteDocumentId",
               "groupId",
             ]
           : kind === "browser"
@@ -103,7 +106,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
     if (
       !allowed.includes(key) ||
       key in values ||
-      !(key === "documentId" ? isKnowledgeDocumentId(value) : identifier(value))
+      !(key === "documentId" || key === "remoteDocumentId" ? isKnowledgeDocumentId(value) : identifier(value))
     )
       return undefined;
     values[key] = value;
@@ -119,6 +122,7 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
       values.remoteAgentId,
       values.remoteProjectId,
       values.remoteCronRunId,
+      values.remoteDocumentId,
     ].filter(Boolean);
     if (
       values.remoteView &&
@@ -128,10 +132,12 @@ export function routeFromHash(hash: string): WorkbenchRoute | undefined {
         values.groupId)
     )
       return undefined;
+    if (values.remoteDocumentId && !values.remoteInstanceId) return undefined;
     if ((targets.length || values.groupId || values.remoteInstanceId) && !values.hostId) return undefined;
     if (
       targets.length > 1 ||
-      (values.groupId && (values.remoteAgentId || values.remoteProjectId || values.remoteCronRunId))
+      (values.groupId &&
+        (values.remoteAgentId || values.remoteProjectId || values.remoteCronRunId || values.remoteDocumentId))
     )
       return undefined;
   }

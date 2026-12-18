@@ -68,6 +68,7 @@ export function DevicesPage({
     agentId?: string;
     projectId?: string;
     cronRunId?: string;
+    documentId?: string;
     instanceId?: string;
     groupName?: string;
     groupId?: string;

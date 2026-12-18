@@ -3,6 +3,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Search } from "lucide-react";
+import type { KnowledgeList } from "@cwb/runtime-core";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { useWorkbenchClients } from "../clients-context";
 import { errorMessage } from "../client";
@@ -44,7 +45,13 @@ function deviceResults({ label, offline, snapshot, target }: SearchDevice) {
     const route: WorkbenchRoute = target
       ? { kind: "devices", hostId: target.hostId, remoteInstanceId: target.instanceId, ...remote }
       : primary;
-    return { key: routeToHash(route), title, detail: `${kind} · ${label}${offline ? " · 离线记录" : ""}`, route };
+    return {
+      key: routeToHash(route),
+      title,
+      group: kind,
+      detail: `${kind} · ${label}${offline ? " · 离线记录" : ""}`,
+      route,
+    };
   }
   return [
     ...snapshot.conversations
@@ -72,7 +79,7 @@ export function QuickNavigation({
   shell: WorkbenchShell;
   devices: ReturnType<DevicesClient["getSnapshot"]>;
 }) {
-  const { browserClient, devicesClient } = useWorkbenchClients();
+  const { browserClient, devicesClient, conversationPanes } = useWorkbenchClients();
   const inputId = useId();
   const scopeId = useId();
   const [query, setQuery] = useState("");
@@ -188,29 +195,133 @@ export function QuickNavigation({
     const observed = remote?.runtime?.instanceId;
     const known = workspace && (!observed || observed === workspace.target.instanceId) ? workspace : undefined;
     return {
-      label: host.name,
-      offline: !shell.ready || remote?.phase !== "connected",
+      label: host.apiOrigin ? `${host.name} · ${host.apiOrigin}` : host.name,
+      offline: !shell.ready || remote?.phase !== "connected" || !observed,
       snapshot: known?.snapshot,
-      target: known?.target,
+      target: observed && remote?.phase === "connected" ? { hostId: host.id, instanceId: observed } : known?.target,
     };
   });
   const currentDevice = hostId
     ? (workerDevices[devices.hosts.findIndex((host) => host.id === hostId)] ?? { label: "远端设备", offline: true })
     : primary;
   const filter = (isCommand ? input.slice(1).trim() : input).toLocaleLowerCase();
-  const results = isCommand
-    ? [...workbenchPages, ...(clientKind === "electron" ? [["local-server", "本机服务"] as const] : [])]
-        .filter(([kind]) => kind !== "browser" || shell.ready)
-        .map(([kind, title]) => ({
-          key: kind,
-          title: `打开${title}`,
-          detail: "操作",
-          run: () => shell.page(kind),
-        }))
-    : (allDevices ? [primary, ...workerDevices] : [currentDevice])
-        .flatMap(deviceResults)
-        .map(({ route, ...entry }) => ({ ...entry, run: () => shell.navigate(route) }));
-  const matches = results.filter(({ title }) => title.toLocaleLowerCase().includes(filter));
+  const searchDevices = allDevices ? [primary, ...workerDevices] : [currentDevice];
+  const liveSources = searchDevices.filter((device) => shell.desktop.instanceId && !device.offline);
+  const sourceKey = JSON.stringify([
+    shell.desktop.instanceId,
+    liveSources.map((device: SearchDevice) =>
+      device.target ? [device.target, devices.connections[device.target.hostId] ?? 0] : [shell.desktop.instanceId],
+    ),
+  ]);
+  const searchKey = visible && !isCommand && input && liveSources.length ? JSON.stringify([input, sourceKey]) : "";
+  const [knowledge, setKnowledge] = useState<{
+    key: string;
+    pages: { device: SearchDevice; page: KnowledgeList }[];
+    busy: boolean;
+    failures: number;
+  }>({ key: "", pages: [], busy: false, failures: 0 });
+  const activeSearch = useRef({ key: "", generation: 0 });
+  if (activeSearch.current.key !== searchKey)
+    activeSearch.current = { key: searchKey, generation: activeSearch.current.generation + 1 };
+  useEffect(() => {
+    if (!searchKey) return;
+    let active = true;
+    setKnowledge({ key: searchKey, pages: [], busy: true, failures: 0 });
+    const timer = window.setTimeout(() => {
+      void readKnowledgePages(liveSources, 0).then(({ pages, failures }) => {
+        if (active && activeSearch.current.key === searchKey)
+          setKnowledge({ key: searchKey, pages, failures, busy: false });
+      });
+    }, 120);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchKey]);
+  async function readKnowledgePages(sources: SearchDevice[], offset: number) {
+    const settled = await Promise.allSettled(
+      sources.map(async (device) => {
+        const listInput = { query: input, offset, limit: 20 };
+        const target = device.target;
+        const scope = target ? devicesClient.sources.capture(target) : undefined;
+        const page =
+          target && scope
+            ? await devicesClient.workspaceRead(target.hostId, async () => {
+                devicesClient.sources.assert(scope, true);
+                const result = await bridge.remoteKnowledgeList({ ...target, ...listInput });
+                devicesClient.sources.assert(scope, true);
+                return result;
+              })
+            : await conversationPanes.runPrimary(shell.desktop.instanceId!, () => bridge.knowledgeList(listInput));
+        return { device, page };
+      }),
+    );
+    return {
+      pages: settled.flatMap((value) => (value.status === "fulfilled" ? [value.value] : [])),
+      failures: settled.filter((value) => value.status === "rejected").length,
+    };
+  }
+  const currentKnowledge = searchKey && knowledge.key === searchKey ? knowledge : undefined;
+  const readingKnowledge = !!searchKey && (!currentKnowledge || currentKnowledge.busy);
+  const documentPages = currentKnowledge?.pages ?? [];
+  const morePages = documentPages.filter(
+    ({ device, page }, index) =>
+      page.hasMore &&
+      !documentPages.slice(index + 1).some((next) => next.device.target?.hostId === device.target?.hostId),
+  );
+  async function moreDocuments() {
+    if (!currentKnowledge || readingKnowledge) return;
+    const identity = activeSearch.current;
+    setKnowledge({ ...currentKnowledge, busy: true });
+    const pages = await Promise.all(
+      morePages.map(({ device, page }) => readKnowledgePages([device], page.offset + page.limit)),
+    );
+    if (activeSearch.current === identity)
+      setKnowledge({
+        key: searchKey,
+        pages: [...documentPages, ...pages.flatMap((part) => part.pages)],
+        failures: currentKnowledge.failures + pages.reduce((sum, part) => sum + part.failures, 0),
+        busy: false,
+      });
+  }
+  const pages = [...workbenchPages, ...(clientKind === "electron" ? [["local-server", "本机服务"] as const] : [])]
+    .filter(([kind]) => kind !== "browser" || shell.ready)
+    .map(([kind, title]) => ({
+      key: kind,
+      title: isCommand ? `打开${title}` : title,
+      group: isCommand ? "操作" : "功能页面",
+      detail: isCommand ? "操作" : "功能页面",
+      run: () => shell.page(kind),
+    }))
+    .filter(({ title }) => title.toLocaleLowerCase().includes(filter));
+  const entities = searchDevices
+    .flatMap(deviceResults)
+    .filter(({ title }) => title.toLocaleLowerCase().includes(filter))
+    .map(({ route, ...entry }) => ({ ...entry, run: () => shell.navigate(route) }));
+  const documents = documentPages.flatMap(({ device, page }) =>
+    page.documents.map((document) => {
+      const route: WorkbenchRoute = device.target
+        ? {
+            kind: "devices",
+            hostId: device.target.hostId,
+            remoteInstanceId: device.target.instanceId,
+            remoteDocumentId: document.id,
+          }
+        : { kind: "knowledge", documentId: document.id };
+      return {
+        key: routeToHash(route),
+        group: "知识库文档",
+        title: document.title || document.id,
+        detail: `${device.label} · ${document.id}`,
+        run: () => shell.openKnowledgeDocument(route),
+      };
+    }),
+  );
+  const results = isCommand ? pages : [...entities, ...documents, ...pages];
+  const matches = [...new Map(results.map((result) => [result.key, result])).values()];
+  const groups = ["项目", "会话", "Agent", "知识库文档", "功能页面", "操作"]
+    .map((group) => ({ group, entries: matches.filter((result) => result.group === group) }))
+    .filter(({ entries }) => entries.length);
   const choose = async (result: (typeof matches)[number]) => {
     if (navigating.current) return;
     navigating.current = true;
@@ -266,16 +377,16 @@ export function QuickNavigation({
             <div className="quick-navigation">
               <Input
                 id={inputId}
-                aria-label="搜索会话、项目、Agent 或操作"
-                placeholder="搜索会话、项目、Agent。输入 > 查找操作"
+                aria-label="搜索会话、项目、Agent、文档或功能页面"
+                placeholder="搜索会话、项目、Agent、文档。输入 > 查找操作"
                 autoFocus
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                  if (event.key === "Enter" && matches[0]) {
+                  if (event.key === "Enter" && groups[0]?.entries[0]) {
                     event.preventDefault();
-                    void choose(matches[0]);
+                    void choose(groups[0].entries[0]);
                   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                     event.preventDefault();
                     focusResult(event.key === "ArrowDown" ? 1 : -1);
@@ -297,7 +408,12 @@ export function QuickNavigation({
               )}
               {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
               {readingDevices && <p role="status">正在读取已连接设备…</p>}
-              {!matches.length && !readingDevices && (
+              {readingKnowledge && <p role="status">正在检索知识库…</p>}
+              {!!currentKnowledge?.failures && <p role="status">部分设备的知识库查询失败。</p>}
+              {!isCommand && !!input && searchDevices.some((device) => device.offline) && (
+                <p role="status">离线设备暂无法检索知识库文档。</p>
+              )}
+              {!matches.length && !readingDevices && !readingKnowledge && (
                 <p role="status">{isCommand ? "没有匹配的操作。" : "没有匹配的已知条目。"}</p>
               )}
               <ul
@@ -310,14 +426,28 @@ export function QuickNavigation({
                   focusResult(event.key === "ArrowDown" ? 1 : -1, event.target);
                 }}
               >
-                {matches.map((result) => (
-                  <li key={result.key}>
-                    <Button type="button" variant="ghost" onClick={() => void choose(result)}>
-                      <span>{result.title}</span>
-                      <small>{result.detail}</small>
-                    </Button>
+                {groups.map(({ group, entries }) => (
+                  <li key={group}>
+                    <h3 className="quick-navigation-group">{group}</h3>
+                    <ul className="quick-navigation-entries">
+                      {entries.map((result) => (
+                        <li key={result.key}>
+                          <Button type="button" variant="ghost" onClick={() => void choose(result)}>
+                            <span>{result.title}</span>
+                            <small>{result.detail}</small>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 ))}
+                {!!morePages.length && (
+                  <li>
+                    <Button variant="ghost" disabled={readingKnowledge} onClick={() => void moreDocuments()}>
+                      加载更多匹配文档
+                    </Button>
+                  </li>
+                )}
               </ul>
             </div>
           </DialogContent>

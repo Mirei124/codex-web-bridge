@@ -1,8 +1,8 @@
 # 知识库
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
-> 对应代码：`apps/web/src/workbench/features/knowledge-page.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
+> 对应代码：`apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/features/knowledge-page.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
 >
 > 历史记录：[基础实现](../archive/implementation/knowledge-base.md)、[阅读与搜索](../archive/implementation/2026-12-09-knowledge-reading-and-search.md)、[会话引用](../archive/implementation/2026-12-09-knowledge-conversation-references.md)、[命名空间](../archive/implementation/2026-12-09-knowledge-namespaces.md)、[Agent 搜索](../archive/implementation/2026-12-09-knowledge-agent-search.md)、[Agent 写入](../archive/implementation/2026-12-09-knowledge-agent-writes.md)、[历史与回收站](../archive/implementation/2026-12-09-knowledge-history-trash.md)
 
@@ -32,6 +32,8 @@
 用户可查看版本、软删、还原、清理指定快照或永久删除回收项。恢复的目标路径已被占用时返回冲突，可另选路径。扫描和读取会观察外部文件变化，应用记录观察到的版本，不能用作外部编辑器每一次写盘的完整日志。[历史服务](../../../apps/server/src/runtime/knowledge/history.ts) · [版本与回收站页面](../../../apps/web/src/workbench/features/knowledge/history-panel.tsx)
 
 ## 搜索、引用与 Agent 授权
+
+快速导航使用已连接设备上的关键词列表查询，仅在输入非空关键词后检索文档，每台设备每页 20 条。结果按设备实例区分。主服务以 documentId 打开文档，Worker 以 hostId、remoteInstanceId 和 remoteDocumentId 一起定位。不会为搜索自动连接离线设备。
 
 - 工作台总览按标题和正文做字面关键词搜索，结果含路径和命中片段。普通会话的固定候选按项目、Agent、全局来源汇集，同一文档去重。阅读页可将路径加入同设备普通会话的草稿。[文件列表与搜索](../../../apps/server/src/runtime/knowledge-files.ts) · [引用入口](../../../apps/web/src/workbench/features/knowledge/conversation-references.tsx)
 - 入队只保存路径，实际执行前读取已保存正文。因此文件移走后引用可能缺失，原路径被复用时读取新文件。历史消息中的引用同样打开当前路径。执行时缺失的文件会以不可读提示传给 Agent，其余任务继续；正文总预算最多 128,000 个 UTF-16 单元，还受剩余输入预算限制。[执行时展开](../../../apps/server/src/runtime/knowledge-execution.ts)

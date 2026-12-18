@@ -18,6 +18,7 @@ describe("workbench hash routes", () => {
     { kind: "devices" },
     { kind: "devices", hostId: "h", remoteConversationId: "c", groupId: "g" },
     { kind: "devices", hostId: "h", remoteInstanceId: "i", remoteProjectId: "p" },
+    { kind: "devices", hostId: "h", remoteInstanceId: "i", remoteDocumentId: "发布/版本 1" },
   ];
   it.each(routes)("round trips $kind identifiers", (route) => expect(routeFromHash(routeToHash(route))).toEqual(route));
   it.each([
@@ -27,6 +28,8 @@ describe("workbench hash routes", () => {
     "#/agent-configuration",
     "#/devices?remoteConversationId=c",
     "#/devices?remoteProjectId=p",
+    "#/devices?hostId=h&remoteDocumentId=doc",
+    "#/devices?hostId=h&remoteInstanceId=i&remoteDocumentId=doc&remoteAgentId=a",
     "#/devices?hostId=h&remoteProjectId=p&remoteAgentId=a",
     "#/groups?groupId=",
     "#/browser?agentId=%ZZ",

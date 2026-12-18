@@ -125,6 +125,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
   useEffect(() => {
     if (requestedGroup?.agentId) setAgentBack("conversation");
   }, [requestedGroup?.agentId]);
+  useEffect(() => {
+    if (requestedGroup?.documentId) setKnowledgeDocumentId(requestedGroup.documentId);
+  }, [requestedGroup?.documentId, requestedGroup?.nonce]);
   const workspaceId = useId();
   const deviceLabel =
     client.sources.owner === origin.primaryInstanceId
@@ -191,16 +194,24 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
 
   return (
     <div className="remote-workspace">
+      {management && !connected && (
+        <p role="status">
+          {deviceLabel} · 未连接，以下为此前读取的快照
+          {workspace.observedAt && ` · 更新于 ${new Date(workspace.observedAt).toLocaleString()}`}
+        </p>
+      )}
       <form
         hidden={management}
         role="search"
         className="remote-navigation-filters"
         onSubmit={(event) => event.preventDefault()}
       >
-        <p>
-          {deviceLabel} · {connected ? "当前执行设备" : "未连接，以下为此前读取的快照"}
-          {!connected && workspace.observedAt && ` · 更新于 ${new Date(workspace.observedAt).toLocaleString()}`}
-        </p>
+        {!management && (
+          <p>
+            {deviceLabel} · {connected ? "当前执行设备" : "未连接，以下为此前读取的快照"}
+            {!connected && workspace.observedAt && ` · 更新于 ${new Date(workspace.observedAt).toLocaleString()}`}
+          </p>
+        )}
         <label htmlFor={`${workspaceId}-search`}>查找此设备的会话</label>
         <Input
           id={`${workspaceId}-search`}
@@ -552,6 +563,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         preparePresentation={preparePresentation}
         key={target.instanceId}
         documentId={knowledgeDocumentId}
+        documentVisit={requestedGroup?.documentId ? requestedGroup.nonce : undefined}
         devices={client}
         workspace={workspace}
         connected={connected}

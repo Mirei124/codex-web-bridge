@@ -121,7 +121,7 @@ it("loads connected Worker records in all-device search and opens exact cached e
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "快速导航" })).not.toBeInTheDocument());
 
   dialog = await palette();
-  expect(dialog.getByLabelText("搜索设备")).toHaveDisplayValue("当前设备 · 测试设备");
+  expect(dialog.getByLabelText("搜索设备")).toHaveDisplayValue("当前设备 · 测试设备 · https://worker.test");
   search(dialog, "项目");
   expect(dialog.queryByRole("button", { name: /主端项目/ })).not.toBeInTheDocument();
   fireEvent.click(dialog.getByRole("button", { name: /远端项目.*测试设备/ }));
@@ -180,4 +180,98 @@ it("keeps the native browser covered until close and releases a cover acquired a
   await act(async () => lateCover.resolve(lateRelease));
   expect(lateRelease).toHaveBeenCalledOnce();
   expect(unsubscribe).toHaveBeenCalled();
+});
+
+it("groups ordinary page and document results without reading document bodies during search", async () => {
+  const { bridge } = makeBridge(primary);
+  const document = {
+    id: "发布/版本 1",
+    title: "发布文档",
+    path: "/data/knowledge/发布/版本 1.md",
+    hash: "a".repeat(64),
+    excerpt: "设置",
+  };
+  bridge.knowledgeList.mockImplementation(async (input) => ({
+    root: "/data/knowledge",
+    query: input?.query ?? "",
+    documents: input?.query === "设置" ? [document] : [],
+    diagnostics: [],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  }));
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  await screen.findByRole("button", { name: "主端会话" });
+  const dialog = await palette();
+  search(dialog, "设置");
+  const result = await dialog.findByRole("button", { name: /发布文档.*主 Server/ });
+  expect(dialog.getByRole("heading", { name: "知识库文档" })).toBeVisible();
+  expect(dialog.getByRole("heading", { name: "功能页面" })).toBeVisible();
+  expect(dialog.getByRole("button", { name: /默认设置/ })).toBeVisible();
+  expect(bridge.knowledgeDocument).not.toHaveBeenCalled();
+  fireEvent.click(result);
+  await waitFor(() => expect(bridge.knowledgeDocument).toHaveBeenCalledWith(document.id));
+});
+
+it("routes same-named documents to their exact Worker and discards a previous keyword result", async () => {
+  const { bridge } = makeBridge(primary);
+  const document = {
+    id: "发布/版本 1",
+    title: "发布文档",
+    path: "/data/knowledge/发布/版本 1.md",
+    hash: "a".repeat(64),
+    excerpt: "关键词",
+  };
+  const listing = (query: string) => ({
+    root: "/data/knowledge",
+    query,
+    documents: [document],
+    diagnostics: [],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  });
+  const old = deferred<ReturnType<typeof listing>>();
+  bridge.knowledgeList.mockImplementation(async (input) =>
+    input?.query === "旧词" ? old.promise : listing(input?.query ?? ""),
+  );
+  bridge.remoteHosts.mockResolvedValue([host]);
+  bridge.remoteHostState.mockResolvedValue({
+    hostId: host.id,
+    phase: "connected",
+    runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+  });
+  bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: worker });
+  bridge.remoteKnowledgeList.mockImplementation(async (input) => listing(input.query ?? ""));
+  bridge.remoteKnowledgeDocument.mockResolvedValue({ ...document, text: "# 远端原文" });
+  render(<Workbench bridge={bridge} />);
+  await screen.findByRole("button", { name: "主端会话" });
+  const dialog = await palette();
+  search(dialog, "旧词");
+  await waitFor(() => expect(bridge.knowledgeList).toHaveBeenCalledWith(expect.objectContaining({ query: "旧词" })));
+  search(dialog, "关键词");
+  fireEvent.change(dialog.getByLabelText("搜索设备"), { target: { value: "all" } });
+  const remote = await dialog.findByRole("button", { name: /发布文档.*测试设备/ });
+  expect(dialog.getByRole("button", { name: /发布文档.*主 Server/ })).toBeVisible();
+  await act(async () => old.resolve({ ...listing("旧词"), documents: [{ ...document, title: "过期文档" }] }));
+  expect(dialog.queryByRole("button", { name: /过期文档/ })).not.toBeInTheDocument();
+  expect(bridge.remoteKnowledgeDocument).not.toHaveBeenCalled();
+  fireEvent.click(remote);
+  await waitFor(() =>
+    expect(bridge.remoteKnowledgeDocument).toHaveBeenCalledWith({ ...target, documentId: document.id }),
+  );
+  expect(window.location.hash).toContain("remoteDocumentId=");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "快速导航" })).not.toBeInTheDocument());
+  fireEvent.click(await screen.findByRole("button", { name: "新建文档" }));
+  const afterFirstRead = bridge.remoteKnowledgeDocument.mock.calls.length;
+  const again = await palette();
+  search(again, "关键词");
+  fireEvent.click(await again.findByRole("button", { name: /发布文档.*测试设备/ }));
+  await waitFor(() => expect(bridge.remoteKnowledgeDocument.mock.calls.length).toBeGreaterThan(afterFirstRead));
+  expect(bridge.knowledgeDocument).not.toHaveBeenCalled();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });
