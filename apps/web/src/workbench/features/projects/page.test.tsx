@@ -6,7 +6,7 @@ import { ProjectClient } from "./client";
 import { ProjectEditor, ProjectConversationForm } from "./page";
 import { Workbench } from "../../Workbench";
 const a = { id: "a", name: "Alpha Agent", engine: "codex" },
-  b = { id: "b", name: "Beta Agent", engine: "claude" };
+  b = { id: "b", name: "Beta Agent", engine: "claude", avatar: "🦊" };
 const p: Project = { id: "p", name: "One Project", cwd: "/tmp/one", group: "Work", archived: false, revision: 1 },
   q: Project = { ...p, id: "q", name: "Other Project", cwd: "/tmp/two" };
 const result = (project: Project, requestId: string, kind: ProjectMutation["kind"] = "update"): ProjectMutation => ({
@@ -145,8 +145,14 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   const beta = screen
     .getAllByRole("button", { name: /Beta session/ })
     .find((x) => x.classList.contains("conversation-nav-item"))!;
+  const betaAvatar = beta.querySelector(".agent-avatar img");
+  expect(betaAvatar).toBeTruthy();
   fireEvent.click(beta);
   expect(await screen.findByRole("heading", { name: "Beta session", level: 1 })).toBeInTheDocument();
+  expect(document.querySelector(".conversation-empty .agent-avatar img")).toHaveAttribute(
+    "src",
+    betaAvatar!.getAttribute("src"),
+  );
   expect(screen.getByRole("button", { name: "项目概览" })).toHaveTextContent(p.name);
   expect(document.querySelector(".agent-nav-item.selected")).toHaveTextContent("Beta Agent");
   fireEvent.click(screen.getByRole("button", { name: "项目概览" }));

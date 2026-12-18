@@ -1,12 +1,14 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
 > 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
 > 历史记录：[project-workspace.md](../archive/implementation/project-workspace.md)
 
 ## 职责与行为
+
+侧栏和项目里的会话列表通过所属 Agent 显示[当前头像](agent.md)，会话本身不另存头像副本。
 
 会话工作区右边缘的纵向图标栏调用原有分栏模型，按所属会话打开工具标签。用户可将一个工具标签拆到另一个工具的上方或下方，保留左侧对话。
 

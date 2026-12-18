@@ -23,7 +23,7 @@ const makeGroup = (id = "g"): GroupSnapshot => ({
 function setup(initial: string | null = "g", onBrowser?: (agentId: string) => void, includeRemote = false) {
   const workspace = {
       ...emptySnapshot(),
-      agents: [{ id: "a", engine: "codex", name: "助手一" }],
+      agents: [{ id: "a", engine: "codex", name: "助手一", avatar: "🐼" }],
       conversations: [
         {
           id: "group-conv",
@@ -675,4 +675,32 @@ it("shows the original dispatch summary status and focuses the one published rep
   expect(jump.closest("li")).toHaveAttribute("id", "group-message-dispatch");
   fireEvent.click(jump);
   expect(screen.getByText("Final answer").closest("li")).toHaveFocus();
+});
+
+it("uses the same stored animal image in the group member list and authored message", async () => {
+  const f = setup();
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: "avatar-message",
+        groupId: "g",
+        sequence: 1,
+        author: "member",
+        memberId: "member",
+        authorName: "助手一",
+        text: "头像消息",
+        mentions: [],
+        createdAt: "2026-12-18T00:00:00Z",
+      },
+    ],
+  };
+  await f.client.reload("g");
+  await screen.findByText("头像消息");
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  const avatar = document.querySelector("#group-message-avatar-message .agent-avatar img");
+  expect(avatar).toBeTruthy();
+  expect(
+    screen.getByRole("complementary", { name: "群成员与设置" }).querySelector(".agent-avatar img"),
+  ).toHaveAttribute("src", avatar!.getAttribute("src"));
 });

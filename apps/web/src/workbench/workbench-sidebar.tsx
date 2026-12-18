@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
-import { Ellipsis, MessageSquare, Search } from "lucide-react";
+import { Ellipsis, Search } from "lucide-react";
 import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterBar } from "./navigation/filter-bar";
@@ -351,6 +351,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           )}
           {conversations.map((value) => {
             const description = `${prefix}-conversation-${value.id}`;
+            const owner = snapshot?.agents.find((item) => item.id === value.agentId);
             return (
               <OpenTabMenu key={value.id} open={() => openConversation(value)}>
                 <Button
@@ -363,11 +364,11 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                   className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
                   onClick={() => openConversation(value)}
                 >
-                  <MessageSquare aria-hidden />
+                  <AgentAvatar agent={owner ?? { name: value.agentId }} />
                   <span>
                     {value.title ?? "会话"}
                     <small id={description} className="project-conversation-agent">
-                      {snapshot?.agents.find((item) => item.id === value.agentId)?.name ?? value.agentId} ·{" "}
+                      {owner?.name ?? value.agentId} ·{" "}
                       {value.projectId
                         ? (navigationSourceProjects.find((item) => item.id === value.projectId)?.name ?? "项目未读取")
                         : "无项目"}

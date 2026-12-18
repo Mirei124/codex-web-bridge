@@ -1,12 +1,14 @@
 # 群聊与成员通信
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
 > 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
 ## 职责与行为
+
+成员列表和群内 Agent 消息复用 [Agent 头像](agent.md)。远端成员按所属设备和实例查找当前资料，资料缺失时显示首字。头像随当前资料变化，历史消息的署名保持原值。
 
 群列表作为独立导航，消息和输入区位于选中群的主面板。成员与设置按需展开，收件人提示仍由当前群的路由模式和显式选择决定。
 

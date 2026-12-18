@@ -18,6 +18,7 @@ import { Label } from "../components/ui/label";
 import { randomId } from "../random-id";
 import { executionLabels } from "./conversation";
 import { knownRejection } from "./devices/client";
+import { AgentAvatar } from "./agent-profile";
 import { AddLocalGroupMember, ManageGroupMember } from "./group-member-management";
 import { GroupRemoteMember } from "./group-remote-member";
 import { GroupPathPicker, useGroupPathPicker } from "./group-path-picker";
@@ -117,6 +118,7 @@ function GroupsPageView({
     act,
     updateMessage,
     memberName,
+    memberAgent,
     reload,
     send,
     checkMessage,
@@ -468,10 +470,21 @@ function GroupsPageView({
                     current.deliveries.find((delivery) => delivery.triggerMessageId === message.id);
                   const cronHost =
                     cronDelivery && roster.find((member) => member.id === cronDelivery.memberId)?.remote?.hostId;
+                  const authorMember = roster.find((member) => member.id === message.memberId);
+                  const authorAgent = memberAgent(authorMember);
                   return (
                     <li key={message.id} id={`group-message-${message.id}`} tabIndex={-1} data-author={message.author}>
                       <header>
-                        <div>
+                        <div className="group-author-byline">
+                          {message.author === "member" && (
+                            <AgentAvatar
+                              agent={
+                                authorAgent ?? {
+                                  name: message.authorName ?? authorMember?.alias ?? authorMember?.agentId,
+                                }
+                              }
+                            />
+                          )}
                           {message.author === "user" ? (
                             <strong>你</strong>
                           ) : message.author === "system" ? (
@@ -927,17 +940,13 @@ function GroupsPageView({
                 <summary>成员与运行状态</summary>
                 <ul>
                   {members.map((member) => {
-                    const worker = member.remote && deviceState.workspaces[member.remote.hostId];
-                    const agent = (
-                      member.remote
-                        ? worker?.target.instanceId === member.remote.instanceId
-                          ? worker.snapshot
-                          : undefined
-                        : snapshot
-                    )?.agents.find((value) => value.id === member.agentId);
+                    const agent = memberAgent(member);
                     return (
                       <li key={member.id}>
-                        <strong>{memberName(member)}</strong>
+                        <div className="group-author-byline">
+                          <AgentAvatar agent={agent ?? { name: member.alias ?? member.agentId }} />
+                          <strong>{memberName(member)}</strong>
+                        </div>
                         {member.duty && <p className="field-hint">{member.duty}</p>}
                         {member.paused && <p className="field-hint">本群已暂停接单</p>}
                         <ManageGroupMember

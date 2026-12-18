@@ -327,3 +327,14 @@
   display: flex;
   margin-inline-start: auto;
 }
+
+.group-author-byline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.group-author-byline .agent-avatar {
+  width: 24px;
+  height: 24px;
+}

@@ -1,3 +1,4 @@
+import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { ComposerField, MessageComposer } from "../components/message-composer";
 import { ArrowUp, FolderPlus, Square } from "lucide-react";
@@ -398,7 +399,7 @@ export function ConversationView({
         {traceState.limited && <p className="muted">部分轨迹已省略，可在轨迹页只读核对。</p>}
         {executions.length === 0 && (
           <div className="conversation-empty">
-            <div className="agent-mark">{(agent.name ?? "A").slice(0, 1)}</div>
+            <AgentAvatar agent={agent} />
             <h2>与 {agent.name ?? "Agent"} 开始工作</h2>
             <p>发送消息，工作记录会保存在这个会话中。</p>
           </div>

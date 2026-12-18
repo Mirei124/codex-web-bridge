@@ -4,16 +4,40 @@ import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { errorMessage } from "../client";
+import { unwrap } from "../wire-result";
+import cat from "./avatar-assets/cat.svg?inline";
+import dog from "./avatar-assets/dog.svg?inline";
+import fox from "./avatar-assets/fox.svg?inline";
+import panda from "./avatar-assets/panda.svg?inline";
+import rabbit from "./avatar-assets/rabbit.svg?inline";
+import koala from "./avatar-assets/koala.svg?inline";
+import tiger from "./avatar-assets/tiger.svg?inline";
+import penguin from "./avatar-assets/penguin.svg?inline";
+
+// OpenMoji 15.1.0, CC BY-SA 4.0. Original SVG bytes from the approved workbench design.
+const animalImages = {
+  "🐱": cat,
+  "🐶": dog,
+  "🦊": fox,
+  "🐼": panda,
+  "🐰": rabbit,
+  "🐨": koala,
+  "🐯": tiger,
+  "🐧": penguin,
+} as const;
+
+function animalImage(avatar: string | undefined) {
+  const animal = agentAvatarAnimals.find((value) => value === avatar);
+  return animal === undefined ? undefined : animalImages[animal];
+}
 
 export function AgentAvatar({ agent }: { agent: Pick<Agent, "name" | "avatar"> }) {
   const avatar = isAgentAvatar(agent.avatar) ? agent.avatar : undefined;
+  const animal = animalImage(avatar);
+  const image = animal ?? (avatar?.startsWith("data:image/png;") ? avatar : undefined);
   return (
-    <span className="agent-avatar" aria-hidden>
-      {avatar?.startsWith("data:image/png;") ? (
-        <img src={avatar} alt="" />
-      ) : (
-        (avatar ?? (agent.name ?? "A").slice(0, 1))
-      )}
+    <span className="agent-avatar" aria-hidden data-animal={!!animal || undefined}>
+      {image ? <img src={image} alt="" /> : (agent.name ?? "A").slice(0, 1)}
     </span>
   );
 }
@@ -54,6 +78,14 @@ export function AgentAvatarPicker({
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [licenseError, setLicenseError] = useState(false);
+  const openLicense = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const bridge = window.workbench;
+    if (!bridge?.openPreviewAddress) return;
+    event.preventDefault();
+    setLicenseError(false);
+    void unwrap(bridge.openPreviewAddress({ address: event.currentTarget.href })).catch(() => setLicenseError(true));
+  };
   return (
     <fieldset disabled={disabled || busy} className="agent-profile-avatar management-field">
       <legend className="sr-only">头像</legend>
@@ -71,7 +103,7 @@ export function AgentAvatarPicker({
               aria-pressed={avatar === animal}
               onClick={() => onChange(animal)}
             >
-              {animal}
+              <img src={animalImages[animal]} alt="" />
             </Button>
           ))}
         </div>
@@ -103,6 +135,22 @@ export function AgentAvatarPicker({
         <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
           恢复名称首字
         </Button>
+        <small className="agent-avatar-credit">
+          内置头像由{" "}
+          <a href="https://openmoji.org/" target="_blank" rel="noopener noreferrer" onClick={openLicense}>
+            OpenMoji
+          </a>{" "}
+          提供 ·{" "}
+          <a
+            href="https://creativecommons.org/licenses/by-sa/4.0/"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={openLicense}
+          >
+            CC BY-SA 4.0
+          </a>
+          {licenseError && <span role="status">无法打开链接，请复制地址。</span>}
+        </small>
       </div>
       {error && (
         <p role="alert" className="form-error">

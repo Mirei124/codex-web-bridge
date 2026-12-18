@@ -171,3 +171,11 @@
   display: flex;
   align-items: safe center;
 }
+
+.conversation-empty .agent-avatar {
+  height: 42px;
+  width: 42px;
+  background: var(--nav);
+  border-radius: 12px;
+  margin-bottom: 22px;
+}

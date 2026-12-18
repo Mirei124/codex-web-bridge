@@ -1,3 +1,4 @@
+import { AgentAvatar } from "../agent-profile";
 import { BackButton } from "../../components/back-button";
 import {
   ConversationStatusLabels,
@@ -355,9 +356,14 @@ export function ProjectPage({
                       )}
                       <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
                     </strong>
-                    <span>
-                      {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
-                      {conversation.cwd}
+                    <span className="project-conversation-byline">
+                      <AgentAvatar
+                        agent={agents.find((x) => x.id === conversation.agentId) ?? { name: conversation.agentId }}
+                      />
+                      <span>
+                        {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
+                        {conversation.cwd}
+                      </span>
                     </span>
                   </button>
                 </li>

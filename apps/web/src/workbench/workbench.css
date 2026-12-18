@@ -382,18 +382,6 @@ p {
   max-width: 400px;
   margin: 0 auto;
 }
-.agent-mark {
-  display: grid;
-  place-items: center;
-  height: 42px;
-  width: 42px;
-  border: 1px solid var(--border);
-  background: var(--nav);
-  border-radius: 12px;
-  margin-bottom: 22px;
-  color: var(--primary);
-  font-weight: 600;
-}
 .conversation-empty h2 {
   font-size: 20px;
   font-weight: 550;

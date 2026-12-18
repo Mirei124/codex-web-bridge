@@ -104,11 +104,20 @@ export function useGroupsModel({
   const updateMessage = (value: GroupMessageDraft) => {
     if (selected) client.setDraft(instanceId, selected, value);
   };
+  const memberAgent = (member?: GroupMember) => {
+    if (!member) return undefined;
+    const workspace = member.remote && deviceState.workspaces[member.remote.hostId];
+    return (
+      member.remote
+        ? workspace?.target.instanceId === member.remote.instanceId
+          ? workspace.snapshot
+          : undefined
+        : snapshot
+    )?.agents.find((agent) => agent.id === member.agentId);
+  };
   const memberName = (member?: GroupMember) => {
     if (!member) return "未知成员";
-    const agent = member.remote
-        ? deviceState.workspaces[member.remote.hostId]?.snapshot.agents.find((agent) => agent.id === member.agentId)
-        : snapshot?.agents.find((agent) => agent.id === member.agentId),
+    const agent = memberAgent(member),
       device = member.remote
         ? (deviceState.hosts.find((host) => host.id === member.remote!.hostId)?.name ?? "远端设备")
         : "本机";
@@ -262,6 +271,7 @@ export function useGroupsModel({
     act,
     updateMessage,
     memberName,
+    memberAgent,
     reload,
     send,
     checkMessage,

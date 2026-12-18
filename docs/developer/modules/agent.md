@@ -1,12 +1,14 @@
 # Agent 配置与记忆
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
 > 对应代码：`packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
 >
 > 历史记录：[agent-configuration.md](../archive/implementation/agent-configuration.md)
 
 ## 职责与行为
+
+内置头像沿用 `agentAvatarAnimals` 中的字符作为存储和传输标识。工作台按标识显示随应用打包的 [OpenMoji](https://openmoji.org/) SVG（[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)），无须迁移已有资料。自定义图片仍走原有 PNG 校验，内置图标不开放用户 SVG 上传。
 
 创建 Agent 时，`AgentSetupInput.avatar` 可选，与详情编辑共用 `isAgentAvatar` 校验。主服务和 Worker 在创建时保存头像。未选头像时保留名称首字显示。
 

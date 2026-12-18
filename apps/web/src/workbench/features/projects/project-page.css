@@ -56,3 +56,14 @@
     flex-wrap: wrap;
   }
 }
+
+.project-conversation-byline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.project-conversation-byline .agent-avatar {
+  width: 20px;
+  height: 20px;
+}
