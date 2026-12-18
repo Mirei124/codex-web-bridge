@@ -6,8 +6,8 @@
 
 | 工单                                                      | 状态   | 下一步                                 |
 | --------------------------------------------------------- | ------ | -------------------------------------- |
-| [R01 轨迹时间轴](docs/developer/requirements/R01.md)      | 开发中 | 复现真实计时结构、事件交错和未启动占轮 |
-| [R02 远端 Agent 管理](docs/developer/requirements/R02.md) | 待开发 | 移除会话常驻管理按钮，保留正确设备入口 |
+| [R01 轨迹时间轴](docs/developer/requirements/R01.md)      | 已关闭 | Linux 主服务和 Worker 独立复核通过     |
+| [R02 远端 Agent 管理](docs/developer/requirements/R02.md) | 开发中 | 移除会话常驻管理按钮，保留正确设备入口 |
 | [R03 返回导航](docs/developer/requirements/R03.md)        | 待开发 | 核对编辑、计划创建和远端返回层级       |
 | [R04 全局搜索](docs/developer/requirements/R04.md)        | 待开发 | 接入知识库文档并分组                   |
 | [R05 Mac 补证](docs/developer/requirements/R05.md)        | 延期   | 先只测 Linux，开发稳定后再测 Mac       |

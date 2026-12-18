@@ -181,3 +181,50 @@ it("commits the item/event keys atomically and reads persisted observations unch
     rmSync(root, { recursive: true, force: true });
   }
 });
+it("projects existing journal activity only on opt-in and paginates resolved interactions without raw parameters", () => {
+  const store = fixture();
+  try {
+    const request = {
+      executionId: "e",
+      conversationId: "c",
+      requestId: 1,
+      method: "item/tool/requestUserInput",
+      kind: "input" as const,
+      attempt: 1,
+      nativeTurnId: "t",
+      params: { questions: [{ question: "Which option?" }], secret: "private-do-not-project" },
+    };
+    store.savePending(request);
+    store.traces.save(base, "tool");
+    store.transitionPending("e", 1, ["pending"], "responding", { kind: "input" });
+    store.acceptInputResponse("e", 1, 1, "t");
+    store.resolvePending("e", 1);
+    for (let id = 2; id < 260; id++) {
+      store.savePending({ ...request, requestId: id });
+      store.resolvePending("e", id);
+    }
+    expect(store.pending()).toHaveLength(0);
+    expect(store.traces.page("c").activity).toBeUndefined();
+    const first = store.traces.page("c", { activity: 1 });
+    expect(first.hasMore).toBe(true);
+    expect(first.activity).toHaveLength(512);
+    const rest = store.traces.page("c", { activity: 1, after: first.sequence, through: first.snapshotSequence });
+    expect(rest.hasMore).toBe(false);
+    const rows = [...first.activity!, ...rest.activity!];
+    expect(rows.map((event) => event.sequence)).toEqual(
+      [...new Set(rows.map((event) => event.sequence))].sort((a, b) => a - b),
+    );
+    expect(rows.slice(0, 6)).toMatchObject([
+      { kind: "input" },
+      { kind: "request", state: "pending", summary: "Which option?" },
+      { kind: "tool", itemId: "i" },
+      { kind: "request", state: "responding" },
+      { kind: "request", state: "submitted", responseAccepted: true },
+      { kind: "request", state: "resolved" },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain("private-do-not-project");
+    expect(store.traces.page("other", { activity: 1 }).activity).toEqual([]);
+  } finally {
+    store.close();
+  }
+});

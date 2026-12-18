@@ -6,8 +6,9 @@ import type {
   RuntimeEventEnvelope,
   TracePage,
   TraceTextField,
+  TraceActivity,
 } from "@cwb/runtime-core";
-import { isNativeTraceContext, isTraceAttemptInfo, traceIdentityText } from "@cwb/runtime-core";
+import { isNativeTraceContext, isTraceAttemptInfo, isTraceActivity, traceIdentityText } from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 const fields = ["name", "text", "input", "output"] as const;
 const maxItems = 256,
@@ -229,17 +230,98 @@ export class TraceLedger {
       return envelope;
     });
   }
+  /** The existing journal has order, not wall-clock timestamps. Select only the projected identity/status columns. */
+  private activity(conversationId: string, executionId: string | undefined, after: number, through: number) {
+    const rows = this.db
+      .prepare(
+        `
+      WITH events AS (
+        SELECT sequence,
+          json_extract(payload,'$.type') AS type,
+          coalesce(json_extract(payload,'$.executionId'),json_extract(payload,'$.execution.id'),json_extract(payload,'$.steering.executionId'),json_extract(payload,'$.request.executionId')) AS executionId,
+          coalesce(json_extract(payload,'$.attempt'),json_extract(payload,'$.execution.attempts'),json_extract(payload,'$.steering.attempt'),json_extract(payload,'$.request.attempt')) AS attempt,
+          json_extract(payload,'$.messageActivity.kind') AS messageKind,
+          json_extract(payload,'$.execution.status') AS executionStatus,
+          json_extract(payload,'$.itemId') AS itemId,
+          json_extract(payload,'$.revision') AS revision,
+          json_extract(payload,'$.steering.id') AS steeringId,
+          json_extract(payload,'$.steering.state') AS steeringState,
+          coalesce(json_extract(payload,'$.requestId'),json_extract(payload,'$.request.requestId')) AS requestId,
+          json_extract(payload,'$.request.kind') AS requestKind,
+          json_extract(payload,'$.request.method') AS method,
+          json_extract(payload,'$.request.state') AS requestState,
+          json_extract(payload,'$.request.responseIntent.decision') AS decision,
+          json_extract(payload,'$.request.responseAccepted') AS responseAccepted,
+          CASE WHEN json_extract(payload,'$.type')='request.pending'
+            THEN COALESCE(
+              CASE WHEN json_type(payload,'$.request.params.questions[0].question')='text' THEN json_extract(payload,'$.request.params.questions[0].question') END,
+              CASE WHEN json_type(payload,'$.request.params.reason')='text' THEN json_extract(payload,'$.request.params.reason') END,
+              CASE WHEN json_type(payload,'$.request.params.command')='text' THEN json_extract(payload,'$.request.params.command') END,
+              CASE WHEN json_type(payload,'$.request.params.toolName')='text' THEN json_extract(payload,'$.request.params.toolName') END) END AS summary
+        FROM runtime_events
+        WHERE sequence>? AND sequence<=? AND json_extract(payload,'$.conversationId')=?
+          AND json_extract(payload,'$.type') IN ('execution.stored','trace.updated','steering.updated','request.pending','request.updated','request.resolved')
+      )
+      SELECT sequence,type,executionId,attempt,messageKind,executionStatus,itemId,revision,steeringId,steeringState,requestId,requestKind,method,requestState,decision,responseAccepted,
+        CASE WHEN typeof(summary)='text' AND length(CAST(summary AS BLOB))<=4096 THEN summary END AS summary
+        FROM events WHERE executionId IS NOT NULL ${executionId ? "AND executionId=?" : ""}
+        AND ((type='execution.stored' AND (messageKind IN ('input','reply') OR (executionStatus='queued' AND attempt=0) OR (executionStatus='cancelled' AND attempt>0)))
+          OR (type='trace.updated' AND revision=1) OR type IN ('steering.updated','request.pending','request.updated','request.resolved'))
+      ORDER BY sequence LIMIT 513
+    `,
+      )
+      .all(after, through, conversationId, ...(executionId ? [executionId] : [])) as Array<Record<string, unknown>>;
+    const activity: TraceActivity[] = [];
+    for (const row of rows) {
+      const common = {
+        sequence: row.sequence,
+        executionId: row.executionId,
+        ...(Number(row.attempt) > 0 ? { attempt: row.attempt } : {}),
+      };
+      let value: unknown;
+      if (row.type === "execution.stored")
+        value = {
+          ...common,
+          kind: row.messageKind === "reply" ? "reply" : row.executionStatus === "cancelled" ? "cancelled" : "input",
+        };
+      else if (row.type === "trace.updated") value = { ...common, kind: "tool", itemId: row.itemId };
+      else if (row.type === "steering.updated")
+        value = { ...common, kind: "steering", steeringId: row.steeringId, state: row.steeringState };
+      else
+        value = {
+          ...common,
+          kind: "request",
+          requestId: row.requestId,
+          state: row.type === "request.resolved" ? "resolved" : row.requestState,
+          ...(row.type !== "request.resolved"
+            ? {
+                requestKind:
+                  row.requestKind === "input" ||
+                  ["item/tool/requestUserInput", "user.questions"].includes(String(row.method))
+                    ? "input"
+                    : "approval",
+              }
+            : {}),
+          ...(["accept", "decline", "cancel"].includes(String(row.decision)) ? { decision: row.decision } : {}),
+          ...(row.responseAccepted === 1 ? { responseAccepted: true } : {}),
+          ...(typeof row.summary === "string" ? { summary: row.summary } : {}),
+        };
+      if (isTraceActivity(value)) activity.push(value);
+    }
+    return { activity, cutoff: rows.length > 512 ? Number(rows[511]!.sequence) : through };
+  }
   page(
     conversationId: string,
-    query: { executionId?: string; after?: number; limit?: number; through?: number } = {},
+    query: { executionId?: string; after?: number; limit?: number; through?: number; activity?: 1 } = {},
   ): TracePage {
     if (
       !traceIdentityText(conversationId) ||
       !query ||
       typeof query !== "object" ||
       Array.isArray(query) ||
-      Object.keys(query).some((key) => !["executionId", "after", "limit", "through"].includes(key)) ||
-      (query.executionId !== undefined && !traceIdentityText(query.executionId))
+      Object.keys(query).some((key) => !["executionId", "after", "limit", "through", "activity"].includes(key)) ||
+      (query.executionId !== undefined && !traceIdentityText(query.executionId)) ||
+      (query.activity !== undefined && query.activity !== 1)
     )
       throw Error("Invalid trace query identity");
     const after = query.after ?? 0,
@@ -276,13 +358,22 @@ export class TraceLedger {
       selected.push(row);
       bytes += size;
     }
-    const hasMore = rows.length > selected.length;
+    const itemMore = rows.length > selected.length;
+    const upper = itemMore ? selected.at(-1)!.sequence : snapshotSequence;
+    const { activity, cutoff } =
+      query.activity === 1
+        ? this.activity(conversationId, query.executionId, after, upper)
+        : { activity: undefined, cutoff: upper };
+    const hasMore = itemMore || cutoff < upper;
     return {
       conversationId,
       ...(query.executionId ? { executionId: query.executionId } : {}),
-      items: selected.map((row) => ({ sequence: row.sequence, item: JSON.parse(row.payload) })),
+      items: selected
+        .filter((row) => row.sequence <= cutoff)
+        .map((row) => ({ sequence: row.sequence, item: JSON.parse(row.payload) })),
+      ...(activity ? { activity: activity.filter((event) => event.sequence <= cutoff) } : {}),
       after,
-      sequence: hasMore ? selected.at(-1)!.sequence : snapshotSequence,
+      sequence: cutoff,
       snapshotSequence,
       hasMore,
       limited: budgets.some((item) => !!item.limited),

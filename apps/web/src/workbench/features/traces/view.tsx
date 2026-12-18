@@ -60,6 +60,7 @@ export function TraceTimeline({
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [refreshContext, setRefreshContext] = useState(0);
+  const started = executions.filter((execution) => execution.attempts > 0);
   const outstanding = pending.filter((request) => request.state !== "resolved").length;
   return (
     <section className="execution-trace-list" aria-label={label}>
@@ -87,9 +88,10 @@ export function TraceTimeline({
       {state.limited && <p role="status">部分轨迹因记录或显示预算已省略。</p>}
       {state.availability === "unavailable" && <p>暂无公开推理或工具调用记录。</p>}
       {outstanding > 0 && <p role="status">有 {outstanding} 个授权或提问待处理，可在会话工作区查看。</p>}
-      {!executions.length && <p>发送第一条消息后，这里展示各轮公开轨迹。</p>}
+      {!started.length && <p>发送第一条消息后，这里展示各轮公开轨迹。</p>}
       <TraceWaterfall
-        executions={executions}
+        executions={started}
+        activity={state.activity}
         items={state.items.map(({ item }) => item)}
         pending={pending}
         steering={steering}
@@ -106,7 +108,7 @@ export function TraceTimeline({
         )}
       />
       <div>
-        {executions.map((execution) => {
+        {started.map((execution) => {
           const items = state.items
             .filter((row) => row.item.executionId === execution.id)
             .map((row) => row.item)

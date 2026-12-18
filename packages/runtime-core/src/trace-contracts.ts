@@ -52,10 +52,26 @@ export interface RuntimeTraceLimit {
   readonly executionId: string;
   readonly attempt: number;
 }
+/** Existing journal order only. The journal has no wall-clock timestamp and no body is returned here. */
+export type TraceActivity = { sequence: number; executionId: string; attempt?: number } & (
+  | { kind: "input" | "reply" | "cancelled" }
+  | { kind: "tool"; itemId: string }
+  | { kind: "steering"; steeringId: string; state: "sending" | "accepted" | "rejected" | "unknown" }
+  | {
+      kind: "request";
+      requestId: string | number;
+      requestKind?: "approval" | "input";
+      state: "pending" | "responding" | "submitted" | "resolved" | "unknown";
+      decision?: "accept" | "decline" | "cancel";
+      responseAccepted?: true;
+      summary?: string;
+    }
+);
 export interface TracePage {
   readonly conversationId: string;
   readonly executionId?: string;
   readonly items: readonly { sequence: number; item: RuntimeTraceItem }[];
+  readonly activity?: readonly TraceActivity[];
   readonly after: number;
   readonly sequence: number;
   readonly snapshotSequence: number;
@@ -65,6 +81,7 @@ export interface TracePage {
   readonly context?: TraceContext;
 }
 export interface TraceQuery {
+  activity?: 1;
   contextAttempt?: number;
   executionId?: string;
   after?: number;

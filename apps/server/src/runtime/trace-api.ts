@@ -11,14 +11,14 @@ export function traceHttpInput(
     typeof value !== "object" ||
     Array.isArray(value) ||
     Object.keys(value).some(
-      (key) => !["executionId", "after", "limit", "through", "contextAttempt", ...extra].includes(key),
+      (key) => !["executionId", "after", "limit", "through", "contextAttempt", "activity", ...extra].includes(key),
     )
   )
     throw new RuntimeServiceError("轨迹查询字段无效。", 400);
   const raw = value as Record<string, unknown>,
     query: Record<string, unknown> = { conversationId };
   if (raw.executionId !== undefined) query.executionId = raw.executionId;
-  for (const key of ["after", "limit", "through", "contextAttempt"])
+  for (const key of ["after", "limit", "through", "contextAttempt", "activity"])
     if (raw[key] !== undefined) {
       if (typeof raw[key] !== "string" || !/^(0|[1-9][0-9]*)$/.test(raw[key]))
         throw new RuntimeServiceError("轨迹游标无效。", 400);

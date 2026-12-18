@@ -1,5 +1,5 @@
 import { isTraceContext } from "./trace-context.js";
-import { isNativeTraceObservation, traceIdentityText, type TracePage } from "./trace-contracts.js";
+import { isNativeTraceObservation, traceIdentityText, type TracePage, type TraceActivity } from "./trace-contracts.js";
 import type { ConversationTraceQuery } from "./trace-contracts.js";
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -14,17 +14,57 @@ const date = (value: unknown) =>
 export function isConversationTraceQuery(value: unknown): value is ConversationTraceQuery {
   return (
     record(value) &&
-    keys(value, ["conversationId", "executionId", "after", "limit", "through", "contextAttempt"]) &&
+    keys(value, ["conversationId", "executionId", "after", "limit", "through", "contextAttempt", "activity"]) &&
     typeof value.conversationId === "string" &&
     /^[A-Za-z0-9_-]{1,100}$/.test(value.conversationId) &&
     (value.executionId === undefined ||
       (typeof value.executionId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value.executionId))) &&
     (value.contextAttempt === undefined ||
       (value.executionId !== undefined && integer(value.contextAttempt) && value.contextAttempt > 0)) &&
+    (value.activity === undefined || (value.activity === 1 && value.contextAttempt === undefined)) &&
     ["after", "limit", "through"].every((key) => value[key] === undefined || integer(value[key])) &&
     (value.limit === undefined || ((value.limit as number) >= 1 && (value.limit as number) <= 100)) &&
     (value.through === undefined || (value.through as number) >= ((value.after as number | undefined) ?? 0))
   );
+}
+export function isTraceActivity(value: unknown): value is TraceActivity {
+  if (
+    !record(value) ||
+    !integer(value.sequence) ||
+    value.sequence === 0 ||
+    !traceIdentityText(value.executionId) ||
+    (value.attempt !== undefined && (!integer(value.attempt) || value.attempt === 0))
+  )
+    return false;
+  const common = ["sequence", "executionId", "attempt", "kind"];
+  switch (value.kind) {
+    case "input":
+    case "reply":
+    case "cancelled":
+      return keys(value, common);
+    case "tool":
+      return keys(value, [...common, "itemId"]) && traceIdentityText(value.itemId) && value.attempt !== undefined;
+    case "steering":
+      return (
+        keys(value, [...common, "steeringId", "state"]) &&
+        traceIdentityText(value.steeringId) &&
+        value.attempt !== undefined &&
+        ["sending", "accepted", "rejected", "unknown"].includes(value.state as string)
+      );
+    case "request":
+      return (
+        keys(value, [...common, "requestId", "requestKind", "state", "decision", "responseAccepted", "summary"]) &&
+        (traceIdentityText(value.requestId) || Number.isSafeInteger(value.requestId)) &&
+        (value.requestKind === undefined || ["approval", "input"].includes(value.requestKind as string)) &&
+        ["pending", "responding", "submitted", "resolved", "unknown"].includes(value.state as string) &&
+        (value.decision === undefined || ["accept", "decline", "cancel"].includes(value.decision as string)) &&
+        (value.responseAccepted === undefined || value.responseAccepted === true) &&
+        (value.summary === undefined ||
+          (typeof value.summary === "string" && new TextEncoder().encode(value.summary).byteLength <= 4096))
+      );
+    default:
+      return false;
+  }
 }
 /** Strict public DTO validation shared by Node proxy and browser projections. */
 export function isTracePage(value: unknown): value is TracePage {
@@ -34,6 +74,7 @@ export function isTracePage(value: unknown): value is TracePage {
       "conversationId",
       "executionId",
       "items",
+      "activity",
       "after",
       "sequence",
       "snapshotSequence",
@@ -66,7 +107,7 @@ export function isTracePage(value: unknown): value is TracePage {
       !keys(row, ["sequence", "item"]) ||
       !integer(row.sequence) ||
       row.sequence <= sequence ||
-      row.sequence > value.snapshotSequence ||
+      row.sequence > value.sequence ||
       !record(row.item)
     )
       return false;
@@ -118,7 +159,23 @@ export function isTracePage(value: unknown): value is TracePage {
     bytes += encoder.encode(JSON.stringify(row)).byteLength;
     if (bytes > 2 * 1024 * 1024) return false;
   }
+  let activitySequence = value.after;
+  if (value.activity !== undefined) {
+    if (!Array.isArray(value.activity) || value.activity.length > 512) return false;
+    for (const event of value.activity) {
+      if (
+        !isTraceActivity(event) ||
+        event.sequence <= activitySequence ||
+        event.sequence > value.sequence ||
+        (value.executionId !== undefined && event.executionId !== value.executionId)
+      )
+        return false;
+      activitySequence = event.sequence;
+    }
+  }
   return value.hasMore
-    ? value.items.length > 0 && value.sequence === sequence
+    ? value.activity !== undefined
+      ? value.sequence > value.after && value.sequence >= Math.max(sequence, activitySequence)
+      : Math.max(sequence, activitySequence) > value.after && value.sequence === Math.max(sequence, activitySequence)
     : value.sequence === value.snapshotSequence;
 }

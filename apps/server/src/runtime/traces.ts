@@ -21,7 +21,7 @@ export function safeTraceDisplay(text: string) {
     .replace(/[A-Za-z0-9+/]{256,}={0,2}/g, "[encoded data omitted]")
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/_=.~-]+/gi, "$1 [credential omitted]")
     .replace(
-      /(?<![A-Za-z0-9_-])((?:["']?[A-Za-z0-9_-]*(?:token|secret|password|passwd|api[_-]?key|authorization|cookie|credential|private[_-]?key)["']?)\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)/gi,
+      /(?<![A-Za-z0-9_-])((?:["']?[A-Za-z0-9_-]*(?:token|secret|password|passwd|api[_-]?key|authorization|cookie|credential|private[_-]?key)["']?)\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[credential omitted\]|[^\s,;]+)/gi,
       (_match, key: string, raw: string) =>
         key +
         (raw.startsWith('"')

@@ -6,6 +6,7 @@ import {
   type RuntimeTraceItem,
   type TracePage,
   type TraceContext,
+  type TraceActivity,
 } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 export interface TraceSource {
@@ -16,6 +17,7 @@ export interface TraceSource {
 }
 export interface TraceState {
   items: readonly { sequence: number; item: RuntimeTraceItem }[];
+  activity?: readonly TraceActivity[];
   loading: boolean;
   hasMore: boolean;
   limited: boolean;
@@ -33,6 +35,8 @@ export class TraceClient {
   };
   private readonly listeners = new Set<() => void>();
   private readonly items = new Map<string, { sequence: number; item: RuntimeTraceItem }>();
+  private readonly activity = new Map<number, TraceActivity>();
+  private activitySupported = true;
   private scope?: Pick<ConversationTraceQuery, "conversationId" | "executionId">;
   private generation = 0;
   private historicalAfter = 0;
@@ -59,10 +63,13 @@ export class TraceClient {
     this.close();
     this.scope = { ...scope };
     this.items.clear();
+    this.activity.clear();
+    this.activitySupported = true;
     this.historicalAfter = this.liveAfter = 0;
     this.through = undefined;
     this.set({
       items: [],
+      activity: [],
       loading: false,
       hasMore: false,
       limited: false,
@@ -85,9 +92,26 @@ export class TraceClient {
         if (
           generation !== this.generation ||
           !this.scope ||
-          (event.type !== "trace.updated" && event.type !== "trace.limited") ||
+          ![
+            "trace.updated",
+            "trace.limited",
+            "execution.stored",
+            "steering.updated",
+            "request.pending",
+            "request.updated",
+            "request.resolved",
+          ].includes(event.type) ||
           runtimeServiceEventConversationId(event) !== this.scope?.conversationId ||
-          (this.scope.executionId !== undefined && event.executionId !== this.scope.executionId)
+          (this.scope.executionId !== undefined &&
+            ("executionId" in event
+              ? event.executionId
+              : "execution" in event
+                ? event.execution.id
+                : "steering" in event
+                  ? event.steering.executionId
+                  : "request" in event && "executionId" in event.request
+                    ? event.request.executionId
+                    : undefined) !== this.scope.executionId)
         )
           return;
         signal();
@@ -157,7 +181,14 @@ export class TraceClient {
       bytes -= new TextEncoder().encode(JSON.stringify(row)).byteLength;
       limited = true;
     }
+    for (const event of page.activity ?? []) this.activity.set(event.sequence, event);
+    const activity = [...this.activity.values()].sort((a, b) => a.sequence - b.sequence);
+    while (activity.length > 4096) {
+      this.activity.delete(activity.shift()!.sequence);
+      limited = true;
+    }
     this.set({
+      activity,
       items: values.map(([, row]) => row),
       limited,
       availability:
@@ -165,8 +196,19 @@ export class TraceClient {
     });
   }
   private async read(query: ConversationTraceQuery, generation: number) {
-    const page = await this.source.read(query);
+    let page: TracePage;
+    if (this.activitySupported) {
+      try {
+        page = await this.source.read({ ...query, activity: 1 });
+      } catch (error) {
+        if (generation !== this.generation) return;
+        if ((error as { statusCode?: number })?.statusCode !== 400) throw error;
+        this.activitySupported = false;
+        page = await this.source.read(query);
+      }
+    } else page = await this.source.read(query);
     if (generation !== this.generation) return;
+    if (page.activity === undefined) this.activitySupported = false;
     if (
       !isTracePage(page) ||
       page.context !== undefined ||

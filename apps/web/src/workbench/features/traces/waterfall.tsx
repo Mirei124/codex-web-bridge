@@ -1,91 +1,25 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { RuntimeTraceItem, StoredExecution, StoredPendingRequest, StoredSteering } from "@cwb/runtime-core";
+import type {
+  RuntimeTraceItem,
+  StoredExecution,
+  StoredPendingRequest,
+  StoredSteering,
+  TraceActivity,
+} from "@cwb/runtime-core";
 import { X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
 import { PanelHeader } from "../../components/panel";
 import { TraceDetails, traceDuration } from "./details";
-import { traceExecutionInput } from "./execution-details";
 
-function span(item: RuntimeTraceItem) {
-  const start = Date.parse(item.timing?.startedAt ?? item.firstObservedAt);
-  const end = item.timing?.finishedAt ? Date.parse(item.timing.finishedAt) : start;
-  return { start, end: Number.isFinite(end) ? Math.max(start, end) : start };
-}
-
-type TimedRow = { key: string; round: number; label: string; item: RuntimeTraceItem; start: number; end: number };
-type TextRow = { key: string; round: number; label: string; body: string; kind: "user" | "reply" | "interaction" };
-function timelineRows(
-  items: RuntimeTraceItem[],
-  executions: StoredExecution[],
-  pending: readonly StoredPendingRequest[],
-  steering: readonly StoredSteering[],
-) {
-  const byExecution = new Map<string, RuntimeTraceItem[]>();
-  for (const item of items) {
-    const matches = byExecution.get(item.executionId);
-    if (matches) matches.push(item);
-    else byExecution.set(item.executionId, [item]);
-  }
-  return executions.flatMap<TimedRow | TextRow>((execution, index) => [
-    {
-      key: execution.id + ":input",
-      round: index + 1,
-      label: execution.origin || execution.cronSource ? "系统通知" : "用户输入",
-      body: traceExecutionInput(execution),
-      kind: "user" as const,
-    },
-    ...(byExecution.get(execution.id) ?? [])
-      .map((item) => ({ item, ...span(item) }))
-      .sort((a, b) => a.item.attempt - b.item.attempt || a.start - b.start)
-      .map(({ item, start, end }) => ({
-        key: JSON.stringify([item.executionId, item.attempt, item.nativeThreadId, item.nativeTurnId, item.itemId]),
-        round: index + 1,
-        label: item.kind === "reasoning" ? "公开推理" : (item.name ?? item.toolKind ?? "工具"),
-        item,
-        start,
-        end,
-      })),
-    ...steering
-      .filter((item) => item.executionId === execution.id)
-      .map((item) => ({
-        key: `${execution.id}:steering:${item.id}`,
-        round: index + 1,
-        label: "追加输入",
-        body: item.input,
-        kind: "user" as const,
-      })),
-    ...pending
-      .filter((item) => item.executionId === execution.id)
-      .map((item) => ({
-        key: JSON.stringify([execution.id, "request", item.requestId]),
-        round: index + 1,
-        label: item.kind === "input" ? "提问" : "授权请求",
-        kind: "interaction" as const,
-        body: item.responseAccepted
-          ? "回复已被接收"
-          : item.state === "resolved"
-            ? "请求已结束"
-            : "查看会话中的请求状态",
-      })),
-    ...(execution.output === undefined
-      ? []
-      : [
-          {
-            key: execution.id + ":output",
-            round: index + 1,
-            label: "助手回复",
-            body: execution.output,
-            kind: "reply" as const,
-          },
-        ]),
-  ]);
-}
+import { traceItemDuration } from "./timing";
+import { timelineRows, type TimedRow } from "./timeline-data";
 
 export function TraceWaterfall({
   items,
   executions,
   pending,
   steering,
+  activity = [],
   focusedEvent,
   renderRoundContext,
 }: {
@@ -93,25 +27,49 @@ export function TraceWaterfall({
   executions: StoredExecution[];
   pending: readonly StoredPendingRequest[];
   steering: readonly StoredSteering[];
+  activity?: readonly TraceActivity[];
   focusedEvent?: string;
   renderRoundContext?(execution: StoredExecution, attempt?: number): ReactNode;
 }) {
   const [selected, select] = useState(focusedEvent);
   const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLElement>(null);
   const instance = useId();
   useEffect(() => {
     if (!focusedEvent) return;
+    select(focusedEvent);
     const button = list.current?.ownerDocument.getElementById(instance + focusedEvent);
     button?.focus({ preventScroll: true });
     button?.scrollIntoView?.({ block: "nearest" });
   }, [focusedEvent, instance]);
-  const rows = timelineRows(items, executions, pending, steering);
+  useEffect(() => {
+    if (!selected || !detail.current) return;
+    const bounds = detail.current.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.top + 70 > (detail.current.ownerDocument.defaultView?.innerHeight ?? Infinity))
+      detail.current.scrollIntoView?.({ block: "start" });
+    detail.current.scrollTop = 0;
+  }, [selected]);
+  const rows = timelineRows(
+    items,
+    executions.filter((execution) => execution.attempts > 0),
+    pending,
+    steering,
+    activity,
+  );
   if (!rows.length) return null;
-  const timed = rows.filter((row): row is TimedRow => "start" in row && Number.isFinite(row.start));
-  const first = timed.reduce((earliest, row) => Math.min(earliest, row.start), Infinity);
-  const last = timed.reduce((latest, row) => Math.max(latest, row.end), first);
+  const timed = rows.filter(
+    (row): row is TimedRow & { span: NonNullable<TimedRow["span"]> } => "item" in row && row.span !== undefined,
+  );
+  const first = timed.reduce((earliest, row) => Math.min(earliest, row.span.start), Infinity);
+  const last = timed.reduce((latest, row) => Math.max(latest, row.span.end), first);
   const scale = (time: number) => ((time - first) / Math.max(1, last - first)) * 100;
   const current = rows.find((row) => row.key === selected);
+  const locate = (key: string) => {
+    select(key);
+    const button = list.current?.ownerDocument.getElementById(instance + key);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView?.({ block: "nearest" });
+  };
   return (
     <section className="trace-waterfall" aria-label="公开事件时间线">
       {!!timed.length && (
@@ -127,23 +85,44 @@ export function TraceWaterfall({
                 <button
                   type="button"
                   data-kind={row.item.kind}
+                  data-observed={row.span.source.startsWith("观察") || undefined}
+                  data-point={row.span.start === row.span.end || undefined}
+                  data-source={row.span.source}
+                  title={row.span.source}
                   aria-label={`定位第 ${row.round} 轮 ${row.label}`}
                   aria-pressed={selected === row.key}
                   style={{
-                    left: `min(${scale(row.start)}%, calc(100% - 12px))`,
-                    width: scale(row.end) - scale(row.start) + "%",
+                    left: `min(${scale(row.span.start)}%, calc(100% - 12px))`,
+                    width: scale(row.span.end) - scale(row.span.start) + "%",
                   }}
-                  onClick={() => {
-                    select(row.key);
-                    const button = list.current?.ownerDocument.getElementById(instance + row.key);
-                    button?.focus({ preventScroll: true });
-                    button?.scrollIntoView?.({ block: "nearest" });
-                  }}
+                  onClick={() => locate(row.key)}
                 />
               </div>
             ))}
           </div>
         </>
+      )}
+      <p className="trace-order-note">
+        时间图仅显示有记录的时点或区间。消息和交互的实际时间未记录时，按已存事件顺序排列。
+      </p>
+      {rows.some((row) => row.sequence !== undefined) && (
+        <div className="trace-order-strip" aria-label="事件顺序（非时间）">
+          {rows
+            .filter((row) => row.sequence !== undefined)
+            .map((row) => (
+              <button
+                type="button"
+                key={row.key}
+                data-kind={"item" in row ? row.item.kind : row.kind}
+                aria-label={"按顺序定位第 " + row.round + " 轮 " + row.label}
+                title={row.label}
+                aria-pressed={selected === row.key}
+                onClick={() => locate(row.key)}
+              >
+                {row.label}
+              </button>
+            ))}
+        </div>
       )}
       <div className="trace-waterfall-columns" data-detail={!!current || undefined}>
         <div className="trace-waterfall-list" ref={list}>
@@ -158,14 +137,19 @@ export function TraceWaterfall({
               type="button"
               id={instance + row.key}
               key={row.key}
+              title={row.sequence === undefined ? "事件顺序未记录" : undefined}
               data-kind={"item" in row ? row.item.kind : row.kind}
               aria-label={`第 ${row.round} 轮 ${row.label}`}
               aria-pressed={selected === row.key}
               onClick={() => select(row.key)}
             >
-              {"start" in row && Number.isFinite(row.start) ? (
-                <time className="trace-row-clock" dateTime={new Date(row.start).toISOString()}>
-                  {new Date(row.start).toLocaleTimeString()}
+              {"item" in row && row.span !== undefined ? (
+                <time
+                  title={row.span.source}
+                  className="trace-row-clock"
+                  dateTime={new Date(row.span.start).toISOString()}
+                >
+                  {new Date(row.span.start).toLocaleTimeString()}
                 </time>
               ) : (
                 <span className="trace-row-clock" title="时间未记录">
@@ -178,30 +162,48 @@ export function TraceWaterfall({
                   ? row.body.replace(/\s+/g, " ").slice(0, 100)
                   : `第 ${row.round} 轮 · 尝试 ${row.item.attempt}`}
               </span>
-              <span title={!("item" in row) ? "耗时未记录" : undefined}>
-                {"item" in row ? traceDuration(row.item.timing?.durationMs) : "—"}
+              <span className="trace-row-duration">
+                {"item" in row && traceItemDuration(row.item) ? (
+                  <>
+                    {traceDuration(traceItemDuration(row.item)!.duration)}
+                    <small>{traceItemDuration(row.item)!.source}</small>
+                  </>
+                ) : (
+                  "未记录"
+                )}
               </span>
             </button>
           ))}
         </div>
         {current && (
-          <aside className="trace-waterfall-detail" aria-label="事件详情">
-            <PanelHeader actions={<IconButton label="关闭详情" icon={<X />} onClick={() => select(undefined)} />}>
+          <aside ref={detail} className="trace-waterfall-detail" aria-label="事件详情">
+            <PanelHeader
+              actions={
+                <IconButton
+                  label="关闭详情"
+                  icon={<X />}
+                  onClick={() => {
+                    select(undefined);
+                    const row = list.current?.ownerDocument.getElementById(instance + current.key);
+                    row?.focus({ preventScroll: true });
+                    row?.scrollIntoView?.({ block: "nearest" });
+                  }}
+                />
+              }
+            >
               <h3>事件详情</h3>
             </PanelHeader>
             {"item" in current ? (
               <>
                 <TraceDetails items={[current.item]} />
-                {executions[current.round - 1] &&
-                  renderRoundContext?.(executions[current.round - 1]!, current.item.attempt)}
+                {renderRoundContext?.(current.execution, current.item.attempt)}
               </>
             ) : (
               <>
                 <h4>{current.label}</h4>
                 <pre tabIndex={0}>{current.body}</pre>
-                {current.kind !== "interaction" &&
-                  executions[current.round - 1] &&
-                  renderRoundContext?.(executions[current.round - 1]!)}
+                {current.attempt !== undefined && <p>尝试 {current.attempt}</p>}
+                {renderRoundContext?.(current.execution, current.attempt)}
               </>
             )}
           </aside>

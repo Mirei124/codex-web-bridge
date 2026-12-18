@@ -1161,15 +1161,16 @@ export class RuntimeService {
   }
   tracePage(
     conversationId: string,
-    query: { executionId?: string; after?: number; limit?: number; through?: number } = {},
+    query: { executionId?: string; after?: number; limit?: number; through?: number; activity?: 1 } = {},
   ) {
     if (
       !traceIdentityText(conversationId) ||
       !query ||
       typeof query !== "object" ||
       Array.isArray(query) ||
-      Object.keys(query).some((key) => !["executionId", "after", "limit", "through"].includes(key)) ||
-      (query.executionId !== undefined && !traceIdentityText(query.executionId))
+      Object.keys(query).some((key) => !["executionId", "after", "limit", "through", "activity"].includes(key)) ||
+      (query.executionId !== undefined && !traceIdentityText(query.executionId)) ||
+      (query.activity !== undefined && query.activity !== 1)
     )
       throw new RuntimeServiceError("轨迹查询身份或字段无效。", 400);
     const after = query.after ?? 0,
@@ -1191,7 +1192,15 @@ export class RuntimeService {
       (query.executionId && this.store.execution(query.executionId)?.conversationId !== conversationId)
     )
       throw new RuntimeServiceError("轨迹所属会话或执行不存在。", 404);
-    return this.store.traces.page(conversationId, query);
+    const page = this.store.traces.page(conversationId, query);
+    const activity = page.activity?.map((event) => {
+      if (event.kind !== "request" || event.summary === undefined) return event;
+      const safe = traceMaterial(event.summary, (text) =>
+        new SecretOutput(this.traceContextSecrets(event.executionId)).push(text, true),
+      );
+      return { ...event, summary: tracePrefix(safe.text, 4096) };
+    });
+    return { ...page, ...(activity ? { activity } : {}) };
   }
   private adapterForAgent(agentId: string): NativeAdapter {
     const agent = this.store.agents().find((value) => value.id === agentId);

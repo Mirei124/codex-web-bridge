@@ -1,6 +1,11 @@
+import { traceItemDuration } from "./timing";
 import type { RuntimeTraceItem } from "@cwb/runtime-core";
 export const traceDuration = (value?: number) =>
-  value === undefined ? "时长未记录" : value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(2)} s`;
+  value === undefined || !Number.isFinite(value) || value < 0
+    ? "时长未记录"
+    : value < 1000
+      ? `${Math.round(value)} ms`
+      : `${(value / 1000).toFixed(2)} s`;
 const states = { running: "进行中", completed: "完成", failed: "失败", unknown: "结果未确认" };
 function RecordedTime({ label, value }: { label: string; value?: string }) {
   const date = value && Number.isFinite(Date.parse(value)) ? new Date(value) : undefined;
@@ -26,8 +31,8 @@ export function TraceDetails({ items }: { items: RuntimeTraceItem[] }) {
             {states[item.state]}
           </h5>
           <p>
-            {item.timing
-              ? `${item.timing.source === "engine" ? "引擎报告" : "观察区间"} · ${traceDuration(item.timing.durationMs)}`
+            {traceItemDuration(item)
+              ? `${traceItemDuration(item)!.source} · ${traceDuration(traceItemDuration(item)!.duration)}`
               : "时长未记录"}
           </p>
           <RecordedTime label="首次观察" value={item.firstObservedAt} />

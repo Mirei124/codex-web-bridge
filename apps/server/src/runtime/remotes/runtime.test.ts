@@ -322,6 +322,28 @@ it("reads only instance-bound trace pages, redacts text without rewriting native
     "trace-event",
   );
   const page = await f.manager.runtimeConversationTraces(f.hostId, f.instanceId, "trace-conversation");
+  expect(page.activity).toBeUndefined();
+  f.store.savePending({
+    executionId: "trace-execution",
+    conversationId: "trace-conversation",
+    requestId: 71,
+    method: "item/tool/requestUserInput",
+    kind: "input",
+    attempt: 1,
+    nativeTurnId: "turn",
+    params: { questions: [{ question: "review fixture-ssh-password password=RAW_SECRET" }], hidden: "PRIVATE_RAW" },
+  });
+  f.store.resolvePending("trace-execution", 71);
+  const activityPage = await f.manager.runtimeConversationTraces(f.hostId, f.instanceId, "trace-conversation", {
+    activity: 1,
+  });
+  expect(activityPage.activity?.filter((event) => event.kind === "request")).toMatchObject([
+    { kind: "request", state: "pending", summary: expect.stringContaining("review") },
+    { kind: "request", state: "resolved" },
+  ]);
+  expect(JSON.stringify(activityPage.activity)).not.toMatch(
+    /fixture-ssh-password|RAW_SECRET|PRIVATE_RAW|omitted\] omitted/,
+  );
   expect(page.items[0]?.item.nativeThreadId).toBe("thread-fixture-ssh-password");
   expect(page.items[0]?.item.text).toBe("visible [已隐藏]");
   expect(page.items[0]?.item.timing).toMatchObject({

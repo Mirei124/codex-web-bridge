@@ -1925,7 +1925,12 @@ export class RemoteHostService {
             ? { baseInstructions: { text, truncated: preview.truncated || text !== redacted } }
             : {}),
         };
-        const result = { ...value, items, ...(context ? { context } : {}) };
+        const activity = value.activity?.map((event) =>
+          event.kind === "request" && event.summary !== undefined
+            ? { ...event, summary: tracePrefix(traceMaterial(event.summary, redactText).text, 4096) }
+            : event,
+        );
+        const result = { ...value, items, ...(activity ? { activity } : {}), ...(context ? { context } : {}) };
         if (!isTracePage(result)) throw new RemoteError("远端轨迹响应超限。", 502);
         return result;
       },

@@ -198,3 +198,21 @@ it("checks the immutable primary instance again after a pending read", async () 
   pending.resolve(page([], 0, 0));
   await expect(read).rejects.toThrow("主 Server 连接已变化");
 });
+
+it("negotiates activity once and falls back to the default legacy DTO only on unsupported query", async () => {
+  const read = vi
+    .fn<TraceSource["read"]>()
+    .mockRejectedValueOnce(Object.assign(Error("unsupported"), { statusCode: 400 }))
+    .mockResolvedValueOnce(page([row(2)], 0, 10))
+    .mockResolvedValue(page([], 10, 10));
+  const client = new TraceClient({ read });
+  try {
+    await client.open({ conversationId: "c" });
+    await client.refresh();
+    expect(read.mock.calls.filter(([query]) => query.activity === 1)).toHaveLength(1);
+    expect(client.getSnapshot().items).toHaveLength(1);
+    expect(client.getSnapshot().error).toBeUndefined();
+  } finally {
+    client.close();
+  }
+});
