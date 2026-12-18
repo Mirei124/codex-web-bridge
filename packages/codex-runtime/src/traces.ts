@@ -1,4 +1,10 @@
-import { traceIdentityText, type NativeTraceObservation, type TraceTiming } from "@cwb/runtime-core";
+import {
+  traceIdentityText,
+  tracePublicToolText,
+  traceExitCode,
+  type NativeTraceObservation,
+  type TraceTiming,
+} from "@cwb/runtime-core";
 
 type Item = Record<string, unknown>;
 type Trace = {
@@ -9,6 +15,7 @@ type Trace = {
   text?: string;
   input?: string;
   output?: string;
+  exitCode?: number;
 };
 const object = (value: unknown): value is Item => !!value && typeof value === "object" && !Array.isArray(value);
 const kinds = {
@@ -21,6 +28,17 @@ const kinds = {
 } as const;
 const ceiling = 256 * 1024;
 const oversized = "[oversized native detail omitted]";
+function textParts(content: unknown) {
+  if (!Array.isArray(content)) return typeof content === "string" ? [content] : [];
+  if (content.length > 256) return [oversized];
+  return content.flatMap((part) =>
+    object(part) && ["text", "inputText", "outputText"].includes(String(part.type)) && typeof part.text === "string"
+      ? [part.text]
+      : object(part) && part.type === "resource" && object(part.resource) && typeof part.resource.text === "string"
+        ? [part.resource.text]
+        : [],
+  );
+}
 /** A bounded view of public app-server items, not a copy of native RPC payloads. */
 export class CodexTraceCollector {
   private readonly items = new Map<
@@ -149,7 +167,12 @@ export class CodexTraceCollector {
     } else if (native) {
       if (native.type === "commandExecution") {
         trace.name = "Command";
-        trace.input = this.text(native.command);
+        trace.input = this.text(
+          typeof native.cwd === "string"
+            ? tracePublicToolText({ command: native.command, cwd: native.cwd })
+            : native.command,
+        );
+        if (completed && traceExitCode(native.exitCode)) trace.exitCode = native.exitCode;
         trace.output = this.text(native.aggregatedOutput);
       } else if (native.type === "fileChange") {
         trace.name = "File changes";
@@ -160,6 +183,10 @@ export class CodexTraceCollector {
               const path = this.text(change.path),
                 diff = this.text(change.diff);
               if (path !== undefined) fields.push(path);
+              if (object(change.kind) && ["add", "delete", "update"].includes(String(change.kind.type))) {
+                fields.push(String(change.kind.type));
+                if (typeof change.kind.move_path === "string") fields.push(this.text(change.kind.move_path) ?? "");
+              }
               if (diff !== undefined) fields.push(diff);
             }
           trace.output =
@@ -170,7 +197,30 @@ export class CodexTraceCollector {
       } else if (native.type === "webSearch") {
         trace.name = "Web search";
         trace.input = this.text(native.query);
-      } else trace.name = this.text(native.tool) ?? (native.type === "imageView" ? "Image view" : "Tool");
+      } else {
+        trace.name = this.text(native.tool) ?? (native.type === "imageView" ? "Image view" : "Tool");
+        if (native.type === "mcpToolCall" || native.type === "dynamicToolCall") {
+          trace.input = this.text(tracePublicToolText(native.arguments));
+          if (native.type === "mcpToolCall") {
+            const result = object(native.result) ? native.result : undefined;
+            const error = object(native.error) ? native.error : undefined;
+            if (result || error)
+              trace.output = this.text(
+                tracePublicToolText({
+                  ...(result
+                    ? {
+                        content: textParts(result.content),
+                        ...(result.structuredContent == null ? {} : { structuredContent: result.structuredContent }),
+                      }
+                    : {}),
+                  ...(typeof error?.message === "string" ? { error: error.message } : {}),
+                }),
+              );
+          } else if (Array.isArray(native.contentItems)) {
+            trace.output = this.text(tracePublicToolText(textParts(native.contentItems)));
+          }
+        }
+      }
     }
     const timing: TraceTiming | undefined =
       typeof native?.durationMs === "number" &&

@@ -35,7 +35,7 @@ it("assembles indexed public reasoning, preserves item identity and ignores fore
   expect(f.values).toHaveLength(count);
   expect(f.values.every(isNativeTraceObservation)).toBe(true);
 });
-it("projects only whitelisted tool fields and native duration, never arbitrary MCP or binary payload", () => {
+it("projects actual tool fields, numeric exit code and public MCP content without private data", () => {
   const f = fixture();
   f.send("item/started", {
     item: { id: "command", type: "commandExecution", command: "echo hello", status: "inProgress" },
@@ -48,6 +48,7 @@ it("projects only whitelisted tool fields and native duration, never arbitrary M
       aggregatedOutput: "hello",
       status: "completed",
       durationMs: 123,
+      exitCode: 7,
       processId: "private-process",
     },
   });
@@ -55,6 +56,7 @@ it("projects only whitelisted tool fields and native duration, never arbitrary M
     toolKind: "command",
     input: "echo hello",
     output: "hello",
+    exitCode: 7,
     timing: { source: "engine", durationMs: 123 },
   });
   expect(f.values.at(-1)?.timing?.observedWindow?.startedAt).toBeDefined();
@@ -66,11 +68,21 @@ it("projects only whitelisted tool fields and native duration, never arbitrary M
       tool: "safe-name",
       status: "completed",
       arguments: { secret: "must-not-copy" },
-      result: { content: "must-not-copy" },
+      result: {
+        content: [
+          { type: "text", text: "public result" },
+          { type: "image", data: "must-not-copy" },
+        ],
+        structuredContent: { nested: { id_token: "must-not-copy" }, value: "visible" },
+        _meta: "must-not-copy",
+      },
     },
   });
   expect(f.values.at(-1)).toMatchObject({ toolKind: "mcp", name: "safe-name" });
   expect(f.values.at(-1)?.timing).toBeUndefined();
+  expect(f.values.at(-1)?.input).toContain("[private value omitted]");
+  expect(f.values.at(-1)?.output).toContain("public result");
+  expect(f.values.at(-1)?.output).toContain("visible");
   f.send("item/completed", {
     item: { id: "image", type: "imageView", path: "private-image-path", bytes: "must-not-copy" },
   });

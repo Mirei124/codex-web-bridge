@@ -13,6 +13,7 @@ export * from "./engine-diagnostics.js";
 
 export * from "./native-contracts.js";
 export * from "./trace-context.js";
+export * from "./trace-tool-content.js";
 export * from "./trace-contracts.js";
 export * from "./trace-page.js";
 export * from "./remote-bootstrap.js";

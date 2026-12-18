@@ -51,15 +51,16 @@ export function TraceDetails({ items }: { items: RuntimeTraceItem[] }) {
             </>
           )}
           {item.text !== undefined && <pre tabIndex={0}>{item.text}</pre>}
+          {item.toolKind === "command" && <p>退出码：{item.exitCode ?? "未记录"}</p>}
           {item.input !== undefined && (
             <>
-              <h6>输入摘要</h6>
+              <h6>调用参数</h6>
               <pre tabIndex={0}>{item.input}</pre>
             </>
           )}
           {item.output !== undefined && (
             <>
-              <h6>输出摘要</h6>
+              <h6>执行结果</h6>
               <pre tabIndex={0}>{item.output}</pre>
             </>
           )}

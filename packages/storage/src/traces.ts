@@ -160,6 +160,9 @@ export class TraceLedger {
         state: value.state,
         ...(value.toolKind ? { toolKind: value.toolKind } : {}),
         ...body,
+        ...((value.exitCode ?? previous?.exitCode) === undefined
+          ? {}
+          : { exitCode: value.exitCode ?? previous?.exitCode }),
         ...(timing
           ? {
               timing: {

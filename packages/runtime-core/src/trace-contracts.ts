@@ -1,3 +1,4 @@
+import { traceExitCode } from "./trace-tool-content.js";
 import type { TraceContext } from "./trace-context.js";
 
 /** Normalized adapter observations only; never raw RPC/SDK objects or image bodies. */
@@ -17,6 +18,7 @@ export interface NativeTraceObservation {
   readonly text?: string;
   readonly input?: string;
   readonly output?: string;
+  readonly exitCode?: number;
   readonly timing?: TraceTiming;
 }
 export interface TraceTiming {
@@ -106,6 +108,7 @@ export function isNativeTraceObservation(value: unknown): value is NativeTraceOb
           "input",
           "output",
           "timing",
+          "exitCode",
         ].includes(key),
     )
   )
@@ -141,7 +144,15 @@ export function isNativeTraceObservation(value: unknown): value is NativeTraceOb
   if (
     value.kind === "tool" &&
     (value.input !== undefined || value.output !== undefined) &&
-    !["command", "file-change", "web-search"].includes(value.toolKind as string)
+    value.toolKind === "image-view"
+  )
+    return false;
+  if (
+    value.exitCode !== undefined &&
+    (value.kind !== "tool" ||
+      value.toolKind !== "command" ||
+      value.state === "running" ||
+      !traceExitCode(value.exitCode))
   )
     return false;
   if (value.timing !== undefined) {

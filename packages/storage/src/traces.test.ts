@@ -71,6 +71,7 @@ it("deduplicates event/item identities, keeps originals on conflicts and preserv
         revision: 2,
         input: undefined,
         state: "completed",
+        exitCode: 0,
         timing: {
           source: "engine",
           durationMs: 12,
@@ -84,6 +85,7 @@ it("deduplicates event/item identities, keeps originals on conflicts and preserv
     expect(page.items[0]?.item).toMatchObject({
       input: "safe input",
       state: "completed",
+      exitCode: 0,
       revision: 2,
       timing: {
         source: "engine",

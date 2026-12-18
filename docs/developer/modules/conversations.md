@@ -1,10 +1,16 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
 > 对应代码：`apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
+
+## 工具事件
+
+工具的 `input`、`output` 是经过筛选的文本。Codex 命令可附执行目录，MCP 和动态工具保留参数及公开的文本结果，MCP 还可附结构化结果。Claude 按工具调用 ID 配对，文件编辑和写入可显示引擎提供的修改内容。命令的 `exitCode` 只取引擎明确提供的整数，0 保留，缺失时不推测。
+
+结构化参数和结果使用 [trace-tool-content.ts](../../../packages/runtime-core/src/trace-tool-content.ts) 限制嵌套及大小，排除认证字段、环境、工具定义和二进制内容。服务端再做已知密钥替换，单条输入和输出分别最多保留 32 KiB 和 64 KiB。不要将命令正文或任意自由文本视为已完全匿名化。
 
 ## 引擎提示与工具来源
 

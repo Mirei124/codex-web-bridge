@@ -1,3 +1,4 @@
+import { tracePublicToolText } from "@cwb/runtime-core";
 import { tracePrefix } from "@cwb/storage/runtime";
 import type { NativeTraceObservation, RuntimeTraceItem, TraceTextField } from "@cwb/runtime-core";
 const limits = { name: 200, text: 32 * 1024, input: 32 * 1024, output: 64 * 1024 } as const;
@@ -20,8 +21,14 @@ export function safeTraceDisplay(text: string) {
     .replace(/[A-Za-z0-9+/]{256,}={0,2}/g, "[encoded data omitted]")
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/_=.~-]+/gi, "$1 [credential omitted]")
     .replace(
-      /\b((?:[A-Za-z0-9_]*(?:token|secret|password|api_key)|cookie|authorization)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/gi,
-      "$1[credential omitted]",
+      /(?<![A-Za-z0-9_-])((?:["']?[A-Za-z0-9_-]*(?:token|secret|password|passwd|api[_-]?key|authorization|cookie|credential|private[_-]?key)["']?)\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)/gi,
+      (_match, key: string, raw: string) =>
+        key +
+        (raw.startsWith('"')
+          ? '"[credential omitted]"'
+          : raw.startsWith("'")
+            ? "'[credential omitted]'"
+            : "[credential omitted]"),
     )
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
 }
@@ -44,10 +51,25 @@ export function normalizeTrace(
         ? "[oversized detail omitted]"
         : binary
           ? "[image or encoded data omitted]"
-          : Buffer.from(safeTraceDisplay(redact(raw)), "utf8").toString("utf8"),
+          : Buffer.from(
+              safeTraceDisplay(
+                redact(
+                  value.kind === "tool" && (field === "input" || field === "output")
+                    ? (tracePublicToolText(raw) ?? "")
+                    : raw,
+                ),
+              ),
+              "utf8",
+            ).toString("utf8"),
       text = tracePrefix(safe, limits[field]);
     body[field] = text;
-    if (oversized || text !== safe || raw === "[oversized native detail omitted]") truncatedFields.push(field);
+    if (
+      oversized ||
+      text !== safe ||
+      raw.includes("[oversized native detail omitted]") ||
+      safe.includes("[oversized native detail omitted]")
+    )
+      truncatedFields.push(field);
   }
   const timing = value.timing;
   return {
@@ -62,6 +84,7 @@ export function normalizeTrace(
     state: value.state,
     ...(value.toolKind ? { toolKind: value.toolKind } : {}),
     ...body,
+    ...(value.exitCode === undefined ? {} : { exitCode: value.exitCode }),
     ...(timing
       ? {
           timing: {

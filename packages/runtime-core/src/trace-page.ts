@@ -90,6 +90,7 @@ export function isTracePage(value: unknown): value is TracePage {
         "input",
         "output",
         "timing",
+        "exitCode",
         "firstObservedAt",
         "observedAt",
         "truncatedFields",

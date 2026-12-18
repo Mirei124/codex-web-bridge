@@ -1,4 +1,4 @@
-import { traceIdentityText, type NativeTraceObservation } from "@cwb/runtime-core";
+import { traceIdentityText, tracePublicToolText, traceExitCode, type NativeTraceObservation } from "@cwb/runtime-core";
 
 /** The native Messages schema makes is_error optional; only malformed values remain unknown. */
 export function claudeToolResultOutcome(isError: unknown): "completed" | "failed" | "unknown" {
@@ -104,15 +104,7 @@ export class ClaudeTraceCollector {
                   : "tool";
         const tool = { name, kind, revision: 1, done: false, wall: new Date().toISOString(), mono: performance.now() };
         this.tools.set(block.id, tool);
-        const input = object(block.input)
-          ? kind === "command"
-            ? bound(block.input.command)
-            : kind === "file-change"
-              ? bound(block.input.file_path)
-              : kind === "web-search"
-                ? bound(block.input.query)
-                : undefined
-          : undefined;
+        const input = object(block.input) ? tracePublicToolText(block.input) : undefined;
         this.emit({
           ...this.identity,
           itemId: block.id,
@@ -133,19 +125,37 @@ export class ClaudeTraceCollector {
         if (!tool || tool.done) continue;
         tool.done = true;
         let output: string | undefined;
-        if (tool.kind === "command") {
-          output = bound(block.content);
-          if (Array.isArray(block.content) && block.content.length <= 128) {
-            const text: string[] = [];
-            let size = 0;
-            for (const part of block.content)
-              if (object(part) && part.type === "text" && typeof part.text === "string") {
-                size += part.text.length;
-                if (size > 256 * 1024) break;
-                text.push(part.text);
-              }
-            output = size > 256 * 1024 ? "[oversized native detail omitted]" : text.join("\n");
-          }
+        if (Array.isArray(block.content)) {
+          const parts =
+            block.content.length > 128
+              ? ["[oversized native detail omitted]"]
+              : block.content.flatMap((part) =>
+                  object(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : [],
+                );
+          output = tracePublicToolText(parts.map((part) => tracePublicToolText(part) ?? "").join("\n"));
+        } else if (typeof block.content === "string") output = tracePublicToolText(block.content);
+        const details =
+          blocks.length <= 256 &&
+          blocks.filter((part) => object(part) && part.type === "tool_result").length === 1 &&
+          object(value.tool_use_result) &&
+          (value.tool_use_result.tool_use_id === undefined || value.tool_use_result.tool_use_id === block.tool_use_id)
+            ? value.tool_use_result
+            : undefined;
+        const exitCode =
+          tool.kind === "command" && details && traceExitCode(details.exitCode) ? details.exitCode : undefined;
+        if (tool.kind === "file-change" && details) {
+          const changes = Object.fromEntries(
+            ["filePath", "structuredPatch", "oldString", "newString", "content", "replaceAll", "userModified"].flatMap(
+              (key) => (details[key] === undefined ? [] : [[key, details[key]]]),
+            ),
+          );
+          if (Object.keys(changes).length)
+            output = tracePublicToolText({ ...(output === undefined ? {} : { result: output }), changes });
+        } else if (tool.kind === "mcp" && details?.structuredContent !== undefined) {
+          output = tracePublicToolText({
+            ...(output === undefined ? {} : { result: output }),
+            structuredContent: details.structuredContent,
+          });
         }
         this.emit({
           ...this.identity,
@@ -157,6 +167,7 @@ export class ClaudeTraceCollector {
           name: tool.name,
           state: claudeToolResultOutcome(block.is_error),
           ...(output === undefined ? {} : { output }),
+          ...(exitCode === undefined ? {} : { exitCode }),
           timing: {
             source: "observed",
             startedAt: tool.wall,

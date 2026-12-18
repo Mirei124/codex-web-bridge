@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { SecretOutput } from "./engine-configuration/launch.js";
-import { normalizeTrace } from "./traces.js";
+import { normalizeTrace, safeTraceDisplay } from "./traces.js";
 import { isNativeTraceObservation, type NativeTraceObservation } from "@cwb/runtime-core";
 const base: NativeTraceObservation = {
   executionId: "e",
@@ -70,7 +70,11 @@ it("bounds Unicode by bytes without cutting code points and rejects raw/unknown-
   expect(Buffer.from(value.text!).toString("utf8")).toBe(value.text);
   expect(value.truncatedFields).toContain("text");
   expect(isNativeTraceObservation({ ...base, input: "known command summary" })).toBe(true);
-  expect(isNativeTraceObservation({ ...base, toolKind: "mcp", output: "raw result" })).toBe(false);
+  expect(isNativeTraceObservation({ ...base, toolKind: "mcp", output: "projected result" })).toBe(true);
+  expect(isNativeTraceObservation({ ...base, exitCode: 0 })).toBe(true);
+  expect(isNativeTraceObservation({ ...base, exitCode: "7" })).toBe(false);
+  expect(isNativeTraceObservation({ ...base, exitCode: 2147483648 })).toBe(false);
+  expect(isNativeTraceObservation({ ...base, toolKind: "mcp", exitCode: 0 })).toBe(false);
   expect(isNativeTraceObservation({ ...base, params: { raw: "must not store" } })).toBe(false);
   expect(isNativeTraceObservation({ ...base, timing: { source: "observed", durationMs: -1 } })).toBe(false);
   const timing = {
@@ -94,4 +98,32 @@ it("bounds Unicode by bytes without cutting code points and rejects raw/unknown-
       timing: { ...timing, observedWindow: { ...timing.observedWindow, raw: "forbidden" } },
     }),
   ).toBe(false);
+});
+
+it("redacts structured tool bodies from the Worker boundary as well as direct adapter output", () => {
+  const item = normalizeTrace(
+    {
+      ...base,
+      input: JSON.stringify({
+        arguments: { nested: { id_token: "CANARY", ordinary: "value", token_count: 4 } },
+        result: 'summary\n{"password":"CANARY","headers":{"X-Other":"CANARY"}}',
+        raw: 'mixed {"idToken":"CANARY"}',
+      }),
+      output: 'log: {"password":"CANARY"}',
+    },
+    { conversationId: "c", agentId: "a" },
+    (value) => value,
+  );
+  expect(JSON.stringify(item)).not.toContain("CANARY");
+  expect(item.input).toContain("value");
+  expect(item.input).toContain("token_count");
+  expect(item.output).not.toContain("CANARY");
+  expect(safeTraceDisplay('log: {"password":"CANARY"}')).not.toContain("CANARY");
+});
+
+it("redacts with a bounded key match even for a long sequence without a credential delimiter", () => {
+  const text = "_".repeat(200_000);
+  const start = performance.now();
+  expect(safeTraceDisplay(text)).toBe(text);
+  expect(performance.now() - start).toBeLessThan(1500);
 });
