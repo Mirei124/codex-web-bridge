@@ -76,7 +76,7 @@ import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { groupConversations } from "./groups/conversations.js";
 import { BrowserService } from "./browser/service.js";
-import { normalizeTrace, safeTraceDisplay } from "./traces.js";
+import { normalizeTrace, safeTraceDisplay, traceMaterial } from "./traces.js";
 import { readCodexBaseInstructions } from "./trace-rollout.js";
 import {
   isNativeTraceObservation,
@@ -360,8 +360,16 @@ export class RuntimeService {
       onToolCompleted: (completion) => this.toolCompleted(completion),
       onTrace: (observation) => this.traceObserved(observation),
       onTraceContext: (observation) => this.traceContextObserved(observation),
-      onTurnStarted: async (id, _nativeThreadId, nativeTurnId) =>
-        this.commit(() => this.store.bindNativeTurn(id, nativeTurnId)),
+      onTurnStarted: async (id, _nativeThreadId, nativeTurnId) => {
+        this.commit(() => this.store.bindNativeTurn(id, nativeTurnId));
+        try {
+          const execution = this.store.execution(id);
+          const info = execution && this.store.traces.attempt(id, execution.attempts);
+          if (info) this.store.traces.saveAttempt(id, execution!.attempts, { ...info, nativeStarted: true });
+        } catch {
+          // Optional trace metadata never changes native turn admission.
+        }
+      },
       onPendingRequest: async (request) =>
         this.commit(() =>
           this.store.savePending({
@@ -1072,10 +1080,17 @@ export class RuntimeService {
           toolSource === source &&
           [name, ...(server ? [server] : [])].every((text) => this.traceContextDisplay(text, secrets) === text),
       );
+      const verifiedSkills = observation.verifiedSkills?.filter(
+        (name) => this.traceContextDisplay(name, secrets) === name,
+      );
       this.store.traces.saveContext({
         ...observation,
+        ...(verifiedSkills ? { verifiedSkills } : {}),
         ...(tools ? { tools } : {}),
-        limited: observation.limited || observation.tools?.length !== tools?.length,
+        limited:
+          observation.limited ||
+          observation.tools?.length !== tools?.length ||
+          observation.verifiedSkills?.length !== verifiedSkills?.length,
       });
     } catch {
       // A failed optional metadata write must not fault the execution or native adapter.
@@ -1102,8 +1117,28 @@ export class RuntimeService {
     const engine = this.store.agents().find(({ id }) => id === execution.agentId)?.engine;
     if (engine !== "codex" && engine !== "claude") return page;
     const identity = this.store.traces.context(conversationId, execution.id, attempt);
+    const savedAttempt = this.store.traces.attempt(execution.id, attempt);
+    const terminal =
+      execution.status === "completed" || execution.status === "cancelled" || execution.status === "failed";
+    const attemptInfo =
+      savedAttempt && ["running", "unknown"].includes(savedAttempt.state)
+        ? execution.attempts !== attempt || execution.status === "unknown"
+          ? { ...savedAttempt, state: "unknown" as const }
+          : terminal
+            ? { ...savedAttempt, state: execution.status as "completed" | "cancelled" | "failed" }
+            : savedAttempt
+        : savedAttempt;
+    const secrets = this.traceContextSecrets(execution.id);
+    const redactMaterial = (text: string) => new SecretOutput(secrets).push(text, true);
+    const frozenMemory = attemptInfo?.memoryIncluded ? this.store.frozenExecutionMemory(execution.id) : undefined;
     const context: TraceContext = {
       attempt,
+      ...(attemptInfo ? { attemptInfo } : {}),
+      ...(conversation.promptSnapshot && (attemptInfo || identity)
+        ? { prompt: traceMaterial(conversation.promptSnapshot.text, redactMaterial) }
+        : {}),
+      ...(frozenMemory ? { background: traceMaterial(frozenMemory, redactMaterial) } : {}),
+      ...(identity?.verifiedSkills ? { verifiedSkills: identity.verifiedSkills } : {}),
       engine,
       applicationPrompt: !!conversation.promptSnapshot?.text,
       limited: identity?.limited ?? false,

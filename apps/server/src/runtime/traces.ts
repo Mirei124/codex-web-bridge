@@ -109,3 +109,14 @@ export function normalizeTrace(
     truncatedFields,
   };
 }
+
+/** Optional attempt material is private, bounded, and returned only by the scoped trace detail read. */
+export function traceMaterial(text: string, redact: (text: string) => string, alreadyTruncated = false) {
+  if (text.length > 1_000_000) return { text: "[oversized detail omitted]", truncated: true };
+  const safe = tracePublicToolText(text, (part) => safeTraceDisplay(redact(part))) ?? "";
+  const preview = tracePrefix(safe, 128 * 1024);
+  return {
+    text: preview,
+    truncated: alreadyTruncated || preview !== safe || safe.includes("[oversized native detail omitted]"),
+  };
+}

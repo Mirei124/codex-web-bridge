@@ -113,7 +113,7 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByText("推理等级：high")).toBeInTheDocument();
   expect(screen.getByText("公开推理内容")).toBeInTheDocument();
   expect(screen.getByText(/已记录观察区间（非主回合总耗时）/)).toBeInTheDocument();
-  expect(screen.getByText("主回合总耗时未记录")).toBeInTheDocument();
+  expect(screen.getByText("主回合计时见本轮引擎信息")).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
   expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus();
   expect(draft).toBeVisible();

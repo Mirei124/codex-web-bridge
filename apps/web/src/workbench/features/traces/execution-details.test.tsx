@@ -170,10 +170,24 @@ it("reads the selected event's attempt only after opening engine info and keeps 
           limited: false,
           tools: [{ name: "catalog_read", source: "codex-mcp" as const, server: "manuals" }],
           baseInstructions: { text: "native instructions only", truncated: false },
+          attemptInfo: {
+            cwd: "/tmp/fixture",
+            startedAt: observed,
+            finishedAt: updated,
+            state: "completed" as const,
+            nativeStarted: true,
+            memoryIncluded: true,
+          },
+          prompt: { text: "original frozen prompt", truncated: false },
+          background: { text: "original frozen memory", truncated: false },
+          verifiedSkills: ["fixture-skill"],
         }
       : undefined,
   );
-  render(<TraceTimeline {...props()} executions={[{ ...execution, attempts: 2 }]} readContext={readContext} />);
+  const p = props();
+  const { rerender } = render(
+    <TraceTimeline {...p} executions={[{ ...execution, status: "running", attempts: 2 }]} readContext={readContext} />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "第 1 轮 用户输入" }));
   const detail = screen.getByRole("complementary", { name: "事件详情" });
   expect(readContext).not.toHaveBeenCalled();
@@ -187,8 +201,16 @@ it("reads the selected event's attempt only after opening engine info and keeps 
   await within(detail).findByText("catalog_read");
   expect(within(detail).getByText("safe command")).toBeVisible();
   expect(within(detail).getByText(/Codex 仅公开 MCP/)).toBeVisible();
-  expect(within(detail).getByText("此会话另有应用 Agent 启动提示。")).toBeVisible();
+  expect(within(detail).getByText("Agent 启动提示")).toBeVisible();
+  expect(within(detail).getByText("工作目录：/tmp/fixture")).toBeVisible();
+  expect(within(detail).getByText(/主回合总耗时：/)).toBeVisible();
+  expect(within(detail).getByText("fixture-skill")).toBeVisible();
+  expect(within(detail).getByText("original frozen prompt")).not.toBeVisible();
   expect(within(detail).getByText("native instructions only")).not.toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "只读刷新" }));
+  expect(readContext).toHaveBeenLastCalledWith("e", 1);
+  const previousCalls = readContext.mock.calls.length;
+  rerender(<TraceTimeline {...p} executions={[{ ...execution, attempts: 2 }]} readContext={readContext} />);
+  expect(readContext.mock.calls.length).toBeGreaterThan(previousCalls);
   expect(readContext).toHaveBeenLastCalledWith("e", 1);
 });

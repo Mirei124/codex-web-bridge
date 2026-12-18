@@ -470,6 +470,14 @@ export class LocalClaudeAdapter implements NativeAdapter {
                 nativeThreadId: sessionId,
                 nativeTurnId: active.target.nativeTurnId,
                 ...(names ? { tools: [...new Set(names)].map((name) => ({ name, source: "claude-init" })) } : {}),
+                ...(resourcesControlled
+                  ? {
+                      verifiedSkills: (launch.skills ?? [])
+                        .slice(0, traceToolLimit)
+                        .map((skill) => skill.name)
+                        .filter(traceToolName),
+                    }
+                  : {}),
                 limited: !names || names.length !== message.tools.length,
               });
             } catch {

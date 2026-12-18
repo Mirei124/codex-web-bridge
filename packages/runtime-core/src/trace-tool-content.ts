@@ -32,7 +32,10 @@ const excludedKey = (key: string) => {
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-export function tracePublicToolText(value: unknown): string | undefined {
+export function tracePublicToolText(
+  value: unknown,
+  sanitize: (text: string) => string = (text) => text,
+): string | undefined {
   if (value === undefined || value === null) return;
   let budget = traceToolContentLimit;
   let nodes = 0;
@@ -72,7 +75,7 @@ export function tracePublicToolText(value: unknown): string | undefined {
         )
       )
         return privateValue;
-      return input;
+      return sanitize(input);
     }
     if (input === null || typeof input === "boolean" || typeof input === "number") return input;
     if (!Array.isArray(input) && !record(input)) return "[unsupported detail omitted]";
@@ -85,7 +88,7 @@ export function tracePublicToolText(value: unknown): string | undefined {
     for (const [key, child] of Object.entries(input)) {
       budget -= key.length;
       if (budget < 0) throw Error("Trace content exceeds bounds");
-      fields.push([key, excludedKey(key) ? privateValue : visit(child, depth + 1)]);
+      fields.push([sanitize(key), excludedKey(key) ? privateValue : visit(child, depth + 1)]);
     }
     return Object.fromEntries(fields);
   };

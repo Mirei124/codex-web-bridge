@@ -232,7 +232,7 @@ Synthetic Needle
     expect(submitted.statusCode).toBe(202);
     expect(submitted.json()).toMatchObject({ input: "", knowledgeReferences: references, status: "queued" });
     await rename(path, path + ".moved");
-    await writeFile(path, "# replacement-at-original-path");
+    await writeFile(path, "# replacement-at-original-path\npassword=TRACE_KNOWLEDGE_SECRET");
     await rename(other, other + ".moved");
     expect(starts).not.toHaveBeenCalled();
     service.setAgentPaused("a", false);
@@ -245,8 +245,18 @@ Synthetic Needle
     expect(native).not.toContain("move-should-not-follow");
     await vi.waitFor(() => expect(store.execution("e")?.status).toBe("completed"));
     expect(store.execution("e")).toMatchObject({ input: "", knowledgeReferences: references });
+    await writeFile(path, "# changed after execution");
     const latest = await get(`/knowledge/document?documentId=${encodeURIComponent(id)}`);
-    expect(latest.json().text).toBe("# replacement-at-original-path");
+    expect(latest.json().text).toBe("# changed after execution");
+    const trace = (await get("/conversations/c/traces?executionId=e&contextAttempt=1")).json().context;
+    expect(trace.attemptInfo).toMatchObject({ cwd: directory, state: "completed", finishedAt: expect.any(String) });
+    const materials = JSON.parse(trace.attemptInfo.knowledge.text);
+    expect(materials).toEqual([
+      { path: references[0], text: expect.stringContaining("# replacement-at-original-path") },
+      { path: missing, unavailable: expect.stringContaining("继续处理其余任务") },
+    ]);
+    expect(trace.attemptInfo.knowledge.text).not.toMatch(/TRACE_KNOWLEDGE_SECRET|changed after execution/);
+    expect(JSON.stringify((await get("/snapshot")).json())).not.toContain("replacement-at-original-path");
   });
   it("stores multi-scope pins once and orders the current conversation without injecting documents", async () => {
     const { post, get, service, store, starts, root, directory } = await setup();

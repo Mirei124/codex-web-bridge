@@ -658,6 +658,14 @@ export class LocalCodexAdapter implements EngineAdapter {
             nativeThreadId,
             nativeTurnId: turnId,
             ...(catalog?.tools ? { tools: catalog.tools } : {}),
+            ...(launch?.skills
+              ? {
+                  verifiedSkills: launch.skills
+                    .slice(0, 128)
+                    .map((skill) => skill.name)
+                    .filter((name) => /^[A-Za-z0-9_./:-]{1,128}$/.test(name)),
+                }
+              : {}),
             limited: catalog?.limited ?? false,
           });
         } catch {

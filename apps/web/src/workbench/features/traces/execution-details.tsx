@@ -51,7 +51,7 @@ export function ExecutionTraceDetails({
       <div className="execution-trace-metadata">
         <p>模型：{execution.effectivePreferences?.model ?? "未记录"}</p>
         <p>推理等级：{execution.resolvedReasoningEffort ?? "未记录"}</p>
-        <p>主回合总耗时未记录</p>
+        <p>{readContext ? "主回合计时见本轮引擎信息" : "主回合总耗时未记录"}</p>
         {bounds && (
           <p>
             已记录观察区间（非主回合总耗时）：{new Date(bounds.start).toLocaleString()} —{" "}

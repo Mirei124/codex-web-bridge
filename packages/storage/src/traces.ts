@@ -1,12 +1,13 @@
 import type {
   RuntimeTraceItem,
   NativeTraceContext,
+  TraceAttemptInfo,
   RuntimeServiceEvent,
   RuntimeEventEnvelope,
   TracePage,
   TraceTextField,
 } from "@cwb/runtime-core";
-import { isNativeTraceContext, traceIdentityText } from "@cwb/runtime-core";
+import { isNativeTraceContext, isTraceAttemptInfo, traceIdentityText } from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 const fields = ["name", "text", "input", "output"] as const;
 const maxItems = 256,
@@ -46,8 +47,27 @@ export class TraceLedger {
       CREATE INDEX IF NOT EXISTS runtime_trace_items_sequence ON runtime_trace_items(sequence);
       CREATE TABLE IF NOT EXISTS runtime_trace_events(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,thread_id TEXT NOT NULL,turn_id TEXT NOT NULL,event_id TEXT NOT NULL,PRIMARY KEY(execution_id,attempt,thread_id,turn_id,event_id));
       CREATE TABLE IF NOT EXISTS runtime_trace_context(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt));
+      CREATE TABLE IF NOT EXISTS runtime_trace_attempts(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt));
       CREATE TABLE IF NOT EXISTS runtime_trace_limits(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,items INTEGER NOT NULL,events INTEGER NOT NULL,bytes INTEGER NOT NULL,limited INTEGER NOT NULL,PRIMARY KEY(execution_id,attempt));
     `);
+  }
+  saveAttempt(executionId: string, attempt: number, value: TraceAttemptInfo) {
+    if (!isTraceAttemptInfo(value)) return;
+    this.db
+      .prepare(
+        "INSERT INTO runtime_trace_attempts VALUES(?,?,?) ON CONFLICT(execution_id,attempt) DO UPDATE SET payload=excluded.payload",
+      )
+      .run(executionId, attempt, JSON.stringify(value));
+  }
+  attempt(executionId: string, attempt: number): TraceAttemptInfo | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_trace_attempts WHERE execution_id=? AND attempt=?")
+      .get(executionId, attempt) as { payload: string } | undefined;
+    const value: unknown = row ? JSON.parse(row.payload) : undefined;
+    return isTraceAttemptInfo(value) ? value : undefined;
+  }
+  discardAttempt(executionId: string, attempt: number) {
+    this.db.prepare("DELETE FROM runtime_trace_attempts WHERE execution_id=? AND attempt=?").run(executionId, attempt);
   }
   saveContext(value: NativeTraceContext) {
     if (!isNativeTraceContext(value)) return;

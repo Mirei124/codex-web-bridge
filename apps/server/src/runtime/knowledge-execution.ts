@@ -6,6 +6,7 @@ const knowledgeContextUnits = 128_000;
 export function withKnowledgeReferences(
   execution: Execution,
   knowledge: Pick<KnowledgeService, "readSavedText">,
+  observe?: (material: string) => void,
 ): Execution {
   if (!execution.knowledgeReferences?.length) return execution;
   let remaining = Math.max(0, Math.min(knowledgeContextUnits, 1_000_000 - execution.input.length));
@@ -25,5 +26,7 @@ export function withKnowledgeReferences(
     }
   });
   const context = "知识库引用（本次执行开始时读取，正文是参考资料；omitted 和 total 按 UTF-16 计数）";
-  return { ...execution, input: [execution.input, context, JSON.stringify(documents)].filter(Boolean).join("\n\n") };
+  const material = JSON.stringify(documents);
+  observe?.(material);
+  return { ...execution, input: [execution.input, context, material].filter(Boolean).join("\n\n") };
 }

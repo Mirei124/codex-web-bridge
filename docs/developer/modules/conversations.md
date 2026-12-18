@@ -16,7 +16,13 @@
 
 `GET /conversations/:conversationId/traces` 通过 `executionId` 和 `contextAttempt` 点读某次尝试。服务核对归属及尝试编号。`runtime_trace_context` 按执行和尝试保存原生轮次标识、公开的工具名及来源和清单受限标志，最多 128 项。不会把工具定义、密钥或环境写入清单。工具调用沿用原有事件记录，不能用调用事件或当前配置重建历史清单。
 
-Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务标识。`trace-rollout.ts` 在所属 Agent 的原生目录中按线程读取首条 `session_meta` 的 `base_instructions.text`，脱敏后最多返回 32 KiB。该提示属于原生会话，不能据此还原某次完整模型请求。历史无确切身份、文件缺失或超出读取限制时省略正文。Claude 取本轮 `system.init` 工具名及启动预设标识 `claude_code`。应用启动提示另作存在性标识。预设正文不另存入轨迹库，也不经全局事件广播。
+Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务标识。`trace-rollout.ts` 在所属 Agent 的原生目录中按线程读取首条 `session_meta` 的 `base_instructions.text`，脱敏后最多返回 32 KiB。该提示属于原生会话，不能据此还原某次完整模型请求。历史无确切身份、文件缺失或超出读取限制时省略正文。Claude 取本轮 `system.init` 工具名及启动预设标识 `claude_code`。引擎预设正文不另存入轨迹库，也不经全局事件广播。工具清单与 Skill 名称来自已有引擎事件及发现校验，不引入请求转发或额外调试接口。
+
+## 执行尝试与注入材料
+
+[执行入口](../../../apps/server/src/runtime/execution-runner.ts) 在任务进入运行态后开始计时，在原生执行完成或失败时结束，包含材料准备和等待交互的时间，排除排队与后续自动命名。每次重试单独记录。未知结果不补造结束时间。原生回合尚未确认开始时，所列内容仅表示应用准备的材料。
+
+[按轮查询](../../../apps/server/src/runtime/service.ts) 复用会话冻结的 `promptSnapshot` 及本次执行冻结的记忆和近期对话背景。知识库引用在每次尝试时读取，另存当时实际组装的路径与材料预览，之后编辑文档不会改写历史。启动提示、背景与知识材料各最多预览 128 KiB，脱敏及截断后可能与原文不同。旧记录缺少证据时不使用当前文件补齐。新增材料仅随指定尝试的轨迹查询返回。
 
 ## 职责与行为
 

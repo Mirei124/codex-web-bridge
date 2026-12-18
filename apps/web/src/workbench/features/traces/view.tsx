@@ -94,9 +94,10 @@ export function TraceTimeline({
         pending={pending}
         steering={steering}
         focusedEvent={focusedEvent}
-        renderRoundContext={(execution) => (
+        renderRoundContext={(execution, attempt) => (
           <TraceRoundContext
-            key={execution.id}
+            key={`${execution.id}:${attempt ?? "latest"}`}
+            initialAttempt={attempt}
             execution={execution}
             items={state.items.filter(({ item }) => item.executionId === execution.id).map(({ item }) => item)}
             read={readContext}

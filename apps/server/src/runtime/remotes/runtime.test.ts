@@ -329,6 +329,15 @@ it("reads only instance-bound trace pages, redacts text without rewriting native
     durationMs: 10,
     observedWindow: { finishedAt: "2026-11-17T00:00:00.012Z" },
   });
+  f.store.traces.saveAttempt("trace-execution", 1, {
+    cwd: f.directory,
+    startedAt: "2026-11-17T00:00:00.000Z",
+    finishedAt: "2026-11-17T00:00:00.012Z",
+    state: "completed",
+    nativeStarted: true,
+    memoryIncluded: false,
+    knowledge: { text: JSON.stringify([{ path: "doc.md", text: "fixture-ssh-password public" }]), truncated: false },
+  });
   f.store.traces.saveContext({
     executionId: "trace-execution",
     attempt: 1,
@@ -350,13 +359,16 @@ it("reads only instance-bound trace pages, redacts text without rewriting native
     headers: { authorization: `Bearer ${f.token}` },
   });
   expect(contextResponse.statusCode, contextResponse.body).toBe(200);
-  expect(contextResponse.json().context).toEqual({
+  expect(contextResponse.json().context).toMatchObject({
     attempt: 1,
     engine: "codex",
     applicationPrompt: false,
+    attemptInfo: { cwd: f.directory, state: "completed", finishedAt: "2026-11-17T00:00:00.012Z" },
     limited: true,
     tools: [{ name: "visible", source: "codex-mcp", server: "worker" }],
   });
+  expect(contextResponse.body).not.toContain("fixture-ssh-password public");
+  expect(JSON.parse(contextResponse.json().context.attemptInfo.knowledge.text)[0].text).toContain("public");
   expect(() => f.manager.runtimeConversationTraces(f.hostId, randomUUID(), "trace-conversation")).toThrow(
     "设备已断开或实例已变化",
   );

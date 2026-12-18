@@ -1,5 +1,7 @@
 import {
   EngineFailure,
+  EngineOutcomeUnknown,
+  type TraceAttemptInfo,
   BeforeStartConfigurationConflict,
   type EngineStartRequest,
   type NativeAdapter,
@@ -21,6 +23,7 @@ import { RuntimeServiceError } from "./service-errors.js";
 import { ResourceError } from "./resources/mcp-definition.js";
 import { reimportChatgptMessage } from "./engine-configuration/chatgpt-auth.js";
 import { SecretOutput, configurationSecrets, redact } from "./engine-configuration/launch.js";
+import { traceMaterial, safeTraceDisplay } from "./traces.js";
 import { effectiveConfiguration, freezeEffectivePreferences } from "./execution-preferences/effective.js";
 interface ExecutionContext {
   store: RuntimeStorage;
@@ -119,11 +122,56 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
       error: undefined,
     }),
   );
+  const attempt = request.execution.attempts;
+  const executionId = request.execution.id;
+  const redactMaterial = (text: string) =>
+    new SecretOutput([
+      ...configurationSecrets(profile),
+      ...resourceSecrets,
+      ...context.engineConfigurations.store.secretValues(),
+      ...context.resources.secrets(),
+    ]).push(text, true);
+  let attemptInfo: TraceAttemptInfo = {
+    cwd: "",
+    startedAt: new Date().toISOString(),
+    state: "running",
+    nativeStarted: false,
+    memoryIncluded: false,
+  };
+  const saveAttempt = (update: Partial<TraceAttemptInfo> = {}) => {
+    try {
+      attemptInfo = { ...attemptInfo, ...context.store.traces.attempt(executionId, attempt), ...update };
+      context.store.traces.saveAttempt(executionId, attempt, attemptInfo);
+    } catch {
+      // Optional trace context cannot prevent the execution.
+    }
+  };
+  const finishAttempt = (state: TraceAttemptInfo["state"]) =>
+    saveAttempt({
+      state,
+      ...(state === "unknown"
+        ? {}
+        : { finishedAt: new Date(Math.max(Date.parse(attemptInfo.startedAt), Date.now())).toISOString() }),
+    });
+  try {
+    saveAttempt({ cwd: safeTraceDisplay(redactMaterial(request.conversation.cwd)) });
+  } catch {
+    // Directory projection failure cannot affect the native execution.
+  }
   let handle;
   try {
+    const withMemory = context.memory.withBackground(request.execution);
+    const withKnowledge = withKnowledgeReferences(withMemory, context.knowledge, (material) => {
+      try {
+        saveAttempt({ knowledge: traceMaterial(material, redactMaterial) });
+      } catch {
+        // Optional trace context cannot change model input.
+      }
+    });
+    saveAttempt({ memoryIncluded: withMemory.input !== request.execution.input });
     handle = adapter.start({
       ...request,
-      execution: withKnowledgeReferences(context.memory.withBackground(request.execution), context.knowledge),
+      execution: withKnowledge,
       emitOutput: (text) => {
         const safe = output.push(text);
         if (safe) {
@@ -134,6 +182,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
     });
   } catch (error) {
     const safe = context.safeFailure(request.execution.id, error);
+    finishAttempt(safe instanceof EngineOutcomeUnknown ? "unknown" : "failed");
     context.persistFailure(request.execution.id, safe);
     releaseTools();
     throw safe;
@@ -160,6 +209,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
       handle.completion
         .then(
           async (result) => {
+            finishAttempt(result.cancelled ? "cancelled" : "completed");
             normalCompletion = !result.cancelled;
             const tail = output.push("", true);
             if (tail) {
@@ -213,6 +263,9 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
             }
             const current = context.store.execution(request.execution.id)!;
             if (error instanceof BeforeStartConfigurationConflict && current.attempts === 1 && !current.nativeTurnId) {
+              try {
+                context.store.traces.discardAttempt(executionId, attempt);
+              } catch {}
               const { configuration, effectivePreferences, resources, resolvedReasoningEffort, ...unstarted } = current;
               context.commit(() =>
                 context.store.saveExecution({
@@ -227,6 +280,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
               throw error;
             }
             const safe = context.safeFailure(request.execution.id, error);
+            finishAttempt(safe instanceof EngineOutcomeUnknown ? "unknown" : "failed");
             context.persistFailure(request.execution.id, safe);
             releaseTools();
             throw safe;

@@ -94,7 +94,7 @@ export function TraceWaterfall({
   pending: readonly StoredPendingRequest[];
   steering: readonly StoredSteering[];
   focusedEvent?: string;
-  renderRoundContext?(execution: StoredExecution): ReactNode;
+  renderRoundContext?(execution: StoredExecution, attempt?: number): ReactNode;
 }) {
   const [selected, select] = useState(focusedEvent);
   const list = useRef<HTMLDivElement>(null);
@@ -190,7 +190,11 @@ export function TraceWaterfall({
               <h3>事件详情</h3>
             </PanelHeader>
             {"item" in current ? (
-              <TraceDetails items={[current.item]} />
+              <>
+                <TraceDetails items={[current.item]} />
+                {executions[current.round - 1] &&
+                  renderRoundContext?.(executions[current.round - 1]!, current.item.attempt)}
+              </>
             ) : (
               <>
                 <h4>{current.label}</h4>

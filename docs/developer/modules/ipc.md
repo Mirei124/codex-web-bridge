@@ -8,7 +8,7 @@
 
 ## 请求与返回
 
-`workbench:conversation-traces` 与 `workbench:remote-conversation-traces` 共用 `ConversationTraceQuery`。同时指定 `executionId` 和正整数 `contextAttempt` 可按需读取 `TracePage.context`。普通翻页不带引擎提示。命令事件可含 `exitCode`，缺失表示没有可靠的退出码。参见[会话轨迹](conversations.md)。
+`workbench:conversation-traces` 与 `workbench:remote-conversation-traces` 共用 `ConversationTraceQuery`。同时指定 `executionId` 和正整数 `contextAttempt` 可按需读取 `TracePage.context`。可选的 `attemptInfo`、`prompt`、`background` 和 `verifiedSkills` 提供执行时点、知识材料、启动提示、背景和引擎核实的技能。普通翻页不带这些材料。命令事件可含 `exitCode`，缺失表示没有可靠的退出码。参见[会话轨迹](conversations.md)。
 
 方向为工作台 renderer → preload → main。下表的签名列引用 [DesktopBridge](../../../packages/desktop-contracts/src/index.ts) 及其继承的接口。对于方法 M，输入是 `Parameters<DesktopBridge[M]>`，业务结果是 `Awaited<ReturnType<DesktopBridge[M]>>`。线上回复包装为 `DesktopResult<T>`，区分成功、拒绝与传输中断。主进程先核对发送 frame，再交给对应 handler；通道串不能由页面自由拼接。
 

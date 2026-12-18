@@ -18,7 +18,7 @@ import { isExecutionPreferencesReceipt } from "@cwb/runtime-core";
 import { redactConversationPayload } from "./redaction.js";
 import { ServerInstalls } from "./install-service.js";
 import { bootstrapProbe } from "./bootstrap.js";
-import { normalizeTrace } from "../traces.js";
+import { normalizeTrace, safeTraceDisplay, traceMaterial } from "../traces.js";
 import {
   canonicalServerOrigin,
   isGroupPublication,
@@ -1883,12 +1883,44 @@ export class RemoteHostService {
             (server === undefined || redact(server, secrets, "text") === server),
         );
         const preview = original?.baseInstructions;
-        const redacted = preview && (redact(preview.text, secrets, "text") as string);
+        const redacted = preview && safeTraceDisplay(redact(preview.text, secrets, "text") as string);
         const text = redacted === undefined ? undefined : tracePrefix(redacted, traceBaseInstructionLimit);
+        const redactText = (value: string) => redact(value, secrets, "text") as string;
+        const attemptInfo = original?.attemptInfo;
+        const verifiedSkills = original?.verifiedSkills?.filter(
+          (name) => redactText(name) === name && safeTraceDisplay(name) === name,
+        );
         const context = original && {
           ...original,
+          ...(attemptInfo
+            ? {
+                attemptInfo: {
+                  ...attemptInfo,
+                  cwd: tracePrefix(safeTraceDisplay(redactText(attemptInfo.cwd)), 4096),
+                  ...(attemptInfo.knowledge
+                    ? {
+                        knowledge: traceMaterial(
+                          attemptInfo.knowledge.text,
+                          redactText,
+                          attemptInfo.knowledge.truncated,
+                        ),
+                      }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(original.prompt
+            ? { prompt: traceMaterial(original.prompt.text, redactText, original.prompt.truncated) }
+            : {}),
+          ...(original.background
+            ? { background: traceMaterial(original.background.text, redactText, original.background.truncated) }
+            : {}),
+          ...(verifiedSkills ? { verifiedSkills } : {}),
           ...(tools ? { tools } : {}),
-          limited: original.limited || original.tools?.length !== tools?.length,
+          limited:
+            original.limited ||
+            original.tools?.length !== tools?.length ||
+            original.verifiedSkills?.length !== verifiedSkills?.length,
           ...(preview && text !== undefined
             ? { baseInstructions: { text, truncated: preview.truncated || text !== redacted } }
             : {}),

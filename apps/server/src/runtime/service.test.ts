@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EngineOutcomeUnknown,
+  EngineFailure,
   type NativeToolCompletion,
   type NativeTraceObservation,
   type EngineStartRequest,
@@ -226,6 +227,7 @@ it("reads only the Codex rollout proved for a requested attempt and persists onl
     engine: "codex",
     attempt: 1,
     applicationPrompt: false,
+    attemptInfo: { cwd: f.directory, state: "running", nativeStarted: true, startedAt: expect.any(String) },
     limited: true,
     tools: [{ name: "allowed", source: "codex-mcp", server: "m" }],
     baseInstructions: { text: expect.stringContaining("trace-rollout-only"), truncated: false },
@@ -284,6 +286,48 @@ it("reads only the Codex rollout proved for a requested attempt and persists onl
   expect(legacy.json().context).toMatchObject({ baseInstructions: { text: "Prior proven prompt" } });
   expect(legacy.json().context.tools).toBeUndefined();
   expect(legacy.body).not.toContain("CURRENT_ONLY_PROMPT");
+});
+
+it("freezes actual prompt and background across attempts, and records terminal timing independently", async () => {
+  const f = await setup();
+  await f.create();
+  const files = new AgentFiles(join(f.directory, "agents"));
+  await writeFile(files.paths("a").prompt, "historical prompt\n");
+  await writeFile(files.paths("a").memory, "historical memory\n");
+  f.store.saveAgentMemorySettings("a", '{"memory":true,"recent":false}');
+  await f.post("/conversations", { id: "with-context", agentId: "a", cwd: f.directory });
+  await f.post("/executions", { id: "memory-turn", conversationId: "with-context", input: "run" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  expect(f.starts[0]!.request.execution.input).toContain("historical memory");
+  const get = async (attempt: number) => {
+    const response = await f.app.inject({
+      url: `/conversations/with-context/traces?executionId=memory-turn&contextAttempt=${attempt}`,
+      headers,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().context;
+  };
+  const first = await get(1);
+  expect(first.prompt.text).toBe("historical prompt\n");
+  expect(first.background.text).toContain("historical memory");
+  expect(first.attemptInfo).toMatchObject({ state: "running", nativeStarted: false, memoryIncluded: true });
+  await writeFile(files.paths("a").memory, "current memory");
+  await writeFile(files.paths("a").prompt, "current prompt");
+  f.starts[0]!.result.reject(new EngineFailure("safe before submission", true));
+  await vi.waitFor(() => expect(f.starts).toHaveLength(2));
+  const second = await get(2);
+  expect(second.background.text).toBe(first.background.text);
+  expect(second.prompt.text).toBe(first.prompt.text);
+  expect((await get(1)).attemptInfo).toMatchObject({
+    state: "failed",
+    finishedAt: expect.any(String),
+    nativeStarted: false,
+  });
+  f.starts[1]!.result.resolve({ cancelled: true });
+  await vi.waitFor(() => expect(f.store.execution("memory-turn")?.status).toBe("cancelled"));
+  expect((await get(2)).attemptInfo).toMatchObject({ state: "cancelled", finishedAt: expect.any(String) });
+  const snapshot = (await f.app.inject({ url: "/snapshot", headers })).body;
+  expect(snapshot).not.toContain("historical memory");
 });
 
 async function setup(seed?: (store: RuntimeStorage) => void) {
