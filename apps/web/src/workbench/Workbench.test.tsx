@@ -440,7 +440,7 @@ describe("dashboard navigation layout", () => {
     await waitFor(() => expect(message).toBeEnabled());
     fireEvent.change(message, { target: { value: "尚未发送的草稿" } });
     fireEvent.click(screen.getByRole("button", { name: "快速导航" }));
-    const search = await screen.findByLabelText("搜索会话、项目、Agent 或操作");
+    const search = await screen.findByLabelText("搜索会话、项目、Agent、文档或功能页面");
     fireEvent.change(search, { target: { value: "另一段" } });
     expect(await screen.findByRole("button", { name: /另一段工作.*会话/ })).toBeVisible();
     fireEvent.keyDown(search, { key: "Escape" });
@@ -510,7 +510,7 @@ describe("dashboard navigation layout", () => {
     expect(screen.queryByRole("button", { name: "本机服务" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "会话" }));
     fireEvent.click(screen.getByRole("button", { name: "快速导航" }));
-    const search = await screen.findByLabelText("搜索会话、项目、Agent 或操作");
+    const search = await screen.findByLabelText("搜索会话、项目、Agent、文档或功能页面");
     fireEvent.change(search, { target: { value: "不存在" } });
     expect(await screen.findByText("没有匹配的已知条目。")).toBeVisible();
     expect(search).toHaveValue("不存在");

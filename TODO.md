@@ -4,12 +4,12 @@
 
 按顺序逐单实施。主 Agent 维护下表，详细条件与证据在对应工单。待核对项不计为已确认缺陷。
 
-| 工单                                                       | 状态   | 下一步                               |
+| 工单                                                       | 状态   | 结果或下一步                         |
 | ---------------------------------------------------------- | ------ | ------------------------------------ |
 | [R01 轨迹时间轴](docs/developer/requirements/R01.md)       | 已关闭 | Linux 主服务和 Worker 独立复核通过   |
 | [R02 远端 Agent 管理](docs/developer/requirements/R02.md)  | 已关闭 | 主服务与两台 Worker 验证通过         |
 | [R03 返回导航](docs/developer/requirements/R03.md)         | 已关闭 | 已验逐层返回、草稿和宽窄布局         |
-| [R04 全局搜索](docs/developer/requirements/R04.md)         | 退回   | 全量 Web 回归发现旧搜索标签          |
+| [R04 全局搜索](docs/developer/requirements/R04.md)         | 已关闭 | 重开后已修正，全量 Web 696 项通过    |
 | [R05 Mac 补证](docs/developer/requirements/R05.md)         | 延期   | 先只测 Linux，开发稳定后再测 Mac     |
 | [R06 快照范围](docs/developer/requirements/R06.md)         | 已关闭 | 仅调查，已认证客户端仍可读取提示原文 |
 | [R07 设备名称逐字折行](docs/developer/requirements/R07.md) | 已关闭 | 已验同地址不同端口和窄窗             |
