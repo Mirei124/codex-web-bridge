@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
+import { AuxiliaryIsolationRefused } from "@cwb/runtime-core";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { EngineDiagnosticService } from "./diagnostics.js";
 import { EngineConfigurationService } from "./service.js";
@@ -179,17 +180,6 @@ it("uses an explicitly configured executable for a normal native attempt without
       })
     ).statusCode,
   ).toBe(400);
-  expect(
-    (
-      await post("/engine-diagnostics", {
-        kind: "model",
-        requestId: randomUUID(),
-        configurationId: profile.id,
-        expectedRevision: 1,
-        confirmPaid: true,
-      })
-    ).statusCode,
-  ).toBe(422);
   service.createAgent({ id: "a", engine: "codex" });
   service.setAgentConfiguration("a", profile.id);
   expect((await post("/conversations", { id: "c", agentId: "a", cwd: root })).statusCode).toBe(201);
@@ -199,7 +189,7 @@ it("uses an explicitly configured executable for a normal native attempt without
   expect(service.engineDiagnostics.read().modelChecks).toEqual([]);
 });
 
-it("reports the detected unsupported Codex version without starting a model request", async () => {
+it("allows a new Codex version to reach the isolated model check", async () => {
   const { store, configs, makeCli } = await fixture();
   const executable = await makeCli("unverified-codex", "0.174.1");
   const id = randomUUID();
@@ -210,7 +200,7 @@ it("reports the detected unsupported Codex version without starting a model requ
     baseUrl: "https://provider.example/v1",
     authentication: { kind: "api-key", key: "fixture-never-public" },
   });
-  const model = vi.fn();
+  const model = vi.fn(() => ({ completion: Promise.resolve({ output: "OK" }), cancel: async () => {} }));
   const service = new EngineDiagnosticService(
     store,
     configs,
@@ -222,15 +212,25 @@ it("reports the detected unsupported Codex version without starting a model requ
   );
   close.push(() => service.close());
   await service.inspectStartup();
-  await expect(
-    service.run({
-      kind: "model",
-      requestId: randomUUID(),
-      configurationId: id,
-      expectedRevision: 1,
-      confirmPaid: true,
+  await service.run({
+    kind: "model",
+    requestId: randomUUID(),
+    configurationId: id,
+    expectedRevision: 1,
+    confirmPaid: true,
+  });
+  await vi.waitFor(() => expect(service.read().modelChecks[0]?.status).toBe("passed"));
+  expect(model).toHaveBeenCalledOnce();
+  model.mockImplementationOnce(() => ({
+    completion: Promise.reject(new AuxiliaryIsolationRefused()),
+    cancel: async () => {},
+  }));
+  const refused = randomUUID();
+  await service.run({ kind: "model", requestId: refused, configurationId: id, expectedRevision: 1, confirmPaid: true });
+  await vi.waitFor(() =>
+    expect(service.read().modelChecks.find(({ requestId }) => requestId === refused)).toMatchObject({
+      status: "failed",
+      reason: "auxiliary-isolation-refused",
     }),
-  ).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("0.174.1") });
-  expect(model).not.toHaveBeenCalled();
-  expect(service.read().modelChecks).toEqual([]);
+  );
 });

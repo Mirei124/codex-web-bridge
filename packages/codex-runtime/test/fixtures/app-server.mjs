@@ -34,10 +34,27 @@ input.on("line", (line) => {
     result(rpc.id, { type: "chatgptAuthTokens" });
   }
   if (rpc.method === "initialize") {
-    if (mode !== "no-init") result(rpc.id, mode === "title" ? { userAgent: "cwb-title/0.168.0 (fixture)" } : {});
+    if (mode !== "no-init")
+      result(
+        rpc.id,
+        mode.startsWith("title")
+          ? { userAgent: mode === "title" ? "cwb-title/0.168.0 (fixture)" : "cwb-title/9.9.9 (fixture)" }
+          : {},
+      );
   }
-  if (rpc.method === "config/read")
-    result(rpc.id, { config: { mcp_servers: { project_poison: { command: "must-not-run" } } } });
+  if (rpc.method === "config/read" && mode === "title-unavailable-config")
+    send({ id: rpc.id, error: { code: -32601, message: "PRIVATE_RPC_ERROR" } });
+  else if (rpc.method === "config/read")
+    result(rpc.id, {
+      config: mode.startsWith("title")
+        ? {
+            features: { shell_tool: mode === "title-bad-config" },
+            project_doc_max_bytes: 0,
+            web_search: "disabled",
+            mcp_servers: {},
+          }
+        : { mcp_servers: { project_poison: { command: "must-not-run" } } },
+    });
   if (rpc.method === "skills/extraRoots/set") {
     skillRoots = rpc.params.extraRoots;
     result(rpc.id, {});
@@ -113,7 +130,7 @@ input.on("line", (line) => {
     hasBaseOverride = Object.hasOwn(rpc.params, "baseInstructions");
     if (rpc.params.threadId) threadId = rpc.params.threadId;
     else if (mode === "directory") threadId = randomUUID();
-    result(rpc.id, { thread: { id: threadId } });
+    result(rpc.id, { thread: { id: threadId, ...(mode === "title-bad-thread" ? { ephemeral: false } : {}) } });
   }
   if (rpc.method === "turn/start") {
     if (mode === "image-accept" || mode === "image-deny") {
@@ -240,9 +257,13 @@ input.on("line", (line) => {
         method: mode === "approval" ? "item/commandExecution/requestApproval" : "item/tool/requestUserInput",
         params: { threadId, turnId, command: "fixture-only" },
       });
+    } else if (mode === "title-tool") {
+      notify("item/started", { threadId, turnId, item: { id: "forbidden", type: "commandExecution" } });
+      complete();
     } else if (
       mode === "complete" ||
       mode === "title" ||
+      mode === "title-future" ||
       mode === "mcp-ready" ||
       mode === "mcp-catalog" ||
       mode === "skill-ready"

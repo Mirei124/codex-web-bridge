@@ -1514,13 +1514,14 @@ it("uses the connected worker for fixed CLI diagnostics, manual paths and saved 
     startedAt: "2026-12-07T12:00:00.000Z",
     status: "failed" as const,
   };
-  store.saveEngineModelCheck(history);
+  store.saveEngineModelCheck({ ...history, reason: "auxiliary-isolation-refused" });
+  const expected = { ...history, reason: "auxiliary-isolation-refused" };
   expect(await manager.runtimeProfiles(hostId, instanceId)).toMatchObject([
     { id: configuration.id, revision: configuration.revision, engine: "claude", name: "Worker profile" },
   ]);
-  expect((await manager.runtimeEngineDiagnostics(hostId, instanceId)).modelChecks).toEqual([history]);
+  expect((await manager.runtimeEngineDiagnostics(hostId, instanceId)).modelChecks).toEqual([expected]);
   const rechecked = await manager.runtimeEngineDiagnostics(hostId, instanceId, { kind: "program", engine: "claude" });
-  expect(rechecked.modelChecks).toEqual([history]);
+  expect(rechecked.modelChecks).toEqual([expected]);
 });
 it("routes a scoped remote copy to the new profile and returns its single Agent binding", async () => {
   const { manager, service, hostId, instanceId } = await setup();

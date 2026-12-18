@@ -557,8 +557,8 @@ it("reports only matching completed tool items, including failures, while a turn
   await f.runtime.cancel("tool-execution");
   expect(f.toolCompletions).toHaveLength(2);
 });
-it.each(["title", "unsupported-title"])(
-  "uses private ephemeral read-only title protocol and rejects unverified same-process identity (%s)",
+it.each(["title", "title-future", "title-bad-config", "title-unavailable-config", "title-bad-thread", "title-tool"])(
+  "uses private ephemeral read-only title protocol and rejects isolation downgrades (%s)",
   async (mode) => {
     const cwd = await mkdtemp(join(tmpdir(), "cwb-title-protocol-"));
     directories.push(cwd);
@@ -594,15 +594,16 @@ it.each(["title", "unsupported-title"])(
       },
       emitOutput: () => {},
     });
-    if (mode === "title") await run.completion;
-    else await expect(run.completion).rejects.toThrow(/版本尚未验证/);
+    const allowed = mode === "title" || mode === "title-future";
+    if (allowed) await run.completion;
+    else await expect(run.completion).rejects.toThrow(/隔离|辅助任务/);
     const records = (await readFile(log, "utf8"))
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
     expect(save).not.toHaveBeenCalled();
     expect(records.find((value) => value.method === "initialize").params.clientInfo.name).toBe("cwb-title");
-    if (mode === "title") {
+    if (allowed || mode === "title-tool") {
       expect(records.find((value) => value.method === "thread/start").params).toMatchObject({
         ephemeral: true,
         sandbox: "read-only",
@@ -610,7 +611,9 @@ it.each(["title", "unsupported-title"])(
       });
       expect(records.filter((value) => value.method === "turn/start")).toHaveLength(1);
     } else {
-      expect(records.some((value) => value.method === "thread/start" || value.method === "turn/start")).toBe(false);
+      expect(records.some((value) => value.method === "turn/start")).toBe(false);
+      if (mode === "title-bad-config" || mode === "title-unavailable-config")
+        expect(records.some((value) => value.method === "thread/start")).toBe(false);
     }
   },
 );

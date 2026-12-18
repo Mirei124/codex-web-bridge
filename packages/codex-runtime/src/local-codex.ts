@@ -1,6 +1,6 @@
 import { BeforeStartConfigurationConflict, unsupportedConversationImagesMessage } from "@cwb/runtime-core";
 import { CodexTraceCollector } from "./traces.js";
-import { codexTitleArguments, supportsCodexTitleMode } from "./title-policy.js";
+import { codexTitleArguments, isolatedTitleConfiguration, isolatedTitleThread } from "./title-policy.js";
 import {
   CodexClient,
   CodexRpcError,
@@ -11,6 +11,7 @@ import {
 } from "@cwb/codex-client";
 import {
   EngineFailure,
+  AuxiliaryIsolationRefused,
   NativeActionRejected,
   EngineOutcomeUnknown,
   type EngineAdapter,
@@ -260,6 +261,20 @@ export class LocalCodexAdapter implements EngineAdapter {
         earlyNotifications.push(notification);
         return;
       }
+      if (
+        this.options.purpose === "title" &&
+        params.turnId === turnId &&
+        (notification.method === "item/started" || notification.method === "item/completed")
+      ) {
+        const item = params.item as Record<string, Json> | undefined;
+        if (
+          item &&
+          !["userMessage", "agentMessage", "reasoning", "plan", "contextCompaction"].includes(String(item.type))
+        ) {
+          fail(new EngineFailure("Codex 辅助任务出现非文本工具事件，已停止。", false));
+          return;
+        }
+      }
       try {
         traces?.observe(notification.method, params);
       } catch (error) {
@@ -353,6 +368,11 @@ export class LocalCodexAdapter implements EngineAdapter {
         }
         // Do not reject-and-continue: the native client otherwise retries refresh/model requests.
         fail(failure);
+        return;
+      }
+      if (this.options.purpose === "title") {
+        client.rejectRequest(rpc.id, "Auxiliary sessions do not accept tool or interaction requests");
+        if (!finishing) fail(new EngineFailure("Codex 辅助任务出现原生工具或交互请求，已停止。", false));
         return;
       }
       const params = rpc.params as Record<string, Json> | undefined;
@@ -477,8 +497,6 @@ export class LocalCodexAdapter implements EngineAdapter {
     void (async () => {
       await client.connect();
       if (stopping()) return;
-      if (this.options.purpose === "title" && !supportsCodexTitleMode(client.serverUserAgent))
-        throw new EngineFailure("当前 Codex 版本尚未验证无工具标题模式，保留临时名称。", false);
       if (launch?.chatgptAuth) {
         if (launch.chatgptAuth.expiresAt <= Date.now()) {
           this.options.onAuthenticationRequired?.(request.execution.id);
@@ -501,6 +519,11 @@ export class LocalCodexAdapter implements EngineAdapter {
           throw error;
         }
         if (stopping()) return;
+      }
+      if (this.options.purpose === "title") {
+        const effective = await client.request("config/read", { cwd: request.conversation.cwd }).catch(() => undefined);
+        if (stopping()) return;
+        if (!isolatedTitleConfiguration(effective)) throw new AuxiliaryIsolationRefused();
       }
       let effort = launch?.reasoningEffort;
       if (launch && (!effort || request.execution.images?.length)) {
@@ -550,7 +573,8 @@ export class LocalCodexAdapter implements EngineAdapter {
         await this.options.onReasoningEffortResolved(request.execution.id, effort);
         if (stopping()) return;
       }
-      const existing = await this.options.sessions.load(request.conversation.id);
+      const existing =
+        this.options.purpose === "title" ? undefined : await this.options.sessions.load(request.conversation.id);
       if (stopping()) return;
       const resourceConfig =
         launch?.mcpServers !== undefined
@@ -588,6 +612,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (stopping()) return;
       if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
       nativeThreadId = response.thread.id;
+      if (this.options.purpose === "title" && !isolatedTitleThread(response)) throw new AuxiliaryIsolationRefused();
       const catalog =
         launch?.mcpServers === undefined ? undefined : await assertMcpReady(client, nativeThreadId, launch.mcpServers);
       if (stopping()) return;

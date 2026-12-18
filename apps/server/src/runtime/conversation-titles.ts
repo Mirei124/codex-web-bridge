@@ -1,5 +1,6 @@
 import {
   EngineOutcomeUnknown,
+  AuxiliaryIsolationRefused,
   type Conversation,
   type ConversationTitleGeneration,
   type EngineExecution,
@@ -206,11 +207,14 @@ export class ConversationTitles {
       try {
         result = await handle.completion;
       } catch (error) {
-        const unsupported =
-          error instanceof Error && error.message === "当前 Codex 版本尚未验证无工具标题模式，保留临时名称。";
         if (error instanceof EngineOutcomeUnknown)
           this.update(job, "unknown", true, "标题请求结果未知，但原生进程已停止，未重试。");
-        else failTitle(unsupported ? "当前 Codex 版本尚未验证无工具标题模式。" : "标题辅助调用失败，原生进程已停止。");
+        else
+          failTitle(
+            error instanceof AuxiliaryIsolationRefused
+              ? "无法确认标题辅助任务的无工具隔离配置，未发起模型请求。"
+              : "标题辅助调用失败，原生进程已停止。",
+          );
         return;
       }
       if (job.reason || result.cancelled) {

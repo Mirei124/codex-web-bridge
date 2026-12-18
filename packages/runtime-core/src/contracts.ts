@@ -165,6 +165,13 @@ export class EngineFailure extends Error {
   }
 }
 
+/** An auxiliary request was refused before submitting a native model turn. */
+export class AuxiliaryIsolationRefused extends EngineFailure {
+  constructor() {
+    super("无法确认 Codex 辅助任务的无工具隔离配置，未发起模型请求。", false);
+  }
+}
+
 /** The engine could not prove whether a submitted attempt reached a terminal state. */
 export class EngineOutcomeUnknown extends EngineFailure {
   constructor(message: string) {

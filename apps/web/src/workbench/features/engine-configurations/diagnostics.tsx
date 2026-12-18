@@ -156,7 +156,8 @@ const results = { running: "正在验证", passed: "已验证", failed: "测试�
 function modelCheckStatus(check: EngineModelCheck | undefined, revision: number) {
   if (!check) return "尚无真实模型测试记录。";
   const previous = check.revision === revision ? "" : ` · 旧修订 ${check.revision}，当前修订尚未验证`;
-  return `${results[check.status]} · ${new Date(check.startedAt).toLocaleString()}${previous}`;
+  const reason = check.reason === "auxiliary-isolation-refused" ? " · 无法确认无工具隔离配置，未发起模型请求" : "";
+  return `${results[check.status]} · ${new Date(check.startedAt).toLocaleString()}${reason}${previous}`;
 }
 
 function DeviceModelStatus({

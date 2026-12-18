@@ -46,7 +46,8 @@ export function diagnosticsReply(value: unknown, secrets: readonly string[]): En
       !uuid(item.configurationId) ||
       !Number.isSafeInteger(item.revision) ||
       (item.revision as number) < 1 ||
-      !["running", "passed", "failed", "unknown"].includes(item.status as string)
+      !["running", "passed", "failed", "unknown"].includes(item.status as string) ||
+      (item.reason !== undefined && (item.status !== "failed" || item.reason !== "auxiliary-isolation-refused"))
     )
       return bad();
     return {
@@ -55,6 +56,7 @@ export function diagnosticsReply(value: unknown, secrets: readonly string[]): En
       revision: item.revision as number,
       startedAt: time(item.startedAt),
       status: item.status as EngineModelCheck["status"],
+      ...(item.reason === "auxiliary-isolation-refused" ? { reason: item.reason } : {}),
       ...(item.finishedAt === undefined ? {} : { finishedAt: time(item.finishedAt) }),
     };
   });

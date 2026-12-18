@@ -13,6 +13,7 @@ export interface EngineModelCheck {
   startedAt: string;
   finishedAt?: string;
   status: "running" | "passed" | "failed" | "unknown";
+  reason?: "auxiliary-isolation-refused";
 }
 export interface EngineDiagnostics {
   programs: EngineProgramStatus[];

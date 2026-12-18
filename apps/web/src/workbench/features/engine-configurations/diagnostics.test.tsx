@@ -86,3 +86,31 @@ it("distinguishes saved and old verified revisions, then requires explicit confi
   );
   await waitFor(() => expect(screen.queryByText(/旧修订/)).not.toBeInTheDocument());
 });
+
+it("shows the fixed isolation refusal on a stored Worker model check", async () => {
+  const engineDiagnostics = vi.fn<DesktopBridge["engineDiagnostics"]>(async () => ({
+    programs: [],
+    modelChecks: [
+      {
+        configurationId: profile.id,
+        status: "failed",
+        requestId: "refused",
+        revision: profile.revision,
+        startedAt: "2026-12-18T00:00:00.000Z",
+        reason: "auxiliary-isolation-refused",
+      },
+    ],
+  }));
+  render(
+    <EnginePrograms
+      bridge={{
+        engineDiagnostics,
+        engineConfigurations: async () => [],
+        remoteEngineConfigurations: async () => [profile],
+      }}
+      ready
+      target={{ hostId: "worker", instanceId: "instance" }}
+    />,
+  );
+  expect(await screen.findByText(/无法确认无工具隔离配置，未发起模型请求/)).toBeVisible();
+});

@@ -1,22 +1,53 @@
 import { expect, it } from "vitest";
-import { supportsCodexTitleMode } from "../src/title-policy.js";
+import { codexTitleArguments, isolatedTitleConfiguration, isolatedTitleThread } from "../src/title-policy.js";
 
-it("accepts only independently verified title-mode versions and client identity", () => {
-  for (const version of ["0.168.0", "0.169.0", "0.174.0"]) {
-    expect(supportsCodexTitleMode(`cwb-title/${version} (Linux)`)).toBe(true);
-    expect(supportsCodexTitleMode(`cwb-title/${version}`)).toBe(true);
-  }
+const config = {
+  features: { shell_tool: false },
+  project_doc_max_bytes: 0,
+  web_search: "disabled",
+};
+
+it("requires effective isolation and tolerates omitted or new optional feature fields", () => {
+  expect(isolatedTitleConfiguration({ config })).toBe(true);
+  expect(isolatedTitleConfiguration({ config: { ...config, features: { ...config.features, future: true } } })).toBe(
+    true,
+  );
   for (const value of [
     undefined,
-    "cwb-title/0.169.01",
-    "cwb-title/0.169.1",
-    "cwb-title/0.170.0",
-    "cwb-title/0.174.01",
-    "cwb-title/0.174.1",
-    "cwb-title/0.175.0",
-    "codex/0.174.0",
-    "cwb-runtime/0.169.0",
-    "codex/0.169.0",
+    {},
+    { config: {} },
+    { config: { ...config, project_doc_max_bytes: 64 } },
+    { config: { ...config, features: {} } },
+    { config: { ...config, features: { shell_tool: false, unified_exec: true } } },
+    { config: { ...config, web_search: "live" } },
+    { config: { ...config, tools: { web_search: "live" } } },
+    { config: { ...config, tools: { experimental_request_user_input: { enabled: true } } } },
+    { config: { ...config, mcp_servers: { leaked: { command: "fixture" } } } },
   ])
-    expect(supportsCodexTitleMode(value)).toBe(false);
+    expect(isolatedTitleConfiguration(value)).toBe(false);
+  expect(codexTitleArguments).toEqual(
+    expect.arrayContaining([
+      "project_doc_max_bytes=0",
+      "features.shell_tool=false",
+      "features.unified_exec=false",
+      'web_search="disabled"',
+      "tools.experimental_request_user_input.enabled=false",
+      "app-server",
+    ]),
+  );
+});
+
+it("rejects explicit native acknowledgement downgrades", () => {
+  expect(isolatedTitleThread({ thread: { id: "native" } })).toBe(true);
+  expect(
+    isolatedTitleThread({
+      thread: { id: "native", ephemeral: true },
+      sandbox: { type: "readOnly", networkAccess: false },
+      approvalPolicy: "never",
+    }),
+  ).toBe(true);
+  expect(isolatedTitleThread({ thread: { ephemeral: false } })).toBe(false);
+  expect(isolatedTitleThread({ thread: {}, sandbox: { type: "workspaceWrite" } })).toBe(false);
+  expect(isolatedTitleThread({ thread: {}, sandbox: { type: "readOnly", networkAccess: true } })).toBe(false);
+  expect(isolatedTitleThread({ thread: {}, approvalPolicy: "on-request" })).toBe(false);
 });

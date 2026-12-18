@@ -4,9 +4,10 @@ import { access, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveClaudeExecutable } from "@cwb/claude-runtime";
-import { resolveCodexExecutable, supportsCodexTitleMode } from "@cwb/codex-runtime";
+import { resolveCodexExecutable } from "@cwb/codex-runtime";
 import {
   EngineOutcomeUnknown,
+  AuxiliaryIsolationRefused,
   type EngineDiagnosticCommand,
   type EngineDiagnostics,
   type EngineExecution,
@@ -175,12 +176,6 @@ export class EngineDiagnosticService {
     const executable = this.executable(summary.engine);
     if (!executable || summary.needsReimport)
       throw new EngineConfigurationError("请确认程序和当前配置的认证可用后测试。", 409);
-    const version = this.programs[summary.engine].version;
-    if (summary.engine === "codex" && version && !supportsCodexTitleMode(`cwb-title/${version}`))
-      throw new EngineConfigurationError(
-        `检测到 Codex CLI ${version}，此版本尚未通过无工具隔离验证，未发起模型测试。`,
-        422,
-      );
     const profile = this.configs.store.resolve(summary.id, summary.revision);
     const row = {
       requestId: input.requestId,
@@ -196,18 +191,27 @@ export class EngineDiagnosticService {
       handle = this.modelCheck(executable, profile, this.configs.store.secretValues(), () => {
         lifecycleUnknown = true;
       });
-    } catch {
-      this.store.saveEngineModelCheck({ ...row, status: "failed", finishedAt: now() });
+    } catch (error) {
+      this.store.saveEngineModelCheck({
+        ...row,
+        status: "failed",
+        finishedAt: now(),
+        ...(error instanceof AuxiliaryIsolationRefused ? { reason: "auxiliary-isolation-refused" } : {}),
+      });
       return;
     }
     const check = { handle, stopped: false, done: Promise.resolve() };
     this.check = check;
     check.done = (async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let isolationRefused = false;
       const completion = handle.completion.then(
         (result) =>
           result.cancelled ? ("unknown" as const) : result.output?.trim() ? ("passed" as const) : ("failed" as const),
-        (error: unknown) => (error instanceof EngineOutcomeUnknown ? ("unknown" as const) : ("failed" as const)),
+        (error: unknown) => {
+          isolationRefused = error instanceof AuxiliaryIsolationRefused;
+          return error instanceof EngineOutcomeUnknown ? ("unknown" as const) : ("failed" as const);
+        },
       );
       const deadline = new Promise<"timeout">((resolve) => {
         timer = setTimeout(() => resolve("timeout"), this.timeoutMs);
@@ -223,7 +227,12 @@ export class EngineDiagnosticService {
           /* Retain ownership for shutdown. */
         }
       } else check.stopped = true;
-      this.store.saveEngineModelCheck({ ...row, status: result, finishedAt: now() });
+      this.store.saveEngineModelCheck({
+        ...row,
+        status: result,
+        finishedAt: now(),
+        ...(result === "failed" && isolationRefused ? { reason: "auxiliary-isolation-refused" } : {}),
+      });
       if (check.stopped) this.check = undefined;
     })();
     void check.done.catch(() => {});

@@ -1,6 +1,6 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-18
 >
 > 对应代码：`apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
@@ -20,7 +20,7 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 
 ## 无工具辅助调用
 
-模型测试和会话自动命名共用隔离的原生辅助会话。Codex 在模型测试前核对 CLI 版本，启动辅助会话后还核对握手身份与版本。见 [title-policy.ts](../../../packages/codex-runtime/src/title-policy.ts)。已验证的精确版本为 0.168.0、0.169.0、0.174.0。未知版本不能据此发起测试。常规会话不走此版本门禁。
+模型测试和自动命名共用隔离的原生辅助会话。Codex CLI 版本只供诊断。辅助进程使用独立临时目录，先通过 `config/read` 核对项目指令读取上限、Shell、搜索等实际设置，再检查临时只读会话的返回值及 MCP 状态。关键设置无法核实或明确冲突时，不提交模型回合。检查只覆盖已知能力，不能证明未来新增的所有工具都已禁用。普通会话沿用原有工具权限。主服务与 Worker 的模型测试结果可带固定原因 `auxiliary-isolation-refused`，只用于请求发出前确定的隔离失败，不转发引擎原始错误。见 [title-policy.ts](../../../packages/codex-runtime/src/title-policy.ts)。
 
 ## 边界与故障处理
 
