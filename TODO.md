@@ -4,6 +4,8 @@
 
 按顺序逐单实施。主 Agent 维护下表，详细条件与证据在对应工单。待核对项不计为已确认缺陷。
 
+前端重构按[迁移计划 UI01–UI23](docs/developer/requirements/frontend-migration.md)逐单推进。[逐文件清单](docs/developer/requirements/frontend-inventory.md)用于核对遗漏。先完成对话样板，全部迁移后再做细节微调。
+
 | 工单                                                       | 状态   | 结果或下一步                           |
 | ---------------------------------------------------------- | ------ | -------------------------------------- |
 | [R01 轨迹时间轴](docs/developer/requirements/R01.md)       | 已关闭 | Linux 主服务和 Worker 独立复核通过     |
@@ -20,6 +22,8 @@
 | [R12 轨迹和输入浮层](docs/developer/requirements/R12.md)   | 已关闭 | 已验轨迹定位、就地浮层和引用发送       |
 | [R13 界面设计规范](docs/developer/requirements/R13.md)     | 已关闭 | 规范及提交前增量检查通过独立复核       |
 | [R14 组件与主题来源](docs/developer/requirements/R14.md)   | 已关闭 | 选型与色表已核实，运行时尚未切换       |
+| [R15 全仓前端重构规划](docs/developer/requirements/R15.md) | 已关闭 | 已核对逐文件清单，迁移尚未开始         |
+| [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 待开发 | 已有会话、独立窗口和所属浮层试用原色   |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 
