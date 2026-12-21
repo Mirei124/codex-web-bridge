@@ -16,6 +16,7 @@
     "dev": "pnpm --filter @cwb/server dev",
     "cwb": "node apps/server/dist/runtime/cli.js",
     "desktop:dev": "pnpm build:desktop && pnpm --filter @cwb/desktop dev",
+    "dashboard:dev": "pnpm build:dashboard && node apps/dashboard/dist/cli.js start --port 15182",
     "build:desktop": "node scripts/build.mjs desktop",
     "build:server": "node scripts/build.mjs server",
     "build:dashboard": "node scripts/build.mjs dashboard",

@@ -19,6 +19,16 @@ pnpm build:dashboard
 三个 build 命令分别构建对应源码输出，**不会生成安装包**。`build:dashboard` 构建网关、
 共享宿主依赖和网页入口。浏览器宿主及平台能力见[架构](architecture.md)。
 
+## 运行本机 Dashboard
+
+如果本机主 Server 尚未启动，先在一个终端运行 `pnpm dev`，等它打印监听地址。然后在仓库根目录的另一个终端运行：
+
+```sh
+pnpm dashboard:dev
+```
+
+该命令会构建网关和网页，连接同一用户的本机主 Server。打开 [http://127.0.0.1:15182](http://127.0.0.1:15182)，使用终端打印的临时口令登录。修改前端后按 Ctrl+C 停止 Dashboard，再运行同一命令。主 Server 会继续运行。
+
 ## 视觉试点
 
 在仓库根目录执行 `pnpm --filter @cwb/web dev:pilot`，浏览器打开本地 Vite 服务的 `/visual-pilot.html`。用 `pnpm --filter @cwb/web build:pilot` 单独构建到 `apps/web/dist-visual-pilot/`。
