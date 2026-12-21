@@ -13,7 +13,7 @@ export function NavigationFilterBar({
   projects,
   preparePresentation,
   children,
-  expandedFields,
+  projectDevice,
 }: {
   active?: boolean;
   compact?: boolean;
@@ -25,7 +25,7 @@ export function NavigationFilterBar({
   projects: readonly Project[];
   preparePresentation(): Promise<() => void>;
   children?: React.ReactNode;
-  expandedFields?: React.ReactNode;
+  projectDevice?: FilterDimension;
 }) {
   if (!active) return children ?? null;
   const dimensions: FilterDimension[] = [];
@@ -51,6 +51,7 @@ export function NavigationFilterBar({
     );
   }
   if (scope !== "conversations") {
+    if (projectDevice) dimensions.push(projectDevice);
     dimensions.push(
       {
         label: "项目分组",
@@ -85,7 +86,7 @@ export function NavigationFilterBar({
       dimensions={dimensions}
       clear={resetFilters}
       compact={compact}
-      expandedFields={expandedFields}
+      className={compact && scope === "projects" ? "compact-project-filters" : undefined}
       preparePresentation={preparePresentation}
     >
       {children}

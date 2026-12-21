@@ -159,7 +159,7 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const path = await screen.findByRole("textbox", { name: /工作目录/ });
   expect(path).toHaveValue("/worker/project");
-  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveValue("selected");
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Worker chosen · Codex");
   fireEvent.change(path, { target: { value: "/worker/manual" } });
   bridge.selectRemoteDirectory.mockRejectedValueOnce(Object.assign(Error("目录不存在"), { statusCode: 400 }));
   bridge.selectRemoteDirectory.mockResolvedValue({

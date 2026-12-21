@@ -1,7 +1,7 @@
 import { useId } from "react";
-import { Button } from "../../components/ui/button";
+import { IconButton } from "../../components/ui/icon-button";
 import { Input } from "../../components/ui/input";
-import { Folder } from "lucide-react";
+import { Folder, RotateCcw } from "lucide-react";
 import "./directory-control.css";
 
 export function QuickDirectoryControl({
@@ -39,29 +39,25 @@ export function QuickDirectoryControl({
           aria-invalid={!path.trim()}
           onChange={(event) => change(event.target.value)}
         />
-        <Button
+        <IconButton
           type="button"
           variant="outline"
-          aria-label="选择工作目录"
+          label="选择工作目录"
+          icon={<Folder aria-hidden />}
           aria-describedby={`${id}-label`}
           disabled={disabled || picking}
           aria-busy={picking}
           onClick={choose}
-        >
-          <Folder aria-hidden />
-          选择目录
-        </Button>
+        />
         {useDefaults && (
-          <Button
+          <IconButton
             type="button"
-            size="sm"
-
-            variant="ghost"
+            variant="outline"
+            label="重新采用默认目录"
+            icon={<RotateCcw aria-hidden />}
             disabled={disabled || picking}
             onClick={useDefaults}
-          >
-            重新采用默认目录
-          </Button>
+          />
         )}
       </div>
     </div>

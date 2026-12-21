@@ -16,6 +16,7 @@
 | [R08 自动分栏恢复](docs/developer/requirements/R08.md)     | 已关闭 | 重新查询当前标签，真实宽度恢复通过     |
 | [R09 首发目录与 Agent](docs/developer/requirements/R09.md) | 已关闭 | 真实首发、目录授权和居中复验通过       |
 | [R10 左侧导航](docs/developer/requirements/R10.md)         | 已关闭 | 主端与 Worker 分组导航、排序及筛选通过 |
+| [R11 新会话与导航样式](docs/developer/requirements/R11.md) | 已关闭 | 首发居中、日志和三视图通过 Linux 验收  |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

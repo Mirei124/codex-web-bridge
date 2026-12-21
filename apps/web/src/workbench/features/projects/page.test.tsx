@@ -154,7 +154,8 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
     betaAvatar!.getAttribute("src"),
   );
   expect(screen.getByRole("button", { name: "项目概览" })).toHaveTextContent(p.name);
-  expect(document.querySelector(".agent-nav-item.selected")).toHaveTextContent("Beta Agent");
+  expect(document.querySelector('.agent-nav-item[aria-pressed="true"]')).toHaveTextContent("Beta Agent");
+  expect(document.querySelector(".agent-nav-item.selected")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "项目概览" }));
   fireEvent.click(screen.getByRole("button", { name: "归档项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "恢复项目" })).toBeInTheDocument());
@@ -359,9 +360,10 @@ it("uses the project default for new drafts and keeps the explicit choice when r
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const field = await screen.findByRole("combobox", { name: "Agent" });
-  expect(field).toHaveValue("b");
-  fireEvent.change(field, { target: { value: "a" } });
-  expect(field).toHaveValue("a");
+  expect(field).toHaveTextContent("Beta Agent · Claude");
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: /Alpha Agent/ }));
+  expect(field).toHaveTextContent("Alpha Agent · Codex");
   expect(f.bridge.startConversation).not.toHaveBeenCalled();
 });
 

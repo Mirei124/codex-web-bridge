@@ -147,20 +147,18 @@
   flex-shrink: 0;
 }
 
-.quick-conversation {
+.conversation-view.quick-conversation {
   min-height: 0;
   width: 100%;
   flex: 1 1 auto;
   overflow: auto;
 }
-.quick-conversation-settings {
-  flex: 0 0 auto;
-  max-height: 42%;
-  overflow: auto;
-  padding: 0 13px 8px;
-}
 .quick-conversation > .conversation-message-panel {
-  min-height: 36px;
+  min-height: 84px;
+}
+.quick-conversation .conversation-reading {
+  width: min(100%, 540px);
+  margin: auto;
 }
 .conversation-empty {
   color: var(--muted-foreground);

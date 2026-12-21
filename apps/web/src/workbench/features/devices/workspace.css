@@ -91,3 +91,19 @@
     min-height: 96px;
   }
 }
+
+/* The device detail itself scrolls. Give the new-chat settings and composer
+   their natural height instead of nesting a tiny scrolling message area. */
+.remote-workspace .conversation-view.quick-conversation {
+  flex: 1 0 auto;
+  min-height: 420px;
+  overflow: visible;
+}
+.remote-workspace .quick-conversation > .conversation-message-panel {
+  flex: 1 0 auto;
+  min-height: 200px;
+}
+.remote-workspace .quick-conversation .conversation-transcript {
+  flex: 1 0 auto;
+  overflow: visible;
+}

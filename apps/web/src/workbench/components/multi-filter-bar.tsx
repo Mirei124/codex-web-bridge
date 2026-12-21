@@ -1,14 +1,22 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { ChevronDown, Filter, X } from "lucide-react";
 import { Button } from "./ui/button";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
-import { errorMessage } from "../client";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { usePresentationMenu } from "./use-presentation-menu";
 import "./multi-filter-bar.css";
 
 export interface FilterDimension {
   label: string;
   shortLabel?: string;
   hideCount?: boolean;
+  single?: boolean;
   options: readonly { value: string; label: string }[];
   selected: readonly string[];
   onChange(values: string[]): void;
@@ -19,67 +27,26 @@ export function MultiFilterBar({
   clear,
   clearInHeader,
   compact,
+  className,
   label = "筛选列表",
   children,
-  expandedFields,
   preparePresentation,
 }: {
   dimensions: readonly FilterDimension[];
   clear?: () => void;
   clearInHeader?: boolean;
   compact?: boolean;
+  className?: string;
   label?: string;
   children?: React.ReactNode;
-  expandedFields?: React.ReactNode;
   preparePresentation?: () => Promise<() => void>;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const release = useRef<() => void>(undefined);
-  const generation = useRef(0);
-  const [open, setOpen] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string>();
-  const close = () => {
-    generation.current++;
-    setOpen(false);
-    setOpening(false);
-  };
-  useEffect(
-    () => () => {
-      generation.current++;
-      release.current?.();
-      release.current = undefined;
-    },
-    [],
-  );
-  useEffect(() => {
-    if (open || opening) return;
-    release.current?.();
-    release.current = undefined;
-  }, [open, opening]);
-  const toggle = async () => {
-    if (open || opening) {
-      close();
-      return;
-    }
-    setError(undefined);
-    const ticket = ++generation.current;
-    setOpening(true);
-    try {
-      const restore = await preparePresentation?.();
-      if (ticket !== generation.current) {
-        restore?.();
-        return;
-      }
-      release.current = restore;
-      setOpen(true);
-    } catch (failure) {
-      if (ticket === generation.current) setError(errorMessage(failure, "无法打开筛选，请重试。"));
-    } finally {
-      if (ticket === generation.current) setOpening(false);
-    }
-  };
+  const { open, opening, error, close, changeOpen } = usePresentationMenu({
+    preparePresentation,
+    failureMessage: "无法打开筛选，请重试。",
+  });
   const reset = open && clear && (
     <Button
       type="button"
@@ -94,7 +61,7 @@ export function MultiFilterBar({
     </Button>
   );
   return (
-    <div className="multi-filter">
+    <div className={`multi-filter ${className ?? ""}`}>
       <div className="multi-filter-trigger-row">
         {children}
         <Button
@@ -108,7 +75,7 @@ export function MultiFilterBar({
           aria-expanded={open}
           aria-controls={id}
           title={label}
-          onClick={() => void toggle()}
+          onClick={() => void changeOpen(!open && !opening)}
         >
           <Filter aria-hidden />
           {!compact && label}
@@ -129,7 +96,6 @@ export function MultiFilterBar({
           trigger.current?.focus();
         }}
       >
-        {open && expandedFields}
         {open &&
           dimensions.map((dimension) => (
             <DropdownMenu key={dimension.label} modal={false}>
@@ -147,20 +113,35 @@ export function MultiFilterBar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" aria-label={dimension.label} className="multi-filter-options">
-                {dimension.options.map(({ value, label }) => (
-                  <DropdownMenuCheckboxItem
-                    key={value}
-                    checked={dimension.selected.includes(value)}
-                    onSelect={(event) => event.preventDefault()}
-                    onCheckedChange={(checked) =>
-                      dimension.onChange(
-                        checked ? [...dimension.selected, value] : dimension.selected.filter((item) => item !== value),
-                      )
-                    }
+                {dimension.single ? (
+                  <DropdownMenuRadioGroup
+                    value={dimension.selected[0] ?? ""}
+                    onValueChange={(value) => dimension.onChange([value])}
                   >
-                    {label}
-                  </DropdownMenuCheckboxItem>
-                ))}
+                    {dimension.options.map(({ value, label }) => (
+                      <DropdownMenuRadioItem key={value} value={value}>
+                        {label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                ) : (
+                  dimension.options.map(({ value, label }) => (
+                    <DropdownMenuCheckboxItem
+                      key={value}
+                      checked={dimension.selected.includes(value)}
+                      onSelect={(event) => event.preventDefault()}
+                      onCheckedChange={(checked) =>
+                        dimension.onChange(
+                          checked
+                            ? [...dimension.selected, value]
+                            : dimension.selected.filter((item) => item !== value),
+                        )
+                      }
+                    >
+                      {label}
+                    </DropdownMenuCheckboxItem>
+                  ))
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           ))}

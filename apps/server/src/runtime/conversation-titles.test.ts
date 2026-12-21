@@ -161,6 +161,23 @@ it.each([new EngineFailure("failure", false), new EngineOutcomeUnknown("unknown 
       state: error instanceof EngineOutcomeUnknown ? "unknown" : "failed",
       stopConfirmed: true,
     });
+    const history = f.store
+      .eventsAfter(0)
+      .flatMap(({ event }) =>
+        event.type === "conversation.updated" && event.conversation.id === "c" && event.conversation.titleGeneration
+          ? [event.conversation.titleGeneration]
+          : [],
+      );
+    expect(history.map((value) => value.state)).toEqual([
+      "running",
+      error instanceof EngineOutcomeUnknown ? "unknown" : "failed",
+    ]);
+    expect(history[1]).toMatchObject({
+      stopConfirmed: true,
+      finishedAt: expect.any(String),
+      error: expect.any(String),
+    });
+    expect(JSON.stringify(history)).not.toContain(error.message);
     if (!(error instanceof EngineOutcomeUnknown)) {
       const { title } = f.store.conversations()[0];
       expect(Array.from(title ?? "").length).toBeLessThanOrEqual(19);

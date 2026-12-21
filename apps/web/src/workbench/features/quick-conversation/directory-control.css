@@ -22,8 +22,60 @@
 .quick-directory-row button {
   flex: 0 0 auto;
 }
-.quick-conversation-settings > .quick-agent-field {
-  width: min(100%, 24rem);
-  margin-inline: auto;
-  margin-block-start: 8px;
+.quick-conversation-settings {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  overflow-wrap: anywhere;
+}
+.quick-agent-field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+}
+.quick-agent-field > label {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.quick-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+.quick-agent-row .agent-avatar {
+  width: 32px;
+  height: 32px;
+}
+.quick-agent-trigger {
+  height: auto;
+  min-height: 38px;
+  gap: 8px;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.quick-agent-trigger .agent-avatar {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.quick-agent-trigger > span:not(.agent-avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+.quick-agent-row {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding-inline: 8px;
 }

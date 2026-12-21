@@ -94,7 +94,7 @@ export function ConversationTranscript({
 
   const align = useCallback(() => {
     const element = scroller.current;
-    if (!active || !shown || !element || element.clientHeight === 0) return;
+    if (!executions.length || !active || !shown || !element || element.clientHeight === 0) return;
     const anchor = position.current?.anchor;
     const round =
       anchor &&
@@ -107,7 +107,7 @@ export function ConversationTranscript({
     const previous = element.scrollTop;
     element.scrollTop = nextTop;
     if (previous !== element.scrollTop) scriptedTop.current = element.scrollTop;
-  }, [active, shown]);
+  }, [active, shown, executions.length]);
 
   useLayoutEffect(() => {
     if (startId !== firstId) setStartId(firstId);
@@ -159,7 +159,7 @@ export function ConversationTranscript({
         aria-label={label}
         onScroll={(event) => {
           const element = event.currentTarget;
-          if (!active || element.clientHeight === 0) return;
+          if (!executions.length || !active || element.clientHeight === 0) return;
           if (element.scrollTop === scriptedTop.current) {
             scriptedTop.current = undefined;
             return;
@@ -197,7 +197,7 @@ export function ConversationTranscript({
           ))}
         </div>
       </div>
-      {!following && (
+      {!!executions.length && !following && (
         <div className="conversation-latest-control">
           <Button
             type="button"

@@ -275,3 +275,26 @@ it("routes same-named documents to their exact Worker and discards a previous ke
   expect(bridge.knowledgeDocument).not.toHaveBeenCalled();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });
+
+it("switches project device from the shared single-selection filter without implicitly connecting", async () => {
+  const { bridge } = makeBridge(primary);
+  const other = { ...host, id: "other-device", apiOrigin: "https://worker.test:9443" };
+  bridge.state.mockResolvedValue({ status: "ready", instanceId: "test-runtime", ownership: "attached" });
+  bridge.remoteHosts.mockResolvedValue([host, other]);
+  bridge.remoteHostState.mockImplementation(async (hostId) => ({ hostId, phase: "disconnected" }));
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  expect(screen.queryByRole("button", { name: "项目设备" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  const device = await screen.findByRole("button", { name: "项目设备" });
+  fireEvent.keyDown(device, { key: "Enter" });
+  expect(await screen.findByRole("menuitemradio", { name: "主 Server" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("menuitemradio", { name: "测试设备 · https://worker.test" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "测试设备 · https://worker.test:9443" }));
+  await waitFor(() => expect(window.location.hash).toContain("hostId=other-device"));
+  expect(window.location.hash).toContain("remoteView=projects");
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});

@@ -1,4 +1,5 @@
 import type { Conversation } from "@cwb/runtime-core";
+import { NavigationRow } from "./navigation/row";
 import { openQuickNavigation } from "./navigation/quick-navigation";
 import { OpenTabMenu } from "./components/open-tab-menu";
 import {
@@ -17,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
-import { Ellipsis, Search } from "lucide-react";
+import { Ellipsis, Search, Folder } from "lucide-react";
 import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterBar } from "./navigation/filter-bar";
@@ -98,25 +99,18 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     const owner = owners.get(value.agentId);
     return (
       <OpenTabMenu key={value.id} open={() => openConversation(value)}>
-        <Button
-          type="button"
-          variant="ghost"
+        <NavigationRow
           aria-label={value.title ?? "会话"}
           aria-describedby={description}
           aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
           className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
+          icon={<AgentAvatar agent={owner ?? { name: value.agentId }} />}
+          primary={value.title ?? "会话"}
+          descriptionId={description}
+          secondary={`${owner?.name ?? value.agentId} · ${value.projectId ? (projectsById.get(value.projectId)?.name ?? "项目未读取") : "无项目"}`}
+          badges={<ConversationStatusLabels {...conversationStatus(value, pendingIds)} />}
           onClick={() => openConversation(value)}
-        >
-          <AgentAvatar agent={owner ?? { name: value.agentId }} />
-          <span>
-            {value.title ?? "会话"}
-            <small id={description} className="project-conversation-agent">
-              {owner?.name ?? value.agentId} ·{" "}
-              {value.projectId ? (projectsById.get(value.projectId)?.name ?? "项目未读取") : "无项目"}
-              <ConversationStatusLabels {...conversationStatus(value, pendingIds)} />
-            </small>
-          </span>
-        </Button>
+        />
       </OpenTabMenu>
     );
   };
@@ -138,28 +132,27 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           agents={snapshot?.agents ?? []}
           projects={navigationSourceProjects}
           preparePresentation={() => browserClient.coverPresentation()}
-          expandedFields={
-            section === "projects" && (
-              <div className="project-device-filter">
-                <label htmlFor={prefix + "-project-device"}>项目设备</label>
-                <select
-                  id={prefix + "-project-device"}
-                  value=""
-                  onChange={(event) => {
-                    const host = hosts.find(({ id }) => id === event.target.value);
+          projectDevice={
+            section === "projects"
+              ? {
+                  label: "项目设备",
+                  shortLabel: "设备",
+                  single: true,
+                  hideCount: true,
+                  selected: [""],
+                  options: [
+                    { value: "", label: scopeLabel },
+                    ...hosts.map((host) => ({
+                      value: host.id,
+                      label: host.apiOrigin ? `${host.name} · ${host.apiOrigin}` : host.name,
+                    })),
+                  ],
+                  onChange: ([id]) => {
+                    const host = hosts.find((value) => value.id === id);
                     if (host) navigate({ kind: "devices", hostId: host.id, remoteView: "projects" });
-                  }}
-                >
-                  <option value="">{scopeLabel}</option>
-                  {hosts.map((host) => (
-                    <option key={host.id} value={host.id}>
-                      {host.name}
-                      {host.apiOrigin ? ` · ${host.apiOrigin}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )
+                  },
+                }
+              : undefined
           }
         >
           <Button
@@ -246,17 +239,19 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                       <OpenTabMenu
                         open={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
                       >
-                        <Button
-                          type="button"
-
-                          variant="ghost"
+                        <NavigationRow
                           className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
+                          aria-label={value.name + (value.archived ? " · 已归档" : "")}
                           aria-current={selectedProject === value.id ? "page" : undefined}
+                          icon={
+                            <span className="navigation-row-icon">
+                              <Folder aria-hidden />
+                            </span>
+                          }
+                          primary={value.name}
+                          secondary={value.archived ? `已归档 · ${value.cwd}` : value.cwd}
                           onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
-                        >
-                          {value.name}
-                          {value.archived && <small>已归档</small>}
-                        </Button>
+                        />
                       </OpenTabMenu>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -348,12 +343,12 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             <div className="agent-list">
               {orderedAgents.map((value) => (
                 <section key={value.id} className="agent-conversation-group" aria-label={value.name ?? value.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-
+                  <NavigationRow
                     aria-pressed={selectedAgent === value.id}
-                    className={`agent-nav-item ${selectedAgent === value.id ? "selected" : ""}`}
+                    className={`agent-nav-item ${selectedAgent === value.id && !selectedConversation ? "selected" : ""}`}
+                    icon={<AgentAvatar agent={value} />}
+                    primary={value.name ?? value.id}
+                    secondary={engineName(value.engine)}
                     onClick={() => {
                       const preserve = [
                         "groups",
@@ -372,14 +367,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                             : { kind: "welcome", agentId: value.id },
                       );
                     }}
-                  >
-                    <AgentAvatar agent={value} />
-                    <span>
-                      <strong>{value.name ?? value.id}</strong>
-                      <small>{engineName(value.engine)}</small>
-                    </span>
-                    {selectedAgent === value.id && <span className="selected-marker" aria-hidden />}
-                  </Button>
+                  />
                   <div className="agent-conversation-list">
                     {rowsVisible &&
                       section === "agents" &&

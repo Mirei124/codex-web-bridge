@@ -34,7 +34,7 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 ## 职责与行为
 
-首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
+首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
 
 会话阅读区将用户输入和 Agent 回复分开显示。回复复用 `MarkdownContent`，禁用正文链接跳转，地址预览仍走已有入口。整条消息的复制和引用取执行记录原文，渲染结果不回写历史。固定知识选择器放在输入区，搜索时回车只触发搜索。工具摘要按执行 ID 汇总已加载的工具事件。「停止当前执行」和排队项「取消任务」均向原设备提交对应执行 ID，不改变当前草稿。
 
@@ -51,6 +51,8 @@ Electron 右键复制消息经可信工作台的 `workbench:copy-text` 写入纯
 ## 边界与故障处理
 
 Codex 首轮辅助命名明确失败且已停止时，若标题仍是同一版临时名称，使用脱敏输入首句的前 18 个字符，超长时加省略号。此处 `titleSource=automatic` 也包括本地截取，`titleGeneration.state=failed` 仍表示辅助调用失败。结果未知时不自动重放，不能覆盖手动名称。
+
+[自动命名](../../../apps/server/src/runtime/conversation-titles.ts)通过[服务](../../../apps/server/src/runtime/service.ts)调用 [RuntimeStorage.updateConversation](../../../packages/storage/src/runtime.ts)，将 `titleGeneration` 随 `conversation.updated` 写入 `runtime_events`。对话标题区只呈现结果，不重复报告后台进度或回退原因。若停止尚未确认并阻止继续执行，仍保留处理提示和可用的重试操作。轨迹详情保留诊断信息。
 
 历史消息、未读、轨迹与待处理请求分别投影。通知点击后从原执行读取最新请求状态；打开卡片不会代替用户回答。处理断线或重试要区分拒绝、已接收和回执未知。
 

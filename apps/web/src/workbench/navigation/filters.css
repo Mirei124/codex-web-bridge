@@ -34,37 +34,68 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.workspace-nav .agent-nav-item {
-  height: auto;
-  min-height: 46px;
-}
-.workspace-nav .agent-nav-item,
-.workspace-nav .conversation-nav-item {
+.workspace-nav .navigation-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-width: 0;
-}
-.agent-nav-item > span:nth-child(2),
-.conversation-nav-item > span:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-.workspace-nav .conversation-nav-item,
-.workspace-nav .project-nav-item {
-  height: auto;
-}
-.workspace-nav .project-nav-item {
-  display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  white-space: normal;
+  min-width: 0;
+  min-height: 42px;
+  height: auto;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  box-shadow: none;
   text-align: start;
+  font-weight: 500;
+}
+.workspace-nav .navigation-row:hover,
+.workspace-nav .navigation-row.selected {
+  background: var(--secondary);
+}
+.navigation-row > :is(.agent-avatar, .navigation-row-icon) {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--muted-foreground);
+}
+.navigation-row .navigation-row-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.navigation-row-title,
+.navigation-row-description > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.navigation-row-title {
+  font-size: 13px;
+}
+.navigation-row-description {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 400;
+}
+.navigation-row-description > span:first-child {
+  flex: 1;
+}
+.navigation-row-description .conversation-status-labels {
+  flex-shrink: 0;
 }
 .welcome .welcome-shortcuts button {
   display: flex;
@@ -80,17 +111,6 @@
   font-size: 40px;
 }
 
-.project-device-filter {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  font-size: 12px;
-}
-.project-device-filter select {
-  min-width: 0;
-}
 .unassigned-project-group {
   min-width: 0;
   border-bottom: 1px solid var(--border);
@@ -113,4 +133,17 @@
 .unassigned-project-group .nav-empty {
   margin: 0;
   padding-block: 5px;
+}
+
+.compact-project-filters .multi-filter-fields {
+  gap: 3px;
+}
+.compact-project-filters .multi-filter-fields button:not(.multi-filter-clear) {
+  padding-inline: 4px;
+  gap: 2px;
+  font-size: 12px;
+}
+.compact-project-filters .multi-filter-fields > button svg {
+  width: 10px;
+  height: 10px;
 }

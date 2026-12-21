@@ -103,9 +103,9 @@ it("groups all ordinary sessions by Agent and separately lists unassigned sessio
   expect(within(nav).getByRole("button", { name: "普通会话 31" })).toBeVisible();
   expect(within(nav).queryByRole("button", { name: "项目会话" })).not.toBeInTheDocument();
   expect(within(nav).queryByRole("button", { name: "群内部会话" })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("项目设备")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "项目设备" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
-  expect(await screen.findByLabelText("项目设备")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "项目设备" })).toBeVisible();
   expect(screen.getByRole("button", { name: "项目状态" })).toHaveTextContent("未归档");
   expect(screen.getByRole("button", { name: "项目状态" })).not.toHaveTextContent("1");
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));

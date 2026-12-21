@@ -263,19 +263,6 @@ export function ConversationView({
             工作目录 · {conversation.cwd.split("/").filter(Boolean).slice(-2).join("/") || conversation.cwd}
           </span>
         </div>
-        {conversation.titleGeneration?.state === "running" && <p role="status">正在整理名称（独立辅助调用）</p>}
-        {conversation.titleGeneration?.state === "unknown" && !conversation.titleGeneration.stopConfirmed && (
-          <p role="status">名称辅助进程收尾待核对</p>
-        )}
-        {conversation.titleGeneration?.stopConfirmed &&
-          ["failed", "unknown", "cancelled"].includes(conversation.titleGeneration.state) && (
-            <p className="muted">
-              {conversation.titleGeneration.state === "failed" && conversation.titleSource === "automatic"
-                ? "已按首条成功回复对应的请求生成简短名称。"
-                : "自动名称未更新，可手动改名。"}
-              {conversation.titleGeneration.error && ` ${conversation.titleGeneration.error}`}
-            </p>
-          )}
       </PanelHeader>
       <BrowserTakeoverCards source={requestSource} active={readingActive} conversationId={conversation.id} />
       {executions

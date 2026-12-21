@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
 import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
@@ -52,7 +52,10 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   render(<Workbench bridge={bridge} />);
   const text = await screen.findByLabelText("第一条消息");
   expect(screen.getByRole("combobox", { name: "Agent" })).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveValue("a");
+  expect(
+    within(screen.getByRole("region", { name: "聊天记录" })).getByRole("combobox", { name: "Agent" }),
+  ).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("默认助理 · Codex");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(text, { target: { value: "首条中文" } });
   fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
@@ -138,7 +141,7 @@ it("manual rename preserves later typing, requires read-only resolution after un
   expect(screen.getByRole("button", { name: "保存名称" })).toBeEnabled();
   expect(bridge.renameConversation).toHaveBeenCalledTimes(1);
 });
-it("shows auxiliary naming separately, hides the closed native turn steering and still permits normal queued messages", async () => {
+it("keeps auxiliary naming out of the header, hides the closed native turn steering and still permits normal queued messages", async () => {
   const { ConversationView } = await import("../conversation");
   const { bridge } = setup();
   render(
@@ -174,7 +177,7 @@ it("shows auxiliary naming separately, hides the closed native turn steering and
       agentBlocked={false}
     />,
   );
-  expect(screen.getByText("正在整理名称（独立辅助调用）")).toBeInTheDocument();
+  expect(screen.queryByText("正在整理名称（独立辅助调用）")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("消息"), { target: { value: "next queued" } });
   fireEvent.keyDown(screen.getByLabelText("消息"), { key: "Enter", keyCode: 13 });
@@ -372,7 +375,8 @@ it("starts a real project draft at the project directory and sends the changed A
   expect(bridge.startConversation).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "重新采用默认目录" }));
   expect(path).toHaveValue("/project/root");
-  fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "b" } });
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Agent" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: /审查助理/ }));
   fireEvent.click(directory);
   await waitFor(() => expect(path).toHaveValue("/device/override"));
   fireEvent.change(path, { target: { value: "/device/manual project" } });
@@ -426,8 +430,10 @@ it("keeps an archived default Agent's homepage draft editable and permits select
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
   expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Agent" }), { key: "Enter" });
+  const activeOption = await screen.findByRole("option", { name: /备用助理/ });
   expect(screen.queryByRole("option", { name: /其他归档助理/ })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole("combobox", { name: "Agent" }), { target: { value: "b" } });
+  fireEvent.click(activeOption);
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await waitFor(() =>
@@ -520,4 +526,74 @@ it("stages an image-only first message before calling the original atomic start 
     ),
   );
   expect(bridge.startConversation).toHaveBeenCalledOnce();
+});
+
+it("only shows the actual fallback title after a confirmed naming failure", async () => {
+  const { ConversationView } = await import("../conversation");
+  const { bridge } = setup();
+  render(
+    <ConversationView
+      bridge={bridge}
+      agent={{ id: "a", engine: "codex", name: "助手" }}
+      conversation={{
+        id: "c",
+        agentId: "a",
+        cwd: "/workspace",
+        title: "简短名称",
+        titleSource: "automatic",
+        titleGeneration: {
+          executionId: "e",
+          state: "failed",
+          startedAt: "2026-12-21T00:00:00Z",
+          finishedAt: "2026-12-21T00:00:01Z",
+          stopConfirmed: true,
+          error: "诊断示例",
+        },
+      }}
+      executions={[
+        {
+          id: "e",
+          conversationId: "c",
+          agentId: "a",
+          attempts: 1,
+          input: "first",
+          output: "reply",
+          status: "completed",
+        },
+      ]}
+      canSend
+      canStartInOtherDirectory={false}
+      agentBlocked={false}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "简短名称" })).toBeVisible();
+  expect(screen.queryByText(/已按首条成功回复/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/诊断示例/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("消息")).toBeEnabled();
+});
+
+it("waits for the native presentation cover before opening the Agent menu and releases a stale cover", async () => {
+  const { QuickAgentSelector } = await import("./agent-selector");
+  const covered = deferred<() => void>();
+  const release = vi.fn();
+  const props = {
+    id: "agent-select-test",
+    value: "a",
+    agents: [
+      { id: "a", name: "测试助理", engine: "codex" },
+      { id: "b", name: "第二助理", engine: "codex" },
+    ],
+    disabled: false,
+    active: true,
+    preparePresentation: () => covered.promise,
+    onChange: vi.fn(),
+  };
+  const view = render(<QuickAgentSelector {...props} />);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Agent" }), { key: "Enter" });
+  expect(screen.queryByRole("option", { name: /第二助理/ })).not.toBeInTheDocument();
+  view.rerender(<QuickAgentSelector {...props} active={false} />);
+  await act(async () => covered.resolve(release));
+  expect(release).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("option", { name: /第二助理/ })).not.toBeInTheDocument();
+  expect(props.onChange).not.toHaveBeenCalled();
 });

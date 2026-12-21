@@ -65,7 +65,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
   bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   await screen.findByText("此 Agent 的引擎当前不可用。");
-  expect(screen.getByLabelText("Agent")).toHaveValue("default");
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("当前默认 · Codex");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "对话" }));
   const newChat = within(screen.getByRole("heading", { name: "会话" }).parentElement!).getByRole("button", {
@@ -73,7 +73,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
   });
   fireEvent.click(newChat);
   await screen.findByRole("button", { name: "关闭草稿" });
-  expect(screen.getByLabelText("Agent")).toHaveValue("default");
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("当前默认 · Codex");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.queryByText(/直接发送第一条消息/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "检查执行设备" }));
