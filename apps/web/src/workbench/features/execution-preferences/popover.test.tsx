@@ -54,6 +54,7 @@ it("isolates Apply from composer submit and blocks composition", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   const form = await screen.findByRole("form", { name: "模型与推理设置" });
+  expect(form.closest("[data-composer-floating]")).not.toBeNull();
   fireEvent.compositionStart(form);
   fireEvent.submit(form);
   expect(f.props.onApply).not.toHaveBeenCalled();

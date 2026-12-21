@@ -61,22 +61,6 @@
   margin: 0;
   padding: 0;
 }
-.conversation-view .composer .knowledge-pinned-picker:has(section) {
-  flex-basis: 100%;
-}
-.conversation-view .composer .knowledge-pinned-picker section {
-  max-height: min(26vh, 196px);
-  overflow: auto;
-}
-.conversation-view .composer .knowledge-pinned-picker [role="search"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.conversation-view .composer .knowledge-pinned-picker input {
-  flex: 1 1 100px;
-  min-width: 0;
-}
 @container (max-width: 400px) {
   .conversation-view .conversation-header {
     align-items: flex-start;

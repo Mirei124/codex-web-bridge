@@ -162,6 +162,7 @@ export function RemoteConversationPane({
       )}
       <div className="conversation-pane-content">
         <ConversationView
+          preparePresentation={source.preparePresentation}
           readingActive={active}
           projectLabel={
             conversation.projectId

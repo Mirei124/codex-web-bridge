@@ -12,6 +12,7 @@ import {
   ComposerImages,
   type ComposerImageControls,
 } from "./conversation-images/view";
+import { ComposerMentionFloating } from "../components/composer-floating";
 import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
 import { PinnedKnowledgePicker, type ReadPinnedKnowledge } from "./knowledge/pinned-picker";
 import type { ReadKnowledgeReference } from "./knowledge/conversation-references";
@@ -39,6 +40,7 @@ const noSubmissionSubscription = () => () => {};
 export { executionLabels } from "./execution-labels";
 export function ConversationView({
   bridge,
+  preparePresentation,
   agent,
   conversation,
   projectLabel,
@@ -79,6 +81,7 @@ export function ConversationView({
   bridge: Pick<DesktopBridge, "steerMessage" | "snapshot"> & {
     sendMessage: (input: Parameters<DesktopBridge["sendMessage"]>[0]) => Promise<unknown>;
   };
+  preparePresentation?: () => Promise<() => void>;
   agent: Agent;
   conversation: Conversation;
   projectLabel?: { name: string; archived?: boolean; open(): void };
@@ -149,7 +152,7 @@ export function ConversationView({
   const [localMessage, setLocalMessage] = useState("");
   const message = draft?.text ?? localMessage;
   const setMessage = draft?.set ?? setLocalMessage;
-  const pathPicker = usePathMention(pathReferences?.search);
+  const pathPicker = usePathMention(readingActive && tab === "messages" ? pathReferences?.search : undefined);
   const hasImages = !!images?.values.length;
   const hasKnowledge = !!knowledgeReferences?.values.length;
   const hasMessage = !!message.trim() || !!pathReferences?.values.length || hasImages || hasKnowledge;
@@ -488,16 +491,24 @@ export function ConversationView({
         />
         {pathReferences && (
           <>
-            <PathMentionResults
-              id={`${fieldId}-path-results`}
-              picker={pathPicker}
-              select={(reference, match) => {
-                pathReferences.add(reference, message.slice(0, match.start) + message.slice(match.end));
-                closePathPicker();
-                requestAnimationFrame(() => composer.current?.setSelectionRange(match.start, match.start));
-              }}
-              cancel={closePathPicker}
-            />
+            {pathPicker.match && composer.current && readingActive && tab === "messages" && (
+              <ComposerMentionFloating
+                anchor={composer.current}
+                preparePresentation={preparePresentation}
+                close={(restore) => (restore ? closePathPicker() : pathPicker.close())}
+              >
+                <PathMentionResults
+                  id={`${fieldId}-path-results`}
+                  picker={pathPicker}
+                  select={(reference, match) => {
+                    pathReferences.add(reference, message.slice(0, match.start) + message.slice(match.end));
+                    closePathPicker();
+                    requestAnimationFrame(() => composer.current?.setSelectionRange(match.start, match.start));
+                  }}
+                  cancel={closePathPicker}
+                />
+              </ComposerMentionFloating>
+            )}
             <PathReferenceBlocks references={pathReferences.values} remove={pathReferences.remove} />
           </>
         )}
@@ -546,11 +557,13 @@ export function ConversationView({
             {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
               <PinnedKnowledgePicker
                 key={JSON.stringify([conversation.id, conversation.projectId, agent.id])}
+                preparePresentation={preparePresentation}
+                active={readingActive && tab === "messages"}
                 read={knowledgeReferences.pinned}
                 add={knowledgeReferences.addPinned}
               />
             )}
-            {executionOptionsControl}
+            {readingActive && tab === "messages" && executionOptionsControl}
           </div>
           <div className="conversation-composer-actions">
             {target && canSteer && (

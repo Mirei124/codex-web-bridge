@@ -90,6 +90,7 @@ export function GroupPathPicker({
       ref={list}
       role="group"
       aria-label="群成员与文件路径"
+      onMouseDown={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

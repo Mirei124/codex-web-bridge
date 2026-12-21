@@ -130,6 +130,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@floating-ui/react-dom':
+        specifier: 2.1.9
+        version: 2.1.9(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@cwb/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts

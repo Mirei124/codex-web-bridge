@@ -20,7 +20,7 @@ export function ExecutionOptionsSelect({
       <SelectTrigger aria-labelledby={labelledBy}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="execution-options-select-content">
         {choices.map((choice) => (
           <SelectItem key={choice.value} value={choice.value}>
             {choice.label}

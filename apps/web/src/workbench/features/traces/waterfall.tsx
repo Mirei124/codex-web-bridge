@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type {
+  ConversationTitleGeneration,
   RuntimeTraceItem,
   StoredExecution,
   StoredPendingRequest,
@@ -9,10 +10,13 @@ import type {
 import { X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
 import { PanelHeader } from "../../components/panel";
-import { TraceDetails, traceDuration } from "./details";
+import type { TraceClient } from "./client";
+import { ExecutionTraceDetails } from "./execution-details";
+import { executionLabels } from "../execution-labels";
+import { traceDuration } from "./details";
 
 import { traceItemDuration } from "./timing";
-import { timelineRows, type TimedRow } from "./timeline-data";
+import { timelineRows, traceMessageSummary, type TimedRow } from "./timeline-data";
 
 export function TraceWaterfall({
   items,
@@ -21,7 +25,9 @@ export function TraceWaterfall({
   steering,
   activity = [],
   focusedEvent,
-  renderRoundContext,
+  title,
+  readContext,
+  refreshContext = 0,
 }: {
   items: RuntimeTraceItem[];
   executions: StoredExecution[];
@@ -29,12 +35,16 @@ export function TraceWaterfall({
   steering: readonly StoredSteering[];
   activity?: readonly TraceActivity[];
   focusedEvent?: string;
-  renderRoundContext?(execution: StoredExecution, attempt?: number): ReactNode;
+  title?: ConversationTitleGeneration;
+  readContext?: TraceClient["readContext"];
+  refreshContext?: number;
 }) {
   const [selected, select] = useState(focusedEvent);
+  const [location, setLocation] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
   const instance = useId();
+  const restoreFocus = useRef<string>(undefined);
   useEffect(() => {
     if (!focusedEvent) return;
     select(focusedEvent);
@@ -42,13 +52,6 @@ export function TraceWaterfall({
     button?.focus({ preventScroll: true });
     button?.scrollIntoView?.({ block: "nearest" });
   }, [focusedEvent, instance]);
-  useEffect(() => {
-    if (!selected || !detail.current) return;
-    const bounds = detail.current.getBoundingClientRect();
-    if (bounds.top < 0 || bounds.top + 70 > (detail.current.ownerDocument.defaultView?.innerHeight ?? Infinity))
-      detail.current.scrollIntoView?.({ block: "start" });
-    detail.current.scrollTop = 0;
-  }, [selected]);
   const rows = timelineRows(
     items,
     executions.filter((execution) => execution.attempts > 0),
@@ -56,6 +59,34 @@ export function TraceWaterfall({
     steering,
     activity,
   );
+  const current = rows.find((row) => row.key === selected);
+  useLayoutEffect(() => {
+    if (!selected) {
+      if (restoreFocus.current) {
+        const row = list.current?.ownerDocument.getElementById(instance + restoreFocus.current);
+        row?.focus({ preventScroll: true });
+        row?.scrollIntoView?.({ block: "nearest" });
+        restoreFocus.current = undefined;
+      }
+      return;
+    }
+    const panel = detail.current;
+    if (!panel) return;
+    const target = Array.from(panel.querySelectorAll<HTMLElement>("[data-trace-event]")).find(
+      (value) => value.dataset.traceEvent === selected,
+    );
+    panel.querySelectorAll("[data-trace-selected]").forEach((value) => value.removeAttribute("data-trace-selected"));
+    if (target) {
+      target.dataset.traceSelected = "true";
+      const headerHeight = panel.querySelector(".panel-header")?.getBoundingClientRect().height ?? 0;
+      const group = target.closest<HTMLElement>("[data-trace-request-group]");
+      const anchor = group && group.getBoundingClientRect().height < panel.clientHeight - headerHeight ? group : target;
+      panel.scrollTop += anchor.getBoundingClientRect().top - panel.getBoundingClientRect().top - headerHeight - 8;
+    } else panel.scrollTop = 0;
+    const bounds = panel.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.top + 70 > (panel.ownerDocument.defaultView?.innerHeight ?? Infinity))
+      panel.scrollIntoView?.({ block: "start" });
+  }, [selected, current?.key, instance, location]);
   if (!rows.length) return null;
   const timed = rows.filter(
     (row): row is TimedRow & { span: NonNullable<TimedRow["span"]> } => "item" in row && row.span !== undefined,
@@ -63,9 +94,9 @@ export function TraceWaterfall({
   const first = timed.reduce((earliest, row) => Math.min(earliest, row.span.start), Infinity);
   const last = timed.reduce((latest, row) => Math.max(latest, row.span.end), first);
   const scale = (time: number) => ((time - first) / Math.max(1, last - first)) * 100;
-  const current = rows.find((row) => row.key === selected);
   const locate = (key: string) => {
     select(key);
+    setLocation((value) => value + 1);
     const button = list.current?.ownerDocument.getElementById(instance + key);
     button?.focus({ preventScroll: true });
     button?.scrollIntoView?.({ block: "nearest" });
@@ -141,7 +172,7 @@ export function TraceWaterfall({
               data-kind={"item" in row ? row.item.kind : row.kind}
               aria-label={`第 ${row.round} 轮 ${row.label}`}
               aria-pressed={selected === row.key}
-              onClick={() => select(row.key)}
+              onClick={() => locate(row.key)}
             >
               {"item" in row && row.span !== undefined ? (
                 <time
@@ -158,9 +189,23 @@ export function TraceWaterfall({
               )}
               <span className="trace-row-kind">{row.label}</span>
               <span className="trace-row-summary">
-                {"body" in row
-                  ? row.body.replace(/\s+/g, " ").slice(0, 100)
-                  : `第 ${row.round} 轮 · 尝试 ${row.item.attempt}`}
+                <span>
+                  {"body" in row
+                    ? row.key === row.execution.id + ":input"
+                      ? traceMessageSummary(row.execution)
+                      : row.body.replace(/\s+/g, " ").slice(0, 100)
+                    : `第 ${row.round} 轮 · 尝试 ${row.item.attempt}`}
+                </span>
+                {row.key === row.execution.id + ":input" && (
+                  <small className="trace-row-risk">
+                    {executionLabels[row.execution.status]}
+                    {pending.filter(
+                      (request) => request.executionId === row.execution.id && request.state !== "resolved",
+                    ).length > 0 &&
+                      ` · 请求 ${pending.filter((request) => request.executionId === row.execution.id && request.state !== "resolved").length}`}
+                    {title?.executionId === row.execution.id && !title.stopConfirmed && " · 名称辅助收尾待确认"}
+                  </small>
+                )}
               </span>
               <span className="trace-row-duration">
                 {"item" in row && traceItemDuration(row.item) ? (
@@ -176,36 +221,34 @@ export function TraceWaterfall({
           ))}
         </div>
         {current && (
-          <aside ref={detail} className="trace-waterfall-detail" aria-label="事件详情">
+          <aside ref={detail} className="trace-waterfall-detail" aria-label="本轮调用详情">
             <PanelHeader
               actions={
                 <IconButton
                   label="关闭详情"
                   icon={<X />}
                   onClick={() => {
+                    restoreFocus.current = current.key;
                     select(undefined);
-                    const row = list.current?.ownerDocument.getElementById(instance + current.key);
-                    row?.focus({ preventScroll: true });
-                    row?.scrollIntoView?.({ block: "nearest" });
                   }}
                 />
               }
             >
-              <h3>事件详情</h3>
+              <h3>第 {current.round} 轮调用详情</h3>
             </PanelHeader>
-            {"item" in current ? (
-              <>
-                <TraceDetails items={[current.item]} />
-                {renderRoundContext?.(current.execution, current.item.attempt)}
-              </>
-            ) : (
-              <>
-                <h4>{current.label}</h4>
-                <pre tabIndex={0}>{current.body}</pre>
-                {current.attempt !== undefined && <p>尝试 {current.attempt}</p>}
-                {renderRoundContext?.(current.execution, current.attempt)}
-              </>
-            )}
+            <ExecutionTraceDetails
+              execution={current.execution}
+              items={items
+                .filter((item) => item.executionId === current.execution.id)
+                .sort((a, b) => a.attempt - b.attempt || a.firstObservedAt.localeCompare(b.firstObservedAt))}
+              steering={steering}
+              events={rows.filter((row) => row.execution.id === current.execution.id)}
+              title={title}
+              readContext={readContext}
+              refreshContext={refreshContext}
+              selectedKey={current.key}
+              initialAttempt={current.attempt}
+            />
           </aside>
         )}
       </div>

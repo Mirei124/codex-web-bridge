@@ -742,7 +742,10 @@ it("uses the selected Worker for path search and for a cross-cwd draft in the sa
   await waitFor(() => expect(box).toBeEnabled());
   expect(screen.getByRole("button", { name: "移除路径引用 /one/directory" })).toBeVisible();
   fireEvent.change(box, { target: { value: "@needle" } });
-  fireEvent.click(await screen.findByRole("button", { name: "文件 · /two/hidden-nesting/needle" }));
+  const path = await screen.findByRole("button", { name: "文件 · /two/hidden-nesting/needle" });
+  expect(path.closest("[data-composer-floating]")).not.toBeNull();
+  expect(path.closest("form")).toBeNull();
+  fireEvent.click(path);
   expect(f.bridge.workspaceSearchPaths).toHaveBeenCalledWith({
     conversationId: "two",
     query: "needle",

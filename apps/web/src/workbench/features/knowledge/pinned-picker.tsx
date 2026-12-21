@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KnowledgeList, KnowledgeListInput, KnowledgePinSource } from "@cwb/runtime-core";
 import { BookOpen } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
@@ -6,6 +6,8 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
+import { ComposerFloating } from "../../components/composer-floating";
+import { usePresentationMenu } from "../../components/use-presentation-menu";
 import "./knowledge.css";
 
 export type ReadPinnedKnowledge = (
@@ -18,9 +20,25 @@ const sourceNames: Record<KnowledgePinSource, string> = {
   global: "设备全局",
 };
 
-export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge; add(path: string): boolean }) {
+export function PinnedKnowledgePicker({
+  read,
+  add,
+  preparePresentation,
+  active = true,
+}: {
+  read: ReadPinnedKnowledge;
+  add(path: string): boolean;
+  preparePresentation?: () => Promise<() => void>;
+  active?: boolean;
+}) {
   const searchId = useId();
-  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = usePresentationMenu({ preparePresentation, active, failureMessage: "无法确认网页隐藏，请重试引用。" });
+  const { open } = menu;
+  const close = (restore: boolean) => {
+    menu.close();
+    if (restore) trigger.current?.focus({ preventScroll: true });
+  };
   const [search, setSearch] = useState("");
   const [request, setRequest] = useState({ query: "", offset: 0 });
   const [listing, setListing] = useState<KnowledgeList>();
@@ -55,86 +73,92 @@ export function PinnedKnowledgePicker({ read, add }: { read: ReadPinnedKnowledge
   return (
     <div className="knowledge-pinned-picker">
       <IconButton
+        ref={trigger}
         className="composer-icon"
         label="引用已固定知识"
         icon={<BookOpen />}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        disabled={menu.opening}
+        onClick={() => void menu.changeOpen(!open)}
       />
-      {open && (
-        <section aria-label="此会话可引用的固定知识">
-          <div role="search" aria-label="搜索固定知识">
-            <Label htmlFor={searchId}>搜索固定知识</Label>
-            <Input
-              id={searchId}
-              type="search"
-              maxLength={200}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                setRequest({ query: search.trim(), offset: 0 });
-              }}
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => setRequest({ query: search.trim(), offset: 0 })}
-            >
-              搜索
-            </Button>
-          </div>
-          {loading && <p role="status">正在读取固定文档…</p>}
-          {error && <p role="alert">{error}</p>}
-          {listing?.documents.length === 0 && <p role="status">此会话没有匹配的固定文档。</p>}
-          {!!listing?.documents.length && (
-            <ul>
-              {listing.documents.map((document) => (
-                <li key={document.id}>
-                  <button
-                    type="button"
-                    className="knowledge-document-link"
-                    onClick={() => {
-                      if (add(`${document.id}.md`)) setOpen(false);
-                      else setError("未能添加引用，请核对当前草稿的引用数量。");
-                    }}
-                  >
-                    <strong>{document.title}</strong>
-                    <span>{document.sources!.map((source) => sourceNames[source]).join(" · ")}</span>
-                    <span>{document.id}.md</span>
-                    {request.query && document.excerpt && <span>{document.excerpt}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {(request.offset > 0 || listing?.hasMore) && (
-            <div className="knowledge-view-actions">
+      {menu.error && <span role="alert">{menu.error}</span>}
+      {open && trigger.current && (
+        <ComposerFloating anchor={trigger.current} close={close} focusOnOpen heightLimit={380}>
+          <section className="knowledge-pinned-content" aria-label="此会话可引用的固定知识">
+            <div role="search" aria-label="搜索固定知识">
+              <Label htmlFor={searchId}>搜索固定知识</Label>
+              <Input
+                id={searchId}
+                type="search"
+                maxLength={200}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setRequest({ query: search.trim(), offset: 0 });
+                }}
+              />
               <Button
                 type="button"
-                variant="outline"
-
                 size="sm"
-                disabled={loading || !request.offset}
-                onClick={() => setRequest({ ...request, offset: Math.max(0, request.offset - pageSize) })}
+                variant="ghost"
+                onClick={() => setRequest({ query: search.trim(), offset: 0 })}
               >
-                上一页
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-
-                size="sm"
-                disabled={loading || !listing?.hasMore}
-                onClick={() => setRequest({ ...request, offset: request.offset + pageSize })}
-              >
-                下一页
+                搜索
               </Button>
             </div>
-          )}
-        </section>
+            {loading && <p role="status">正在读取固定文档…</p>}
+            {error && <p role="alert">{error}</p>}
+            {listing?.documents.length === 0 && <p role="status">此会话没有匹配的固定文档。</p>}
+            {!!listing?.documents.length && (
+              <ul>
+                {listing.documents.map((document) => (
+                  <li key={document.id}>
+                    <button
+                      type="button"
+                      className="knowledge-document-link"
+                      onClick={() => {
+                        if (add(`${document.id}.md`)) close(true);
+                        else setError("未能添加引用，请核对当前草稿的引用数量。");
+                      }}
+                    >
+                      <strong>{document.title}</strong>
+                      <span>{document.sources!.map((source) => sourceNames[source]).join(" · ")}</span>
+                      <span>{document.id}.md</span>
+                      {request.query && document.excerpt && <span>{document.excerpt}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(request.offset > 0 || listing?.hasMore) && (
+              <div className="knowledge-view-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+
+                  size="sm"
+                  disabled={loading || !request.offset}
+                  onClick={() => setRequest({ ...request, offset: Math.max(0, request.offset - pageSize) })}
+                >
+                  上一页
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+
+                  size="sm"
+                  disabled={loading || !listing?.hasMore}
+                  onClick={() => setRequest({ ...request, offset: request.offset + pageSize })}
+                >
+                  下一页
+                </Button>
+              </div>
+            )}
+          </section>
+        </ComposerFloating>
       )}
     </div>
   );

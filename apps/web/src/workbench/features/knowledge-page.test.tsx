@@ -233,6 +233,8 @@ describe("device knowledge workbench", () => {
     expect(cite.closest("form")).toBe(screen.getByRole("textbox", { name: "消息" }).closest("form"));
     fireEvent.click(cite);
     const choices = await screen.findByRole("region", { name: "此会话可引用的固定知识" });
+    expect(choices.closest("[data-composer-floating]")).not.toBeNull();
+    expect(choices.closest("form")).toBeNull();
     const option = await within(choices).findByRole("button", { name: /使用说明/ });
     expect(within(choices).getAllByText("使用说明")).toHaveLength(1);
     expect(option).toHaveTextContent("当前项目 · 当前 Agent · 设备全局");

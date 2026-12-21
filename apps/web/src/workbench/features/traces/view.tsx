@@ -10,10 +10,7 @@ import { TraceClient, type TraceSource, type TraceState } from "./client";
 import { PanelHeader } from "../../components/panel";
 import { IconButton } from "../../components/ui/icon-button";
 import { Button } from "../../components/ui/button";
-import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
-import { executionLabels } from "../execution-labels";
-import { ExecutionTraceDetails, traceMessageSummary } from "./execution-details";
-import { TraceRoundContext } from "./round-context";
+import { RefreshCw } from "lucide-react";
 import { TraceWaterfall } from "./waterfall";
 import "./view.css";
 export { TraceDetails } from "./details";
@@ -58,7 +55,6 @@ export function TraceTimeline({
   refresh(): void;
   more(): void;
 }) {
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [refreshContext, setRefreshContext] = useState(0);
   const started = executions.filter((execution) => execution.attempts > 0);
   const outstanding = pending.filter((request) => request.state !== "resolved").length;
@@ -96,72 +92,10 @@ export function TraceTimeline({
         pending={pending}
         steering={steering}
         focusedEvent={focusedEvent}
-        renderRoundContext={(execution, attempt) => (
-          <TraceRoundContext
-            key={`${execution.id}:${attempt ?? "latest"}`}
-            initialAttempt={attempt}
-            execution={execution}
-            items={state.items.filter(({ item }) => item.executionId === execution.id).map(({ item }) => item)}
-            read={readContext}
-            refresh={refreshContext}
-          />
-        )}
+        title={title}
+        readContext={readContext}
+        refreshContext={refreshContext}
       />
-      <div>
-        {started.map((execution) => {
-          const items = state.items
-            .filter((row) => row.item.executionId === execution.id)
-            .map((row) => row.item)
-            .sort((a, b) => a.attempt - b.attempt || a.firstObservedAt.localeCompare(b.firstObservedAt));
-          const requests = pending.filter(
-            (request) => request.executionId === execution.id && request.state !== "resolved",
-          );
-          const auxiliary = title?.executionId === execution.id && !title.stopConfirmed;
-          return (
-            <section key={execution.id} className="execution-trace-entry">
-              <Button
-                type="button"
-                variant="ghost"
-                className="execution-trace-round-toggle"
-                aria-expanded={expanded.has(execution.id)}
-                onClick={() =>
-                  setExpanded((prior) => {
-                    const next = new Set(prior);
-                    if (next.has(execution.id)) next.delete(execution.id);
-                    else next.add(execution.id);
-                    return next;
-                  })
-                }
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    event.currentTarget.click();
-                  }
-                }}
-              >
-                {expanded.has(execution.id) ? <ChevronDown /> : <ChevronRight />}
-                <span>{traceMessageSummary(execution)}</span>
-                <span className="execution-trace-state">
-                  {executionLabels[execution.status]}
-                  {requests.length ? ` · 请求 ${requests.length}` : ""}
-                  {auxiliary ? " · 名称辅助收尾待确认" : ""}
-                </span>
-              </Button>
-              {expanded.has(execution.id) && (
-                <ExecutionTraceDetails
-                  execution={execution}
-                  items={items}
-                  steering={steering}
-                  pending={pending}
-                  title={title}
-                  readContext={readContext}
-                  refreshContext={refreshContext}
-                />
-              )}
-            </section>
-          );
-        })}
-      </div>
       {state.loading && <p role="status">正在读取轨迹…</p>}
       {state.hasMore && (
         <Button type="button" variant="outline" disabled={state.loading} onClick={more}>

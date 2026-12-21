@@ -5,9 +5,15 @@ import type {
   StoredSteering,
   TraceActivity,
 } from "@cwb/runtime-core";
-import { traceExecutionInput } from "./execution-details";
+import { traceItemKey } from "./details";
 
 import { traceSpan } from "./timing";
+export const traceExecutionInput = (execution: StoredExecution) =>
+  execution.origin?.kind === "browser-continuation" ? "人工接管已完成，继续原任务" : execution.input;
+export const traceMessageSummary = (execution: StoredExecution) => {
+  const characters = Array.from(traceExecutionInput(execution).replace(/\s+/gu, " ").trim().slice(0, 202));
+  return characters.length > 100 ? characters.slice(0, 100).join("") + "…" : characters.join("") || "空消息";
+};
 const key = (...parts: unknown[]) => JSON.stringify(parts);
 type BaseRow = {
   key: string;
@@ -18,7 +24,11 @@ type BaseRow = {
   attempt?: number;
 };
 export type TimedRow = BaseRow & { item: RuntimeTraceItem; span?: ReturnType<typeof traceSpan> };
-export type TextRow = BaseRow & { body: string; kind: "user" | "reply" | "interaction" };
+export type TextRow = BaseRow & {
+  body: string;
+  kind: "user" | "reply" | "interaction";
+  request?: { key: string; summary?: string; stateText: string };
+};
 export type TimelineRow = TimedRow | TextRow;
 const requestStatus = {
   pending: "等待处理",
@@ -61,7 +71,7 @@ export function timelineRows(
         .filter((item) => item.executionId === execution.id)
         .map((item) => ({
           ...base,
-          key: key(item.executionId, item.attempt, item.nativeThreadId, item.nativeTurnId, item.itemId),
+          key: traceItemKey(item),
           label: item.kind === "reasoning" ? "公开推理" : (item.name ?? item.toolKind ?? "工具"),
           item,
           attempt: item.attempt,
@@ -94,6 +104,13 @@ export function timelineRows(
           : { ...previous, ...event };
       requests.set(event.requestId, request);
       const label = request.requestKind === "input" ? "提问" : "授权请求";
+      const stateText = [
+        requestStatus[event.state],
+        request.decision ? "选择：" + decisions[request.decision] : undefined,
+        request.responseAccepted ? "回复已被接收" : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       result.push({
         ...base,
         key: key(execution.id, "request", event.sequence),
@@ -101,25 +118,37 @@ export function timelineRows(
         attempt: request.attempt,
         kind: "interaction",
         sequence: event.sequence,
-        body: [
-          request.summary,
-          requestStatus[event.state],
-          request.decision ? "选择：" + decisions[request.decision] : undefined,
-          request.responseAccepted ? "回复已被接收" : undefined,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        request: { key: key(request.attempt, request.requestId), summary: request.summary, stateText },
+        body: [request.summary, stateText].filter(Boolean).join(" · "),
       });
     }
     for (const request of pending.filter((item) => item.executionId === execution.id)) {
-      if (requests.get(request.requestId)?.attempt === request.attempt && requests.has(request.requestId)) continue;
+      const previous = requests.get(request.requestId);
+      if (
+        previous &&
+        previous.attempt === request.attempt &&
+        previous.state === request.state &&
+        previous.responseAccepted === request.responseAccepted
+      )
+        continue;
+      const decision = request.responseIntent?.decision;
+      const stateText = [
+        requestStatus[request.state],
+        decision === "accept" || decision === "decline" || decision === "cancel"
+          ? "选择：" + decisions[decision]
+          : undefined,
+        request.responseAccepted ? "回复已被接收" : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       result.push({
         ...base,
         key: key(execution.id, "request", request.attempt, request.requestId),
         label: request.kind === "input" ? "提问" : "授权请求",
         attempt: request.attempt,
         kind: "interaction",
-        body: request.responseAccepted ? "回复已被接收" : requestStatus[request.state],
+        body: stateText,
+        request: { key: key(request.attempt, request.requestId), stateText },
       });
     }
     if (execution.status === "cancelled")

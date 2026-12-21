@@ -73,9 +73,7 @@ export function ConversationExecutionOptions({
       onUseCurrent={draft.loaded && !draft.pending ? () => client.useCurrent(conversationId) : undefined}
       details={
         <>
-          <p>
-            来源：{client.origin.label} · {client.origin.instanceId}
-          </p>
+          <p title={client.origin.instanceId}>来源：{client.origin.label}</p>
           <p>
             当前模型：{draft.current.model ?? "继承 Agent"}；推理：{draft.current.reasoningEffort ?? "继承 Agent"}
             。仅影响尚未启动的任务。

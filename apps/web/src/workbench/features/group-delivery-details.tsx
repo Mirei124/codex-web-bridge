@@ -190,6 +190,7 @@ export function GroupDeliveryDetails({
               items={traces.state.items.filter(({ item }) => item.executionId === execution.id).map(({ item }) => item)}
               steering={snapshot?.steering ?? []}
               pending={snapshot?.pending ?? []}
+              activity={traces.state.activity}
             />
           )}
           {traces.state.error && <p role="alert">{traces.state.error}</p>}

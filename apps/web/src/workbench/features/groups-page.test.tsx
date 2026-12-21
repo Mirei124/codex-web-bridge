@@ -108,6 +108,8 @@ it("groups @ candidates by source and retains ordered paths without silently sel
   const field = screen.getByRole("textbox", { name: "群消息" });
   fireEvent.change(field, { target: { value: "@same" } });
   const matches = await screen.findByRole("group", { name: "按成员工作目录查找" });
+  expect(matches.closest("[data-composer-floating]")).not.toBeNull();
+  expect(matches.closest("form")).toBeNull();
   fireEvent.click(within(matches).getByRole("button", { name: "查找 助手一 · 本机 的目录" }));
   fireEvent.click(await screen.findByRole("button", { name: "文件 · nested/same.txt" }));
   expect(screen.getByRole("checkbox", { name: "助手一 · 本机" })).not.toBeChecked();

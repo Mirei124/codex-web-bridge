@@ -110,6 +110,7 @@ export function PrimaryConversationPane({
       )}
       <div className="conversation-pane-content">
         <ConversationView
+          preparePresentation={() => browserClient.coverPresentation()}
           readingActive={active}
           projectLabel={
             project

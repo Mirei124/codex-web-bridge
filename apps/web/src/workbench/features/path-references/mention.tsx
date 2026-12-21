@@ -84,6 +84,7 @@ export function PathMentionResults({
       ref={list}
       role="group"
       aria-label="工作区文件与目录"
+      onMouseDown={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

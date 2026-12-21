@@ -80,7 +80,7 @@
 .trace-waterfall-list,
 .trace-waterfall-detail {
   overflow: auto;
-  max-height: 340px;
+  max-height: min(62vh, 620px);
 }
 .trace-waterfall-list > button {
   display: grid;
@@ -125,7 +125,7 @@
 }
 .trace-waterfall-detail {
   border-inline-start: 1px solid var(--border);
-  padding: 6px 10px;
+  padding: 0 10px 6px;
 }
 .trace-row-summary {
   overflow: hidden;
@@ -136,18 +136,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.execution-trace-round-toggle {
-  width: 100%;
-  justify-content: flex-start;
-}
-.execution-trace-round-toggle > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.execution-trace-round-toggle .execution-trace-state {
-  margin-inline-start: auto;
-}
-
 .conversation-trace-panel .execution-trace-list {
   container-type: inline-size;
   padding: 8px 12px;
@@ -194,13 +182,21 @@
   width: 28px;
   height: 28px;
 }
-@container (max-width: 520px) {
+@container (max-width: 660px) {
   .trace-waterfall-columns[data-detail] {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
+    min-height: min(320px, 52vh);
+  }
+  .trace-waterfall-columns[data-detail] .trace-waterfall-list {
+    visibility: hidden;
   }
   .trace-waterfall-detail {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--border);
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 0;
+    background: var(--background);
   }
 }
 
@@ -312,4 +308,34 @@
   .trace-waterfall-labels {
     grid-template-columns: minmax(45px, 0.6fr) minmax(0, 1fr) 66px;
   }
+}
+
+.trace-waterfall-detail > .panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background);
+  border-block-end: 1px solid var(--border);
+  padding-block: 6px;
+}
+.trace-waterfall-detail [data-trace-selected] {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+  padding: 6px;
+  background: var(--secondary);
+  border-radius: 4px;
+}
+.trace-row-summary {
+  display: grid;
+  min-width: 0;
+}
+.trace-row-summary > span,
+.trace-row-risk {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trace-row-risk {
+  color: var(--muted-foreground);
+  font-size: 10px;
 }

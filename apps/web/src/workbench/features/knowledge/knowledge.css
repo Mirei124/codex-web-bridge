@@ -59,17 +59,6 @@
 .knowledge-pinned-picker {
   padding-inline: 0.75rem;
 }
-.knowledge-pinned-picker form {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.knowledge-pinned-picker ul {
-  list-style: none;
-  max-block-size: 13rem;
-  overflow: auto;
-}
-
 .knowledge-history,
 .knowledge-history-restore {
   display: grid;

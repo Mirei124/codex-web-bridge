@@ -17,6 +17,7 @@
 | [R09 首发目录与 Agent](docs/developer/requirements/R09.md) | 已关闭 | 真实首发、目录授权和居中复验通过       |
 | [R10 左侧导航](docs/developer/requirements/R10.md)         | 已关闭 | 主端与 Worker 分组导航、排序及筛选通过 |
 | [R11 新会话与导航样式](docs/developer/requirements/R11.md) | 已关闭 | 首发居中、日志和三视图通过 Linux 验收  |
+| [R12 轨迹和输入浮层](docs/developer/requirements/R12.md)   | 已关闭 | 已验轨迹定位、就地浮层和引用发送       |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

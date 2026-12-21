@@ -63,7 +63,15 @@ it("interleaves journal-backed requests and tools, exposes detail via sequence s
           summary: "read fixture",
         },
         { sequence: 3, executionId: "e", kind: "tool", attempt: 1, itemId: tool.itemId },
-        { sequence: 4, executionId: "e", kind: "request", requestId: 7, state: "resolved" },
+        {
+          sequence: 4,
+          executionId: "e",
+          kind: "request",
+          requestId: 7,
+          state: "resolved",
+          decision: "accept",
+          responseAccepted: true,
+        },
         { sequence: 5, executionId: "e", kind: "reply", attempt: 1 },
       ]}
     />,
@@ -77,9 +85,17 @@ it("interleaves journal-backed requests and tools, exposes detail via sequence s
     "第 1 轮 助手回复",
   ]);
   fireEvent.click(screen.getByRole("button", { name: "按顺序定位第 1 轮 用户输入" }));
-  const detail = screen.getByRole("complementary", { name: "事件详情" });
+  const detail = screen.getByRole("complementary", { name: "本轮调用详情" });
   expect(within(detail).getByText("test")).toBeVisible();
+  fireEvent.click(within(list as HTMLElement).getAllByRole("button", { name: "第 1 轮 授权请求" })[1]!);
+  expect(within(detail).getAllByText("read fixture")).toHaveLength(1);
+  expect(within(detail).getByText(/回复已被接收/)).toBeVisible();
+  expect(detail.querySelector("[data-trace-selected]")).toHaveTextContent("回复已被接收");
+  fireEvent.click(within(list as HTMLElement).getByRole("button", { name: "第 1 轮 test command" }));
+  expect(within(detail).getAllByText("test")).toHaveLength(1);
+  expect(detail.querySelector("[data-trace-selected]")).toHaveTextContent("test command");
+  fireEvent.click(within(list as HTMLElement).getByRole("button", { name: "第 1 轮 用户输入" }));
   fireEvent.click(within(detail).getByRole("button", { name: "关闭详情" }));
-  expect(screen.queryByRole("complementary", { name: "事件详情" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "本轮调用详情" })).toBeNull();
   expect(screen.getByRole("button", { name: "第 1 轮 用户输入" })).toHaveFocus();
 });

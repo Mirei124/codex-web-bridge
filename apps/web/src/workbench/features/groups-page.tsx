@@ -21,6 +21,7 @@ import { knownRejection } from "./devices/client";
 import { AgentAvatar } from "./agent-profile";
 import { AddLocalGroupMember, ManageGroupMember } from "./group-member-management";
 import { GroupRemoteMember } from "./group-remote-member";
+import { ComposerMentionFloating } from "../components/composer-floating";
 import { GroupPathPicker, useGroupPathPicker } from "./group-path-picker";
 import { groupPathKey } from "./groups-client";
 import { GroupDeliveryDetails } from "./group-delivery-details";
@@ -60,17 +61,31 @@ type OpenGroupCronRun = (runId: string, hostId?: string) => void;
 export function GroupsPage({
   onCronRun,
   onOpenGroup,
+  preparePresentation,
   ...props
-}: Parameters<typeof useGroupsModel>[0] & { onCronRun?: OpenGroupCronRun; onOpenGroup?(id: string): void }) {
-  return <GroupsPageView model={useGroupsModel(props)} onCronRun={onCronRun} onOpenGroup={onOpenGroup} />;
+}: Parameters<typeof useGroupsModel>[0] & {
+  onCronRun?: OpenGroupCronRun;
+  onOpenGroup?(id: string): void;
+  preparePresentation?: () => Promise<() => void>;
+}) {
+  return (
+    <GroupsPageView
+      model={useGroupsModel(props)}
+      onCronRun={onCronRun}
+      onOpenGroup={onOpenGroup}
+      preparePresentation={preparePresentation}
+    />
+  );
 }
 
 function GroupsPageView({
   model,
+  preparePresentation,
   onCronRun,
   onOpenGroup,
 }: {
   model: ReturnType<typeof useGroupsModel>;
+  preparePresentation?: () => Promise<() => void>;
   onCronRun?: OpenGroupCronRun;
   onOpenGroup?(id: string): void;
 }) {
@@ -837,29 +852,38 @@ function GroupsPageView({
                       }
                     }}
                   />
-                  {pathPicker.match && (
-                    <GroupPathPicker
-                      id={pathsId}
-                      picker={pathPicker}
-                      members={members}
-                      memberName={memberName}
-                      mention={(member) =>
-                        selectAt({
-                          mentions: [...new Set([...messageDraft.mentions, member.id])],
-                        })
-                      }
-                      reference={(entry) => {
-                        if (messageDraft.paths.length >= 20) return;
-                        const paths = messageDraft.paths.some((value) => groupPathKey(value) === groupPathKey(entry))
-                          ? messageDraft.paths
-                          : [...messageDraft.paths, entry];
-                        selectAt({ paths });
-                      }}
-                      close={() => {
+                  {pathPicker.match && entryBox.current && (
+                    <ComposerMentionFloating
+                      anchor={entryBox.current}
+                      preparePresentation={preparePresentation}
+                      close={(restore) => {
                         pathPicker.close();
-                        entryBox.current?.focus();
+                        if (restore) entryBox.current?.focus();
                       }}
-                    />
+                    >
+                      <GroupPathPicker
+                        id={pathsId}
+                        picker={pathPicker}
+                        members={members}
+                        memberName={memberName}
+                        mention={(member) =>
+                          selectAt({
+                            mentions: [...new Set([...messageDraft.mentions, member.id])],
+                          })
+                        }
+                        reference={(entry) => {
+                          if (messageDraft.paths.length >= 20) return;
+                          const paths = messageDraft.paths.some((value) => groupPathKey(value) === groupPathKey(entry))
+                            ? messageDraft.paths
+                            : [...messageDraft.paths, entry];
+                          selectAt({ paths });
+                        }}
+                        close={() => {
+                          pathPicker.close();
+                          entryBox.current?.focus();
+                        }}
+                      />
+                    </ComposerMentionFloating>
                   )}
                   {messageDraft.paths.length > 0 && (
                     <ul className="path-reference-blocks" aria-label="群消息路径引用">

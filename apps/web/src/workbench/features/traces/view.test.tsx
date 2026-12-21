@@ -104,12 +104,12 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   fireEvent.click(waterfall.getByRole("button", { name: "定位第 1 轮 Command" }));
   expect(commandEvent).toHaveFocus();
   expect(
-    within(waterfall.getByRole("complementary", { name: "事件详情" })).getByText("printf hello"),
+    within(waterfall.getByRole("complementary", { name: "本轮调用详情" })).getByText("printf hello"),
   ).toBeInTheDocument();
   fireEvent.click(waterfall.getByRole("button", { name: "关闭详情" }));
-  const round = screen.getByRole("button", { name: /用户原文/ });
-  expect(round).toHaveAttribute("aria-expanded", "false");
-  fireEvent.keyDown(round, { key: "Enter", keyCode: 13 });
+  const round = screen.getByRole("button", { name: "第 1 轮 用户输入" });
+  expect(round).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(round);
   expect(screen.getByText("推理等级：high")).toBeInTheDocument();
   expect(screen.getByText("公开推理内容")).toBeInTheDocument();
   expect(screen.getByText(/已记录观察区间（非主回合总耗时）/)).toBeInTheDocument();
@@ -143,7 +143,7 @@ it("names the original pending message, navigation archive, and expanded trace s
   const archive = await screen.findByRole("region", { name: /消息提交记录 · 原消息待核对/ });
   fireEvent.click(screen.getByRole("tab", { name: "轨迹" }));
   const trace = await screen.findByRole("region", { name: "调用轨迹 · 轨迹会话 · c" });
-  fireEvent.keyDown(screen.getByRole("button", { name: /用户原文/ }), { key: "Enter", keyCode: 13 });
+  fireEvent.click(screen.getByRole("button", { name: "第 1 轮 用户输入" }));
   expect(trace).toHaveTextContent("公开推理内容");
   expect(pane).toHaveTextContent("保留原消息");
   expect(archive).toHaveTextContent("保留原消息");
@@ -180,7 +180,7 @@ it("quotes original text into the existing draft without sending and reports cli
   fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "定位到轨迹" }));
   expect(screen.getByRole("button", { name: "第 1 轮 助手回复" })).toHaveAttribute("aria-pressed", "true");
-  expect(within(screen.getByRole("complementary", { name: "事件详情" })).getByText("助手原文")).toBeInTheDocument();
+  expect(within(screen.getByRole("complementary", { name: "本轮调用详情" })).getByText("助手原文")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "对话" }));
   expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
 });

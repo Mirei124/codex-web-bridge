@@ -1,7 +1,5 @@
 .execution-options {
-  width: min(340px, calc(100vw - 32px));
-  max-height: min(680px, calc(100dvh - 48px));
-  overflow-y: auto;
+  width: 100%;
   padding: 16px;
   box-sizing: border-box;
   color: var(--foreground);
@@ -11,7 +9,7 @@
   gap: 10px;
   min-width: 0;
 }
-.execution-options h3,
+.execution-options h2,
 .execution-options p {
   margin: 0;
   overflow-wrap: anywhere;
@@ -32,4 +30,8 @@
 .execution-options-archives {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.execution-options-select-content {
+  z-index: 1201;
 }

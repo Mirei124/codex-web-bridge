@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
+import { ComposerFloating } from "../../components/composer-floating";
 import { Input } from "../../components/ui/input";
 import { ExecutionOptionsSelect as Select } from "./select";
 import { Settings } from "lucide-react";
@@ -32,11 +32,9 @@ export function ExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
 
 function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
   const id = useId();
-  const [prepared, setPrepared] = useState(false);
   const [visible, setVisible] = useState(false);
   const [selectOpen, setSelectOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string>();
   const alive = useRef(true);
   const sequence = useRef(0);
@@ -68,7 +66,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
     };
   }, []);
   const open = async () => {
-    if (pending || visible || closing) return;
+    if (pending || visible) return;
     const ticket = ++sequence.current;
     setPending(true);
     setError(undefined);
@@ -78,7 +76,6 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
       if (!alive.current || ticket !== sequence.current) return covered();
       release.current = covered;
       props.onOpen?.();
-      setPrepared(true);
       setVisible(true);
     } catch (failure) {
       releaseCover();
@@ -88,11 +85,14 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
       if (alive.current && ticket === sequence.current) setPending(false);
     }
   };
-  const close = () => {
+  const close = (restoreFocus = true) => {
     sequence.current++;
-    setClosing(true);
     setVisible(false);
+    if (restoreFocus) trigger.current?.focus({ preventScroll: true });
   };
+  useEffect(() => {
+    if (!visible && !pending) releaseCover();
+  }, [visible, pending]);
   const content = (
     <div className="execution-options">
       <form
@@ -115,7 +115,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           if (!props.conflict) apply(false);
         }}
       >
-        <DialogTitle id={`${id}-title`}>模型与推理设置</DialogTitle>
+        <h2 id={`${id}-title`}>模型与推理设置</h2>
         <p role="status">{props.status}</p>
         <label id={`${id}-model-mode-label`}>模型来源</label>
         <Select
@@ -214,7 +214,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
               应用于会话
             </Button>
           )}
-          <Button type="button" variant="ghost" onClick={close}>
+          <Button type="button" variant="ghost" onClick={() => close()}>
             关闭
           </Button>
         </div>
@@ -223,52 +223,28 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
   );
   return (
     <span className="execution-options-trigger">
-      <Dialog
-        open={visible}
-        modal={false}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
+      <Button
+        ref={trigger}
+        type="button"
+        id={`${id}-open`}
+        aria-label="模型与推理设置"
+        aria-haspopup="dialog"
+        aria-expanded={visible}
+        variant="ghost"
+        size="icon"
+        aria-busy={pending}
+        disabled={pending}
+        onClick={() => (visible ? close() : void open())}
       >
-        <DialogTrigger asChild>
-          <Button
-            ref={trigger}
-            type="button"
-            id={`${id}-open`}
-            aria-label="模型与推理设置"
-            variant="ghost"
-            size="icon"
-            aria-busy={pending}
-            disabled={pending || closing}
-            onClick={() => void open()}
-          >
-            <Settings aria-hidden />
-          </Button>
-        </DialogTrigger>
-        {prepared && (
-          <DialogContent
-            aria-describedby={undefined}
-            hideClose
-            onEscapeKeyDown={(event) => {
-              if (selectOpen) event.preventDefault();
-            }}
-            onCloseAutoFocus={() => {
-              releaseCover();
-              if (alive.current) {
-                setPrepared(false);
-                setClosing(false);
-                const button = trigger.current;
-                const owner = button?.ownerDocument;
-                owner?.defaultView?.requestAnimationFrame(() => {
-                  if (alive.current && button?.isConnected && owner.activeElement === owner.body) button.focus();
-                });
-              }
-            }}
-          >
+        <Settings aria-hidden />
+      </Button>
+      {visible && trigger.current && (
+        <ComposerFloating anchor={trigger.current} close={close} suspendDismiss={selectOpen} focusOnOpen>
+          <div role="dialog" aria-labelledby={`${id}-title`}>
             {content}
-          </DialogContent>
-        )}
-      </Dialog>
+          </div>
+        </ComposerFloating>
+      )}
       {!visible && error && <span role="alert">{error}</span>}
     </span>
   );

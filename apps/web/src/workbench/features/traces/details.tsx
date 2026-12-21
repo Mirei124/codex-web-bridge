@@ -16,16 +16,15 @@ function RecordedTime({ label, value }: { label: string; value?: string }) {
     </p>
   );
 }
+export const traceItemKey = (item: RuntimeTraceItem) =>
+  JSON.stringify([item.executionId, item.attempt, item.nativeThreadId, item.nativeTurnId, item.itemId]);
 export function TraceDetails({ items }: { items: RuntimeTraceItem[] }) {
   return (
     <section className="trace-public-details" aria-label="公开推理与工具">
       <h4>公开推理与工具 · {items.length} 项</h4>
       {!items.length && <p>暂无已读取的公开轨迹。</p>}
       {items.map((item) => (
-        <section
-          className="trace-public-item"
-          key={JSON.stringify([item.attempt, item.nativeThreadId, item.nativeTurnId, item.itemId])}
-        >
+        <section className="trace-public-item" key={traceItemKey(item)} data-trace-event={traceItemKey(item)}>
           <h5>
             尝试 {item.attempt} · {item.kind === "reasoning" ? "公开推理" : (item.name ?? item.toolKind ?? "工具")} ·{" "}
             {states[item.state]}

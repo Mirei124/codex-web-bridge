@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { RuntimeTraceItem, StoredExecution } from "@cwb/runtime-core";
 import { TraceTimeline } from "./view";
-import { traceMessageSummary } from "./execution-details";
+import { traceMessageSummary } from "./timeline-data";
 afterEach(cleanup);
 const execution: StoredExecution = {
   id: "e",
@@ -56,21 +56,22 @@ function props() {
 it("uses a compact original-input summary and expands unchanged text with only the historical effective model and resolved effort", () => {
   const p = props();
   render(<TraceTimeline {...p} />);
-  const row = screen.getByRole("button", { name: /Original user exact spacing/ });
-  expect(row).toHaveAttribute("aria-expanded", "false");
+  const row = screen.getByRole("button", { name: "第 1 轮 safe command" });
+  expect(screen.queryByRole("button", { name: /Original user exact spacing/ })).not.toBeInTheDocument();
   expect(screen.queryByText("模型：historical/model")).toBeNull();
-  fireEvent.keyDown(row, { key: "Enter", keyCode: 13 });
+  fireEvent.click(row);
+  expect(screen.getByRole("complementary", { name: "本轮调用详情" })).toBeVisible();
   expect(screen.getByText("模型：historical/model")).toBeVisible();
   expect(screen.getByText("推理等级：high")).toBeVisible();
   const raw = Array.from(document.querySelectorAll("pre")).map((node) => node.textContent);
   expect(raw).toContain(execution.input);
   expect(raw).toContain(execution.output);
-  expect(screen.getByRole("heading", { name: "本轮调用详情", level: 3 })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "第 1 轮调用详情", level: 3 })).toBeVisible();
   expect(screen.getByText("主回合总耗时未记录")).toBeVisible();
 });
 it("shows source-labelled observed times and start-only engine timing without inventing a finish or full-turn duration", () => {
   render(<TraceTimeline {...props()} />);
-  fireEvent.click(screen.getByRole("button", { name: /Original user/ }));
+  fireEvent.click(screen.getByRole("button", { name: "第 1 轮 用户输入" }));
   const tool = screen.getByRole("heading", { name: /safe command/ }).closest("section")!;
   expect(
     within(tool)
@@ -114,9 +115,10 @@ it("keeps missing historical metadata explicit and risk/request/auxiliary states
       title={{ executionId: "e", state: "unknown", startedAt: observed, stopConfirmed: false }}
     />,
   );
-  const row = screen.getByRole("button", { name: /Original user.*需要核对.*请求 1.*名称辅助收尾待确认/ });
+  const row = screen.getByRole("button", { name: "第 1 轮 用户输入" });
   expect(screen.getByText(/有 1 个授权或提问待处理/)).toBeVisible();
-  expect(row).toHaveAttribute("aria-expanded", "false");
+  expect(row).toHaveAttribute("aria-pressed", "false");
+  expect(row).toHaveTextContent(/需要核对.*请求 1.*名称辅助收尾待确认/);
   fireEvent.click(row);
   expect(screen.getByText("模型：未记录")).toBeVisible();
   expect(screen.getByText("推理等级：未记录")).toBeVisible();
@@ -144,7 +146,7 @@ it("preserves explicit paging/read errors and does not present browser continuat
   );
   expect(screen.getByText("Read failed")).toBeVisible();
   expect(screen.getByText(/显示预算已省略/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /人工接管已完成，继续原任务/ }));
+  fireEvent.click(screen.getByRole("button", { name: "第 1 轮 系统通知" }));
   expect(screen.queryByText("INTERNAL_PLACEHOLDER")).toBeNull();
   expect(screen.getByRole("heading", { name: "系统通知" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "继续读取历史轨迹" }));
@@ -189,7 +191,7 @@ it("reads the selected event's attempt only after opening engine info and keeps 
     <TraceTimeline {...p} executions={[{ ...execution, status: "running", attempts: 2 }]} readContext={readContext} />,
   );
   fireEvent.click(screen.getByRole("button", { name: "第 1 轮 用户输入" }));
-  const detail = screen.getByRole("complementary", { name: "事件详情" });
+  const detail = screen.getByRole("complementary", { name: "本轮调用详情" });
   expect(readContext).not.toHaveBeenCalled();
   const summary = within(detail).getByText("本轮引擎信息");
   const disclosure = summary.parentElement as HTMLDetailsElement;
@@ -213,4 +215,12 @@ it("reads the selected event's attempt only after opening engine info and keeps 
   rerender(<TraceTimeline {...p} executions={[{ ...execution, attempts: 2 }]} readContext={readContext} />);
   expect(readContext.mock.calls.length).toBeGreaterThan(previousCalls);
   expect(readContext).toHaveBeenLastCalledWith("e", 1);
+  fireEvent.click(screen.getByRole("button", { name: "第 1 轮 safe command" }));
+  const toolDisclosure = within(detail).getByText("本轮引擎信息").parentElement as HTMLDetailsElement;
+  toolDisclosure.open = true;
+  fireEvent(toolDisclosure, new Event("toggle"));
+  await within(detail).findByText("catalog_read");
+  expect(within(detail).getByRole("spinbutton", { name: "执行尝试" })).toHaveValue(1);
+  expect(within(detail).getAllByText("safe input")).toHaveLength(1);
+  expect(within(detail).getAllByText("bounded output")).toHaveLength(1);
 });

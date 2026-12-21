@@ -1,0 +1,61 @@
+.composer-floating-panel {
+  z-index: 1200;
+  width: min(340px, calc(100vw - 16px));
+  overflow: auto;
+  box-sizing: border-box;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 22px #0002;
+}
+.composer-floating-panel .path-reference-results {
+  padding: 8px;
+  max-block-size: none;
+  overflow: visible;
+}
+.composer-floating-panel .knowledge-pinned-content {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  box-sizing: border-box;
+  gap: 8px;
+  padding: 12px;
+}
+.composer-floating-panel .knowledge-pinned-content [role="search"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.composer-floating-panel .knowledge-pinned-content [type="search"] {
+  flex: 1;
+  min-width: 100px;
+}
+
+.composer-floating-panel .knowledge-pinned-content ul {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.composer-floating-panel .knowledge-pinned-content > :not(ul) {
+  flex-shrink: 0;
+}
+.composer-floating-panel .knowledge-document-link {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.composer-floating-panel .path-reference-results button {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0;
+}
+.composer-floating-panel .path-reference-results > [role="group"] {
+  display: grid;
+  gap: 3px;
+}

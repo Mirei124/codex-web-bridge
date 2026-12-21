@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -36,7 +36,9 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
 
-会话阅读区将用户输入和 Agent 回复分开显示。回复复用 `MarkdownContent`，禁用正文链接跳转，地址预览仍走已有入口。整条消息的复制和引用取执行记录原文，渲染结果不回写历史。固定知识选择器放在输入区，搜索时回车只触发搜索。工具摘要按执行 ID 汇总已加载的工具事件。「停止当前执行」和排队项「取消任务」均向原设备提交对应执行 ID，不改变当前草稿。
+会话阅读区将用户输入和 Agent 回复分开显示。回复复用 `MarkdownContent`，禁用正文链接跳转，地址预览仍走已有入口。整条消息的复制和引用取执行记录原文，渲染结果不回写历史。工具摘要按执行 ID 汇总已加载的工具事件。「停止当前执行」和排队项「取消任务」均向原设备提交对应执行 ID，不改变当前草稿。
+
+新会话与已建会话共用[模型与推理设置](../../../apps/web/src/workbench/features/execution-preferences/popover.tsx)。[输入浮层](../../../apps/web/src/workbench/components/composer-floating.tsx)通过 Floating UI 跟踪锚点，优先向上打开，空间不足时避让窗口边缘。设置和固定知识分别以齿轮和书本按钮为锚，路径候选跟随文本框。浮层挂在锚点所属窗口的文档中，避免占据输入区的布局空间。打开前等待原生网页隐藏，关闭或离开时释放遮挡。输入时不主动聚焦路径候选，搜索或应用设置不能提交外层消息表单。
 
 主服务和 Worker 的会话标题区合并显示项目与执行目录，悬停可看完整路径。审批摘要折叠时仍参与前台可见性判断，避免对可见请求重复通知。从待处理列表或通知定位时展开对应审批并聚焦，只有用户选择操作才提交结果。
 
@@ -46,7 +48,9 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 Electron 右键复制消息经可信工作台的 `workbench:copy-text` 写入纯文本，UTF-8 上限为 4,000,000 字节。内嵌网页不获得剪贴板权限。Dashboard 使用浏览器能力，拒绝时提示手动复制。
 
-消息上下文菜单提供复制、引用及定位轨迹，弹层使用触发消息所在的窗口。轨迹行按执行轮次组织，每轮列出输入、事件和已有输出。顶部时间图只使用有时间记录的事件，优先使用工具开始时间，缺失时使用首次观察时间。会话输入与输出来自执行记录，缺少独立时间时在时间列显示「—」，悬停提示「时间未记录」。切到轨迹时隐藏输入区，返回对话继续原草稿。点击时间图的标记会选中并滚动到对应行。点击行在侧栏查看当前事件或消息。展示层不采集额外请求内容。
+消息上下文菜单提供复制、引用及定位轨迹，弹层使用触发消息所在的窗口。轨迹行按执行轮次组织，每轮列出输入、事件和已有输出。顶部时间图只使用有时间记录的事件，优先使用工具开始时间，缺失时使用首次观察时间。会话输入与输出来自执行记录，缺少独立时间时在时间列显示「—」，悬停提示「时间未记录」。切到轨迹时隐藏输入区，返回对话继续原草稿。点击时间图的标记会选中并滚动到对应行。点击行在右侧打开唯一的「本轮调用详情」，关闭后焦点回到原行。窄窗在列表区域显示详情。展示层不采集额外请求内容。
+
+[时间线](../../../apps/web/src/workbench/features/traces/timeline-data.ts)按事件定位[整轮详情](../../../apps/web/src/workbench/features/traces/execution-details.tsx)中的输入、输出、追加、交互、停止及工具记录。历史交互可能已从待处理快照中消失，仍需保留已读取的公开摘要、状态变化、决定与接收情况。工具定位包含执行、尝试、原生线程、回合及工具项标识。展开「本轮引擎信息」时，优先读取选中事件的尝试，缺少尝试编号则选最近一次。
 
 ## 边界与故障处理
 

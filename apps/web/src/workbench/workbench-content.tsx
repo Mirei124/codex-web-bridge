@@ -187,7 +187,7 @@ export function WorkbenchContent({
   const pendingCenter = usePendingCenter();
   const [focusedCronRun, setFocusedCronRun] = useState<string>();
   const homeDraftKey = homeAgent && `private:${homeAgent.id}`;
-  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient, devicesClient } =
+  const { quickClient, preferencesClient, projectClient, engineConfigurationsClient, devicesClient, browserClient } =
     useWorkbenchClients();
   const devicesState = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   useEffect(() => {
@@ -268,6 +268,7 @@ export function WorkbenchContent({
     if (surface.kind === "groups")
       return (
         <GroupsPage
+          preparePresentation={() => browserClient.coverPresentation()}
           bridge={bridge}
           snapshot={snapshot}
           active={active}
