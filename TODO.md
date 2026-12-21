@@ -14,6 +14,8 @@
 | [R06 快照范围](docs/developer/requirements/R06.md)         | 已关闭 | 仅调查，已认证客户端仍可读取提示原文 |
 | [R07 设备名称逐字折行](docs/developer/requirements/R07.md) | 已关闭 | 已验同地址不同端口和窄窗             |
 | [R08 自动分栏恢复](docs/developer/requirements/R08.md)     | 已关闭 | 重新查询当前标签，真实宽度恢复通过   |
+| [R09 首发目录与 Agent](docs/developer/requirements/R09.md) | 已关闭 | 真实首发、目录授权和居中复验通过     |
+| [R10 左侧导航](docs/developer/requirements/R10.md)         | 开发中 | 筛选、未指定项目、按 Agent 展示会话  |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

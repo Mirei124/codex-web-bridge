@@ -173,12 +173,21 @@ describe("conversation directory switch", () => {
     expect(screen.getByText(/沿用.*未归项目/)).toBeVisible();
     expect(bridge.startConversation).not.toHaveBeenCalled();
     expect(bridge.changeDirectory).not.toHaveBeenCalled();
+    expect(screen.queryByRole("combobox", { name: "Agent" })).not.toBeInTheDocument();
+    const path = screen.getByRole("textbox", { name: /工作目录/ });
+    expect(path).toHaveValue("/tmp/chosen");
+    fireEvent.change(path, { target: { value: "/tmp/manual-fork" } });
+    bridge.selectPrimarySource.mockImplementation(async ({ purpose, path }) => ({
+      instanceId: "test-runtime",
+      purpose,
+      path,
+    }));
     fireEvent.change(draft, { target: { value: "new first message" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
     await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
     const intent = bridge.startConversation.mock.calls[0][0];
-    expect(intent).toMatchObject({ agentId: "a", cwd: "/tmp/chosen" });
+    expect(intent).toMatchObject({ agentId: "a", cwd: "/tmp/manual-fork" });
     expect(intent.conversationId).not.toBe("c");
     expect(intent).not.toHaveProperty("projectId");
     expect(conversation.cwd).toBe("/tmp/work");

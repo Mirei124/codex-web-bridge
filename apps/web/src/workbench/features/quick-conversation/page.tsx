@@ -79,6 +79,7 @@ export function QuickConversation({
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
   const archived = agent?.archived === true;
   const locked = draft.busy || !!draft.pending;
+  const directoryReady = !!(draft.cwd ?? draft.defaultCwd).trim();
   const addImages = (files: Iterable<File>) => {
     if (!locked) setImageError(acceptClientImages(files, (images) => client.addFirstImages(draftKey, images)));
   };
@@ -115,6 +116,7 @@ export function QuickConversation({
           deviceLabel={executionDeviceLabel}
           disabled={!ready || locked}
           picking={draft.picking}
+          change={(cwd) => client.changeDirectory(draftKey, cwd)}
           choose={() => {
             void client.chooseDirectory(draftKey);
           }}
@@ -122,7 +124,7 @@ export function QuickConversation({
             draft.sourceConversationId
               ? undefined
               : draft.projectId
-                ? draft.cwd
+                ? draft.cwd !== undefined
                   ? () => client.restoreProjectDirectory(draftKey)
                   : undefined
                 : () => {
@@ -130,43 +132,42 @@ export function QuickConversation({
                   }
           }
         />
+        {!directoryReady && (
+          <p role="status" className="field-hint">
+            请输入工作目录后再发送。
+          </p>
+        )}
         {(!draft.sourceConversationId || archived || draft.archiveReselection) && (
-          <details>
-            <summary>
-              Agent · {agent?.name ?? agent?.id ?? "请选择"}
-              {archived ? " · 已归档" : ""}
-            </summary>
-            <div className="field">
-              <Label htmlFor={`${prefix}-agent`}>Agent</Label>
-              <select
-                id={`${prefix}-agent`}
-                name="agent"
-                required
-                value={draft.agentId}
-                disabled={locked}
-                onChange={(event) => client.change(draftKey, { agentId: event.target.value }, archived)}
-              >
-                <option value="">选择 Agent</option>
-                {!agent && draft.agentId && (
-                  <option value={draft.agentId} disabled>
-                    原 Agent 不可用
+          <div className="field quick-agent-field">
+            <Label htmlFor={`${prefix}-agent`}>Agent</Label>
+            <select
+              id={`${prefix}-agent`}
+              name="agent"
+              required
+              value={draft.agentId}
+              disabled={locked}
+              onChange={(event) => client.change(draftKey, { agentId: event.target.value }, archived)}
+            >
+              <option value="">选择 Agent</option>
+              {!agent && draft.agentId && (
+                <option value={draft.agentId} disabled>
+                  原 Agent 不可用
+                </option>
+              )}
+              {archived && (
+                <option value={agent.id} disabled>
+                  {agent.name ?? agent.id} · 已归档
+                </option>
+              )}
+              {snapshot?.agents
+                .filter((value) => !value.archived)
+                .map((value) => (
+                  <option key={value.id} value={value.id}>
+                    {value.name ?? value.id} · {value.engine}
                   </option>
-                )}
-                {archived && (
-                  <option value={agent.id} disabled>
-                    {agent.name ?? agent.id} · 已归档
-                  </option>
-                )}
-                {snapshot?.agents
-                  .filter((value) => !value.archived)
-                  .map((value) => (
-                    <option key={value.id} value={value.id}>
-                      {value.name ?? value.id} · {value.engine}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          </details>
+                ))}
+            </select>
+          </div>
         )}
         {archived && (
           <div role="status" className="connection-banner">
@@ -245,7 +246,7 @@ export function QuickConversation({
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready && configured && available && !locked && !archived && !draft.picking)
+          if (ready && configured && available && !locked && !archived && !draft.picking && directoryReady)
             void client.submit(draftKey, agent?.engine);
         }}
       >
@@ -310,7 +311,10 @@ export function QuickConversation({
                 关闭草稿
               </Button>
             )}
-            <Button type="submit" disabled={!ready || locked || draft.picking || !configured || !available || archived}>
+            <Button
+              type="submit"
+              disabled={!ready || locked || draft.picking || !configured || !available || archived || !directoryReady}
+            >
               {draft.busy
                 ? "正在提交…"
                 : draft.images?.some((image) => image.error)

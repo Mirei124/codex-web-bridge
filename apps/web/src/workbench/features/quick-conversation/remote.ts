@@ -7,6 +7,7 @@ import type {
   RemoteDirectorySelection,
   RemoteMutationResult,
 } from "@cwb/runtime-core";
+import { errorMessage } from "../../client";
 import { randomId } from "../../random-id";
 import type { DevicesClient } from "../devices/client";
 import { PreferencesClient } from "../preferences/client";
@@ -55,9 +56,26 @@ export class RemoteQuickAdapter {
       agentEngineConfiguration: (agentId) =>
         this.read(() => devices.bridge.remoteAgentEngineConfiguration({ ...target, agentId })),
       startConversation: async (input) => {
-        this.intents.set(input.id, input);
         const { cwd, ...intent } = input;
-        const selectionId = cwd ? this.grant(cwd).selectionId : undefined;
+        const generation = this.generation;
+        let selectionId: string | undefined;
+        if (cwd !== undefined) {
+          try {
+            let selection = this.grants.get(cwd);
+            if (!selection || Date.parse(selection.expiresAt) <= Date.now()) {
+              selection = await this.read(() => devices.bridge.selectRemoteDirectory({ ...target, path: cwd }));
+              this.rememberDirectory(selection);
+            }
+            this.check(generation);
+            selectionId = selection.selectionId;
+          } catch (error) {
+            // A failed directory read has not dispatched the first-message mutation.
+            throw Object.assign(Error(errorMessage(error, "无法核对远端工作目录，请检查路径后重试。")), {
+              statusCode: 400,
+            });
+          }
+        }
+        this.intents.set(input.id, input);
         const receipt = await this.mutate(() =>
           devices.bridge.startRemoteConversation({
             ...target,

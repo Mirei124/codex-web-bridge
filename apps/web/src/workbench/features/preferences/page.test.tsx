@@ -94,7 +94,7 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   });
   bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
   act(() => emit({ sequence: 12, event: { type: "agent.created", agent } }));
-  expect(await screen.findByRole("button", { name: "选择工作目录" })).toHaveTextContent("/shared");
+  expect(await screen.findByRole("textbox", { name: /工作目录/ })).toHaveValue("/shared");
   expect(screen.getByLabelText("第一条消息")).toHaveValue("待完成设置的草稿");
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
@@ -103,7 +103,7 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
     nativeDefaults,
   });
   fireEvent.focus(window);
-  await waitFor(() => expect(screen.getByRole("button", { name: "选择工作目录" })).toHaveTextContent("/shared/new"));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/shared/new"));
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原 Server 草稿" } });
   const next = deferred<Awaited<ReturnType<typeof bridge.workbenchPreferences>>>();
   bridge.workbenchPreferences.mockReturnValue(next.promise);
@@ -112,7 +112,7 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
     for (const state of states) state({ instanceId: "other-runtime", status: "ready", ownership: "attached" });
   });
   await screen.findByText("正在读取当前主 Server 的默认设置…");
-  expect(screen.queryByText("/shared/new")).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue("/shared/new")).not.toBeInTheDocument();
   await act(async () =>
     next.resolve({
       preferences: { revision: 0, defaultAgentId: null, defaultCwd: "/other", onboardingHandled: true },
@@ -142,7 +142,7 @@ it("real workbench opens directly with configured defaults and persists explicit
   });
   render(<Workbench bridge={bridge} />);
   expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
-  expect(await screen.findByRole("button", { name: "选择工作目录" })).toHaveTextContent("/server/workspace");
+  expect(await screen.findByRole("textbox", { name: /工作目录/ })).toHaveValue("/server/workspace");
   expect(bridge.saveWorkbenchPreferences).not.toHaveBeenCalled();
   expect(bridge.previewCodexImport).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "默认设置" }));

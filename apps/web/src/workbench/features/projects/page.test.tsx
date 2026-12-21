@@ -356,9 +356,7 @@ it("uses the project default for new drafts and keeps the explicit choice when r
   fireEvent.click(await screen.findByRole("button", { name: "项目" }));
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
-  const agentPicker = await screen.findByText("Agent · Beta Agent");
-  fireEvent.click(agentPicker);
-  const field = screen.getByRole("combobox", { name: "Agent" });
+  const field = await screen.findByRole("combobox", { name: "Agent" });
   expect(field).toHaveValue("b");
   fireEvent.change(field, { target: { value: "a" } });
   expect(field).toHaveValue("a");

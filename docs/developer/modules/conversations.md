@@ -1,8 +1,8 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-18
+> 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -39,6 +39,8 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 会话阅读区将用户输入和 Agent 回复分开显示。回复复用 `MarkdownContent`，禁用正文链接跳转，地址预览仍走已有入口。整条消息的复制和引用取执行记录原文，渲染结果不回写历史。固定知识选择器放在输入区，搜索时回车只触发搜索。工具摘要按执行 ID 汇总已加载的工具事件。「停止当前执行」和排队项「取消任务」均向原设备提交对应执行 ID，不改变当前草稿。
 
 主服务和 Worker 的会话标题区合并显示项目与执行目录，悬停可看完整路径。审批摘要折叠时仍参与前台可见性判断，避免对可见请求重复通知。从待处理列表或通知定位时展开对应审批并聚焦，只有用户选择操作才提交结果。
+
+首发目录区分继承默认值与显式输入。手动清空后保留空值并阻止发送，恢复默认后重新使用项目或设备的默认规则。主服务对手输路径先调用 selectPrimarySource 登记并采用规范路径。Worker 在首发前通过 selectRemoteDirectory 核验手输路径，使用当前实例有效的 selectionId 创建会话。目录核验失败时不提交首发。
 
 首条消息将 Agent、工作目录和会话绑定。同一 Agent 的不同会话串行运行；审批和提问保留执行位。更换目录应建立新聊天草稿；已有原生会话不会在新目录恢复。追加输入与发送排队是两个不同的操作。
 

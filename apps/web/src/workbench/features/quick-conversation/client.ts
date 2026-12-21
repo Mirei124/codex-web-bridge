@@ -37,6 +37,7 @@ export interface QuickDraft {
   sourceConversationId?: string;
   archiveReselection?: boolean;
   cwd?: string;
+  manualCwd?: boolean;
   defaultCwd: string;
   preferencesRevision: number;
   text: string;
@@ -91,7 +92,7 @@ export class QuickConversationClient extends IntentStore<State> {
       DesktopBridge,
       "startConversation" | "conversationStartReceipt" | "chooseDirectory" | "agentEngineConfiguration"
     > &
-      Partial<Pick<DesktopBridge, "uploadConversationImage">>,
+      Partial<Pick<DesktopBridge, "uploadConversationImage" | "selectPrimarySource">>,
   ) {
     super();
   }
@@ -222,7 +223,7 @@ export class QuickConversationClient extends IntentStore<State> {
       (draft.agentId !== draft.initialAgentId ||
         draft.text.trim() ||
         draft.images?.length ||
-        draft.cwd ||
+        draft.cwd !== undefined ||
         draft.initialExecutionPreferences ||
         draft.candidateExecutionPreferences) &&
       !confirmDiscard()
@@ -253,16 +254,22 @@ export class QuickConversationClient extends IntentStore<State> {
       ...(reselectArchived && d.sourceConversationId && patch.agentId ? { archiveReselection: true } : {}),
     });
   }
+  changeDirectory(key: string, cwd: string) {
+    const draft = this.state.drafts.get(key);
+    if (!this.ready || !draft || draft.picking || intentBlocked(draft.busy, draft.pending, draft.receipt)) return;
+    this.nextDirectoryIntent(key);
+    this.put({ ...draft, cwd, manualCwd: true, error: undefined });
+  }
   restoreProjectDirectory(key: string) {
     const draft = this.state.drafts.get(key);
     if (
       draft?.projectId &&
       !draft.sourceConversationId &&
-      draft.cwd &&
+      draft.cwd !== undefined &&
       !draft.picking &&
       !intentBlocked(draft.busy, draft.pending, draft.receipt)
     )
-      this.put({ ...draft, cwd: undefined, error: undefined });
+      this.put({ ...draft, cwd: undefined, manualCwd: undefined, error: undefined });
   }
   async reloadDefaults(key: string, read: () => Promise<WorkbenchPreferences | undefined>) {
     const draft = this.state.drafts.get(key);
@@ -297,7 +304,13 @@ export class QuickConversationClient extends IntentStore<State> {
       const value = await read(),
         current = currentDraft();
       if (value && current)
-        this.put({ ...current, cwd: undefined, defaultCwd: value.defaultCwd, preferencesRevision: value.revision });
+        this.put({
+          ...current,
+          cwd: undefined,
+          manualCwd: undefined,
+          defaultCwd: value.defaultCwd,
+          preferencesRevision: value.revision,
+        });
     } catch (error) {
       const current = currentDraft();
       if (current) this.put({ ...current, error: errorMessage(error, "无法读取默认目录，请重试。") });
@@ -612,6 +625,7 @@ export class QuickConversationClient extends IntentStore<State> {
       !d ||
       intentBlocked(d.busy, d.pending, d.receipt) ||
       d.picking ||
+      !(d.cwd ?? d.defaultCwd).trim() ||
       (!d.text.trim() && !d.images?.length) ||
       !d.agentId
     )
@@ -628,6 +642,28 @@ export class QuickConversationClient extends IntentStore<State> {
       return;
     }
     const generation = this.generation;
+    if (d.manualCwd && d.cwd !== undefined && this.bridge.selectPrimarySource) {
+      const original = d;
+      this.put({ ...d, busy: true, error: undefined });
+      try {
+        const selected = await this.bridge.selectPrimarySource({ purpose: "cwd", path: d.cwd });
+        const current = this.state.drafts.get(key);
+        if (generation !== this.generation || current?.id !== original.id) return;
+        if (selected.instanceId !== this.instance || selected.purpose !== "cwd")
+          throw Error("目录选择回执不属于当前执行设备。");
+        if (current.text !== original.text) {
+          this.put({ ...current, busy: false, error: "草稿已有修改，尚未创建会话。" });
+          return;
+        }
+        d = { ...current, cwd: selected.path };
+        this.put(d);
+      } catch (error) {
+        const current = this.state.drafts.get(key);
+        if (generation === this.generation && current?.id === original.id)
+          this.put({ ...current, busy: false, error: errorMessage(error, "无法核对工作目录，请检查路径后重试。") });
+        return;
+      }
+    }
     if (d.images?.length) {
       this.put({ ...d, busy: true, error: undefined });
       d = await this.prepareFirstImages(key, d, generation);
@@ -644,7 +680,7 @@ export class QuickConversationClient extends IntentStore<State> {
         ? {}
         : { initialExecutionPreferences: { ...d.initialExecutionPreferences } }),
       ...(d.projectId ? { projectId: d.projectId } : {}),
-      ...(d.cwd ? { cwd: d.cwd } : d.projectId ? {} : { preferencesRevision: d.preferencesRevision }),
+      ...(d.cwd !== undefined ? { cwd: d.cwd } : d.projectId ? {} : { preferencesRevision: d.preferencesRevision }),
     };
     this.put({ ...d, pending: input, busy: true, error: undefined });
     try {
@@ -685,7 +721,7 @@ export class QuickConversationClient extends IntentStore<State> {
       const cwd = await this.bridge.chooseDirectory();
       if (generation !== this.generation) return;
       const current = this.state.drafts.get(key)!;
-      this.put({ ...current, picking: false, ...(cwd ? { cwd } : {}) });
+      this.put({ ...current, picking: false, ...(cwd ? { cwd, manualCwd: undefined, error: undefined } : {}) });
     } catch (error) {
       if (generation !== this.generation) return;
       const current = this.state.drafts.get(key)!;

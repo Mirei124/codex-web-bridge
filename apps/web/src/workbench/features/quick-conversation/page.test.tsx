@@ -51,7 +51,8 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   bridge.startConversation.mockReturnValueOnce(pending.promise);
   render(<Workbench bridge={bridge} />);
   const text = await screen.findByLabelText("第一条消息");
-  expect(screen.getByText("Agent · 默认助理", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByRole("combobox", { name: "Agent" })).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveValue("a");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(text, { target: { value: "首条中文" } });
   fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
@@ -291,8 +292,9 @@ it("keeps the current directory above the message and preserves typing while its
   );
   const message = screen.getByLabelText("第一条消息"),
     directory = screen.getByRole("button", { name: "选择工作目录" });
-  expect(directory).toHaveTextContent("/workspace");
-  expect(directory).toHaveAccessibleDescription("工作目录 · 主 Server /workspace");
+  const path = screen.getByRole("textbox", { name: /工作目录 · 主 Server/ });
+  expect(path).toHaveValue("/workspace");
+  expect(directory).toHaveAccessibleDescription("工作目录 · 主 Server");
   expect(directory.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(message, { target: { value: "before picker" } });
@@ -303,7 +305,7 @@ it("keeps the current directory above the message and preserves typing while its
   fireEvent.keyDown(message, { key: "Enter", keyCode: 13 });
   expect(bridge.startConversation).not.toHaveBeenCalled();
   picked.resolve("/workspace/chosen");
-  await waitFor(() => expect(directory).toHaveTextContent("/workspace/chosen"));
+  await waitFor(() => expect(path).toHaveValue("/workspace/chosen"));
   expect(message).toHaveValue("typed during picker");
   expect(directory).toBeEnabled();
 });
@@ -316,11 +318,11 @@ it("does not reuse retained defaults when the production refresh fails", async (
   const directory = await screen.findByRole("button", { name: "选择工作目录" });
   await waitFor(() => expect(directory).toBeEnabled());
   fireEvent.click(directory);
-  await waitFor(() => expect(directory).toHaveTextContent("/manual/selected"));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/manual/selected"));
   bridge.workbenchPreferences.mockRejectedValueOnce(Error("default read unavailable"));
   fireEvent.click(screen.getByRole("button", { name: "重新采用默认目录" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("default read unavailable");
-  expect(directory).toHaveTextContent("/manual/selected");
+  expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/manual/selected");
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });
 
@@ -361,25 +363,39 @@ it("starts a real project draft at the project directory and sends the changed A
   fireEvent.click(await screen.findByRole("button", { name: "Review project" }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const directory = await screen.findByRole("button", { name: "选择工作目录" });
-  expect(directory).toHaveTextContent("/project/root");
-  fireEvent.click(screen.getByText("Agent · 默认助理", { selector: "summary" }));
+  const path = screen.getByRole("textbox", { name: /工作目录/ });
+  expect(path).toHaveValue("/project/root");
+  fireEvent.change(path, { target: { value: "" } });
+  expect(path).toHaveValue("");
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "重新采用默认目录" }));
+  expect(path).toHaveValue("/project/root");
   fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "b" } });
   fireEvent.click(directory);
-  await waitFor(() => expect(directory).toHaveTextContent("/device/override"));
+  await waitFor(() => expect(path).toHaveValue("/device/override"));
+  fireEvent.change(path, { target: { value: "/device/manual project" } });
+  bridge.selectPrimarySource.mockImplementation(async ({ purpose, path }) => ({
+    instanceId: "test-runtime",
+    purpose,
+    path,
+  }));
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Project first message" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
   const input = bridge.startConversation.mock.calls[0][0];
   expect(input).toMatchObject({
     agentId: "b",
-    cwd: "/device/override",
+    cwd: "/device/manual project",
     projectId: project.id,
     input: "Project first message",
   });
   expect(input).not.toHaveProperty("preferencesRevision");
   expect(snapshot.conversations).toHaveLength(0);
   const value = receipt(input);
-  const conversation = { ...value.conversation, cwd: "/device/override", projectId: project.id };
+  const conversation = { ...value.conversation, cwd: "/device/manual project", projectId: project.id };
   pending.resolve({ ...value, conversation, resolved: conversation });
   expect(await screen.findByLabelText("消息")).toBeVisible();
   expect(bridge.createConversation).not.toHaveBeenCalled();
@@ -410,7 +426,6 @@ it("keeps an archived default Agent's homepage draft editable and permits select
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
   expect(bridge.startConversation).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText(/Agent · 默认助理/));
   expect(screen.queryByRole("option", { name: /其他归档助理/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: "Agent" }), { target: { value: "b" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());

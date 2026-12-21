@@ -32,8 +32,8 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   const first = await screen.findByLabelText("第一条消息");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   const directory = screen.getByRole("button", { name: "选择工作目录" });
-  expect(directory).toHaveTextContent("/worker/default");
-  expect(directory).toHaveAccessibleDescription("工作目录 · 远端 · worker /worker/default");
+  expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/worker/default");
+  expect(directory).toHaveAccessibleDescription("工作目录 · 远端 · worker");
   expect(directory.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.change(first, { target: { value: "atomic worker first" } });
   fireEvent.keyDown(first, { key: "Enter", isComposing: true });
@@ -157,9 +157,17 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   fireEvent.click(screen.getByRole("button", { name: "项目" }));
   fireEvent.click(await screen.findByRole("button", { name: "Worker project" }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
-  const directory = await screen.findByRole("button", { name: "选择工作目录" });
-  expect(directory).toHaveTextContent("/worker/project");
-  expect(screen.getByText("Agent · Worker chosen", { selector: "summary" })).toBeVisible();
+  const path = await screen.findByRole("textbox", { name: /工作目录/ });
+  expect(path).toHaveValue("/worker/project");
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveValue("selected");
+  fireEvent.change(path, { target: { value: "/worker/manual" } });
+  bridge.selectRemoteDirectory.mockRejectedValueOnce(Object.assign(Error("目录不存在"), { statusCode: 400 }));
+  bridge.selectRemoteDirectory.mockResolvedValue({
+    ...target,
+    selectionId: "manual-grant",
+    path: "/worker/manual",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  });
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Worker project first" } });
   const archived = { ...project, archived: true, revision: 2 };
   bridge.remoteProjects.mockResolvedValue([archived]);
@@ -176,11 +184,22 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   expect(screen.getByLabelText("第一条消息")).toHaveValue("Worker project first");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
+  expect(await screen.findByText("目录不存在")).toBeVisible();
+  expect(path).toHaveValue("/worker/manual");
+  expect(bridge.startRemoteConversation).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await waitFor(() => expect(bridge.startRemoteConversation).toHaveBeenCalledOnce());
+  expect(bridge.selectRemoteDirectory).toHaveBeenCalledWith({ ...target, path: "/worker/manual" });
   const input = bridge.startRemoteConversation.mock.calls[0][0];
-  expect(input).toMatchObject({ ...target, agentId: "selected", projectId: project.id, input: "Worker project first" });
+  expect(input).toMatchObject({
+    ...target,
+    agentId: "selected",
+    projectId: project.id,
+    input: "Worker project first",
+    selectionId: "manual-grant",
+  });
   expect(input).not.toHaveProperty("preferencesRevision");
-  expect(input).not.toHaveProperty("selectionId");
+  expect(input).not.toHaveProperty("cwd");
   expect(bridge.chooseDirectory).not.toHaveBeenCalled();
   expect(bridge.createRemoteConversation).not.toHaveBeenCalled();
 });

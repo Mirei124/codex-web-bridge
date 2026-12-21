@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Folder } from "lucide-react";
 import "./directory-control.css";
 
@@ -8,6 +9,7 @@ export function QuickDirectoryControl({
   deviceLabel,
   disabled,
   picking,
+  change,
   choose,
   useDefaults,
 }: {
@@ -15,33 +17,39 @@ export function QuickDirectoryControl({
   deviceLabel: string;
   disabled: boolean;
   picking: boolean;
+  change(path: string): void;
   choose(): void;
   useDefaults?: () => void;
 }) {
   const id = useId();
   return (
     <div className="quick-directory-control">
-      <span id={`${id}-label`} className="quick-directory-label">
+      <label id={`${id}-label`} htmlFor={id} className="quick-directory-label">
         工作目录 · {deviceLabel}
-      </span>
+      </label>
       <div className="quick-directory-row">
+        <Input
+          id={id}
+          name="cwd"
+          value={path}
+          title={path}
+          placeholder="请输入执行设备上的绝对目录"
+          required
+          disabled={disabled || picking}
+          aria-invalid={!path.trim()}
+          onChange={(event) => change(event.target.value)}
+        />
         <Button
           type="button"
-          className="quick-directory-select"
-
           variant="outline"
-
           aria-label="选择工作目录"
-          aria-describedby={`${id}-label ${id}-path`}
-          title={path}
+          aria-describedby={`${id}-label`}
           disabled={disabled || picking}
           aria-busy={picking}
           onClick={choose}
         >
           <Folder aria-hidden />
-          <span id={`${id}-path`} className="quick-directory-path">
-            {path || "尚未选择目录"}
-          </span>
+          选择目录
         </Button>
         {useDefaults && (
           <Button

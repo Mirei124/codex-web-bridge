@@ -15,33 +15,14 @@
   gap: 8px;
   min-width: 0;
 }
-.quick-directory-select {
-  max-width: 100%;
+.quick-directory-row input {
   min-width: 0;
   flex: 1 1 220px;
 }
-.quick-directory-control .quick-directory-select {
-  width: 100%;
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  justify-content: flex-start;
-}
-.quick-directory-select > svg {
+.quick-directory-row button {
   flex: 0 0 auto;
 }
-.quick-directory-select > span {
-  display: block;
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-align: start;
-}
-.quick-directory-path {
-  display: block;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.quick-conversation-settings > .quick-agent-field {
+  width: min(100%, 24rem);
+  margin-inline: auto;
 }

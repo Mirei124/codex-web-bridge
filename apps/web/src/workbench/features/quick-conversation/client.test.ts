@@ -273,3 +273,51 @@ it("confirms dismissal after changing only the Agent and treats the original aut
   expect(client.getState().drafts.has("draft")).toBe(false);
   expect(confirm).toHaveBeenCalledOnce();
 });
+
+it("treats an empty manual directory as an explicit invalid value and fences a late default refresh", async () => {
+  const { bridge } = makeBridge();
+  const client = new QuickConversationClient(bridge);
+  const read = deferred<typeof defaults>();
+  client.connect(ready);
+  client.begin("draft", "a", defaults);
+  const loading = client.reloadDefaults("draft", () => read.promise);
+  client.changeDirectory("draft", "");
+  client.change("draft", { text: "retain" });
+  read.resolve({ ...defaults, defaultCwd: "/late-default" });
+  await loading;
+  expect(client.getState().drafts.get("draft")?.cwd).toBe("");
+  await client.submit("draft");
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  client.changeDirectory("draft", "/manual/path");
+  bridge.selectPrimarySource.mockRejectedValueOnce(Error("目录不可访问"));
+  await client.submit("draft");
+  expect(client.getState().drafts.get("draft")).toMatchObject({
+    cwd: "/manual/path",
+    text: "retain",
+    error: "目录不可访问",
+  });
+  expect(client.getState().drafts.get("draft")?.pending).toBeUndefined();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  bridge.selectPrimarySource.mockImplementation(async ({ purpose, path }) => ({
+    instanceId: ready.instanceId,
+    purpose,
+    path,
+  }));
+  bridge.startConversation.mockRejectedValueOnce(Object.assign(Error("工作目录不存在或不可访问"), { statusCode: 400 }));
+  await client.submit("draft");
+  expect(bridge.startConversation).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/manual/path" }));
+  expect(client.getState().drafts.get("draft")).toMatchObject({
+    cwd: "/manual/path",
+    text: "retain",
+    pending: undefined,
+  });
+  client.changeDirectory("draft", "/manual/fixed alias");
+  bridge.selectPrimarySource.mockResolvedValueOnce({
+    instanceId: ready.instanceId,
+    purpose: "cwd",
+    path: "/manual/fixed",
+  });
+  bridge.startConversation.mockImplementation(async (input) => accepted(input));
+  await client.submit("draft");
+  expect(client.getState().drafts.get("draft")?.receipt?.conversation.cwd).toBe("/manual/fixed");
+});
