@@ -15,7 +15,12 @@ import {
 } from "../components/ui/confirmation";
 import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
-import { ComposerField, ComposerSendButton, MessageComposer } from "../components/message-composer";
+import {
+  ComposerField,
+  ComposerSendButton,
+  ComposerShortcutHint,
+  MessageComposer,
+} from "../components/message-composer";
 import { FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/panel";
@@ -546,6 +551,13 @@ export function ConversationView({
                 />
               )}
               {readingActive && tab === "messages" && executionOptionsControl}
+              {!blocked && !offline && (
+                <ComposerShortcutHint
+                  id={`${fieldId}-hint`}
+                  paths={!!pathReferences?.search}
+                  hasAdditionalActions={!!target && canSteer}
+                />
+              )}
             </div>
             <div className="conversation-composer-actions">
               {target && canSteer && (
@@ -643,21 +655,19 @@ export function ConversationView({
               />
             </div>
           </InputGroupAddon>
-          <InputGroupText id={`${fieldId}-hint`}>
-            {blocked
-              ? namingOwnsSlot
-                ? conversation.titleGeneration?.canRetryStop
-                  ? "名称辅助调用收尾未确认，请打开活动与审批重试停止。"
-                  : "名称辅助调用缺少停止证明，Agent 保持待核对。"
-                : canReconcile
-                  ? "先打开活动与审批，核对未确认的执行，再继续工作。"
-                  : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
-              : offline
-                ? "设备离线，草稿仅保留在当前工作台。重连后请手动发送。"
-                : pathReferences?.search
-                  ? "Enter 发送，Shift+Enter 换行，@ 查找路径"
-                  : "Enter 发送，Shift+Enter 换行"}
-          </InputGroupText>
+          {(blocked || offline) && (
+            <InputGroupText id={`${fieldId}-hint`}>
+              {blocked
+                ? namingOwnsSlot
+                  ? conversation.titleGeneration?.canRetryStop
+                    ? "名称辅助调用收尾未确认，请打开活动与审批重试停止。"
+                    : "名称辅助调用缺少停止证明，Agent 保持待核对。"
+                  : canReconcile
+                    ? "先打开活动与审批，核对未确认的执行，再继续工作。"
+                    : "当前引擎暂不能核对未知执行，Agent 仍保持暂停。"
+                : "设备离线，草稿仅保留在当前工作台。重连后请手动发送。"}
+            </InputGroupText>
+          )}
         </MessageComposer>
       </TabsContent>
     </section>

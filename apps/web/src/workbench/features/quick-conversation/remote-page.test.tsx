@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
 import { RemoteWorkspace } from "../devices/workspace";
 import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../../test-bridge";
@@ -184,7 +184,12 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   }
   const path = await screen.findByRole("textbox", { name: /工作目录/ });
   expect(path).toHaveValue("/worker/project");
-  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Worker chosen · Codex");
+  expect(
+    within(screen.getByRole("radiogroup", { name: "Agent" })).getByRole("radio", {
+      name: "Worker chosen · Codex",
+      checked: true,
+    }),
+  ).toBeVisible();
   fireEvent.change(path, { target: { value: "/worker/manual" } });
   bridge.selectRemoteDirectory.mockRejectedValueOnce(Object.assign(Error("目录不存在"), { statusCode: 400 }));
   bridge.selectRemoteDirectory.mockResolvedValue({

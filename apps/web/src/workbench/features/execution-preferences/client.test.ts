@@ -1,14 +1,14 @@
 import { expect, it, vi } from "vitest";
 import {
   inheritedExecutionPreferences,
-  type SaveConversationExecutionPreferences,
+  type SaveExecutionPreferences,
   type ExecutionPreferencesReceipt,
   type ConversationExecutionPreferences,
 } from "@cwb/runtime-core";
 import { ExecutionPreferencesClient, ExecutionPreferencesRegistry, type ExecutionPreferencesBridge } from "./client";
 import { deferred } from "../../test-bridge";
 const origin = { kind: "primary" as const, instanceId: "A", label: "Primary A" };
-const accepted = (intent: SaveConversationExecutionPreferences): ExecutionPreferencesReceipt => ({
+const accepted = (intent: SaveExecutionPreferences): ExecutionPreferencesReceipt => ({
   state: "accepted",
   intent: { ...intent },
   applied: { revision: intent.expectedRevision + 1, model: intent.model, reasoningEffort: intent.reasoningEffort },
@@ -173,4 +173,28 @@ it("repeated begin without a known current never invents a loaded baseline or pe
     candidate: { model: "claude-before-read" },
     baseRevision: 0,
   });
+});
+
+it("retains verified Agent receipt identity after reconnect and a later Agent setting for a returning first draft", async () => {
+  const { client, bridge } = fixture();
+  const key = "agent:owner";
+  client.begin(key, "codex", inheritedExecutionPreferences());
+  bridge.save.mockRejectedValueOnce(Error("ACK lost"));
+  client.change(key, { model: "first" });
+  await client.apply(key);
+  const original = bridge.save.mock.calls[0][0];
+  expect(original).toMatchObject({ agentId: "owner", model: "first" });
+  expect(client.blocked(key)).toBe(true);
+  client.connect(false, 2);
+  await client.check(key);
+  expect(bridge.receipt).not.toHaveBeenCalled();
+  client.connect(true, 3);
+  bridge.receipt.mockResolvedValueOnce(accepted(original));
+  await client.check(key);
+  expect(client.agentAccepted(original.id)).toBe(true);
+  client.change(key, { model: "second" });
+  await client.apply(key);
+  expect(client.agentAccepted(original.id)).toBe(true);
+  expect(client.getState().drafts.get(key)?.current).toMatchObject({ revision: 2, model: "second" });
+  expect(bridge.save).toHaveBeenCalledTimes(2);
 });

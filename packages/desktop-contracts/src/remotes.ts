@@ -60,7 +60,7 @@ export interface RemoteDesktopBridge {
     input: RemoteTarget & { conversationId: string },
   ): Promise<import("@cwb/runtime-core").ConversationExecutionPreferences>;
   saveRemoteConversationExecutionPreferences(
-    input: RemoteRequest & import("@cwb/runtime-core").SaveConversationExecutionPreferences,
+    input: RemoteRequest & import("@cwb/runtime-core").SaveExecutionPreferences,
   ): Promise<RemoteMutationResult<import("@cwb/runtime-core").ExecutionPreferencesReceipt>>;
   remoteExecutionPreferencesReceipt(
     input: RemoteRequest,

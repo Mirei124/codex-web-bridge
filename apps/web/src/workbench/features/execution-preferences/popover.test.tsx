@@ -24,7 +24,7 @@ it("awaits native cover and releases a late cover when hidden", async () => {
   f.props.preparePresentation.mockReturnValue(covered.promise);
   const view = render(<ExecutionOptionsPopover {...f.props} />);
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
-  expect(screen.queryByText("模型来源")).toBeNull();
+  expect(screen.queryByLabelText("模型")).toBeNull();
   view.rerender(<ExecutionOptionsPopover {...f.props} active={false} />);
   await act(async () => covered.resolve(f.release));
   expect(f.release).toHaveBeenCalledOnce();
@@ -62,7 +62,7 @@ it("isolates Apply from composer submit and blocks composition", async () => {
   fireEvent.submit(form);
   expect(f.props.onApply).toHaveBeenCalledWith(false);
   expect(outer).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await waitFor(() => expect(f.release).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.getByRole("button", { name: "模型与推理设置" })).toHaveFocus());
 });
@@ -77,32 +77,38 @@ it("focuses and describes invalid model without applying", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   fireEvent.click(await screen.findByRole("button", { name: "应用于会话" }));
-  const input = screen.getByLabelText("模型 ID");
+  const input = screen.getByLabelText("模型");
   expect(input).toHaveFocus();
   expect(input).toHaveAttribute("aria-invalid", "true");
   expect(f.props.onApply).not.toHaveBeenCalled();
 });
-it("closes Select options before closing the settings dialog on Escape", async () => {
+it("closes model options before closing the settings dialog on Escape", async () => {
   const f = fixture();
-  render(<ExecutionOptionsPopover {...f.props} />);
+  render(<ExecutionOptionsPopover {...f.props} models={["preset"]} />);
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
-  const select = await screen.findByLabelText("推理等级");
-  fireEvent.keyDown(select, { key: "Enter" });
-  const option = await screen.findByRole("option", { name: "xhigh" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "选择预设模型" }), { key: "Enter" });
+  const option = await screen.findByRole("menuitem", { name: "preset" });
   fireEvent.keyDown(option, { key: "Escape", keyCode: 27 });
-  await waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
-  expect(screen.getByText("模型来源")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(screen.getByLabelText("模型")).toBeVisible();
   expect(f.release).not.toHaveBeenCalled();
 });
-it("supports choosing a reasoning option with the keyboard", async () => {
+it("supports slider keyboard selection, model preset and the distinct Agent action", async () => {
   const f = fixture();
-  render(<ExecutionOptionsPopover {...f.props} />);
+  const onApplyAgent = vi.fn();
+  render(<ExecutionOptionsPopover {...f.props} models={["preset"]} onApplyAgent={onApplyAgent} />);
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
-  const select = await screen.findByLabelText("推理等级");
-  expect(select).toHaveAttribute("aria-expanded", "false");
-  fireEvent.keyDown(select, { key: "Enter" });
-  const option = await screen.findByRole("option", { name: "xhigh" });
-  fireEvent.keyDown(option, { key: "Enter" });
+  const slider = await screen.findByRole("slider", { name: "推理等级" });
+  expect(slider).toHaveAttribute("aria-valuetext", "继承 Agent");
+  fireEvent.keyDown(slider, { key: "End" });
   expect(f.props.onChange).toHaveBeenCalledWith({ reasoningEffort: "xhigh" });
-  await waitFor(() => expect(select).toHaveAttribute("aria-expanded", "false"));
+  fireEvent.keyDown(screen.getByRole("button", { name: "选择预设模型" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "preset" }));
+  expect(f.props.onChange).toHaveBeenCalledWith({ model: "preset" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  fireEvent.keyDown(screen.getByRole("button", { name: "更多应用方式" }), { key: "Enter" });
+  const applyAgent = await screen.findByRole("menuitem", { name: "应用于 Agent" });
+  fireEvent.keyDown(applyAgent, { key: "Enter" });
+  expect(onApplyAgent).toHaveBeenCalledOnce();
+  expect(f.props.onApply).not.toHaveBeenCalled();
 });

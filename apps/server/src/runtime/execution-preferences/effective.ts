@@ -25,6 +25,7 @@ export function freezeEffectivePreferences(
   profile: EngineConfiguration,
   execution: StoredExecution,
   conversation: Conversation,
+  agentPreferences = inheritedExecutionPreferences(),
 ): EffectiveExecutionPreferences {
   if (execution.effectivePreferences) {
     if (!execution.configuration) throw new EngineConfigurationError("执行的配置引用与有效快照不完整。", 422);
@@ -33,6 +34,11 @@ export function freezeEffectivePreferences(
   }
   if (execution.configuration)
     throw new EngineConfigurationError("已开始执行缺少有效选项快照，请核对；不会推测新设置或重放。", 422);
+  if (
+    !validExecutionPreferences({ model: agentPreferences.model, reasoningEffort: agentPreferences.reasoningEffort }) ||
+    (profile.engine === "claude" && agentPreferences.reasoningEffort !== null)
+  )
+    throw new EngineConfigurationError("Agent 模型/推理设置无效。", 422);
   const preferences = conversation.executionPreferences ?? inheritedExecutionPreferences();
   if (
     !validExecutionPreferences({ model: preferences.model, reasoningEffort: preferences.reasoningEffort }) ||
@@ -44,9 +50,14 @@ export function freezeEffectivePreferences(
     throw new EngineConfigurationError("Claude 推理等级尚未验证，当前仅支持会话模型设置。", 422);
   const effective: EffectiveExecutionPreferences = {
     preferencesRevision: preferences.revision,
-    model: preferences.model ?? profile.model,
+    model: preferences.model ?? agentPreferences.model ?? profile.model,
     reasoningEffort:
-      profile.engine === "claude" ? null : (preferences.reasoningEffort ?? profile.reasoningEffort ?? "engine-default"),
+      profile.engine === "claude"
+        ? null
+        : (preferences.reasoningEffort ??
+          agentPreferences.reasoningEffort ??
+          profile.reasoningEffort ??
+          "engine-default"),
   };
   validEffective(effective);
   return effective;

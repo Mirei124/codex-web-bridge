@@ -95,6 +95,9 @@ export class RuntimeStorage {
         (operation) => this.transaction(operation),
         (id) => this.conversations().find((value) => value.id === id),
         (conversation) => this.updateConversation(conversation),
+        (id) => this.agents().find((value) => value.id === id),
+        (agent) => this.updateAgentProfile(agent),
+        () => this.conversations(),
       );
       this.traces = new TraceLedger(
         this.storage.db,

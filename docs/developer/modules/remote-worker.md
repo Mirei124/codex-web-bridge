@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-21
+> 状态：现行 | 最后核对：2026-12-22
 >
 > 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -13,6 +13,8 @@
 从群投递进入「到设备处理执行/授权」时，工作区定位到「群成员执行与授权」。从[待处理中心](conversations.md)进入具体请求时，如果当前窗口已聚焦同一来源、同一会话和同一请求的卡片，工作区保留该焦点和滚动位置，避免再跳回面板顶部。
 
 打开远端工作区时，宽窗侧列分行显示名称、业务地址及状态信息，窄窗恢复上下排列。设备列表按名称或地址筛选，可用引擎来自已读取的设备快照。设备表格和计划页共用 `DetailSplit` 及 `DetailPane`，详情可关闭，窄窗按上下排列。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。
+
+Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应用范围)经 `POST /remote-hosts/:hostId/runtime/conversation-execution-preferences` 转交目标实例。同一地址重新连接后须核对实例和原请求，不能把本机或另一设备的同名 Agent 当作目标。
 
 远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。普通和项目首发共用[新会话设置](conversations.md)。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace.css)让设备详情整体滚动，避免短窗内目录、Agent 和错误提示被挤进狭小的内层滚动区。
 

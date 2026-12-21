@@ -72,7 +72,8 @@ export function ExecutionOptionsArchives() {
           {records.map(({ client, draft }) => (
             <div key={`${client.scope}:${draft.conversationId}`}>
               <p>
-                来源：{client.origin.label} · {client.origin.instanceId} · 会话 {draft.conversationId}
+                来源：{client.origin.label} · {client.origin.instanceId} ·{" "}
+                {"agentId" in draft.pending! ? `Agent ${draft.pending.agentId}` : `会话 ${draft.conversationId}`}
                 {client.origin.kind === "remote" && ` · 所属主 Server ${client.origin.primaryInstanceId ?? "未读取"}`}
               </p>
               <p>

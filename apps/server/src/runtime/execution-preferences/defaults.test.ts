@@ -200,3 +200,40 @@ it("null effort inherits profile low instead of consulting the model's medium de
   expect(f.store.execution("e")?.effectivePreferences).toMatchObject({ reasoningEffort: "low" });
   expect(f.service.executionPreferences.read("c").reasoningEffort).toBeNull();
 });
+
+it("applies the Agent pair to existing and future sessions, preserves another Agent and frozen execution", async () => {
+  const f = await setup({ model: "old-model", effort: "low" });
+  f.service.submit({ id: "before", conversationId: "c", input: "before change" });
+  await vi.waitFor(() => expect(f.store.execution("before")?.status).toBe("completed"));
+  f.service.createAgent({ id: "other", engine: "codex" });
+  f.service.setAgentConfiguration("other", f.profile.id);
+  f.service.createConversation({ id: "other-chat", agentId: "other", cwd: f.root });
+  const input = {
+    id: "agent-options",
+    agentId: "a",
+    expectedRevision: 0,
+    model: "new-model",
+    reasoningEffort: "medium",
+  };
+  const receipt = f.service.executionPreferences.save(input);
+  expect(f.service.executionPreferences.save(input)).toEqual(receipt);
+  expect(f.service.executionPreferences.read("c")).toEqual({ revision: 2, model: null, reasoningEffort: null });
+  expect(f.store.execution("before")?.effectivePreferences).toMatchObject({
+    model: "old-model",
+    reasoningEffort: "low",
+  });
+  f.service.createConversation({ id: "future", agentId: "a", cwd: f.root });
+  f.service.submit({ id: "after", conversationId: "c", input: "after change" });
+  f.service.submit({ id: "future-run", conversationId: "future", input: "future chat" });
+  await vi.waitFor(() => expect(f.store.execution("future-run")?.status).toBe("completed"));
+  expect(f.store.execution("after")?.effectivePreferences).toMatchObject({
+    model: "new-model",
+    reasoningEffort: "medium",
+  });
+  expect(f.store.execution("future-run")?.effectivePreferences).toMatchObject({
+    model: "new-model",
+    reasoningEffort: "medium",
+  });
+  expect(f.store.agents().find((a) => a.id === "other")?.executionPreferences).toBeUndefined();
+  expect(f.service.engineConfigurations.list().find((value) => value.id === f.profile.id)?.model).toBe("catalog-model");
+});

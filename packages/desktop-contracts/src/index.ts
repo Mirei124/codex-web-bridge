@@ -139,7 +139,7 @@ export interface DesktopBridge
     conversationId: string,
   ): Promise<import("@cwb/runtime-core").ConversationExecutionPreferences>;
   saveConversationExecutionPreferences(
-    input: import("@cwb/runtime-core").SaveConversationExecutionPreferences,
+    input: import("@cwb/runtime-core").SaveExecutionPreferences,
   ): Promise<import("@cwb/runtime-core").ExecutionPreferencesReceipt>;
   executionPreferencesReceipt(id: string): Promise<import("@cwb/runtime-core").ExecutionPreferencesReceiptReply>;
   startConversation(

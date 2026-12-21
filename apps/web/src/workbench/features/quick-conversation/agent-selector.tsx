@@ -1,8 +1,7 @@
 import type { Agent } from "@cwb/runtime-core";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { ItemButton, ItemContent, ItemTitle } from "../../components/ui/item";
 import { MessageNotice } from "../../components/ui/message";
-import { Label } from "../../components/ui/label";
-import { usePresentationMenu } from "../../components/use-presentation-menu";
+import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
 import { AgentAvatar } from "../agent-profile";
 import { engineName } from "../engine-label";
 
@@ -29,7 +28,6 @@ export function QuickAgentSelector({
   agents,
   disabled,
   active,
-  preparePresentation,
   onChange,
 }: {
   id: string;
@@ -37,53 +35,41 @@ export function QuickAgentSelector({
   agents: readonly Agent[];
   disabled: boolean;
   active: boolean;
-  preparePresentation?: () => Promise<() => void>;
   onChange(value: string): void;
 }) {
-  const agent = agents.find((item) => item.id === value);
-  const { open, opening, error, changeOpen } = usePresentationMenu({
-    preparePresentation,
-    active: active && !disabled,
-    failureMessage: "无法打开 Agent 选择，请重试。",
-  });
+  const selected = agents.find((item) => item.id === value);
+  const choices = agents.filter((item) => !item.archived || item.id === value);
   return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
-      <Label htmlFor={id}>Agent</Label>
-      <Select
-        value={value}
-        name="agent"
-        disabled={disabled}
-        open={open}
-        onOpenChange={(next) => void changeOpen(next)}
-        onValueChange={onChange}
-      >
-        <SelectTrigger id={id} size="content" aria-busy={opening} title={agent ? agentLabel(agent) : undefined}>
-          <AgentAvatar agent={agent ?? { name: value || "Agent" }} />
-          <SelectValue data-slot="select-value" placeholder="选择 Agent">
-            {agent ? <AgentIdentityText agent={agent} /> : value ? "原 Agent 不可用" : undefined}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
-          {value && !agent && (
-            <SelectItem value={value} disabled>
-              原 Agent 不可用
-            </SelectItem>
-          )}
-          {agent?.archived && (
-            <SelectItem value={agent.id} disabled textValue={agentLabel(agent)} title={agentLabel(agent)}>
-              <AgentIdentityText agent={agent} />
-            </SelectItem>
-          )}
-          {agents
-            .filter((item) => !item.archived)
-            .map((item) => (
-              <SelectItem key={item.id} value={item.id} textValue={agentLabel(item)} title={agentLabel(item)}>
-                <AgentIdentityText agent={item} />
-              </SelectItem>
-            ))}
-        </SelectContent>
-      </Select>
-      {error && <MessageNotice role="alert">{error}</MessageNotice>}
+    <div className="@container flex w-full min-w-0 flex-col gap-2">
+      <span id={id} className="text-sm font-medium">
+        Agent
+      </span>
+      {value && !selected && <MessageNotice role="status">原 Agent 不可用</MessageNotice>}
+      <div className="max-h-48 overflow-y-auto">
+        <RadioGroup
+          aria-labelledby={id}
+          value={value}
+          onValueChange={onChange}
+          disabled={disabled || !active}
+          className="grid grid-cols-1 gap-1 @2xs:grid-cols-2 @lg:grid-cols-3"
+        >
+          {choices.map((agent) => (
+            <RadioGroupItem key={agent.id} value={agent.id} asChild disabled={agent.archived}>
+              <ItemButton
+                size="compact"
+                aria-label={agentLabel(agent)}
+                data-selected={agent.id === value || undefined}
+                title={agentLabel(agent)}
+              >
+                <AgentAvatar agent={agent} className="grid!" />
+                <ItemContent>
+                  <ItemTitle>{agent.name ?? agent.id}</ItemTitle>
+                </ItemContent>
+              </ItemButton>
+            </RadioGroupItem>
+          ))}
+        </RadioGroup>
+      </div>
     </div>
   );
 }

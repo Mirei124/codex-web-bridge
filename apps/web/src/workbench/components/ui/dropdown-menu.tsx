@@ -1,3 +1,4 @@
+import { useNestedFloatingLayer } from "./floating-panel";
 import { usePortalContainer } from "./portal-container";
 import * as React from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
@@ -64,6 +65,7 @@ const DropdownMenuContent = React.forwardRef<
       className={cn(
         "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md",
         "origin-[var(--radix-dropdown-menu-content-transform-origin)]",
+        useNestedFloatingLayer() && "z-[var(--floating-panel-nested-layer)]",
         className,
       )}
       {...props}

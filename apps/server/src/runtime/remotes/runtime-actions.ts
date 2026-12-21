@@ -392,7 +392,9 @@ export function resultRef(value: Record<string, unknown>): RemoteResultRef {
   if (isExecutionPreferencesReceipt(value))
     return {
       id: value.intent.id,
-      conversationId: value.intent.conversationId,
+      ...("agentId" in value.intent
+        ? { agentId: value.intent.agentId }
+        : { conversationId: value.intent.conversationId }),
       revision: value.applied.revision,
       state: "accepted",
     };

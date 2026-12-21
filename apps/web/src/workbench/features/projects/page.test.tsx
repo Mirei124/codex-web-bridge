@@ -360,11 +360,12 @@ it("uses the project default for new drafts and keeps the explicit choice when r
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
-  const field = await screen.findByRole("combobox", { name: "Agent" });
-  expect(field).toHaveTextContent("Beta Agent · Claude");
-  fireEvent.keyDown(field, { key: "Enter" });
-  fireEvent.click(await screen.findByRole("option", { name: /Alpha Agent/ }));
-  expect(field).toHaveTextContent("Alpha Agent · Codex");
+  const field = await screen.findByRole("radiogroup", { name: "Agent" });
+  expect(within(field).getByRole("radio", { name: "Beta Agent · Claude", checked: true })).toBeVisible();
+  fireEvent.click(
+    await within(screen.getByRole("radiogroup", { name: "Agent" })).findByRole("radio", { name: /Alpha Agent/ }),
+  );
+  expect(within(field).getByRole("radio", { name: "Alpha Agent · Codex", checked: true })).toBeVisible();
   expect(f.bridge.startConversation).not.toHaveBeenCalled();
 });
 

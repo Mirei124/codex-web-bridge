@@ -9,7 +9,8 @@ import {
   type ExecutionPreferences,
   type ExecutionPreferencesReceipt,
   type ExecutionPreferencesReceiptReply,
-  type SaveConversationExecutionPreferences,
+  type SaveExecutionPreferences,
+  type EngineConfigurationSummary,
 } from "@cwb/runtime-core";
 import { randomId } from "../../random-id";
 import { errorMessage } from "../../client";
@@ -32,9 +33,11 @@ export const executionPreferencesScope = (origin: ExecutionPreferencesOrigin) =>
   ]);
 export interface ExecutionPreferencesBridge {
   read(conversationId: string): Promise<ConversationExecutionPreferences>;
-  save(input: SaveConversationExecutionPreferences): Promise<ExecutionPreferencesReceipt>;
+  save(input: SaveExecutionPreferences): Promise<ExecutionPreferencesReceipt>;
   receipt(id: string): Promise<ExecutionPreferencesReceiptReply>;
+  models?(): Promise<EngineConfigurationSummary[]>;
 }
+export const agentOptionsKey = (id: string) => `agent:${id}`;
 export interface ExecutionPreferencesDraft {
   readonly conversationId: string;
   readonly engine: string;
@@ -45,7 +48,7 @@ export interface ExecutionPreferencesDraft {
   readonly loading: boolean;
   readonly loaded: boolean;
   readonly busy: boolean;
-  readonly pending?: SaveConversationExecutionPreferences;
+  readonly pending?: SaveExecutionPreferences;
   readonly receipt?: ExecutionPreferencesReceipt;
   readonly status: "applied" | "dirty" | "saving" | "conflict" | "unknown";
   readonly error?: string;
@@ -53,10 +56,11 @@ export interface ExecutionPreferencesDraft {
 interface State {
   connected: boolean;
   drafts: ReadonlyMap<string, ExecutionPreferencesDraft>;
+  acceptedAgentRequests: ReadonlySet<string>;
 }
 /** One immutable execution origin owns its candidates and proofs across every resident pane. */
 export class ExecutionPreferencesClient extends IntentStore<State> {
-  protected state: State = { connected: false, drafts: new Map() };
+  protected state: State = { connected: false, drafts: new Map(), acceptedAgentRequests: new Set() };
   readonly scope: string;
   readonly origin: ExecutionPreferencesOrigin;
   private epoch = 0;
@@ -69,6 +73,12 @@ export class ExecutionPreferencesClient extends IntentStore<State> {
     super();
     this.origin = Object.freeze({ ...origin });
     this.scope = executionPreferencesScope(this.origin);
+  }
+  models() {
+    return this.bridge.models?.() ?? Promise.resolve([]);
+  }
+  agentAccepted(id: string) {
+    return this.state.acceptedAgentRequests.has(id);
   }
   private put(value: ExecutionPreferencesDraft) {
     this.update({ drafts: new Map(this.state.drafts).set(value.conversationId, value) });
@@ -172,7 +182,7 @@ export class ExecutionPreferencesClient extends IntentStore<State> {
     const epoch = this.epoch,
       ticket = (this.reads.get(id) ?? 0) + 1;
     this.reads.set(id, ticket);
-    this.put({ ...d, loading: true, error: d.pending ? d.error : undefined });
+    this.put({ ...d, loading: true, error: d.pending || d.status === "conflict" ? d.error : undefined });
     try {
       const current = await this.bridge.read(id);
       if (epoch !== this.epoch || this.reads.get(id) !== ticket) return;
@@ -186,12 +196,12 @@ export class ExecutionPreferencesClient extends IntentStore<State> {
         this.put({ ...this.state.drafts.get(id)!, loading: false });
     }
   }
-  private unknown(id: string, input: SaveConversationExecutionPreferences, error: unknown) {
+  private unknown(id: string, input: SaveExecutionPreferences, error: unknown) {
     const current = this.state.drafts.get(id);
     if (current?.pending?.id !== input.id) return;
     this.put({ ...current, busy: false, status: "unknown", error: errorMessage(error, "设置结果待核对；不会重发。") });
   }
-  private accept(id: string, input: SaveConversationExecutionPreferences, receipt: ExecutionPreferencesReceiptReply) {
+  private accept(id: string, input: SaveExecutionPreferences, receipt: ExecutionPreferencesReceiptReply) {
     const d = this.state.drafts.get(id);
     if (d?.pending?.id !== input.id) return;
     if (!isExecutionPreferencesReceipt(receipt) || !sameExecutionPreferencesIntent(input, receipt.intent)) {
@@ -206,6 +216,8 @@ export class ExecutionPreferencesClient extends IntentStore<State> {
       );
       return;
     }
+    if ("agentId" in input)
+      this.update({ acceptedAgentRequests: new Set(this.state.acceptedAgentRequests).add(input.id) });
     const current = d.current.revision > receipt.applied.revision ? d.current : receipt.applied;
     const superseded = current.revision > receipt.applied.revision;
     this.put({
@@ -237,12 +249,12 @@ export class ExecutionPreferencesClient extends IntentStore<State> {
       return;
     }
     if (!rebase && d.baseRevision !== d.current.revision) {
-      this.put({ ...d, status: "conflict", error: "当前设置已改变，请明确采用当前值或重新应用候选。" });
+      this.put({ ...d, status: "conflict", error: "当前设置已改变，请明确重置修改或重新应用候选。" });
       return;
     }
-    const input: SaveConversationExecutionPreferences = {
+    const input: SaveExecutionPreferences = {
       id: randomId(),
-      conversationId: id,
+      ...(id.startsWith("agent:") ? { agentId: id.slice("agent:".length) } : { conversationId: id }),
       expectedRevision: rebase ? d.current.revision : d.baseRevision,
       ...d.candidate,
     };

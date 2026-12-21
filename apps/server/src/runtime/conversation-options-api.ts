@@ -11,7 +11,7 @@ import {
   isMarkConversationRead,
   validExecutionPreferences,
   validSaveExecutionPreferences,
-  type SaveConversationExecutionPreferences,
+  type SaveExecutionPreferences,
 } from "@cwb/runtime-core";
 import type { RuntimeService } from "./service.js";
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
@@ -166,7 +166,7 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
       return reply.code(202).send(service.submit({ ...request.body, id: request.body.id ?? randomUUID() }));
     },
   );
-  app.post<{ Body: SaveConversationExecutionPreferences }>(
+  app.post<{ Body: SaveExecutionPreferences }>(
     "/conversation-execution-preferences",
     {
       preValidation: async (request, reply) => {

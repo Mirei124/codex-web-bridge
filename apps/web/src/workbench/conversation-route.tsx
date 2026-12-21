@@ -70,6 +70,7 @@ export function PrimaryConversationPane({
     conversation?.id,
     agent?.engine,
     conversation?.executionPreferences,
+    agent?.id,
   );
   const readImage = useCallback(
     (executionId: string, id: string) =>
@@ -153,6 +154,7 @@ export function PrimaryConversationPane({
               <ConversationExecutionOptions
                 active={active}
                 client={optionsClient}
+                agent={agent}
                 conversationId={conversation.id}
                 preparePresentation={() => browserClient.coverPresentation()}
               />

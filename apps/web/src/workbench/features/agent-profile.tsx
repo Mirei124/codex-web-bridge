@@ -31,12 +31,12 @@ function animalImage(avatar: string | undefined) {
   return animal === undefined ? undefined : animalImages[animal];
 }
 
-export function AgentAvatar({ agent }: { agent: Pick<Agent, "name" | "avatar"> }) {
+export function AgentAvatar({ agent, className }: { agent: Pick<Agent, "name" | "avatar">; className?: string }) {
   const avatar = isAgentAvatar(agent.avatar) ? agent.avatar : undefined;
   const animal = animalImage(avatar);
   const image = animal ?? (avatar?.startsWith("data:image/png;") ? avatar : undefined);
   return (
-    <span className="agent-avatar" aria-hidden data-animal={!!animal || undefined}>
+    <span className={`agent-avatar ${className ?? ""}`} aria-hidden data-animal={!!animal || undefined}>
       {image ? <img src={image} alt="" /> : (agent.name ?? "A").slice(0, 1)}
     </span>
   );

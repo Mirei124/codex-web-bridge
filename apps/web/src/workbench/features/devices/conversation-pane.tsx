@@ -111,6 +111,7 @@ export function RemoteConversationPane({
     conversation?.id,
     agent?.engine,
     conversation?.executionPreferences,
+    agent?.id,
   );
   const bridge = useMemo(
     () => ({
@@ -201,6 +202,7 @@ export function RemoteConversationPane({
             source.preparePresentation && (
               <ConversationExecutionOptions
                 client={optionsClient}
+                agent={agent}
                 conversationId={conversation.id}
                 active={active}
                 preparePresentation={source.preparePresentation}

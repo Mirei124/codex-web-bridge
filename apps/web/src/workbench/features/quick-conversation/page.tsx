@@ -12,7 +12,12 @@ import { InputGroupAddon } from "../../components/ui/input-group";
 import { Card, CardContent } from "../../components/ui/card";
 import { MessageNotice } from "../../components/ui/message";
 import { Confirmation, ConfirmationActions, ConfirmationText } from "../../components/ui/confirmation";
-import { ComposerField, ComposerSendButton, MessageComposer } from "../../components/message-composer";
+import {
+  ComposerField,
+  ComposerSendButton,
+  ComposerShortcutHint,
+  MessageComposer,
+} from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/panel";
 import { usePresentationMenu } from "../../components/use-presentation-menu";
@@ -20,8 +25,9 @@ import "../conversation.css";
 import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";
 import { AgentAvatar } from "../agent-profile";
 import { AgentPauseNotice } from "../agent-pause";
+import { useAgentOptions } from "../execution-preferences/agent-options";
+import type { ExecutionPreferencesClient } from "../execution-preferences/client";
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
-import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
 import { useWorkbenchClients } from "../../clients-context";
 import { errorMessage } from "../../client";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
@@ -33,6 +39,7 @@ import { AgentIdentityText, QuickAgentSelector } from "./agent-selector";
 import { QuickConversationClient, type QuickCreated } from "./client";
 export function QuickConversation({
   client,
+  optionsClient,
   draftKey,
   snapshot,
   ready,
@@ -46,6 +53,7 @@ export function QuickConversation({
   executionDeviceLabel = "当前执行设备",
 }: {
   client: QuickConversationClient;
+  optionsClient?: ExecutionPreferencesClient;
   executionDeviceLabel?: string;
   active?: boolean;
   preparePresentation?: () => Promise<() => void>;
@@ -73,6 +81,14 @@ export function QuickConversation({
   const bridge = client.bridge;
   const targetAgent = snapshot?.agents.find(({ id }) => id === draft?.agentId);
   const targetAgentId = targetAgent?.id;
+  const bulk = useAgentOptions(optionsClient, targetAgent);
+  const agentRequest = draft?.agentOptionsRequestId;
+  useEffect(() => {
+    if (!agentRequest || !bulk.draft) return;
+    if (optionsClient?.agentAccepted(agentRequest)) client.finishAgentOptions(draftKey, agentRequest, true);
+    else if (!bulk.draft.pending && !bulk.draft.busy) client.finishAgentOptions(draftKey, agentRequest, false);
+  }, [client, optionsClient, draftKey, agentRequest, bulk.draft]);
+
   useEffect(() => {
     let current = true;
     setBinding(undefined);
@@ -98,7 +114,7 @@ export function QuickConversation({
     configured = binding?.agentId === agent?.id && !!binding?.configurationId;
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
   const archived = agent?.archived === true;
-  const locked = draft.busy || !!draft.pending;
+  const locked = draft.busy || !!draft.pending || bulk.blocked || !!draft.agentOptionsRequestId;
   const directoryReady = !!(draft.cwd ?? draft.defaultCwd).trim();
   const addImages = (files: Iterable<File>) => {
     if (!locked) setImageError(acceptClientImages(files, (images) => client.addFirstImages(draftKey, images)));
@@ -190,7 +206,6 @@ export function QuickConversation({
                 agents={snapshot?.agents ?? []}
                 disabled={locked}
                 active={active}
-                preparePresentation={preparePresentation}
                 onChange={(id) => client.change(draftKey, { agentId: id }, archived)}
               />
             )}
@@ -290,6 +305,7 @@ export function QuickConversation({
         <ComposerField
           id={`${prefix}-message`}
           label="第一条消息"
+          aria-describedby={`${prefix}-hint`}
           required={!draft.images?.length}
           autoFocus
           value={draft.text}
@@ -320,27 +336,46 @@ export function QuickConversation({
                   draft.candidateExecutionPreferences ??
                   draft.initialExecutionPreferences ?? { model: null, reasoningEffort: null }
                 }
-                status={
-                  sameInitialExecutionPreferences(
-                    draft.candidateExecutionPreferences,
-                    draft.initialExecutionPreferences,
-                  )
-                    ? "首发设置已准备；发送时一并创建。"
-                    : "候选尚未应用于首发。"
-                }
+                models={bulk.models}
+                inherited={bulk.effective}
+                status={bulk.status}
                 disabled={locked || !ready}
                 canApply={!locked && ready}
-                error={draft.error}
+                error={bulk.draft?.error || draft.error}
                 preparePresentation={preparePresentation}
+                onOpen={bulk.load}
                 onChange={(patch) => client.changeInitialCandidate(draftKey, patch)}
+                onUseCurrent={() => {
+                  client.resetInitial(draftKey);
+                  if (bulk.key) optionsClient?.useCurrent(bulk.key);
+                }}
+                onApplyAgent={
+                  optionsClient
+                    ? () => {
+                        const candidate = draft.candidateExecutionPreferences ??
+                          draft.initialExecutionPreferences ?? { model: null, reasoningEffort: null };
+                        const requestId = bulk.apply(candidate);
+                        if (requestId) client.markAgentOptions(draftKey, requestId);
+                      }
+                    : undefined
+                }
+                agentApplyDisabled={!bulk.draft?.loaded || bulk.blocked || bulk.draft.status === "conflict"}
                 onApply={() => client.applyInitial(draftKey, agent.engine)}
                 details={
-                  <FieldDescription>
-                    首次发送前可选择 Agent 和工作目录。创建后两者固定，首轮成功回复后自动生成名称。
-                  </FieldDescription>
+                  bulk.draft?.pending && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={bulk.draft.busy || !ready}
+                      onClick={() => void bulk.check()}
+                    >
+                      只读核对 Agent 设置回执
+                    </Button>
+                  )
                 }
               />
             )}
+            <ComposerShortcutHint id={`${prefix}-hint`} />
           </div>
           <div className="conversation-composer-actions">
             <ComposerSendButton
@@ -401,11 +436,16 @@ export function QuickConversation({
 export function ConnectedQuickConversation(
   props: Omit<import("react").ComponentProps<typeof QuickConversation>, "client">,
 ) {
-  const { quickClient, browserClient } = useWorkbenchClients();
+  const { quickClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
   return (
     <QuickConversation
       {...props}
       client={quickClient}
+      optionsClient={
+        quickClient.instanceId
+          ? executionPreferencesSources.get({ kind: "primary", instanceId: quickClient.instanceId, label: "主 Server" })
+          : undefined
+      }
       executionDeviceLabel="主 Server"
       preparePresentation={() => browserClient.coverPresentation()}
     />

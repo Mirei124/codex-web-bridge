@@ -799,6 +799,13 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
           <QuickConversation
             client={quickAdapter.quick}
+            optionsClient={executionPreferencesSources?.get({
+              kind: "remote",
+              hostId: origin.hostId,
+              instanceId: origin.instanceId,
+              primaryInstanceId: origin.primaryInstanceId,
+              label: deviceLabel,
+            })}
             executionDeviceLabel={`远端 · ${deviceLabel}`}
             active={visible}
             preparePresentation={preparePresentation}

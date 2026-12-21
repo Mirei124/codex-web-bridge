@@ -21,7 +21,7 @@ export function remoteExecutionPreferencesInput<
         ? ["conversationId"]
         : kind === "remoteExecutionPreferencesReceipt"
           ? ["requestId"]
-          : ["requestId", "id", "conversationId", "expectedRevision", "model", "reasoningEffort"];
+          : ["requestId", "id", "conversationId", "agentId", "expectedRevision", "model", "reasoningEffort"];
   if (Object.keys(v).some((key) => !["hostId", "instanceId", ...extra].includes(key))) fail();
   engineConfigurationId(v.hostId);
   engineConfigurationId(v.instanceId);

@@ -774,7 +774,7 @@ export function registerRemoteApi(
     [
       "/conversation-execution-preferences",
       "saveExecutionPreferences",
-      ["id", "conversationId", "expectedRevision", "model", "reasoningEffort"],
+      ["id", "conversationId", "agentId", "expectedRevision", "model", "reasoningEffort"],
     ],
     [
       "/conversations/:conversationId/project",

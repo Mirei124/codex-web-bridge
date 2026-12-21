@@ -181,7 +181,7 @@ describe("conversation directory switch", () => {
     expect(screen.getByText(/沿用.*未归项目/)).toBeVisible();
     expect(bridge.startConversation).not.toHaveBeenCalled();
     expect(bridge.changeDirectory).not.toHaveBeenCalled();
-    expect(screen.queryByRole("combobox", { name: "Agent" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Agent" })).not.toBeInTheDocument();
     const path = screen.getByRole("textbox", { name: /工作目录/ });
     expect(path).toHaveValue("/tmp/chosen");
     fireEvent.change(path, { target: { value: "/tmp/manual-fork" } });

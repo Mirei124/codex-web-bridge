@@ -3,8 +3,14 @@ import { Button } from "../../components/ui/button";
 import { IconButton } from "../../components/ui/icon-button";
 import { ComposerFloating } from "../../components/composer-floating";
 import { Input } from "../../components/ui/input";
-import { ExecutionOptionsSelect as Select } from "./select";
-import { Settings } from "lucide-react";
+import { Slider } from "../../components/ui/slider";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
+import { Settings, ChevronDown } from "lucide-react";
 import { validConversationModelId, type ExecutionPreferences } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
 import { FloatingPanelBody } from "../../components/ui/floating-panel";
@@ -15,7 +21,11 @@ export interface ExecutionOptionsPopoverProps {
   active?: boolean;
   engine: string;
   candidate: ExecutionPreferences;
-  status: string;
+  status?: string;
+  models?: readonly string[];
+  inherited?: ExecutionPreferences;
+  onApplyAgent?(): void;
+  agentApplyDisabled?: boolean;
   disabled?: boolean;
   canApply: boolean;
   conflict?: boolean;
@@ -45,7 +55,15 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const composing = useRef(false);
   const [modelError, setModelError] = useState<string>();
-  const apply = (rebase: boolean) => {
+  const efforts = [null, "engine-default", "none", "minimal", "low", "medium", "high", "xhigh"] as const;
+  const effortLabel = (value: string | null) =>
+    value === null
+      ? `继承 Agent${props.inherited?.reasoningEffort ? `（${props.inherited.reasoningEffort}）` : ""}`
+      : value === "engine-default"
+        ? "引擎默认"
+        : value;
+
+  const apply = (rebase: boolean, agent = false) => {
     if (composing.current || !props.canApply || props.disabled) return;
     if (props.candidate.model !== null && !validConversationModelId(props.engine, props.candidate.model)) {
       setModelError("请输入有效的模型 ID。Claude 模型 ID 须符合引擎格式。");
@@ -53,7 +71,8 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
       return;
     }
     setModelError(undefined);
-    props.onApply(rebase);
+    if (agent) props.onApplyAgent?.();
+    else props.onApply(rebase);
   };
   const releaseCover = () => {
     const callback = release.current;
@@ -120,87 +139,97 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
         }}
       >
         <h2 id={`${id}-title`}>模型与推理设置</h2>
-        <FieldDescription role="status">{props.status}</FieldDescription>
-        <Label id={`${id}-model-mode-label`}>模型来源</Label>
-        <Select
-          labelledBy={`${id}-model-mode-label`}
-          value={props.candidate.model === null ? "inherit" : "custom"}
-          disabled={props.disabled}
-
-          onOpenChange={setSelectOpen}
-
-          choices={[
-            { value: "inherit", label: "继承 Agent 模型" },
-            { value: "custom", label: "手动输入模型 ID" },
-          ]}
-          onChange={(value) => {
-            setModelError(undefined);
-            props.onChange({ model: value === "inherit" ? null : "" });
-          }}
-        />
-        {props.candidate.model !== null && (
-          <>
-            <Label htmlFor={`${id}-model`}>模型 ID</Label>
-            <Input
-              id={`${id}-model`}
-              value={props.candidate.model}
-              aria-invalid={!!modelError}
-              aria-describedby={modelError ? `${id}-model-error` : undefined}
-              disabled={props.disabled}
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              onChange={(event) => {
-                setModelError(undefined);
-                props.onChange({ model: event.target.value });
-              }}
-            />
-          </>
-        )}
+        {props.status && <FieldDescription role="status">{props.status}</FieldDescription>}
+        <Label htmlFor={`${id}-model`}>模型</Label>
+        <div className="flex min-w-0 items-center gap-1">
+          <Input
+            id={`${id}-model`}
+            value={props.candidate.model ?? ""}
+            placeholder={props.inherited?.model ? `继承 Agent · ${props.inherited.model}` : "继承 Agent 模型"}
+            aria-invalid={!!modelError}
+            aria-describedby={modelError ? `${id}-model-error` : undefined}
+            disabled={props.disabled}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            onChange={(event) => {
+              setModelError(undefined);
+              props.onChange({ model: event.target.value || null });
+            }}
+          />
+          <DropdownMenu modal={false} onOpenChange={setSelectOpen}>
+            <DropdownMenuTrigger asChild>
+              <IconButton label="选择预设模型" icon={<ChevronDown aria-hidden />} disabled={props.disabled} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-w-[var(--radix-dropdown-menu-content-available-width)]">
+              <DropdownMenuItem
+                onSelect={() => {
+                  setModelError(undefined);
+                  props.onChange({ model: null });
+                }}
+              >
+                <span className="min-w-0 wrap-anywhere" title={props.inherited?.model ?? undefined}>
+                  继承 Agent 模型{props.inherited?.model ? ` · ${props.inherited.model}` : ""}
+                </span>
+              </DropdownMenuItem>
+              {props.models?.map((model) => (
+                <DropdownMenuItem
+                  key={model}
+                  onSelect={() => {
+                    setModelError(undefined);
+                    props.onChange({ model });
+                  }}
+                >
+                  <span className="min-w-0 wrap-anywhere" title={model}>
+                    {model}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         {modelError && (
           <FieldDescription id={`${id}-model-error`} role="alert">
             {modelError}
           </FieldDescription>
         )}
-        <FieldDescription>可手动指定目录外模型；可用性由引擎实际执行验证。</FieldDescription>
         {props.engine === "codex" ? (
-          <>
-            <Label id={`${id}-effort-label`}>推理等级</Label>
-            <Select
-              labelledBy={`${id}-effort-label`}
-              value={props.candidate.reasoningEffort ?? "inherit"}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label>推理等级</Label>
+              <span>{effortLabel(props.candidate.reasoningEffort)}</span>
+            </div>
+            <Slider
+              label="推理等级"
+              valueText={effortLabel(props.candidate.reasoningEffort)}
+              value={[Math.max(0, efforts.indexOf(props.candidate.reasoningEffort as (typeof efforts)[number]))]}
+              min={0}
+              max={efforts.length - 1}
+              step={1}
               disabled={props.disabled}
-
-              onOpenChange={setSelectOpen}
-
-              choices={[
-                { value: "inherit", label: "继承 Agent 推理设置" },
-                { value: "engine-default", label: "引擎默认（启动前解析）" },
-                ...["none", "minimal", "low", "medium", "high", "xhigh"].map((value) => ({ value, label: value })),
-              ]}
-              onChange={(value) => {
-                if (typeof value === "string") props.onChange({ reasoningEffort: value === "inherit" ? null : value });
-              }}
+              onValueChange={([index]) => props.onChange({ reasoningEffort: efforts[index] })}
             />
-            <FieldDescription>此处列出可提交的显式值，不代表当前模型已确认支持。</FieldDescription>
-          </>
-        ) : (
-          <>
-            <FieldDescription>Claude 暂不支持在此选择推理等级。</FieldDescription>
-            {props.candidate.reasoningEffort !== null && (
-              <Button type="button" disabled={props.disabled} onClick={() => props.onChange({ reasoningEffort: null })}>
-                清除推理等级候选
-              </Button>
-            )}
-          </>
-        )}
+          </div>
+        ) : props.candidate.reasoningEffort !== null ? (
+          <Button type="button" disabled={props.disabled} onClick={() => props.onChange({ reasoningEffort: null })}>
+            清除推理等级候选
+          </Button>
+        ) : null}
         {props.details}
         {(props.error || error) && <FieldDescription role="alert">{props.error || error}</FieldDescription>}
         <div className="flex flex-wrap gap-2">
           {props.onUseCurrent && (
-            <Button variant="outline" type="button" disabled={props.disabled} onClick={props.onUseCurrent}>
-              采用当前值
+            <Button
+              variant="outline"
+              type="button"
+              disabled={props.disabled}
+              onClick={() => {
+                setModelError(undefined);
+                props.onUseCurrent?.();
+              }}
+            >
+              重置修改
             </Button>
           )}
           {props.conflict ? (
@@ -214,13 +243,27 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
               重新应用我的选择
             </Button>
           ) : (
-            <Button type="submit" variant="outline" disabled={!props.canApply || props.disabled}>
-              应用于会话
-            </Button>
+            <div className="flex items-center">
+              <Button type="submit" variant="outline" disabled={!props.canApply || props.disabled}>
+                应用于会话
+              </Button>
+              {props.onApplyAgent && (
+                <DropdownMenu modal={false} onOpenChange={setSelectOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton
+                      label="更多应用方式"
+                      icon={<ChevronDown aria-hidden />}
+                      variant="outline"
+                      disabled={!props.canApply || props.disabled || props.agentApplyDisabled}
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => apply(false, true)}>应用于 Agent</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           )}
-          <Button type="button" variant="ghost" onClick={() => close()}>
-            关闭
-          </Button>
         </div>
       </form>
     </FloatingPanelBody>

@@ -21,6 +21,7 @@ export interface Agent {
   readonly name?: string;
   readonly avatar?: string;
   readonly profileRevision?: number;
+  readonly executionPreferences?: import("./execution-preferences.js").ConversationExecutionPreferences;
   readonly manuallyPaused?: boolean;
   readonly archived?: boolean;
 }

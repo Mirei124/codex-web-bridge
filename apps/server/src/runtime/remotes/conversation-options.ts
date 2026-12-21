@@ -96,7 +96,9 @@ export class RemoteConversationOptions {
         if (operation)
           this.context.store.confirmRuntimeIntent(requestId, requestHash(value.intent), {
             id: requestId,
-            conversationId: value.intent.conversationId,
+            ...("agentId" in value.intent
+              ? { agentId: value.intent.agentId }
+              : { conversationId: value.intent.conversationId }),
             revision: value.applied.revision,
             state: "accepted",
           });

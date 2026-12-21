@@ -1,8 +1,8 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-18
+> 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
+> 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
 > 历史记录：[engine-configuration.md](../archive/implementation/engine-configuration.md)
 
@@ -26,7 +26,9 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 
 ## 边界与故障处理
 
-Codex 先使用会话显式指定的推理档位，否则使用连接配置的默认档位。两者都未指定时才解析模型目录。目录外模型需要用户明确选择，阻塞时通过原执行继续，不重新发送消息。
+[首次启动](../../../apps/server/src/runtime/execution-runner.ts)时，模型与推理等级分别按会话、Agent、绑定的引擎配置依次取值。`null` 表示向下一层继承。Codex 显式选择 `engine-default` 会跳过后续设置，和所有层都未设置档位一样，从模型目录解析。Claude 不提交推理等级。已启动的执行及其重试沿用[冻结的选择](../../../apps/server/src/runtime/execution-preferences/effective.ts)。修改[应用范围](conversations.md#模型与推理的应用范围)不修改连接和认证。
+
+Codex 目录外模型需要用户明确选择，阻塞时通过原执行继续，不重新发送消息。
 
 排队固定用户消息，实际启动前解析有效配置和模型。区分未确定的设置与已冻结的执行参数；重试应核对原执行身份。公开状态与凭据分开，避免在渲染器或诊断中回显认证文件。
 

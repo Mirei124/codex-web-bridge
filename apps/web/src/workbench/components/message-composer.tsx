@@ -4,7 +4,7 @@ import { Button } from "./ui/button";
 import { IconButton } from "./ui/icon-button";
 import { Label } from "./ui/label";
 import { cn } from "../lib/utils";
-import { InputGroup, InputGroupTextarea } from "./ui/input-group";
+import { InputGroup, InputGroupTextarea, InputGroupText } from "./ui/input-group";
 
 export function MessageComposer({ children, className, ...props }: ComponentProps<"form">) {
   return (
@@ -80,5 +80,22 @@ export function ComposerSendButton({
       tooltip
       disabled={disabled}
     />
+  );
+}
+
+/** Keep shortcut help in the toolbar and leave room for the actual actions. */
+export function ComposerShortcutHint({
+  id,
+  paths,
+  hasAdditionalActions,
+}: {
+  id: string;
+  paths?: boolean;
+  hasAdditionalActions?: boolean;
+}) {
+  return (
+    <InputGroupText id={id} className={hasAdditionalActions ? "hidden @3xl:inline" : "hidden @2xl:inline"}>
+      Enter 发送，Shift+Enter 换行{paths && "，@ 查找路径"}
+    </InputGroupText>
   );
 }

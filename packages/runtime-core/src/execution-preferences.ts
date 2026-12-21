@@ -12,10 +12,16 @@ export interface SaveConversationExecutionPreferences extends ExecutionPreferenc
   readonly conversationId: string;
   readonly expectedRevision: number;
 }
+export interface SaveAgentExecutionPreferences extends ExecutionPreferences {
+  readonly id: string;
+  readonly agentId: string;
+  readonly expectedRevision: number;
+}
+export type SaveExecutionPreferences = SaveConversationExecutionPreferences | SaveAgentExecutionPreferences;
 /** Immutable historical result, independent of the conversation's current settings. */
 export interface ExecutionPreferencesReceipt {
   readonly state: "accepted";
-  readonly intent: SaveConversationExecutionPreferences;
+  readonly intent: SaveExecutionPreferences;
   readonly applied: ConversationExecutionPreferences;
 }
 export type ExecutionPreferencesReceiptReply = ExecutionPreferencesReceipt | { readonly state: "not_found" };
@@ -43,25 +49,26 @@ export function validExecutionPreferences(value: unknown): value is ExecutionPre
       (typeof value.reasoningEffort === "string" && effortValues.has(value.reasoningEffort)))
   );
 }
-export function validSaveExecutionPreferences(value: unknown): value is SaveConversationExecutionPreferences {
+export function validSaveExecutionPreferences(value: unknown): value is SaveExecutionPreferences {
   if (!record(value) || Object.keys(value).length !== 5) return false;
-  const { id, conversationId, expectedRevision, ...options } = value;
+  const { id, expectedRevision, ...rest } = value;
   const identifier = (id: unknown) => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id);
+  const target = "agentId" in rest ? "agentId" : "conversationId";
+  const { [target]: targetId, ...options } = rest;
   return (
     identifier(id) &&
-    identifier(conversationId) &&
+    identifier(targetId) &&
     Number.isSafeInteger(expectedRevision) &&
     (expectedRevision as number) >= 0 &&
     validExecutionPreferences(options)
   );
 }
-export function sameExecutionPreferencesIntent(
-  a: SaveConversationExecutionPreferences,
-  b: SaveConversationExecutionPreferences,
-) {
+export function sameExecutionPreferencesIntent(a: SaveExecutionPreferences, b: SaveExecutionPreferences) {
   return (
     a.id === b.id &&
-    a.conversationId === b.conversationId &&
+    ("agentId" in a
+      ? "agentId" in b && a.agentId === b.agentId
+      : "conversationId" in b && a.conversationId === b.conversationId) &&
     a.expectedRevision === b.expectedRevision &&
     a.model === b.model &&
     a.reasoningEffort === b.reasoningEffort

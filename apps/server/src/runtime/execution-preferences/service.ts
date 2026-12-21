@@ -10,7 +10,8 @@ import {
   type ExecutionPreferencesReceipt,
   type ExecutionPreferencesReceiptReply,
   type RuntimeEventEnvelope,
-  type SaveConversationExecutionPreferences,
+  type SaveExecutionPreferences,
+  type SaveAgentExecutionPreferences,
 } from "@cwb/runtime-core";
 import { ExecutionPreferencesConflict, type RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -49,9 +50,10 @@ export class ConversationExecutionPreferencesService {
       throw new RuntimeServiceError("设置请求身份无效。", 400);
     return this.options.store.executionPreferences.receipt(id) ?? { state: "not_found" };
   }
-  save(input: SaveConversationExecutionPreferences): ExecutionPreferencesReceipt {
+  save(input: SaveExecutionPreferences): ExecutionPreferencesReceipt {
     this.options.assertWritable();
     if (!validSaveExecutionPreferences(input)) throw new RuntimeServiceError("会话设置请求包含无效或不支持字段。", 400);
+    if ("agentId" in input) return this.saveAgent(input);
     const conversation = this.conversation(input.conversationId);
     const original = this.options.store.executionPreferences.receipt(input.id);
     if (original) {
@@ -76,5 +78,30 @@ export class ConversationExecutionPreferencesService {
       return applied.event;
     });
     return applied.receipt;
+  }
+  private saveAgent(input: SaveAgentExecutionPreferences): ExecutionPreferencesReceipt {
+    const original = this.options.store.executionPreferences.receipt(input.id);
+    if (original) {
+      if (!sameExecutionPreferencesIntent(original.intent, input))
+        throw new RuntimeServiceError("原设置请求身份对应不同内容，请只读核对。", 409);
+      return original;
+    }
+    const agent = this.options.store.agents().find((a) => a.id === input.agentId);
+    if (!agent || agent.archived) throw new RuntimeServiceError("Agent 已不可用。", 409);
+    validateExecutionPreferences(agent.engine, { model: input.model, reasoningEffort: input.reasoningEffort });
+    let result: ReturnType<RuntimeStorage["executionPreferences"]["applyAgent"]>;
+    try {
+      result = this.options.store.executionPreferences.applyAgent(input);
+    } catch (error) {
+      if (error instanceof ExecutionPreferencesConflict) throw new RuntimeServiceError(error.message, 409);
+      return this.options.storageFailure(error);
+    }
+    for (const event of result.events)
+      this.options.publish(() => {
+        if (event.event.type === "conversation.updated" && event.event.conversation.executionPreferences)
+          this.options.project(event.event.conversation.id, event.event.conversation.executionPreferences);
+        return event;
+      });
+    return result.receipt;
   }
 }

@@ -74,6 +74,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
       profile,
       current,
       context.store.conversations().find((value) => value.id === current.conversationId)!,
+      context.store.agents().find((value) => value.id === current.agentId)?.executionPreferences,
     );
     profile = effectiveConfiguration(profile, { ...current, effectivePreferences });
     if (

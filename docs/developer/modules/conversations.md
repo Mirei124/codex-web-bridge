@@ -1,8 +1,8 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-21
+> 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -46,6 +46,8 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 欢迎页的消息框只编辑草稿。完成 Agent 和默认目录设置后，由用户在新会话中主动发送。切换到配置页或从配置页返回都不能提交首条消息。
 
+普通和项目首发的 [Agent 网格](../../../apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)直接列出可用身份，选中仅改变草稿。由现有会话另选目录时，仍按原规则保留身份。已有会话不可通过模型设置更换 Agent、连接或引擎。
+
 首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。已建会话标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
 
 新会话标题右上角的「…」菜单提供「丢弃草稿」。普通切页保留草稿。只有明确丢弃才调用 [QuickConversationClient.close](../../../apps/web/src/workbench/features/quick-conversation/client.ts)，按草稿内容和设置变更判断是否需要确认。选择目录、提交中、回执未明或已收到成功回执时禁止丢弃。首页丢弃后立即准备空稿，项目和另选目录入口按来源返回。已建会话关闭标签的确认流程独立处理。
@@ -55,6 +57,8 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 [改名](../../../apps/web/src/workbench/features/quick-conversation/titles.tsx)按会话保存编辑状态，提交时携带原标题修订号。回执不明时锁定保存和收起，允许重新读取当前会话名称。结束核对保留本地输入，不撤销前次提交，也不自动重发。
 
 欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页允许编辑但不发送。群聊继续使用独立表单。
+
+快捷提示跟随设置入口，按输入区容器宽度隐藏。路径查找只在已有该能力的入口提示。离线或未决执行的阻塞原因仍单独显示。
 
 圆形发送按钮在草稿没有可发送内容时禁用。首发的内容可以是非空白文字或图片，已建会话还接受单独的路径或知识引用。既有设备、目录、配置、回执和执行状态继续限制提交，按钮禁用不能单独用来判断服务是否就绪。重试图片时显示文字。执行中上箭头用于排队，「追加到当前回合」只在引擎支持时出现，停止保留独立入口。
 
@@ -85,6 +89,16 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 [请求卡片](../../../apps/web/src/workbench/features/requests.tsx)按引擎当前支持的决定显示操作，区分 `accept`、`decline` 和 `cancel`。网络目标无法识别、文件申请涉及尚不支持的目录授权时禁止批准。普通提问按问题 ID 返回字符串数组，多选可以保留多个选择，允许自填时把「其他回答」的内容一并发送。[Bash 计划](cron.md)使用单独的提案应答格式。
 
 同一设备的会话、群和活动面板共享[应答状态](../../../apps/web/src/workbench/features/pending/response-guard.ts)。请求键包含执行 ID、尝试编号、原生回合和保留类型的请求 ID，并按来源隔离。发送中、已提交或结果未知时禁止重复发送。明确被拒收后才解除本地拦截。远端还会[复核相应快照](../../../apps/web/src/workbench/features/pending/remote-response.ts)，不向已经变化的目标转交回答。
+
+### 模型与推理的应用范围
+
+[预设模型](../../../apps/web/src/workbench/features/execution-preferences/agent-options.ts)按当前执行设备和引擎过滤，优先列出 Agent 的默认模型与绑定配置的模型，合并其他同引擎配置中的模型 ID 并去重。此列表不代表供应商实时目录，手动输入仍按目标引擎校验。继承时输入框用占位文字显示当前默认值。应用于 Agent 时，保留仍选择继承的字段原有的 Agent 默认值，避免只改推理时清空模型。Codex 滑条包含继承、引擎默认及六个显式档位。Claude 只提交模型。
+
+「重置修改」只撤销编辑。首发的「应用于会话」保存在草稿的 `initialExecutionPreferences` 中，随首条消息创建会话。已有会话则向所属执行服务写入一对设置。选择「应用于 Agent」时直接保存到该 Agent，不必先发送消息。新会话的当前草稿同步改为跟随 Agent，避免首发时重新写回旧选择。其他尚未发送的草稿没有会话身份，已在这些草稿中单独应用的值仍保留。
+
+[设置服务](../../../apps/server/src/runtime/execution-preferences/service.ts)复用 `POST /conversation-execution-preferences`。请求携带 `id`、`expectedRevision`、`model` 和 `reasoningEffort`，目标在 `conversationId` 和 `agentId` 中二选一。修订号属于各自的目标。群成员专用会话跟随 Agent，但仍不接受普通会话单独写入。通过 `GET /conversation-execution-preferences/:id` 读取原请求回执。重用同一请求 ID 必须匹配原目标和内容，不能把历史回执当成当前值。
+
+[存储事务](../../../packages/storage/src/execution-preferences.ts)同时写入 Agent 默认值、清除旗下会话的显式覆盖、更新修订号并保存回执。旧客户端依据更早修订号提交会产生冲突，不能悄悄把旧设置盖回去。后续仍可单独修改一个会话。[执行设置解析](engines.md)只在首次启动前读取这些可变值。
 
 ### 会话启动和运行
 

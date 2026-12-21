@@ -44,6 +44,7 @@ export interface QuickDraft {
   images?: readonly Extract<DraftImage, { kind: "upload" }>[];
   initialExecutionPreferences?: ExecutionPreferences;
   candidateExecutionPreferences?: ExecutionPreferences;
+  agentOptionsRequestId?: string;
   busy: boolean;
   picking: boolean;
   pending?: ConversationStartInput;
@@ -132,6 +133,27 @@ export class QuickConversationClient extends IntentStore<State> {
       } else this.update({ drafts });
     }
   }
+  get instanceId() {
+    return this.instance;
+  }
+  resetInitial(key: string) {
+    const draft = this.state.drafts.get(key);
+    if (!draft || draft.busy || draft.pending || draft.receipt) return;
+    this.put({ ...draft, candidateExecutionPreferences: draft.initialExecutionPreferences, error: undefined });
+  }
+  markAgentOptions(key: string, id: string) {
+    const draft = this.state.drafts.get(key);
+    if (draft && !draft.busy && !draft.pending && !draft.receipt) this.put({ ...draft, agentOptionsRequestId: id });
+  }
+  finishAgentOptions(key: string, id: string, accepted: boolean) {
+    const draft = this.state.drafts.get(key);
+    if (!draft || draft.agentOptionsRequestId !== id) return;
+    this.put({
+      ...draft,
+      agentOptionsRequestId: undefined,
+      ...(accepted ? { initialExecutionPreferences: undefined, candidateExecutionPreferences: undefined } : {}),
+    });
+  }
   changeInitialCandidate(key: string, patch: Partial<ExecutionPreferences>) {
     const d = this.state.drafts.get(key);
     if (!d || d.busy || d.pending || d.receipt) return;
@@ -218,7 +240,8 @@ export class QuickConversationClient extends IntentStore<State> {
 
   close(key: string, confirmDiscard: () => boolean) {
     const draft = this.state.drafts.get(key);
-    if (!draft || draft.busy || draft.pending || draft.picking || draft.receipt) return false;
+    if (!draft || draft.busy || draft.pending || draft.agentOptionsRequestId || draft.picking || draft.receipt)
+      return false;
     if (
       (draft.agentId !== draft.initialAgentId ||
         draft.text.trim() ||
@@ -245,7 +268,10 @@ export class QuickConversationClient extends IntentStore<State> {
     if (!d) return;
     if (
       patch.agentId !== undefined &&
-      (d.busy || d.pending || (d.sourceConversationId && !d.archiveReselection && !reselectArchived))
+      (d.busy ||
+        d.pending ||
+        d.agentOptionsRequestId ||
+        (d.sourceConversationId && !d.archiveReselection && !reselectArchived))
     )
       return;
     this.put({
@@ -624,6 +650,7 @@ export class QuickConversationClient extends IntentStore<State> {
       !this.ready ||
       !d ||
       intentBlocked(d.busy, d.pending, d.receipt) ||
+      !!d.agentOptionsRequestId ||
       d.picking ||
       !(d.cwd ?? d.defaultCwd).trim() ||
       (!d.text.trim() && !d.images?.length) ||

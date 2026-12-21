@@ -1,3 +1,5 @@
+import { assertRemoteSnapshot } from "../devices/source-scope";
+import { inheritedExecutionPreferences } from "@cwb/runtime-core";
 import type { DesktopBridge, DesktopState, RemoteTarget } from "@cwb/desktop-contracts";
 import type { DevicesClient } from "../devices/client";
 import { ExecutionPreferencesRegistry, type ExecutionPreferencesOrigin } from "./client";
@@ -79,11 +81,25 @@ export class ExecutionPreferencesSources {
         };
         return {
           read: (conversationId) =>
-            read(() =>
-              target
+            read(async () => {
+              if (conversationId.startsWith("agent:")) {
+                const agentId = conversationId.slice("agent:".length);
+                const snapshot = target
+                  ? await this.bridge.remoteSnapshot(target).then((result) => {
+                      assertRemoteSnapshot(result, target);
+                      return result.snapshot;
+                    })
+                  : await this.bridge.snapshot();
+                const agent = snapshot.agents.find((value) => value.id === agentId);
+                if (!agent) throw Error("Agent 已不可用。");
+                return agent.executionPreferences ?? inheritedExecutionPreferences();
+              }
+              return target
                 ? this.bridge.remoteConversationExecutionPreferences({ ...target, conversationId })
-                : this.bridge.conversationExecutionPreferences(conversationId),
-            ),
+                : this.bridge.conversationExecutionPreferences(conversationId);
+            }),
+          models: () =>
+            read(() => (target ? this.bridge.remoteEngineConfigurations(target) : this.bridge.engineConfigurations())),
           receipt: (id) =>
             read(() =>
               target

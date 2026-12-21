@@ -44,7 +44,7 @@ it("remote production menu saves only to the captured target and disappears when
           state: "accepted",
           intent: {
             id: input.id,
-            conversationId: input.conversationId,
+            ...("agentId" in input ? { agentId: input.agentId } : { conversationId: input.conversationId }),
             expectedRevision: input.expectedRevision,
             model: input.model,
             reasoningEffort: input.reasoningEffort,
@@ -68,9 +68,7 @@ it("remote production menu saves only to the captured target and disappears when
   };
   const view = render(<RemoteWorkspace {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "模型与推理设置" }));
-  fireEvent.keyDown(await screen.findByLabelText("模型来源"), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("option", { name: "手动输入模型 ID" }));
-  fireEvent.change(screen.getByLabelText("模型 ID"), { target: { value: "remote/custom" } });
+  fireEvent.change(await screen.findByLabelText("模型"), { target: { value: "remote/custom" } });
   fireEvent.click(screen.getByRole("button", { name: "应用于会话" }));
   await waitFor(() => expect(bridge.saveRemoteConversationExecutionPreferences).toHaveBeenCalledOnce());
   expect(bridge.saveRemoteConversationExecutionPreferences.mock.calls[0]![0]).toMatchObject({
@@ -82,6 +80,6 @@ it("remote production menu saves only to the captured target and disappears when
   expect(bridge.saveConversationExecutionPreferences).not.toHaveBeenCalled();
   expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
   view.rerender(<RemoteWorkspace {...props} visible={false} />);
-  expect(screen.queryByLabelText("模型 ID")).toBeNull();
+  expect(screen.queryByLabelText("模型")).toBeNull();
   expect(release).toHaveBeenCalledOnce();
 });

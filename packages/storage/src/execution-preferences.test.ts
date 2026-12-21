@@ -72,13 +72,89 @@ it("persists original receipt and current revision across reopening without crea
   let store = initialize(path);
   try {
     store.executionPreferences.apply(intent);
+    const agent = store.executionPreferences.applyAgent({
+      id: "agent-persist",
+      agentId: "a",
+      expectedRevision: 0,
+      model: "persisted-agent",
+      reasoningEffort: null,
+    }).receipt;
     store.close();
     store = new RuntimeStorage(path);
     expect(store.executionPreferences.receipt(intent.id)?.intent).toEqual(intent);
-    expect(store.conversations()[0].executionPreferences?.revision).toBe(1);
+    expect(store.conversations()[0].executionPreferences?.revision).toBe(2);
+    expect(store.agents()[0].executionPreferences).toEqual(agent.applied);
+    expect(store.executionPreferences.receipt("agent-persist")).toEqual(agent);
     expect(store.executions()).toEqual([]);
   } finally {
     store.close();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+it("atomically applies Agent defaults and resets all owned conversation overrides, preserving old receipts", () => {
+  const store = initialize();
+  try {
+    store.createAgent({ id: "other", engine: "codex" });
+    store.createConversation({ id: "other-chat", agentId: "other", cwd: "/other" });
+    store.createConversation({
+      id: "group-chat",
+      agentId: "a",
+      cwd: "/group",
+      purpose: { kind: "group-member", groupId: "g", memberId: "m" },
+    });
+    const before = store.executionPreferences.apply(intent).receipt;
+    const change = { id: "agent-save", agentId: "a", expectedRevision: 0, model: "new-model", reasoningEffort: "high" };
+    const result = store.executionPreferences.applyAgent(change);
+    expect(result.events).toHaveLength(3);
+    expect(store.agents().find((a) => a.id === "a")?.executionPreferences).toEqual(result.receipt.applied);
+    expect(store.conversations().find((c) => c.id === "c")?.executionPreferences).toEqual({
+      revision: 2,
+      model: null,
+      reasoningEffort: null,
+    });
+    expect(store.conversations().find((c) => c.id === "group-chat")?.executionPreferences).toEqual({
+      revision: 1,
+      model: null,
+      reasoningEffort: null,
+    });
+    expect(store.conversations().find((c) => c.id === "other-chat")?.executionPreferences).toBeUndefined();
+    expect(store.executionPreferences.receipt(intent.id)).toEqual(before);
+    expect(store.executionPreferences.applyAgent(change)).toEqual({ receipt: result.receipt, events: [] });
+    expect(() => store.executionPreferences.apply({ ...intent, id: change.id })).toThrow(/身份/);
+    expect(() => store.executionPreferences.applyAgent({ ...change, id: intent.id })).toThrow(/身份/);
+    expect(() => store.executionPreferences.apply({ ...intent, id: "stale", expectedRevision: 1 })).toThrow(/版本/);
+    expect(() => store.executionPreferences.applyAgent({ ...change, id: "stale-agent" })).toThrow(/版本/);
+    store.updateAgentProfile({ ...store.agents()[0], name: "Renamed" });
+    store.setAgentArchived("a", true);
+    expect(store.agents()[0].executionPreferences).toEqual(result.receipt.applied);
+  } finally {
+    store.close();
+  }
+});
+it("rolls the Agent and all chats back when a later conversation write fails", () => {
+  const store = initialize();
+  try {
+    store.createConversation({ id: "second", agentId: "a", cwd: "/second" });
+    const cursor = store.latestSequence();
+    const update = store.updateConversation.bind(store);
+    vi.spyOn(store, "updateConversation").mockImplementation((conversation) => {
+      if (conversation.id === "second") throw Error("second write failed");
+      return update(conversation);
+    });
+    expect(() =>
+      store.executionPreferences.applyAgent({
+        id: "failed",
+        agentId: "a",
+        expectedRevision: 0,
+        model: "new",
+        reasoningEffort: null,
+      }),
+    ).toThrow("second write failed");
+    expect(store.agents()[0].executionPreferences).toBeUndefined();
+    expect(store.conversations().every((c) => c.executionPreferences === undefined)).toBe(true);
+    expect(store.executionPreferences.receipt("failed")).toBeUndefined();
+    expect(store.eventsAfter(cursor)).toEqual([]);
+  } finally {
+    store.close();
   }
 });
