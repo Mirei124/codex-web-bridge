@@ -2,13 +2,15 @@
 
 > 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+> 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
 > 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
 
 ## 职责与行为
 
 设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。
+
+从群投递进入「到设备处理执行/授权」时，工作区定位到「群成员执行与授权」。从[待处理中心](conversations.md)进入具体请求时，如果当前窗口已聚焦同一来源、同一会话和同一请求的卡片，工作区保留该焦点和滚动位置，避免再跳回面板顶部。
 
 打开远端工作区时，宽窗侧列分行显示名称、业务地址及状态信息，窄窗恢复上下排列。设备列表按名称或地址筛选，可用引擎来自已读取的设备快照。设备表格和计划页共用 `DetailSplit` 及 `DetailPane`，详情可关闭，窄窗按上下排列。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。
 

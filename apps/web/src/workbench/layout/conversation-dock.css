@@ -234,26 +234,6 @@
   font-size: 18px;
 }
 
-.approval-disclosure {
-  border: 1px solid var(--border);
-  background: var(--subtle);
-  border-radius: 8px;
-}
-.approval-disclosure summary {
-  cursor: pointer;
-  padding: 6px 10px;
-  overflow-wrap: anywhere;
-}
-.approval-disclosure summary span + span {
-  margin-inline-start: 8px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.approval-disclosure .command-preview {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .dock-with-rail,
 .dock-popout-with-rail {
   display: flex;

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { Confirmation, ConfirmationTitle, ConfirmationText } from "../../components/ui/confirmation";
 import { Button } from "../../components/ui/button";
 import { usePendingFocus } from "./focus";
 import type { PendingItem } from "./items";
@@ -49,7 +50,7 @@ function TakeoverCard({
 }) {
   const ref = usePendingFocus(item, item.key, active);
   return (
-    <section
+    <Confirmation
       className="request-block"
       ref={ref}
       tabIndex={-1}
@@ -57,10 +58,10 @@ function TakeoverCard({
       data-pending-source={active ? item.source : undefined}
       data-pending-conversation={item.conversationId}
     >
-      <h3>浏览器接管请求</h3>
-      <p>
+      <ConfirmationTitle>浏览器接管请求</ConfirmationTitle>
+      <ConfirmationText>
         {item.device} · {item.agent} · {item.conversation}
-      </p>
+      </ConfirmationText>
       <p>{item.detail}</p>
       {item.offline ? (
         <p>设备离线。等待原浏览器宿主重连后核对。</p>
@@ -71,6 +72,6 @@ function TakeoverCard({
       ) : (
         <p>待接管。请在提供浏览器宿主的同机 Electron 中处理。</p>
       )}
-    </section>
+    </Confirmation>
   );
 }

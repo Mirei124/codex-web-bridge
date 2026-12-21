@@ -16,13 +16,17 @@ export function usePendingFocus(location: PendingLocation | undefined, key: stri
     const target = element.current;
     if (!matches || !focus || !target || applied.current === focus) return;
     applied.current = focus;
-    let disclosure = target.closest("details");
-    while (disclosure) {
-      disclosure.open = true;
-      disclosure = disclosure.parentElement?.closest("details") ?? null;
-    }
-    target.scrollIntoView?.({ block: "nearest" });
-    target.focus({ preventScroll: true });
+    revealPendingCard(target);
   }, [focus, matches]);
   return element;
+}
+
+export function revealPendingCard(target: HTMLElement) {
+  let disclosure = target.closest("details");
+  while (disclosure) {
+    disclosure.open = true;
+    disclosure = disclosure.parentElement?.closest("details") ?? null;
+  }
+  target.scrollIntoView?.({ block: "nearest" });
+  target.focus({ preventScroll: true });
 }

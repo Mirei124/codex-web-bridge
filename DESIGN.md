@@ -22,6 +22,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [消息样板](apps/web/src/workbench/features/messages/exchange.tsx)使用 [Message 和 Bubble](apps/web/src/workbench/components/ui/message.tsx) 区分来往消息。正文和字号预览共用 MessageText 的排版规则。回复用 [MessageMarkdown](apps/web/src/workbench/components/ui/message-markdown.tsx) 组合安全解析器和 [CodeBlock](apps/web/src/workbench/components/ui/code-block.tsx)。工具摘要用 [ToolDisclosure](apps/web/src/workbench/components/ui/tool-disclosure.tsx)，右键操作用 [ContextMenu](apps/web/src/workbench/components/ui/context-menu.tsx)。
 
+[审批与提问](apps/web/src/workbench/features/requests.tsx)用 [Confirmation](apps/web/src/workbench/components/ui/confirmation.tsx) 组合详情与明确的决策按钮。需保留表单内置校验的单选用 [NativeSelect](apps/web/src/workbench/components/ui/native-select.tsx)，多选用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)。[待处理中心](apps/web/src/workbench/features/pending/center.tsx)用 [ItemButton](apps/web/src/workbench/components/ui/item.tsx) 展示可换行的多行条目，整行定位到来源。单行候选仍用 TruncatedButton。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

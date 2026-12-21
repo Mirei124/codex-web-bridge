@@ -225,8 +225,26 @@ it("reads only the selected original group execution and submits public steering
       },
     ],
   };
+  f.workspace.pending = [
+    {
+      executionId: "run-e",
+      conversationId: "group-conv",
+      requestId: "approval",
+      method: "item/commandExecution/requestApproval",
+      state: "pending",
+      attempt: 1,
+      nativeTurnId: "turn",
+      params: { command: "echo group" },
+    },
+  ];
   await f.client.reload("g");
   const row = (await screen.findByText("current")).closest("li")!;
+  fireEvent.click(within(row).getByRole("button", { name: "打开本轮待办" }));
+  const groupAside = screen.getByRole("complementary", { name: "群成员与设置" });
+  const card = groupAside.querySelector<HTMLElement>("[data-slot=confirmation][data-pending-target]")!;
+  await waitFor(() => expect(card).toHaveFocus());
+  expect(within(card).getByRole("button", { name: "允许本次" })).toBeVisible();
+  expect(screen.getByText("本机执行与授权").closest("details")).toHaveAttribute("open");
   expect(within(row).getByText(/待你回答/)).toBeInTheDocument();
   fireEvent.click(within(row).getByRole("button", { name: "查看本轮执行" }));
   await waitFor(() =>

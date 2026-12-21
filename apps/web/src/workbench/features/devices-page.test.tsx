@@ -1,3 +1,5 @@
+import { PendingFocusContext } from "./pending/focus";
+import { requestKey, workerPendingSource } from "./pending/target";
 import { DevicesClient } from "./devices/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -395,6 +397,66 @@ it("opens the requested connected worker in a read-only group execution area wit
   expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target);
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
   expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+});
+it("retains the exact pending Worker group request focus during route updates", async () => {
+  const { bridge, client } = fixture();
+  const request = {
+    executionId: "group-execution",
+    conversationId: "worker",
+    requestId: "approval",
+    method: "item/commandExecution/requestApproval",
+    state: "pending" as const,
+    attempt: 1,
+    nativeTurnId: "turn",
+    params: { command: "echo group" },
+  };
+  bridge.remoteSnapshot.mockResolvedValue({
+    ...target,
+    snapshot: {
+      ...emptySnapshot(),
+      agents: [{ id: "a", engine: "codex", name: "远端助手" }],
+      conversations: [
+        {
+          id: "worker",
+          agentId: "a",
+          cwd: "/remote/work",
+          purpose: { kind: "group-worker", groupId: "group-id", memberId: "worker-member" },
+        },
+      ],
+      pending: [request],
+    },
+  });
+  bridge.remoteAgentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: null });
+  const focus = {
+    source: workerPendingSource("test-runtime", "host", "instance"),
+    conversationId: "worker",
+    key: requestKey(request),
+  };
+  const view = (nonce: number, pending = focus) => (
+    <PendingFocusContext.Provider value={pending}>
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        requested={{ hostId: "host", conversationId: "worker", groupName: "来源群", groupId: "group-id", nonce }}
+        onLocal={() => {}}
+      />
+    </PendingFocusContext.Provider>
+  );
+  const rendered = render(view(1));
+  const area = await screen.findByRole("region", { name: "群成员执行与授权" });
+  const card = area.querySelector<HTMLElement>("[data-slot=confirmation][data-pending-target]")!;
+  await waitFor(() => expect(card).toHaveFocus());
+  rendered.rerender(view(2));
+  await waitFor(() => expect(card).toHaveFocus());
+  const decision = within(card).getByRole("button", { name: "允许本次" });
+  decision.focus();
+  rendered.rerender(view(3));
+  expect(decision).toHaveFocus();
+  // A normal group entry (no matching focus) still scrolls and focuses the activity region.
+  rendered.rerender(view(4, { ...focus, key: "unrelated" }));
+  await waitFor(() => expect(area).toHaveFocus());
+  expect(bridge.respondRemote).not.toHaveBeenCalled();
 });
 it("targets a requested offline device's connection page without automatically starting or authenticating", async () => {
   const { bridge, client } = fixture();

@@ -28,7 +28,8 @@
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)     | 已关闭 | Linux 双端复核通过，用户确认继续       |
 | [UI03 发送和工具按钮](docs/developer/requirements/UI03.md) | 已关闭 | 丢弃草稿已移到标题菜单，双端已复核     |
 | [UI04 输入浮层与附件](docs/developer/requirements/UI04.md) | 已关闭 | 单行候选、附件与跨窗提示已复核         |
-| [UI05 消息阅读与操作](docs/developer/requirements/UI05.md) | 待确认 | 双端已复核，确认后进入 UI06            |
+| [UI05 消息阅读与操作](docs/developer/requirements/UI05.md) | 已关闭 | 双端已复核，用户确认继续               |
+| [UI06 审批与待处理](docs/developer/requirements/UI06.md)   | 待确认 | 双端已复核，确认后进入 UI07            |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

@@ -370,7 +370,6 @@ p {
   width: 272px;
   flex-shrink: 0;
   border-left: 1px solid var(--border);
-  background: var(--subtle);
   display: flex;
   flex-direction: column;
 }
@@ -378,99 +377,12 @@ p {
   padding: 24px 21px 19px;
   border-bottom: 1px solid var(--border);
 }
-.activity-panel h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-.activity-panel > header > span {
-  display: block;
-  margin-top: 4px;
-  font-size: 10px;
-  color: var(--muted-foreground);
-}
+
 .activity-scroll {
   overflow: auto;
   padding: 0 20px 20px;
 }
-.request-block {
-  border-bottom: 1px solid var(--border);
-  padding: 21px 0;
-}
-.activity-panel h3 {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-.request-block > p {
-  font-size: 12px;
-  line-height: 1.75;
-  margin-bottom: 10px;
-  overflow-wrap: anywhere;
-}
-.command-preview {
-  padding: 10px;
-  background: var(--nav);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin-bottom: 13px;
-}
-.approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.approval-actions button {
-  font-size: 11px;
-}
-.execution-panel {
-  padding-top: 23px;
-}
-.execution-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 13px 0;
-  border-top: 1px solid var(--border);
-}
-.execution-item > .status-dot {
-  margin-top: 8px;
-  background: currentColor;
-}
-.execution-item > div {
-  min-width: 0;
-}
-.execution-item p {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.execution-item button {
-  display: block;
-  margin-top: 7px;
-  padding-inline: 9px;
-  height: 28px;
-  font-size: 11px;
-}
-.request-block form .field {
-  gap: 7px;
-  margin-bottom: 13px;
-}
-.request-block label {
-  font-size: 12px;
-  line-height: 1.7;
-}
-.request-block select {
-  width: 100%;
-  min-height: 36px;
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: 5px;
-  padding: 6px 8px;
-  font-size: 12px;
-}
+
 .desktop-required {
   max-width: 500px;
   margin: 20vh auto;
@@ -521,9 +433,6 @@ p {
   .activity-scroll > section {
     flex: 1;
     min-width: 180px;
-  }
-  .request-block {
-    border-bottom: 0;
   }
 }
 @media (max-width: 560px) {
@@ -999,35 +908,6 @@ p {
   padding: 7px 10px;
   background: var(--background);
   color: var(--foreground);
-}
-.question-choices {
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-.question-choices legend {
-  font-weight: 500;
-  margin-bottom: 8px;
-}
-.question-choices label {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin: 9px 0;
-  cursor: pointer;
-}
-.question-choices input {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-top: 4px;
-  accent-color: var(--primary);
-}
-.question-choices small {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: 12px;
 }
 
 .resources-page {

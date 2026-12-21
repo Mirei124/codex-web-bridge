@@ -72,6 +72,20 @@ const openPending = async (count: number) => {
 };
 
 describe("pending work center", () => {
+  it("keeps the default centered dialog, and closing returns focus without responding", async () => {
+    const { bridge } = makeBridge(snapshot());
+    render(<Workbench bridge={bridge} />);
+    const trigger = await screen.findByRole("button", { name: "待处理 3 项" });
+    const center = await openPending(3);
+    const dialog = screen.getByRole("dialog", { name: "待处理" });
+    expect(dialog).toHaveClass("fixed");
+    expect(dialog).not.toHaveClass("pending-center-trigger");
+    expect(center.getByRole("button", { name: /原生审批.*研究助理/ })).toHaveAttribute("data-slot", "item");
+    fireEvent.click(center.getByRole("button", { name: "关闭待处理" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(bridge.respond).not.toHaveBeenCalled();
+  });
+
   it("lists without approving, focuses exact typed requests at their source, and converges when another client responds", async () => {
     const { bridge, emit } = makeBridge(snapshot());
     render(<Workbench bridge={bridge} />);

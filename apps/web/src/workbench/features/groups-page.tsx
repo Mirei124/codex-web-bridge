@@ -5,7 +5,7 @@ import { ManagementLayout, ManagementNavigation } from "../components/management
 import { PanelHeader } from "../components/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, Users } from "lucide-react";
-import { PendingFocusContext } from "./pending/focus";
+import { PendingFocusContext, revealPendingCard } from "./pending/focus";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { type StoredPendingRequest } from "@cwb/runtime-core";
@@ -149,6 +149,7 @@ function GroupsPageView({
     loadedList = useRef<HTMLOListElement | null>(null),
     lastSeen = useRef<Record<string, string | undefined>>({}),
     [newMessages, setNewMessages] = useState(false);
+  const management = useRef<HTMLElement>(null);
   const entryBox = useRef<HTMLTextAreaElement>(null);
   const pathsId = useId();
   const pathPicker = useGroupPathPicker(bridge, instanceId, active && ready ? group?.id : undefined, members);
@@ -204,14 +205,14 @@ function GroupsPageView({
     if (!instanceId || !group) return;
     setManagingGroup(group.id);
     const source = primaryPendingSource(instanceId);
-    requestAnimationFrame(() => {
-      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-pending-target]")).find(
+    const panel = management.current;
+    panel?.ownerDocument.defaultView?.requestAnimationFrame(() => {
+      const card = Array.from(
+        panel.querySelectorAll<HTMLElement>("[data-slot=confirmation][data-pending-target]"),
+      ).find(
         (element) => element.dataset.pendingTarget === requestKey(request) && element.dataset.pendingSource === source,
       );
-      const details = card?.closest("details");
-      if (details) details.open = true;
-      card?.focus({ preventScroll: true });
-      card?.scrollIntoView?.({ block: "nearest" });
+      if (card) revealPendingCard(card);
     });
   };
   useLayoutEffect(() => {
@@ -955,7 +956,12 @@ function GroupsPageView({
                 )}
               </form>
             </section>
-            <aside className="group-management" aria-label="群成员与设置" hidden={managingGroup !== group.id}>
+            <aside
+              ref={management}
+              className="group-management"
+              aria-label="群成员与设置"
+              hidden={managingGroup !== group.id}
+            >
               <details open>
                 <summary>成员与运行状态</summary>
                 <ul>

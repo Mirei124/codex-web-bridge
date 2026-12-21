@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -63,6 +63,16 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 [草稿附件](../../../apps/web/src/workbench/components/ui/attachment.tsx)横向滚动，避免多图把发送操作挤出窄窗。[图片控件](../../../apps/web/src/workbench/features/conversation-images/view.tsx)按原有草稿顺序预览和移动图片，工作区图片只有带可用引用时才能改发路径。历史图片仍按执行记录读取。数量、格式及大小以[会话图片契约](../../../packages/runtime-core/src/conversation-images.ts)为准。
 
 主服务和 Worker 的会话标题区合并显示项目与执行目录，悬停可看完整路径。审批摘要折叠时仍参与前台可见性判断，避免对可见请求重复通知。从待处理列表或通知定位时展开对应审批并聚焦，只有用户选择操作才提交结果。
+
+### 处理审批与提问
+
+[待处理中心](../../../apps/web/src/workbench/features/pending/center.tsx)汇集主服务和已知 Worker 的未解决请求、启动配置冲突及浏览器接管。列表中每一项保留设备、会话、Agent、状态和摘要，点整行回到原位置。列表里的摘要只帮助辨认请求，完整命令和操作对象在原卡片核对。离线设备仍可显示缓存的请求。接管操作只在具备该浏览器控制能力的同机 Electron 提供。
+
+[请求卡片](../../../apps/web/src/workbench/features/requests.tsx)按引擎当前支持的决定显示操作，区分 `accept`、`decline` 和 `cancel`。网络目标无法识别、文件申请涉及尚不支持的目录授权时禁止批准。普通提问按问题 ID 返回字符串数组，多选可以保留多个选择，允许自填时把「其他回答」的内容一并发送。[Bash 计划](cron.md)使用单独的提案应答格式。
+
+同一设备的会话、群和活动面板共享[应答状态](../../../apps/web/src/workbench/features/pending/response-guard.ts)。请求键包含执行 ID、尝试编号、原生回合和保留类型的请求 ID，并按来源隔离。发送中、已提交或结果未知时禁止重复发送。明确被拒收后才解除本地拦截。远端还会[复核相应快照](../../../apps/web/src/workbench/features/pending/remote-response.ts)，不向已经变化的目标转交回答。
+
+### 会话启动和运行
 
 首发目录区分继承默认值与显式输入。手动清空后保留空值并阻止发送，恢复默认后重新使用项目或设备的默认规则。主服务对手输路径先调用 selectPrimarySource 登记并采用规范路径。Worker 在首发前通过 selectRemoteDirectory 核验手输路径，使用当前实例有效的 selectionId 创建会话。目录核验失败时不提交首发。
 

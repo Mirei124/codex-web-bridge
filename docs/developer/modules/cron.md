@@ -1,14 +1,16 @@
 # 计划与定时任务
 
-> 状态：现行 | 最后核对：2026-12-18
+> 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
+> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/web/src/workbench/features/requests.tsx`, `apps/server/src/runtime/cron/proposals.ts`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
 >
 > 历史记录：[cron-runtime.md](../archive/implementation/cron-runtime.md)
 
 ## 职责与行为
 
 内嵌计划表单在所属面板左上角显示直接上级。新建返回列表，编辑返回原计划详情。远端表单不同时展示返回会话的按钮。
+
+Agent 提议的 Bash 计划通过 `cron.bash-proposal` 回到原会话。审批卡显示命令、工作目录和时间、重试、通知等设置。只有显式激活批准或拒绝按钮才提交决定。在拒绝原因里按回车不能批准。请求携带原执行、尝试、原生回合和请求标识，使用 `answers.choice` 发送单个 `approve` 或 `decline`，非空的拒绝原因放在 `answers.reason`。服务端再次核对提案与执行尝试的对应关系。
 
 计划按执行设备的本地时区计算下次触发，可复用已有会话发送消息，也可执行 Bash 并按计划配置通知 Agent。一次性提醒与周期计划共用调度器。服务就绪后恢复调度，积压的触发合并，按每秒一项的门限进入普通队列，避免服务恢复时集中启动。
 

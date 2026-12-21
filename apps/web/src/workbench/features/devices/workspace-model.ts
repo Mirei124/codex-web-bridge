@@ -1,3 +1,5 @@
+import { PendingFocusContext } from "../pending/focus";
+import { workerPendingSource } from "../pending/target";
 import { respondToRemoteRequest } from "../pending/remote-response";
 import { useConfirmedQuickStarts } from "../quick-conversation/confirmed-snapshot";
 import { RemoteResourcesAdapter } from "../resources/remote";
@@ -8,7 +10,7 @@ import type { ExecutionPreferencesSources } from "../execution-preferences/sourc
 import { AgentSetupClient } from "../agent-setup/client";
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection, StoredExecution } from "@cwb/runtime-core";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { errorMessage } from "../../client";
 import { deriveNavigationLists } from "../../navigation/filters";
 import { useNavigationFilters } from "../../navigation/use-filters";
@@ -76,6 +78,7 @@ export function useRemoteWorkspaceModel({
   };
 }) {
   const groupActivity = useRef<HTMLElement>(null);
+  const pendingFocus = useContext(PendingFocusContext);
   const [origin] = useState<RemotePaneOrigin>(() => {
     if (!primaryInstanceId) throw Error("主 Server 来源尚未读取。");
     return Object.freeze({
@@ -97,10 +100,20 @@ export function useRemoteWorkspaceModel({
   const [enginePicking, setEnginePicking] = useState(false);
   const projectNonce = useRef(0);
   useEffect(() => {
-    if (visible && requestedGroup?.conversationId && requestedGroup.groupId) {
-      groupActivity.current?.scrollIntoView?.({ block: "start" });
-      groupActivity.current?.focus({ preventScroll: true });
-    }
+    const area = groupActivity.current;
+    if (!visible || !requestedGroup?.conversationId || !requestedGroup.groupId || !area) return;
+    const focused = area.ownerDocument.activeElement;
+    if (
+      pendingFocus?.source === workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId) &&
+      pendingFocus.conversationId === requestedGroup.conversationId &&
+      focused &&
+      area.contains(focused) &&
+      focused.closest<HTMLElement>("[data-pending-target]")?.dataset.pendingTarget === pendingFocus.key
+    )
+      return;
+    area.scrollIntoView?.({ block: "start" });
+    area.focus({ preventScroll: true });
+    // Route-driven fallback only. A pending focus update alone is handled by usePendingFocus.
   }, [requestedGroup, visible]);
   const { target } = observedWorkspace;
   const directoryChoice = useRef<((value?: RemoteDirectorySelection) => void) | undefined>(undefined);

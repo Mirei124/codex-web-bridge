@@ -118,3 +118,31 @@ transforms. CWB keeps its existing messages, actions, reading position, and
 engine runtime. The existing Attachment component also renders historical
 images and references; the original upload/read and reference operations remain
 unchanged.
+
+## UI06 confirmation and questionnaire presentation (2026-12-21)
+
+The [Radix Confirmation example](https://ui.shadcn.com/docs/ai-elements/radix/confirmation)
+composes Item and explicit Button actions. The local Confirmation uses the same
+bordered-content structure with native details, retaining CWB's request anchors
+and execution response guards. The Radix Nova Questionnaire registry
+(`https://ui.shadcn.com/r/styles/radix-nova/questionnaire.json`,
+source SHA-256 `acab176cf33c468e511765472d9c847fa52eb9165daf37ae84721ae92408f721`)
+was reviewed. Its own answer state and navigation are not imported because CWB
+already handles the engine's actual question IDs, multiple answers, confidential
+inputs and custom answers.
+
+The shared controls adapt the official MIT shadcn/ui New York v4 registry
+sources retrieved 2026-12-21 (source SHA-256):
+
+- [Checkbox](https://ui.shadcn.com/r/styles/new-york-v4/checkbox.json) —
+  `ba0ac64064e2d8fa7299d53e9e84b9a4772fef8dd4cf6170c56d3030a1d69941`
+- [Native Select](https://ui.shadcn.com/r/styles/new-york-v4/native-select.json) —
+  `4bdbce5575dce610fed747df4547a3d494713f4df8d28e09b3ccee62e4d72f93`
+- [Item](https://ui.shadcn.com/r/styles/new-york-v4/item.json) —
+  `9ade8136f010284b7ec0142f52606616dd4b23798012e75a9fc6aac1fb2d792e`
+
+Checkbox uses the exact direct Radix Checkbox package instead of the aggregate
+Radix package. Native Select keeps the platform selection UI and required form
+semantics. The Item adaptation uses its default row layout and a real button
+for a selectable multiline item. Local styling uses shared tokens and avoids
+unused variants. The shadcn/ui MIT license above applies.

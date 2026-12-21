@@ -9,6 +9,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { Badge } from "../../components/ui/badge";
+import { ItemButton, ItemContent, ItemDescription, ItemTitle } from "../../components/ui/item";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../../components/ui/dialog";
 import { Shield } from "lucide-react";
@@ -29,7 +31,10 @@ import { primaryPendingSource, workerPendingSource, type PendingFocus } from "./
 import { BrowserTakeoverContext } from "./takeover-card";
 import "./pending.css";
 
-const PendingCenterContext = createContext<{ count: number; open(): void }>({ count: 0, open() {} });
+const PendingCenterContext = createContext<{ count: number; open(trigger?: HTMLElement): void }>({
+  count: 0,
+  open() {},
+});
 export const usePendingCenter = () => useContext(PendingCenterContext);
 
 export function PendingCenter({
@@ -82,6 +87,7 @@ export function PendingCenter({
   const [prepared, setPrepared] = useState(false);
   const [error, setError] = useState<string>();
   const [choosing, setChoosing] = useState(false);
+  const opener = useRef<HTMLElement>(undefined);
   const activation = useRef<symbol | undefined>(undefined);
   const cover = useRef<(() => void) | undefined>(undefined);
   const selected = useRef<PendingFocus | undefined>(undefined);
@@ -176,27 +182,31 @@ export function PendingCenter({
       clearTimeout(timer);
     };
   }, [devicesClient, primaryId, shell.ready, settings.active]);
-  const open = useCallback(async () => {
-    if (!count.current || activation.current) return;
-    const ticket = Symbol();
-    activation.current = ticket;
-    setError(undefined);
-    try {
-      const release = await browserClient.coverPresentation();
-      if (activation.current !== ticket || !count.current) {
-        if (activation.current === ticket) activation.current = undefined;
-        release();
-        return;
+  const open = useCallback(
+    async (trigger?: HTMLElement) => {
+      if (!count.current || activation.current) return;
+      opener.current = trigger;
+      const ticket = Symbol();
+      activation.current = ticket;
+      setError(undefined);
+      try {
+        const release = await browserClient.coverPresentation();
+        if (activation.current !== ticket || !count.current) {
+          if (activation.current === ticket) activation.current = undefined;
+          release();
+          return;
+        }
+        cover.current = release;
+        setPrepared(true);
+        setVisible(true);
+      } catch (failure) {
+        if (activation.current !== ticket) return;
+        activation.current = undefined;
+        setError(errorMessage(failure, "无法打开待处理，请重试。"));
       }
-      cover.current = release;
-      setPrepared(true);
-      setVisible(true);
-    } catch (failure) {
-      if (activation.current !== ticket) return;
-      activation.current = undefined;
-      setError(errorMessage(failure, "无法打开待处理，请重试。"));
-    }
-  }, [browserClient]);
+    },
+    [browserClient],
+  );
   useEffect(() => {
     if (!items.length) setVisible(false);
   }, [items.length]);
@@ -249,7 +259,7 @@ export function PendingCenter({
               }}
             >
               <DialogContent
-                className="pending-center-trigger max-w-[560px]"
+                closeLabel="关闭待处理"
                 aria-describedby={undefined}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault();
@@ -260,29 +270,30 @@ export function PendingCenter({
                   if (selected.current) {
                     setFocus({ ...selected.current });
                     selected.current = undefined;
+                  } else if (opener.current?.isConnected) {
+                    opener.current.focus({ preventScroll: true });
                   }
+                  opener.current = undefined;
                 }}
               >
                 <DialogTitle>待处理</DialogTitle>
                 {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
-                <ul className="pending-center-items">
+                <ul className="min-h-0 max-h-[55vh] overflow-auto overscroll-contain">
                   {items.map((item) => (
                     <li key={JSON.stringify([item.source, item.key])}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-
-                        disabled={choosing}
-                        onClick={() => void choose(item)}
-                      >
-                        <strong>
-                          {item.title} · {item.agent}
-                        </strong>
-                        <span>
-                          {item.device} · {item.conversation} · {item.offline ? "离线 · 待核对" : item.state}
-                        </span>
-                        <small>{item.detail.length > 100 ? `${item.detail.slice(0, 100)}…` : item.detail}</small>
-                      </Button>
+                      <ItemButton disabled={choosing} onClick={() => void choose(item)}>
+                        <ItemContent>
+                          <ItemTitle>
+                            {item.title} · {item.agent}
+                          </ItemTitle>
+                          <ItemDescription>
+                            {item.device} · {item.conversation} · {item.offline ? "离线 · 待核对" : item.state}
+                          </ItemDescription>
+                          <ItemDescription>
+                            {item.detail.length > 100 ? `${item.detail.slice(0, 100)}…` : item.detail}
+                          </ItemDescription>
+                        </ItemContent>
+                      </ItemButton>
                     </li>
                   ))}
                 </ul>
@@ -304,11 +315,11 @@ export function PendingCenterButton() {
 
       aria-label={`待处理 ${count} 项`}
       title="待处理"
-      onClick={open}
+      onClick={(event) => open(event.currentTarget)}
     >
       <Shield aria-hidden />
       <span>待处理</span>
-      <span className="pending-center-count">{count}</span>
+      <Badge variant="secondary">{count}</Badge>
     </Button>
   ) : null;
 }

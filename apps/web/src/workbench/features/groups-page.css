@@ -162,25 +162,12 @@
   padding-block: 0 15px;
   margin-block-end: 15px;
 }
-.group-management summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding-block: 6px;
-}
+
 .group-management li {
   padding-block: 10px;
   overflow-wrap: anywhere;
 }
-.group-management h3 {
-  font-size: 13px;
-  margin-block: 12px 8px;
-}
-.group-management p {
-  font-size: 12px;
-  line-height: 1.6;
-  margin-block: 8px;
-  overflow-wrap: anywhere;
-}
+
 .group-settings-section select,
 .group-create select {
   display: block;

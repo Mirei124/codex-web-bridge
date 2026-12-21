@@ -35,7 +35,7 @@ interface BrowserPageProps {
   nativeControl: boolean;
   onSource: (conversationId: string) => void;
   onSelectAgent?: (agentId: string) => void;
-  onPending?: () => void;
+  onPending?: (trigger?: HTMLElement) => void;
 }
 const takeoverAccessLabels = {
   ready: "待接管。",
@@ -513,7 +513,7 @@ function NativeBrowserPage({
             回原任务
           </Button>
           {onPending && (
-            <Button type="button" size="sm" variant="ghost" onClick={onPending}>
+            <Button type="button" size="sm" variant="ghost" onClick={(event) => onPending(event.currentTarget)}>
               查看待处理
             </Button>
           )}
@@ -801,7 +801,7 @@ function ReadonlyBrowserPage({
               回原任务
             </Button>
             {onPending && (
-              <Button type="button" size="sm" variant="ghost" onClick={onPending}>
+              <Button type="button" size="sm" variant="ghost" onClick={(event) => onPending(event.currentTarget)}>
                 查看待处理
               </Button>
             )}
