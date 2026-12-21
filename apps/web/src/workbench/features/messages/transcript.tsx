@@ -30,7 +30,6 @@ export function ConversationTranscript({
   agent,
   shown,
   label,
-  tabId,
   executions,
   traceItems,
   steering,
@@ -49,7 +48,6 @@ export function ConversationTranscript({
   agent?: Agent;
   shown: boolean;
   label: string;
-  tabId?: string;
   executions: readonly StoredExecution[];
   traceItems?: readonly { item: RuntimeTraceItem }[];
   steering: readonly StoredSteering[];
@@ -151,7 +149,7 @@ export function ConversationTranscript({
 
   if (!shown) return null;
   return (
-    <div className="conversation-message-panel relative" role={tabId ? "tabpanel" : undefined} aria-labelledby={tabId}>
+    <div className="conversation-message-panel relative">
       <div
         className={`message-scroll conversation-transcript [overflow-anchor:none] ${executions.length && !following ? "scroll-pb-11" : ""}`}
         role="region"

@@ -149,7 +149,7 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   expect(betaAvatar).toBeTruthy();
   fireEvent.click(beta);
   expect(await screen.findByRole("heading", { name: "Beta session", level: 1 })).toBeInTheDocument();
-  expect(document.querySelector(".conversation-empty .agent-avatar img")).toHaveAttribute(
+  expect(document.querySelector("[data-slot=empty] .agent-avatar img")).toHaveAttribute(
     "src",
     betaAvatar!.getAttribute("src"),
   );

@@ -1,4 +1,4 @@
-import { colorClasses } from "./components/ui/color-classes";
+import { Confirmation, ConfirmationText, ConfirmationActions } from "./components/ui/confirmation";
 import type { ReadPinnedKnowledge } from "./features/knowledge/pinned-picker";
 import { sourceImageControls } from "./features/conversation-images/source";
 import { searchPathReferences } from "./features/path-references/paths";
@@ -91,23 +91,25 @@ export function PrimaryConversationPane({
     <div className="source-conversation-pane">
       <AgentPauseNotice agent={agent} onConfigure={(agentId) => navigate({ kind: "agent-configuration", agentId })} />
       {!agentEngine?.available && (
-        <div className={`connection-banner ${colorClasses.muted}`} role="status">
+        <Confirmation role="status">
           {engineName(agent.engine)} 当前未安装或不可用。配置和文档仍可编辑，发送与原生操作暂不可用。
-        </div>
+        </Confirmation>
       )}
       {!agentBinding?.configurationId && (
-        <div className={`connection-banner ${colorClasses.muted}`} role="status">
+        <Confirmation role="status">
           {agentBinding ? "此 Agent 还未选择连接配置，暂时不能发送消息。" : "正在核对 Agent 的连接配置。"}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
+          <ConfirmationActions>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
 
-            onClick={() => selectedAgent && navigate({ kind: "agent-configuration", agentId: selectedAgent })}
-          >
-            配置 Agent
-          </Button>
-        </div>
+              onClick={() => selectedAgent && navigate({ kind: "agent-configuration", agentId: selectedAgent })}
+            >
+              配置 Agent
+            </Button>
+          </ConfirmationActions>
+        </Confirmation>
       )}
       <div className="conversation-pane-content">
         <ConversationView
@@ -211,6 +213,8 @@ export function PrimaryConversationPane({
             >
               {(projectItems) => (
                 <RenameConversation
+                  active={active}
+                  preparePresentation={() => browserClient.coverPresentation()}
                   conversation={conversation}
                   ready={ready}
                   menuItems={

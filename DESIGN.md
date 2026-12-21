@@ -26,6 +26,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [轨迹样板](apps/web/src/workbench/features/traces/waterfall.tsx)用[共享 Trace 组件](apps/web/src/workbench/components/ui/trace.tsx)排列事件和整轮详情。时间图用 TimelineMarker 区分时点、时长和观察窗口。顺序标记和列表行沿用 Button 的 `ghost` 选中态。长命令、参数和结果通过 TraceTextBlock 显示原文。
 
+[切换同一视图的内容](apps/web/src/workbench/features/conversation.tsx)用 [Tabs](apps/web/src/workbench/components/ui/tabs.tsx)，更多操作放在标签组外。选择框含头像时用 [SelectTrigger](apps/web/src/workbench/components/ui/select.tsx) 的 `size="content"`，长名称按[首发选择器](apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)单行省略。纯文字选择框沿用默认规格。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

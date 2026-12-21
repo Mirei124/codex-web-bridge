@@ -218,9 +218,9 @@ it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into 
   expect(round().getBoundingClientRect().top).toBe(-6);
   expect(betaRegion.scrollTop).toBe(betaBefore);
 
-  fireEvent.click(alphaView.getByRole("tab", { name: "轨迹" }));
+  fireEvent.mouseDown(alphaView.getByRole("tab", { name: "轨迹" }), { button: 0, ctrlKey: false });
   expect(screen.queryByRole("region", { name: "会话消息 · Alpha · a" })).not.toBeInTheDocument();
-  fireEvent.click(alphaView.getByRole("tab", { name: "对话" }));
+  fireEvent.mouseDown(alphaView.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   expect(round().getBoundingClientRect().top).toBe(-6);
 
   act(() =>

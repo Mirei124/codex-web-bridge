@@ -91,19 +91,6 @@
 .navigation-row-description .conversation-status-labels {
   flex-shrink: 0;
 }
-.welcome .welcome-shortcuts button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-}
-.welcome .welcome-shortcuts button > svg {
-  font-size: 16px;
-}
-.welcome-symbol {
-  font-size: 40px;
-}
 
 .unassigned-project-group {
   min-width: 0;

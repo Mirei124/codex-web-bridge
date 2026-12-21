@@ -77,6 +77,16 @@ export function ConfirmationCode({ className, ...props }: ComponentProps<"pre">)
   );
 }
 
+export function StatusPreview({ className, ...props }: ComponentProps<"pre">) {
+  return (
+    <ConfirmationCode
+      className={cn("max-h-[var(--status-preview-max-height)] overflow-auto", className)}
+      tabIndex={0}
+      {...props}
+    />
+  );
+}
+
 export function ConfirmationActions({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex flex-wrap items-center gap-2", className)} {...props} />;
 }

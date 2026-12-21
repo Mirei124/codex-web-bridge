@@ -697,3 +697,25 @@ it("waits for the browser cover before showing the discard menu and releases it 
   expect(release).toHaveBeenCalledOnce();
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });
+
+it("waits for a title-menu native cover and releases it when the owning conversation leaves", async () => {
+  const { bridge } = setup();
+  const client = new ConversationTitlesClient(bridge);
+  const covered = deferred<() => void>();
+  const release = vi.fn();
+  const props = {
+    client,
+    conversation: { id: "c", agentId: "a", cwd: "/workspace", title: "原会话" },
+    ready: true,
+    menuItems: <span>其他操作</span>,
+    preparePresentation: () => covered.promise,
+  };
+  const view = render(<RenameConversation {...props} active />);
+  fireEvent.keyDown(screen.getByRole("button", { name: "会话更多操作" }), { key: "Enter" });
+  expect(screen.queryByRole("menuitem", { name: "修改名称" })).not.toBeInTheDocument();
+  view.rerender(<RenameConversation {...props} active={false} />);
+  await act(async () => covered.resolve(release));
+  expect(release).toHaveBeenCalledExactlyOnceWith();
+  expect(screen.queryByRole("menuitem", { name: "修改名称" })).not.toBeInTheDocument();
+  expect(bridge.renameConversation).not.toHaveBeenCalled();
+});

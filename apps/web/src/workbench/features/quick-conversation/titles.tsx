@@ -8,6 +8,9 @@ import {
 } from "../../components/ui/dropdown-menu";
 import { useWorkbenchClients } from "../../clients-context";
 import { WorkbenchIcon } from "../../components/workbench-icon";
+import { usePresentationMenu } from "../../components/use-presentation-menu";
+import { FieldDescription } from "../../components/ui/field-description";
+import { MessageNotice } from "../../components/ui/message";
 import { useId, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Conversation, ConversationTitleInput } from "@cwb/runtime-core";
@@ -143,28 +146,40 @@ export function RenameConversation({
   conversation,
   ready,
   menuItems,
+  active = true,
+  preparePresentation,
 }: {
   client: ConversationTitlesClient;
   conversation: Conversation;
   ready: boolean;
   menuItems?: ReactNode;
+  active?: boolean;
+  preparePresentation?: () => Promise<() => void>;
 }) {
   const drafts = useSyncExternalStore(client.subscribe, client.getState),
     d = drafts.get(conversation.id),
     prefix = useId();
+  const menu = usePresentationMenu({
+    preparePresentation,
+    active: active && !d && !!menuItems,
+    failureMessage: "无法打开会话菜单，请重试。",
+  });
   if (!d && menuItems)
     return (
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <IconButton label="会话更多操作" icon={<Ellipsis />} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem disabled={!ready} onSelect={() => client.open(conversation)}>
-            修改名称
-          </DropdownMenuItem>
-          {menuItems}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <>
+        <DropdownMenu modal={false} open={menu.open} onOpenChange={(open) => void menu.changeOpen(open)}>
+          <DropdownMenuTrigger asChild>
+            <IconButton label="会话更多操作" icon={<Ellipsis />} disabled={menu.opening} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={!ready} onSelect={() => client.open(conversation)}>
+              修改名称
+            </DropdownMenuItem>
+            {menuItems}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {menu.error && <MessageNotice role="alert">{menu.error}</MessageNotice>}
+      </>
     );
   if (!d)
     return (
@@ -183,8 +198,12 @@ export function RenameConversation({
     );
   return (
     <form
-      className="conversation-title-form"
+      className="flex w-full min-w-0 flex-col gap-2"
       aria-label="修改会话名称"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229))
+          event.preventDefault();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (ready) void client.save(conversation.id);
@@ -201,18 +220,14 @@ export function RenameConversation({
         readOnly={d.unknown}
         onChange={(event) => client.change(conversation.id, event.target.value)}
       />
-      {d.error && (
-        <p className="form-error" role="alert">
-          {d.error}
-        </p>
-      )}
-      {d.unknown && <p>原改名待核对：{d.pending?.title}。保存已锁定，不会自动重发。</p>}
+      {d.error && <MessageNotice role="alert">{d.error}</MessageNotice>}
+      {d.unknown && <FieldDescription>原改名待核对：{d.pending?.title}。保存已锁定，不会自动重发。</FieldDescription>}
       {d.latest && (
-        <p>
+        <FieldDescription>
           最近读取：{d.latest.title ?? "未命名"}（修订{d.latest.titleRevision ?? 0}）
-        </p>
+        </FieldDescription>
       )}
-      <div className="form-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={!ready || d.busy || d.unknown}>
           保存名称
         </Button>

@@ -1,13 +1,7 @@
 .conversation-view {
   container-type: inline-size;
 }
-.conversation-view > .panel-header {
-  padding: 10px 13px;
-}
-.conversation-header .panel-heading h1,
-.conversation-header .panel-heading h2 {
-  font-size: 17px;
-}
+
 .conversation-header-actions {
   display: flex;
   align-items: center;
@@ -70,8 +64,6 @@
   width: min(calc(100% - 24px), var(--conversation-reading-width));
   margin-inline: auto;
   padding: 4px 7px;
-  color: var(--muted-foreground);
-  font-size: 12px;
 }
 .conversation-running,
 .conversation-queue li {
@@ -79,9 +71,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.conversation-queue summary {
-  cursor: pointer;
 }
 .conversation-queue ul {
   max-height: min(100px, 20vh);
@@ -108,20 +97,8 @@
   width: min(100%, 540px);
   margin: auto;
 }
-.conversation-empty {
-  color: var(--muted-foreground);
-  text-align: center;
-}
 
 .quick-conversation .conversation-transcript {
   display: flex;
   align-items: safe center;
-}
-
-.conversation-empty .agent-avatar {
-  height: 42px;
-  width: 42px;
-  background: var(--nav);
-  border-radius: 12px;
-  margin-bottom: 22px;
 }

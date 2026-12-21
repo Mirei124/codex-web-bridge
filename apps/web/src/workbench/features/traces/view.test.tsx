@@ -88,10 +88,16 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   fireEvent.change(draft, { target: { value: "切换轨迹保留的草稿" } });
   expect(screen.getByText("1 项工具操作")).toBeVisible();
   const messages = screen.getByRole("tab", { name: "对话" });
+  expect(messages).toHaveAttribute("aria-controls", screen.getByRole("tabpanel", { name: "对话" }).id);
+  expect(screen.getByRole("tabpanel", { name: "对话" })).toHaveAttribute("aria-labelledby", messages.id);
+  const inactiveTrace = screen.getByRole("tab", { name: "轨迹" });
+  expect(inactiveTrace.ownerDocument.getElementById(inactiveTrace.getAttribute("aria-controls")!)).not.toBeVisible();
   messages.focus();
   fireEvent.keyDown(messages, { key: "ArrowRight" });
-  expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("tab", { name: "轨迹" })).toHaveFocus());
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
+  const tracesTab = screen.getByRole("tab", { name: "轨迹" });
+  expect(tracesTab).toHaveAttribute("aria-controls", screen.getByRole("tabpanel", { name: "轨迹" }).id);
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
   expect(draft).not.toBeVisible();
   const waterfall = within(screen.getByRole("region", { name: "公开事件时间线" }));
@@ -115,7 +121,7 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByText(/已记录观察区间（非主回合总耗时）/)).toBeInTheDocument();
   expect(screen.getByText("主回合计时见本轮引擎信息")).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
-  expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus());
   expect(draft).toBeVisible();
   expect(draft).toHaveValue("切换轨迹保留的草稿");
 });
@@ -141,7 +147,7 @@ it("names the original pending message, navigation archive, and expanded trace s
   const summary = await screen.findByText(/消息提交记录 · 1/);
   fireEvent.click(summary);
   const archive = await screen.findByRole("region", { name: /消息提交记录 · 原消息待核对/ });
-  fireEvent.click(screen.getByRole("tab", { name: "轨迹" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "轨迹" }), { button: 0, ctrlKey: false });
   const trace = await screen.findByRole("region", { name: "调用轨迹 · 轨迹会话 · c" });
   fireEvent.click(screen.getByRole("button", { name: "第 1 轮 用户输入" }));
   expect(trace).toHaveTextContent("公开推理内容");
@@ -185,7 +191,7 @@ it("quotes original text into the existing draft without sending and reports cli
   fireEvent.click(await screen.findByRole("menuitem", { name: "定位到轨迹" }));
   expect(screen.getByRole("button", { name: "第 1 轮 助手回复" })).toHaveAttribute("aria-pressed", "true");
   expect(within(screen.getByRole("complementary", { name: "本轮调用详情" })).getByText("助手原文")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "对话" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
 });
 it("supports an explicit HTTP copy fallback and keeps focus, with clear failure when the fallback is unavailable", async () => {
@@ -232,7 +238,7 @@ it("worker conversation entry reads only the captured worker trace source and ne
       expect.objectContaining({ hostId: "host", instanceId: "worker", conversationId: "c" }),
     ),
   );
-  fireEvent.click(screen.getByRole("tab", { name: "轨迹" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "轨迹" }), { button: 0, ctrlKey: false });
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
   expect(bridge.conversationTraces).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { colorClasses } from "../../components/ui/color-classes";
+import { Confirmation, ConfirmationText } from "../../components/ui/confirmation";
 import type { ReadPinnedKnowledge } from "../knowledge/pinned-picker";
 import { sourceImageControls } from "../conversation-images/source";
 import { searchPathReferences } from "../path-references/paths";
@@ -134,16 +134,12 @@ export function RemoteConversationPane({
   return (
     <div className="source-conversation-pane">
       <AgentPauseNotice agent={agent} onConfigure={source.configure} />
-      <p className="remote-pane-source" title={`执行实例 ${origin.instanceId}`}>
-        {source.label}
-      </p>
-      {!availability.ready && (
-        <p role="status" className={`connection-banner ${colorClasses.muted}`}>
-          原执行设备未连接；保留此前记录，不重发消息。
-        </p>
-      )}
+      <div className="px-3 py-1">
+        <ConfirmationText title={`执行实例 ${origin.instanceId}`}>{source.label}</ConfirmationText>
+      </div>
+      {!availability.ready && <Confirmation role="status">原执行设备未连接；保留此前记录，不重发消息。</Confirmation>}
       {(!bound || !bindingRead) && (
-        <div role="status" className={`connection-banner ${colorClasses.muted}`}>
+        <Confirmation role="status">
           {bindingError ?? (!bindingRead ? "正在核对当前Agent的配置绑定。" : "此Agent尚未选择连接配置。")}
           <Button
             type="button"
@@ -154,13 +150,9 @@ export function RemoteConversationPane({
           >
             配置 Agent
           </Button>
-        </div>
+        </Confirmation>
       )}
-      {!engine?.available && (
-        <p role="status" className={`connection-banner ${colorClasses.muted}`}>
-          此执行设备上的引擎未安装或不可用。
-        </p>
-      )}
+      {!engine?.available && <Confirmation role="status">此执行设备上的引擎未安装或不可用。</Confirmation>}
       <div className="conversation-pane-content">
         <ConversationView
           preparePresentation={source.preparePresentation}
@@ -292,6 +284,8 @@ export function RemoteConversationPane({
             >
               {(projectItems) => (
                 <RenameConversation
+                  active={active}
+                  preparePresentation={source.preparePresentation}
                   client={adapter.titles}
                   conversation={conversation}
                   ready={active && availability.writable}

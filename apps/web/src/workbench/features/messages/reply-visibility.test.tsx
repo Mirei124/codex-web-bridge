@@ -50,7 +50,6 @@ it("waits for visibility, focus, and the end of the newest complete reply after 
       active={active}
       shown
       label="会话消息"
-      tabId="fixture"
       executions={executions}
       steering={[]}
       quote={() => {}}
@@ -96,7 +95,6 @@ it("reattaches the observation when loading the latest reply from outside the in
       active
       shown
       label="会话消息"
-      tabId="fixture"
       executions={executions}
       steering={[]}
       quote={() => {}}

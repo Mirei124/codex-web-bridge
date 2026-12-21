@@ -9,7 +9,9 @@ import {
 import { FieldDescription } from "../../components/ui/field-description";
 import { AttachmentShelf } from "../../components/ui/attachment";
 import { InputGroupAddon } from "../../components/ui/input-group";
-import { colorClasses } from "../../components/ui/color-classes";
+import { Card, CardContent } from "../../components/ui/card";
+import { MessageNotice } from "../../components/ui/message";
+import { Confirmation, ConfirmationActions, ConfirmationText } from "../../components/ui/confirmation";
 import { ComposerField, ComposerSendButton, MessageComposer } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/panel";
@@ -17,7 +19,6 @@ import { usePresentationMenu } from "../../components/use-presentation-menu";
 import "../conversation.css";
 import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";
 import { AgentAvatar } from "../agent-profile";
-import { engineName } from "../engine-label";
 import { AgentPauseNotice } from "../agent-pause";
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
 import { sameInitialExecutionPreferences } from "@cwb/runtime-core";
@@ -28,7 +29,7 @@ import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { QuickDirectoryControl } from "./directory-control";
-import { QuickAgentSelector } from "./agent-selector";
+import { AgentIdentityText, QuickAgentSelector } from "./agent-selector";
 import { QuickConversationClient, type QuickCreated } from "./client";
 export function QuickConversation({
   client,
@@ -137,134 +138,133 @@ export function QuickConversation({
       </PanelHeader>
       {discardMenu.error && <p role="alert">{discardMenu.error}</p>}
       <ConversationTranscript active={active} agent={agent} shown label="聊天记录" executions={[]} steering={[]}>
-        <div className="quick-conversation-settings">
-          {draft.sourceConversationId && (
-            <p>
-              沿用原会话项目 · {project?.name ?? (draft.projectId || "未归项目")}
-              {project?.archived ? " · 已归档" : ""}
-            </p>
-          )}
-          {!draft.sourceConversationId && project?.archived && <p>{project.name} · 已归档</p>}
-          {bindingError && (
-            <div role="alert" className="form-error">
-              {bindingError}
-              <Button
-                type="button"
-                variant="outline"
+        <Card className="w-full">
+          <CardContent className="flex flex-col gap-3">
+            {draft.sourceConversationId && (
+              <p>
+                沿用原会话项目 · {project?.name ?? (draft.projectId || "未归项目")}
+                {project?.archived ? " · 已归档" : ""}
+              </p>
+            )}
+            {!draft.sourceConversationId && project?.archived && <p>{project.name} · 已归档</p>}
+            {bindingError && (
+              <Confirmation>
+                <MessageNotice role="alert">{bindingError}</MessageNotice>
+                <Button
+                  type="button"
+                  variant="outline"
 
-                disabled={!ready}
-                onClick={() => setBindingRead((value) => value + 1)}
-              >
-                重新核对 Agent 配置
-              </Button>
-            </div>
-          )}
-          <QuickDirectoryControl
-            path={draft.cwd ?? draft.defaultCwd}
-            deviceLabel={executionDeviceLabel}
-            disabled={!ready || locked}
-            picking={draft.picking}
-            change={(cwd) => client.changeDirectory(draftKey, cwd)}
-            choose={() => {
-              void client.chooseDirectory(draftKey);
-            }}
-            useDefaults={
-              draft.sourceConversationId
-                ? undefined
-                : draft.projectId
-                  ? draft.cwd !== undefined
-                    ? () => client.restoreProjectDirectory(draftKey)
-                    : undefined
-                  : () => {
-                      void client.reloadDefaults(draftKey, onReloadDefaults);
-                    }
-            }
-          />
-          {!directoryReady && (
-            <p role="status" className="field-hint">
-              请输入工作目录后再发送。
-            </p>
-          )}
-          {(!draft.sourceConversationId || archived || draft.archiveReselection) && (
-            <QuickAgentSelector
-              id={`${prefix}-agent`}
-              value={draft.agentId}
-              agents={snapshot?.agents ?? []}
-              disabled={locked}
-              active={active}
-              preparePresentation={preparePresentation}
-              onChange={(id) => client.change(draftKey, { agentId: id }, archived)}
+                  disabled={!ready}
+                  onClick={() => setBindingRead((value) => value + 1)}
+                >
+                  重新核对 Agent 配置
+                </Button>
+              </Confirmation>
+            )}
+            <QuickDirectoryControl
+              path={draft.cwd ?? draft.defaultCwd}
+              deviceLabel={executionDeviceLabel}
+              disabled={!ready || locked}
+              picking={draft.picking}
+              change={(cwd) => client.changeDirectory(draftKey, cwd)}
+              choose={() => {
+                void client.chooseDirectory(draftKey);
+              }}
+              useDefaults={
+                draft.sourceConversationId
+                  ? undefined
+                  : draft.projectId
+                    ? draft.cwd !== undefined
+                      ? () => client.restoreProjectDirectory(draftKey)
+                      : undefined
+                    : () => {
+                        void client.reloadDefaults(draftKey, onReloadDefaults);
+                      }
+              }
             />
-          )}
-          {draft.sourceConversationId && !archived && !draft.archiveReselection && (
-            <div className="quick-agent-field">
-              <span className="quick-directory-label">Agent（沿用原会话）</span>
-              <div className="quick-agent-row">
-                <AgentAvatar agent={agent ?? { name: draft.agentId }} />
-                <span>
-                  {agent?.name ?? draft.agentId}
-                  {agent && ` · ${engineName(agent.engine)}`}
-                </span>
+            {!directoryReady && <FieldDescription role="status">请输入工作目录后再发送。</FieldDescription>}
+            {(!draft.sourceConversationId || archived || draft.archiveReselection) && (
+              <QuickAgentSelector
+                id={`${prefix}-agent`}
+                value={draft.agentId}
+                agents={snapshot?.agents ?? []}
+                disabled={locked}
+                active={active}
+                preparePresentation={preparePresentation}
+                onChange={(id) => client.change(draftKey, { agentId: id }, archived)}
+              />
+            )}
+            {draft.sourceConversationId && !archived && !draft.archiveReselection && (
+              <div className="flex min-w-0 flex-col gap-2">
+                <FieldDescription>Agent（沿用原会话）</FieldDescription>
+                <div className="flex min-w-0 items-center gap-2">
+                  <AgentAvatar agent={agent ?? { name: draft.agentId }} />
+                  {agent ? (
+                    <AgentIdentityText agent={agent} />
+                  ) : (
+                    <span className="min-w-0 truncate">{draft.agentId}</span>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-          {archived && (
-            <div role="status" className={`connection-banner ${colorClasses.muted}`}>
-              {agent.name ?? agent.id} · 已归档。草稿仍可编辑，发送前请选择其他 Agent 或恢复此 Agent。
-              <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
-                前往 Agent 详情
-              </Button>
-            </div>
-          )}
-          {!agent && draft.agentId && <p role="status">原 Agent 在此设备不可用，请重新选择。</p>}
-          {agent && !archived && !configured && (
-            <p role="status">
-              {bindingError
-                ? "Agent 配置核对失败，暂时不能发送。"
-                : binding
-                  ? "请先为此 Agent 选择引擎配置。"
-                  : "正在核对 Agent 配置。"}
-              {agent && (
+            )}
+            {archived && (
+              <Confirmation role="status">
+                {agent.name ?? agent.id} · 已归档。草稿仍可编辑，发送前请选择其他 Agent 或恢复此 Agent。
                 <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
-                  配置此 Agent
+                  前往 Agent 详情
                 </Button>
-              )}
-            </p>
-          )}
-          <AgentPauseNotice agent={agent} onConfigure={onConfigure} />
-          {agent && !available && (
-            <div role="status">
-              <p>此 Agent 的引擎当前不可用。</p>
-              {onRepairEngine && (
-                <Button type="button" variant="outline" onClick={onRepairEngine}>
-                  检查执行设备
-                </Button>
-              )}
-            </div>
-          )}
-          {draft.error && (
-            <p role="alert" className="form-error">
-              {draft.error}
-            </p>
-          )}
-          {draft.pending && !draft.busy && (
-            <div>
-              <p>原首消息待核对：{draft.pending.input}</p>
-              <Button
-                type="button"
-                variant="outline"
+              </Confirmation>
+            )}
+            {!agent && draft.agentId && <p role="status">原 Agent 在此设备不可用，请重新选择。</p>}
+            {agent && !archived && !configured && (
+              <Confirmation>
+                <ConfirmationText role="status">
+                  {bindingError
+                    ? "Agent 配置核对失败，暂时不能发送。"
+                    : binding
+                      ? "请先为此 Agent 选择引擎配置。"
+                      : "正在核对 Agent 配置。"}
+                </ConfirmationText>
+                {agent && (
+                  <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
+                    配置此 Agent
+                  </Button>
+                )}
+              </Confirmation>
+            )}
+            <AgentPauseNotice agent={agent} onConfigure={onConfigure} />
+            {agent && !available && (
+              <Confirmation>
+                <ConfirmationText role="status">此 Agent 的引擎当前不可用。</ConfirmationText>
+                {onRepairEngine && (
+                  <Button type="button" variant="outline" onClick={onRepairEngine}>
+                    检查执行设备
+                  </Button>
+                )}
+              </Confirmation>
+            )}
+            {draft.error && <MessageNotice role="alert">{draft.error}</MessageNotice>}
+            {draft.pending && !draft.busy && (
+              <Confirmation>
+                <ConfirmationText>原首消息待核对：{draft.pending.input}</ConfirmationText>
+                <ConfirmationActions>
+                  <Button
+                    type="button"
+                    variant="outline"
 
-                disabled={!ready}
-                onClick={() => void client.check(draftKey)}
-              >
-                只读核对原首消息
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => client.abandon(draftKey)}>
-                放弃此首消息并开始新草稿（不撤销原提交）
-              </Button>
-            </div>
-          )}
-        </div>
+                    disabled={!ready}
+                    onClick={() => void client.check(draftKey)}
+                  >
+                    只读核对原首消息
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => client.abandon(draftKey)}>
+                    放弃此首消息并开始新草稿（不撤销原提交）
+                  </Button>
+                </ConfirmationActions>
+              </Confirmation>
+            )}
+          </CardContent>
+        </Card>
       </ConversationTranscript>
       <MessageComposer
         aria-label="开始新会话"

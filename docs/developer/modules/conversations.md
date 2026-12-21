@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -44,9 +44,15 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 ## 职责与行为
 
+欢迎页的消息框只编辑草稿。完成 Agent 和默认目录设置后，由用户在新会话中主动发送。切换到配置页或从配置页返回都不能提交首条消息。
+
 首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。已建会话标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
 
 新会话标题右上角的「…」菜单提供「丢弃草稿」。普通切页保留草稿。只有明确丢弃才调用 [QuickConversationClient.close](../../../apps/web/src/workbench/features/quick-conversation/client.ts)，按草稿内容和设置变更判断是否需要确认。选择目录、提交中、回执未明或已收到成功回执时禁止丢弃。首页丢弃后立即准备空稿，项目和另选目录入口按来源返回。已建会话关闭标签的确认流程独立处理。
+
+「对话」与「轨迹」属于同一个会话视图。切换时保留输入框和阅读位置，隐藏的对话不推进已读位置。通过消息操作定位轨迹时由会话传入目标事件，手动切换标签后清除定位目标。独立窗口的键盘导航只在当前窗口的标签组内移动焦点。
+
+[改名](../../../apps/web/src/workbench/features/quick-conversation/titles.tsx)按会话保存编辑状态，提交时携带原标题修订号。回执不明时锁定保存和收起，允许重新读取当前会话名称。结束核对保留本地输入，不撤销前次提交，也不自动重发。
 
 欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页允许编辑但不发送。群聊继续使用独立表单。
 
@@ -68,7 +74,9 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 [草稿附件](../../../apps/web/src/workbench/components/ui/attachment.tsx)横向滚动，避免多图把发送操作挤出窄窗。[图片控件](../../../apps/web/src/workbench/features/conversation-images/view.tsx)按原有草稿顺序预览和移动图片，工作区图片只有带可用引用时才能改发路径。历史图片仍按执行记录读取。数量、格式及大小以[会话图片契约](../../../packages/runtime-core/src/conversation-images.ts)为准。
 
-主服务和 Worker 的会话标题区合并显示项目与执行目录，悬停可看完整路径。审批摘要折叠时仍参与前台可见性判断，避免对可见请求重复通知。从待处理列表或通知定位时展开对应审批并聚焦，只有用户选择操作才提交结果。
+主服务和 Worker 的会话标题区合并显示项目与执行目录，悬停或用键盘聚焦可查看完整标题和路径。会话菜单通过 [usePresentationMenu](../../../apps/web/src/workbench/components/use-presentation-menu.ts) 等待原生网页让出显示区域。等待期间离开该会话时，延迟到达的回调只负责恢复网页，不能在新会话打开旧菜单。
+
+审批摘要折叠时仍参与前台可见性判断，避免对可见请求重复通知。从待处理列表或通知定位时展开对应审批并聚焦，只有用户选择操作才提交结果。
 
 ### 处理审批与提问
 

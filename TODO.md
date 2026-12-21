@@ -30,7 +30,8 @@
 | [UI04 输入浮层与附件](docs/developer/requirements/UI04.md) | 已关闭 | 单行候选、附件与跨窗提示已复核         |
 | [UI05 消息阅读与操作](docs/developer/requirements/UI05.md) | 已关闭 | 双端已复核，用户确认继续               |
 | [UI06 审批与待处理](docs/developer/requirements/UI06.md)   | 已关闭 | 双端已复核，用户确认继续               |
-| [UI07 调用轨迹](docs/developer/requirements/UI07.md)       | 待确认 | 双端已复核，确认后进入 UI08            |
+| [UI07 调用轨迹](docs/developer/requirements/UI07.md)       | 已关闭 | 双端已复核，用户确认继续               |
+| [UI08 会话入口与头部](docs/developer/requirements/UI08.md) | 待确认 | 双端已复核，用户确认后进入 UI09        |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

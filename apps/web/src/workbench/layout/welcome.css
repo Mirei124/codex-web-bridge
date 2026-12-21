@@ -1,58 +1,5 @@
-.welcome {
-  min-height: 0;
-  padding: 8px 13px;
-}
-.welcome .welcome-top {
-  flex: none;
-  padding: 4px 2px;
-}
-.welcome .welcome-content {
-  flex: 1 1 0;
-  min-height: 0;
-  align-items: center;
-  justify-content: safe center;
-  overflow: auto;
-  text-align: center;
-  gap: 8px;
-  padding: 12px 0;
-}
-.welcome .welcome-content h1 {
-  font-size: clamp(18px, 3vw, 25px);
-  font-weight: 650;
-}
-.welcome-brand {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-}
-.welcome-content .welcome-setup {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-}
-.welcome .welcome-shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  width: 100%;
-  gap: 4px;
-  margin: 0;
-}
-.welcome .welcome-shortcuts > button {
-  flex-direction: row;
-  align-items: center;
-  min-height: 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-}
 .welcome .conversation-transcript {
   display: flex;
   align-items: safe center;
   padding-block: 8px;
-}
-.welcome .welcome-footer {
-  flex: none;
-  padding: 5px 0;
 }

@@ -8,8 +8,38 @@ const Tabs = TabsPrimitive.Root;
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
+>(({ className, onKeyDownCapture, loop = true, ...props }, ref) => (
   <TabsPrimitive.List
+    loop={loop}
+    onKeyDownCapture={(event) => {
+      onKeyDownCapture?.(event);
+      const list = event.currentTarget;
+      // Radix roving focus checks the renderer's global document.activeElement.
+      // In a detached window that can focus every candidate in succession.
+      if (
+        event.defaultPrevented ||
+        list.ownerDocument === document ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return;
+      const vertical = list.getAttribute("aria-orientation") === "vertical";
+      const previousKey = vertical ? "ArrowUp" : "ArrowLeft";
+      const nextKey = vertical ? "ArrowDown" : "ArrowRight";
+      if (![previousKey, nextKey, "Home", "End"].includes(event.key)) return;
+      const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]')).filter(
+        (tab) => tab.closest('[role="tablist"]') === list && !tab.matches(':disabled, [aria-disabled="true"]'),
+      );
+      const current = tabs.indexOf(event.target as HTMLElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const rtl = !vertical && list.ownerDocument.defaultView?.getComputedStyle(list).direction === "rtl";
+      const direction = (event.key === nextKey ? 1 : -1) * (rtl ? -1 : 1);
+      const index = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : current + direction;
+      tabs[loop ? (index + tabs.length) % tabs.length : index]?.focus({ preventScroll: true });
+    }}
     ref={ref}
     className={cn(
       "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
@@ -42,7 +72,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "mt-2 min-h-0 min-w-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
       className,
     )}
     {...props}

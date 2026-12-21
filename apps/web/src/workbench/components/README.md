@@ -159,3 +159,21 @@ is a local shared control with a separate interactive hit area and visible
 time shape; its geometry, event sequence and observed versus engine durations
 come from CWB's existing timing functions. No provider/runtime code or record
 collection is imported, and no dependency or Button variant is added.
+
+## UI08 Conversation entry (2026-12-21)
+
+The first-message settings card and empty-session / welcome state adapt the
+MIT shadcn/ui New York v4 registry sources retrieved on 2026-12-21:
+
+- [Card](https://ui.shadcn.com/r/styles/new-york-v4/card.json), source SHA-256
+  `ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059`
+- [Empty](https://ui.shadcn.com/r/styles/new-york-v4/empty.json), source SHA-256
+  `54f529ccf72c18c4b5abd5586a7cf1f2a4c8d207aac366029d66ed095cb2965d`
+
+The local components use the existing semantic tokens and only the necessary
+registry parts. EmptyTitle supports the actual heading as a child. Shared Radix
+Tabs retains its normal roving focus in the main document; the local detached
+window path corrects Radix's global document lookup for navigation keys using
+the owning tab list's document. The shared Select Trigger adds the approved
+content size for a leading avatar and a shrinking value label, leaving its
+normal size unchanged. No package or new runtime is added.
