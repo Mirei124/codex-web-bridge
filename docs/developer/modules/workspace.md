@@ -1,12 +1,14 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-18
+> 状态：现行 | 最后核对：2026-12-21
 >
 > 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
 > 历史记录：[project-workspace.md](../archive/implementation/project-workspace.md)
 
 ## 职责与行为
+
+「未指定项目」是普通会话中没有 projectId 的集合，不创建占位项目，也不将已归档项目下的会话移入该集合。它和 Agent 分组均按当前设备的完整会话快照展示，不继承对话视图中隐藏的筛选。「无分组标签」仍指没有分组的项目。侧栏移除了仅跳回 welcome 的「工作台概览」，首次引导和新建普通会话保留。
 
 项目编辑器按来源显示返回目标。远端项目进入编辑器时隐藏外层返回会话入口。项目新会话的「关闭草稿」仍回到该项目。
 

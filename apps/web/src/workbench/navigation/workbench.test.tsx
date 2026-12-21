@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../Workbench";
 import { deferred, emptySnapshot, makeBridge } from "../test-bridge";
 import { invalidRouteMessage } from "./routes";
@@ -61,4 +61,65 @@ it("synchronizes menu navigation with Back and Forward without pushing replaceme
   window.history.forward();
   await screen.findByRole("heading", { name: "工作台默认设置" });
   expect(window.history.length).toBe(length);
+});
+
+it("groups all ordinary sessions by Agent and separately lists unassigned sessions despite conversation filters", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const project = { id: "p", name: "已选项目", cwd: "/project", revision: 1, archived: false };
+  const other = { id: "b", name: "另一助理", engine: "codex" };
+  const grouped: import("@cwb/runtime-core").Conversation[] = [
+    ...snapshot.conversations,
+    { id: "p-session", agentId: "b", projectId: "p", cwd: "/project", title: "项目会话" },
+    ...Array.from({ length: 32 }, (_, index) => ({
+      id: `free-${index}`,
+      agentId: "b",
+      cwd: "/tmp",
+      title: `普通会话 ${index}`,
+    })),
+    {
+      id: "internal",
+      agentId: "b",
+      cwd: "/tmp",
+      title: "群内部会话",
+      purpose: { kind: "group-member", groupId: "g", memberId: "m" },
+    },
+  ];
+  const { bridge } = makeBridge({
+    ...snapshot,
+    agents: [...snapshot.agents, other],
+    projects: [project],
+    conversations: grouped,
+  });
+  bridge.projects.mockResolvedValue([project]);
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "对话" }));
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: "会话 Agent" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "路由助理" }));
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  expect(screen.queryByRole("button", { name: "普通会话 31" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  const nav = screen.getByRole("navigation", { name: "项目" });
+  expect(within(nav).getByRole("button", { name: "普通会话 31" })).toBeVisible();
+  expect(within(nav).queryByRole("button", { name: "项目会话" })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("button", { name: "群内部会话" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("项目设备")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  expect(await screen.findByLabelText("项目设备")).toBeVisible();
+  expect(screen.getByRole("button", { name: "项目状态" })).toHaveTextContent("未归档");
+  expect(screen.getByRole("button", { name: "项目状态" })).not.toHaveTextContent("1");
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  fireEvent.click(within(nav).getByRole("button", { name: "已选项目" }));
+  await screen.findByRole("heading", { name: "已选项目" });
+  fireEvent.click(within(nav).getByRole("button", { name: "新建普通会话" }));
+  expect(await screen.findByRole("textbox", { name: "第一条消息" })).toBeVisible();
+  expect(window.location.hash).not.toContain("projectId");
+  fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+  const owner = screen.getByRole("region", { name: "另一助理" });
+  expect(within(owner).getByRole("button", { name: "普通会话 31" })).toBeVisible();
+  expect(within(owner).getByRole("button", { name: "项目会话" })).toBeVisible();
+  expect(within(owner).queryByRole("button", { name: "群内部会话" })).not.toBeInTheDocument();
+  fireEvent.click(within(owner).getByRole("button", { name: "普通会话 31" }));
+  await waitFor(() => expect(window.location.hash).toContain("conversationId=free-31"));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
 });

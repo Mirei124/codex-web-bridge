@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-18
+> 状态：现行 | 最后核对：2026-12-21
 >
 > 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -11,6 +11,8 @@
 设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。
 
 打开远端工作区时，宽窗侧列分行显示名称、业务地址及状态信息，窄窗恢复上下排列。设备列表按名称或地址筛选，可用引擎来自已读取的设备快照。设备表格和计划页共用 `DetailSplit` 及 `DetailPane`，详情可关闭，窄窗按上下排列。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。
+
+远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。
 
 ## 远端 Agent 管理
 

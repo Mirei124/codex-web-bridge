@@ -8,6 +8,7 @@ import "./multi-filter-bar.css";
 export interface FilterDimension {
   label: string;
   shortLabel?: string;
+  hideCount?: boolean;
   options: readonly { value: string; label: string }[];
   selected: readonly string[];
   onChange(values: string[]): void;
@@ -20,6 +21,7 @@ export function MultiFilterBar({
   compact,
   label = "筛选列表",
   children,
+  expandedFields,
   preparePresentation,
 }: {
   dimensions: readonly FilterDimension[];
@@ -28,6 +30,7 @@ export function MultiFilterBar({
   compact?: boolean;
   label?: string;
   children?: React.ReactNode;
+  expandedFields?: React.ReactNode;
   preparePresentation?: () => Promise<() => void>;
 }) {
   const id = useId();
@@ -126,6 +129,7 @@ export function MultiFilterBar({
           trigger.current?.focus();
         }}
       >
+        {open && expandedFields}
         {open &&
           dimensions.map((dimension) => (
             <DropdownMenu key={dimension.label} modal={false}>
@@ -138,7 +142,7 @@ export function MultiFilterBar({
                   disabled={!dimension.options.length}
                 >
                   {dimension.shortLabel ?? dimension.label}
-                  {!!dimension.selected.length && <span>{dimension.selected.length}</span>}
+                  {!dimension.hideCount && !!dimension.selected.length && <span>{dimension.selected.length}</span>}
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>

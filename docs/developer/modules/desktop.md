@@ -1,8 +1,8 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-18
+> 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
@@ -14,7 +14,7 @@
 
 侧栏「搜索工作区」与 ⌘K（其他平台 Ctrl+K）打开同一个快速导航。普通搜索按项目、会话、Agent、知识库文档和功能页面分组。输入 `>` 切换到操作模式，方向键移动，回车打开，Esc 取消。列表筛选在按钮下方就地展开，仅作用于当前设备的列表。同一栏多选取并集，多栏同时设置取交集。
 
-工作台导航开关固定在最左侧图标栏底部，收起后仍在原位。上方功能列表独立滚动。会话导航按项目、对话和 Agent 三种视图切换。左侧独立的「Agent 设置」提供 Agent 管理和引擎配置入口。图标栏底部提供主题切换，Electron 另有沿用退出确认的退出操作。普通页面直接拖动分隔线，呈现原生网页时仍需先进入调整模式。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
+工作台导航开关固定在最左侧图标栏底部，收起后仍在原位。上方功能列表独立滚动。会话导航按项目、对话和 Agent 三种视图切换。Agent 视图按身份分组列出普通会话，组间和组内均按最近活动排列，暂无会话的 Agent 排在最后，复用对话行、状态和右键菜单。项目设备选项在项目筛选中，切换设备进入对应的远端项目。项目状态显示未归档、已归档或全部状态。左侧独立的「Agent 设置」提供 Agent 管理和引擎配置入口。图标栏底部提供主题切换，Electron 另有沿用退出确认的退出操作。普通页面直接拖动分隔线，呈现原生网页时仍需先进入调整模式。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
 首次创建 Agent 的向导不作为「会话」的返回位置。返回时恢复同一服务的工作台，未保存的修改仍经过离开检查。
 

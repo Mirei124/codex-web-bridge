@@ -578,6 +578,53 @@ it("shows the Worker activity order and writes only the actually seen reply to i
   ).toBeInTheDocument();
 });
 
+it("orders Worker Agent groups by their newest activity and each group's sessions by activity", () => {
+  const f = fixture();
+  const { snapshot } = f.props.workspace;
+  f.view.rerender(
+    <RemoteWorkspace
+      {...f.props}
+      workspace={{
+        ...f.props.workspace,
+        snapshot: {
+          ...snapshot,
+          conversations: [
+            { ...snapshot.conversations[0]!, reading: { activitySequence: 2, readSequence: 0 } },
+            { ...snapshot.conversations[1]!, reading: { activitySequence: 5, readSequence: 0 } },
+            {
+              id: "new-a",
+              agentId: "a",
+              cwd: "/one",
+              title: "New A",
+              reading: { activitySequence: 9, readSequence: 0 },
+            },
+            {
+              id: "old-b",
+              agentId: "b",
+              cwd: "/two",
+              title: "Old B",
+              reading: { activitySequence: 1, readSequence: 0 },
+            },
+          ],
+        },
+      }}
+    />,
+  );
+  const select = screen.getByLabelText("远端会话");
+  const groups = within(select).getAllByRole("group");
+  expect(groups.map((group) => group.getAttribute("label"))).toEqual(["Agent A", "Agent B"]);
+  expect(
+    within(groups[0]!)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["New A", "One"]);
+  expect(
+    within(groups[1]!)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Two", "Old B"]);
+});
+
 it("pins Worker files by worktree and compares two fixed tabs through a real split model", async () => {
   const f = fixture();
   const scope = (conversationId: string) => ({

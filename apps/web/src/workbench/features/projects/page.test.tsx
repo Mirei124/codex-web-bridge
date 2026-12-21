@@ -168,7 +168,9 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "归档项目" })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "项目" }));
-  fireEvent.click(screen.getByRole("button", { name: "工作台概览" }));
+  expect(screen.queryByRole("button", { name: "工作台概览" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Plain session" }));
+  await screen.findByRole("heading", { name: "Plain session" });
   fireEvent.click(screen.getByRole("button", { name: "Agent" }));
   fireEvent.click(screen.getByRole("button", { name: /Alpha Agent Codex/ }));
   fireEvent.click(screen.getByRole("button", { name: "对话" }));

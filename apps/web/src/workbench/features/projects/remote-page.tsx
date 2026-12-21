@@ -4,6 +4,12 @@ import type { Conversation, RemoteDirectorySelection } from "@cwb/runtime-core";
 import { Input } from "../../components/ui/input";
 import { NavigationFilterBar } from "../../navigation/filter-bar";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
+import {
+  ConversationStatusLabels,
+  conversationStatus,
+  pendingConversationIds,
+  recentConversations,
+} from "../../navigation/conversation-status";
 import { deriveNavigationLists } from "../../navigation/filters";
 import { useNavigationFilters } from "../../navigation/use-filters";
 import { Button } from "../../components/ui/button";
@@ -36,6 +42,7 @@ export function RemoteProjects({
   onClose,
   onPicking,
   onStartConversation,
+  onStartUnassignedConversation,
   onOpenKnowledge,
   canResumeDraft,
   preparePresentation,
@@ -43,6 +50,7 @@ export function RemoteProjects({
   preparePresentation?: () => Promise<() => void>;
   canResumeDraft?: (projectId: string) => boolean;
   onOpenKnowledge?(id: string): void;
+  onStartUnassignedConversation?: () => void;
   onStartConversation?: (project: import("@cwb/runtime-core").Project) => void;
   devices: DevicesClient;
   workspace: DeviceWorkspace;
@@ -151,6 +159,15 @@ export function RemoteProjects({
       }),
   };
   const lists = deriveNavigationLists({ projects: state.projects, connected }, navigation.filters);
+  const unassigned = recentConversations(
+    workspace.snapshot.conversations.filter((value) => !value.purpose && !value.projectId),
+  );
+  const pendingIds = pendingConversationIds(
+    workspace.snapshot.pending,
+    workspace.snapshot.executions,
+    workspace.snapshot.browserTakeoverRequests,
+  );
+
   return (
     <section className="remote-projects" hidden={!active} aria-label="远端项目">
       {active && (
@@ -250,6 +267,29 @@ export function RemoteProjects({
                 </div>
               </section>
             ))}
+            <details className="unassigned-project-group" open>
+              <summary>未指定项目</summary>
+              {onStartUnassignedConversation && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={!ready || !workspace.snapshot.agents.some((agent) => !agent.archived)}
+                  onClick={onStartUnassignedConversation}
+                >
+                  新建普通会话
+                </Button>
+              )}
+              <div className="remote-project-buttons">
+                {unassigned.map((value) => (
+                  <Button key={value.id} type="button" variant="ghost" onClick={() => onConversation(value)}>
+                    {value.title ?? "会话"}
+                    <ConversationStatusLabels {...conversationStatus(value, pendingIds)} />
+                  </Button>
+                ))}
+              </div>
+              {!unassigned.length && <p className="nav-empty">还没有未指定项目的会话</p>}
+            </details>
           </nav>
           {mode === "editor" && draftKey ? (
             <ProjectEditor

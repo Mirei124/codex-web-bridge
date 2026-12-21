@@ -13,6 +13,7 @@ export function NavigationFilterBar({
   projects,
   preparePresentation,
   children,
+  expandedFields,
 }: {
   active?: boolean;
   compact?: boolean;
@@ -24,6 +25,7 @@ export function NavigationFilterBar({
   projects: readonly Project[];
   preparePresentation(): Promise<() => void>;
   children?: React.ReactNode;
+  expandedFields?: React.ReactNode;
 }) {
   if (!active) return children ?? null;
   const dimensions: FilterDimension[] = [];
@@ -52,7 +54,7 @@ export function NavigationFilterBar({
     dimensions.push(
       {
         label: "项目分组",
-        shortLabel: "分组",
+        shortLabel: "项目分组",
         selected: filters.projectGroups,
         options: groupNavigationProjects(projects).map(({ name }) => ({
           value: projectGroupKey(name),
@@ -62,7 +64,13 @@ export function NavigationFilterBar({
       },
       {
         label: "项目状态",
-        shortLabel: "状态",
+        shortLabel:
+          filters.projectStatuses.length === 1
+            ? filters.projectStatuses[0] === "active"
+              ? "未归档"
+              : "已归档"
+            : "全部状态",
+        hideCount: true,
         selected: filters.projectStatuses,
         options: [
           { value: "active", label: "未归档项目" },
@@ -77,6 +85,7 @@ export function NavigationFilterBar({
       dimensions={dimensions}
       clear={resetFilters}
       compact={compact}
+      expandedFields={expandedFields}
       preparePresentation={preparePresentation}
     >
       {children}

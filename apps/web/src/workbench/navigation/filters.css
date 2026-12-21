@@ -79,3 +79,38 @@
 .welcome-symbol {
   font-size: 40px;
 }
+
+.project-device-filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 12px;
+}
+.project-device-filter select {
+  min-width: 0;
+}
+.unassigned-project-group {
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+  padding-block: 4px 8px;
+}
+.unassigned-project-group summary {
+  padding: 6px 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+}
+.agent-conversation-group {
+  border-bottom: 1px solid var(--border);
+  padding-block-end: 6px;
+}
+.agent-conversation-list {
+  padding-inline-start: 10px;
+}
+.agent-conversation-list .nav-empty,
+.unassigned-project-group .nav-empty {
+  margin: 0;
+  padding-block: 5px;
+}

@@ -192,6 +192,26 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     return `${value.title ?? "会话"}${status.unread ? " · 未读" : ""}${status.pending ? " · 待处理" : ""}`;
   };
 
+  const conversationsByAgent = new Map<string, typeof navigationLists.conversations>();
+  for (const value of navigationLists.conversations) {
+    const group = conversationsByAgent.get(value.agentId) ?? [];
+    group.push(value);
+    conversationsByAgent.set(value.agentId, group);
+  }
+  const owners = new Map(snapshot.agents.map((value) => [value.id, value]));
+  const beginOrdinaryConversation = () => {
+    setQuickDraftKey("private");
+    if (preferenceState.value)
+      quickAdapter.quick.begin(
+        "private",
+        snapshot.agents.find((item) => item.id === agentId && !item.archived)?.id ??
+          snapshot.agents.find((item) => item.id === preferenceState.value?.defaultAgentId && !item.archived)?.id ??
+          "",
+        preferenceState.value,
+      );
+    else void quickAdapter.preferences.refresh();
+    setPanel("new-conversation");
+  };
   return (
     <div className="remote-workspace">
       {management && !connected && (
@@ -275,10 +295,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             {selectedHidden && conversation && (
               <option value={conversation.id}>{conversationLabel(conversation)}（当前，已被筛选隐藏）</option>
             )}
-            {navigationLists.conversations.map((value) => (
-              <option key={value.id} value={value.id}>
-                {conversationLabel(value)}
-              </option>
+            {[...conversationsByAgent].map(([ownerId, conversations]) => (
+              <optgroup key={ownerId} label={owners.get(ownerId)?.name ?? ownerId}>
+                {conversations.map((value) => (
+                  <option key={value.id} value={value.id}>
+                    {conversationLabel(value)}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
@@ -293,22 +317,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             默认设置
           </Button>
           {!agent && (
-            <Button
-              type="button"
-              disabled={!canWrite}
-              onClick={() => {
-                setQuickDraftKey("private");
-                if (preferenceState.value)
-                  quickAdapter.quick.begin(
-                    "private",
-                    snapshot.agents.find((item) => item.id === preferenceState.value?.defaultAgentId && !item.archived)
-                      ?.id ?? "",
-                    preferenceState.value,
-                  );
-                else void quickAdapter.preferences.refresh();
-                setPanel("new-conversation");
-              }}
-            >
+            <Button type="button" disabled={!canWrite} onClick={beginOrdinaryConversation}>
               新建会话
             </Button>
           )}
@@ -365,24 +374,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                       nonce: ++projectNonce.current,
                     });
                     setPanel("projects");
-                  } else {
-                    setQuickDraftKey("private");
-                    if (preferenceState.value) {
-                      quickAdapter.quick.begin(
-                        "private",
-                        !agent.archived
-                          ? agent.id
-                          : (snapshot.agents.find(
-                              (item) => item.id === preferenceState.value?.defaultAgentId && !item.archived,
-                            )?.id ?? ""),
-                        preferenceState.value,
-                      );
-                      setPanel("new-conversation");
-                    } else {
-                      setPanel("new-conversation");
-                      void quickAdapter.preferences.refresh();
-                    }
-                  }
+                  } else beginOrdinaryConversation();
                 }}
               >
                 新建会话
@@ -482,6 +474,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           setKnowledgeDocumentId(id);
           setPanel("knowledge");
         }}
+        onStartUnassignedConversation={beginOrdinaryConversation}
         onStartConversation={(project) => {
           const key = `project:${project.id}`;
           if (project.archived) {
