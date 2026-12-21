@@ -8,9 +8,7 @@
 
 ## 对话配色范围
 
-主服务和 Worker 共用 [ConversationView](../../../apps/web/src/workbench/features/conversation.tsx)。仅在已有会话的「对话」视图启用 [Claude + 配色](../../../apps/web/src/workbench/tokens.css)。试用范围随 React 上下文传入消息右键菜单、会话操作、输入浮层和嵌套选择器。浮层仍挂到触发控件所在窗口，显式传递标记以免跨出页面后丢失局部变量。窗口根只负责原有的深浅模式与缩放。
-
-切换到「轨迹」时撤掉试用标记，草稿和阅读位置仍由会话管理。首发页也使用 `.conversation-view`，不能靠这个类名判断是否启用。全局推广和移除试用标记见[前端迁移计划](../requirements/frontend-migration.md)。
+主服务和 Worker 的首发、已有会话、轨迹及群聊都继承[工作台的全局配色](desktop.md)。消息右键菜单、输入浮层和嵌套选择器挂到触发控件所属的文档，移出为独立窗口后仍跟随该窗口的明暗模式。切换视图无需重建主题，草稿和阅读位置仍由会话管理。
 
 ## 轨迹顺序与时间
 

@@ -10,9 +10,10 @@ Button, Input, Textarea, Label and Badge were downloaded from the official shadc
 
 These are actual upstream component sources, adapted only for the local utility import path and repository formatting. Source: https://github.com/shadcn-ui/ui (MIT). The registry is represented by apps/web/components.json for future additions. Tailwind is imported by the shared workbench stylesheet used by Electron and Dashboard; the reference Demo retains its own stylesheet.
 
-Design tokens and Tailwind 4 mappings live in `../tokens.css`. The current workbench
-light/dark palette and native browser geometry are preserved there; design-reference
-card/divider colors are separate from the existing semantic surfaces.
+Design tokens and Tailwind 4 mappings live in [tokens.css](../tokens.css).
+Electron and Dashboard share the Claude + palette on the root of every workbench
+document. Legacy card and divider names are aliases of the semantic tokens.
+Menus and dialogs keep their host window's theme through the portal container.
 
 ## R1 additions (2026-11-21)
 

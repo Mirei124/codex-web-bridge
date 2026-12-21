@@ -1,4 +1,3 @@
-import { useColorScopeAttributes } from "./color-scope";
 import { usePortalContainer } from "./portal-container";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
@@ -66,7 +65,6 @@ const SelectContent = React.forwardRef<
 >(({ className, children, position = "popper", ...props }, ref) => (
   <SelectPrimitive.Portal container={usePortalContainer()}>
     <SelectPrimitive.Content
-      {...useColorScopeAttributes()}
       ref={ref}
       className={cn(
         "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md origin-[var(--radix-select-content-transform-origin)]",

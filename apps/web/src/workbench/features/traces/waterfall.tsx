@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type {
   ConversationTitleGeneration,
@@ -75,7 +76,9 @@ export function TraceWaterfall({
     const target = Array.from(panel.querySelectorAll<HTMLElement>("[data-trace-event]")).find(
       (value) => value.dataset.traceEvent === selected,
     );
-    panel.querySelectorAll("[data-trace-selected]").forEach((value) => value.removeAttribute("data-trace-selected"));
+    panel.querySelectorAll("[data-trace-selected]").forEach((value) => {
+      value.removeAttribute("data-trace-selected");
+    });
     if (target) {
       target.dataset.traceSelected = "true";
       const headerHeight = panel.querySelector(".panel-header")?.getBoundingClientRect().height ?? 0;
@@ -116,6 +119,7 @@ export function TraceWaterfall({
                 <button
                   type="button"
                   data-kind={row.item.kind}
+                  className={row.item.kind === "reasoning" ? colorClasses.chartSeriesTwo : colorClasses.chartSeriesOne}
                   data-observed={row.span.source.startsWith("观察") || undefined}
                   data-point={row.span.start === row.span.end || undefined}
                   data-source={row.span.source}
@@ -144,6 +148,7 @@ export function TraceWaterfall({
               <button
                 type="button"
                 key={row.key}
+                className={colorClasses.pressed}
                 data-kind={"item" in row ? row.item.kind : row.kind}
                 aria-label={"按顺序定位第 " + row.round + " 轮 " + row.label}
                 title={row.label}
@@ -168,6 +173,7 @@ export function TraceWaterfall({
               type="button"
               id={instance + row.key}
               key={row.key}
+              className={colorClasses.interactiveRow}
               title={row.sequence === undefined ? "事件顺序未记录" : undefined}
               data-kind={"item" in row ? row.item.kind : row.kind}
               aria-label={`第 ${row.round} 轮 ${row.label}`}
@@ -187,7 +193,11 @@ export function TraceWaterfall({
                   —
                 </span>
               )}
-              <span className="trace-row-kind">{row.label}</span>
+              <span
+                className={`trace-row-kind ${"item" in row ? colorClasses.chartLabel : row.kind === "reply" ? colorClasses.mutedLabel : row.kind === "interaction" ? colorClasses.emphasisLabel : ""}`}
+              >
+                {row.label}
+              </span>
               <span className="trace-row-summary">
                 <span>
                   {"body" in row
@@ -221,7 +231,11 @@ export function TraceWaterfall({
           ))}
         </div>
         {current && (
-          <aside ref={detail} className="trace-waterfall-detail" aria-label="本轮调用详情">
+          <aside
+            ref={detail}
+            className={`trace-waterfall-detail ${colorClasses.selectedDescendant}`}
+            aria-label="本轮调用详情"
+          >
             <PanelHeader
               actions={
                 <IconButton

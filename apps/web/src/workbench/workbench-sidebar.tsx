@@ -1,3 +1,4 @@
+import { colorClasses } from "./components/ui/color-classes";
 import type { Conversation } from "@cwb/runtime-core";
 import { NavigationRow } from "./navigation/row";
 import { openQuickNavigation } from "./navigation/quick-navigation";
@@ -116,7 +117,11 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   };
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
-    <div id="workbench-navigation" className="workspace-nav" hidden={sidebarCollapsed || !shell.workspaceMode}>
+    <div
+      id="workbench-navigation"
+      className={`workspace-nav ${colorClasses.sidebar}`}
+      hidden={sidebarCollapsed || !shell.workspaceMode}
+    >
       <header className="brand">
         <strong>CWB 工作台</strong>
       </header>

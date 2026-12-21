@@ -1,3 +1,4 @@
+import { colorClasses } from "../components/ui/color-classes";
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2 } from "lucide-react";
 import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
 import { IconButton } from "../components/ui/icon-button";
@@ -224,7 +225,7 @@ export function KnowledgePage({
                 const row = (
                   <button
                     type="button"
-                    className={`knowledge-document-link ${state.selectedId === document.id ? "selected" : ""}`}
+                    className={`knowledge-document-link ${colorClasses.selected} ${state.selectedId === document.id ? "selected" : ""}`}
                     onClick={() => {
                       showTrash(false);
                       client.select(document.id, state.query || undefined);
@@ -394,6 +395,7 @@ function KnowledgeFolders({
               )}
               <button
                 type="button"
+                className={colorClasses.current}
                 aria-current={path === folder ? "location" : undefined}
                 onClick={() => select(path)}
               >
@@ -410,7 +412,12 @@ function KnowledgeFolders({
   return (
     <nav className="knowledge-folders" aria-label="知识库文件夹">
       <div className="knowledge-root-row">
-        <button type="button" aria-current={folder === "" ? "location" : undefined} onClick={() => select("")}>
+        <button
+          type="button"
+          className={colorClasses.current}
+          aria-current={folder === "" ? "location" : undefined}
+          onClick={() => select("")}
+        >
           <Folder aria-hidden /> 知识库根目录
         </button>
         <IconButton size="sm" icon={<Plus />} label="新建文档" disabled={!ready} onClick={onCreate} />
@@ -652,7 +659,12 @@ function KnowledgeEditor({
         </div>
       )}
       {!editing ? (
-        <div ref={preview} className="knowledge-preview" role="region" aria-label="文档预览">
+        <div
+          ref={preview}
+          className={`knowledge-preview ${colorClasses.inlineCode}`}
+          role="region"
+          aria-label="文档预览"
+        >
           <MarkdownContent
             text={readingText}
             headingOffset={headingLevel - 1}
@@ -688,7 +700,7 @@ function KnowledgeEditor({
               />
             </div>
             {!draft.latest && draft.mode === "split" && (
-              <div className="knowledge-preview" role="region" aria-label="文档预览">
+              <div className={`knowledge-preview ${colorClasses.inlineCode}`} role="region" aria-label="文档预览">
                 <MarkdownContent text={draft.text} headingOffset={headingLevel - 1} links={false} />
               </div>
             )}

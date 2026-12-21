@@ -115,18 +115,6 @@
 }
 
 .conversation-dock {
-  --flexlayout-color-background: var(--nav);
-  --flexlayout-color-base: var(--background);
-  --flexlayout-color-text: var(--foreground);
-  --flexlayout-color-tabset-background: var(--nav);
-  --flexlayout-color-tabset-divider-line: var(--border);
-  --flexlayout-color-tab-selected-background: var(--background);
-  --flexlayout-color-tab-selected: var(--foreground);
-  --flexlayout-color-tab-unselected: var(--muted-foreground);
-  --flexlayout-color-tab-unselected-background: var(--nav);
-  --flexlayout-color-tab-unselected-hover-background: var(--secondary);
-  --flexlayout-color-splitter: var(--border);
-  --flexlayout-color-splitter-hover: var(--ring);
   --flexlayout-splitter-size: 4px;
   --flexlayout-splitter-active-size: 8px;
   font-size: 12px;

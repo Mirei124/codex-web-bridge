@@ -1,3 +1,4 @@
+import { colorClasses } from "./ui/color-classes";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { cloneElement, type ReactElement, type MouseEventHandler, type KeyboardEventHandler } from "react";
 import { usePortalContainer } from "./ui/portal-container";
@@ -46,8 +47,10 @@ export function OpenTabMenu({
         })}
       </ContextMenu.Trigger>
       <ContextMenu.Portal container={container}>
-        <ContextMenu.Content className="message-context-menu">
-          <ContextMenu.Item onSelect={open}>在新标签中打开</ContextMenu.Item>
+        <ContextMenu.Content className={`message-context-menu ${colorClasses.menuShadow}`}>
+          <ContextMenu.Item className={colorClasses.menuHighlight} onSelect={open}>
+            在新标签中打开
+          </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

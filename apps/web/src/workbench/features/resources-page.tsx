@@ -1,3 +1,4 @@
+import { colorClasses } from "../components/ui/color-classes";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
 import { PanelHeader } from "../components/panel";
 import { IconButton } from "../components/ui/icon-button";
@@ -129,7 +130,11 @@ export function ResourcesPage({
                     onClick={() => client.open(item)}
                   >
                     <span>{item.name}</span>
-                    <small>{item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}</small>
+                    <small
+                      className={state.selected === item.id ? colorClasses.secondaryCaption : colorClasses.mutedCaption}
+                    >
+                      {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
+                    </small>
                   </Button>
                   {item.kind === "mcp" && item.description && <p className="muted">{item.description}</p>}
                 </li>
@@ -162,7 +167,7 @@ export function ResourcesPage({
         </ManagementNavigation>
         <ManagementContent className="resource-detail">
           {!ready && (
-            <p role="status" className="connection-banner">
+            <p role="status" className={`connection-banner ${colorClasses.muted}`}>
               {deviceLabel ? "此设备当前不可写，仅查看已读取的内容。" : "本机服务尚未就绪，当前仅查看已读取的内容。"}
             </p>
           )}
@@ -308,7 +313,7 @@ export function ResourcesPage({
                           {source.canonicalRoot !== source.sourceRoot && (
                             <p className="muted source-path">当前指向：{source.canonicalRoot}</p>
                           )}
-                          <div className="knowledge-preview resource-preview">
+                          <div className={`knowledge-preview resource-preview ${colorClasses.inlineCode}`}>
                             <MarkdownContent text={source.markdown} headingOffset={headingLevel + 1} links={false} />
                           </div>
                           <details>

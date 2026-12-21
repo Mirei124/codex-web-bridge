@@ -24,13 +24,7 @@
   border-radius: 6px;
   padding: 6px 8px;
   text-align: left;
-  background: transparent;
-  color: var(--foreground);
   overflow-wrap: anywhere;
-}
-.engine-profile:hover,
-.engine-profile.selected {
-  background: var(--secondary);
 }
 .engine-profile span,
 .engine-profile small {

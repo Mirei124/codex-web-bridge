@@ -1,3 +1,4 @@
+import { colorClasses } from "./components/ui/color-classes";
 import type { BackAction } from "./components/back-button";
 import { AgentSettingsDirectory } from "./features/agent-settings-directory";
 import type { useAppearanceSettings } from "./components/appearance";
@@ -360,12 +361,12 @@ export function WorkbenchContent({
         <PrimaryDock shell={shell} bridge={bridge} renderSurface={renderSurface} />
       </CronSourceNavigation.Provider>
       {navigationError && (
-        <div className="connection-banner" role="alert">
+        <div className={`connection-banner ${colorClasses.muted}`} role="alert">
           {navigationError}
         </div>
       )}
       {(desktop.message || error || snapshot?.healthy === false) && (
-        <div role="alert" className="connection-banner">
+        <div role="alert" className={`connection-banner ${colorClasses.muted}`}>
           {desktop.message ?? error ?? "本机服务需要检查，暂时不能开始新的执行。请重新启动后核对状态。"}
           <Button
             type="button"

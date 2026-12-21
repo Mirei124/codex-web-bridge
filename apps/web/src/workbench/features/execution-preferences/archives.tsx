@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import "./popover.css";
 import { useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
@@ -66,7 +67,7 @@ export function ExecutionOptionsArchives() {
   return (
     <>
       {records.length > 0 && (
-        <details className="connection-banner execution-options-archives">
+        <details className={`connection-banner execution-options-archives ${colorClasses.muted}`}>
           <summary>会话设置待核对（{records.length}）</summary>
           {records.map(({ client, draft }) => (
             <div key={`${client.scope}:${draft.conversationId}`}>

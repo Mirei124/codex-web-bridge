@@ -11,8 +11,6 @@
   flex: 0 0 auto;
   margin-block-end: 14px;
   border-radius: 9px;
-  background: var(--workbench-mark-background);
-  color: #fff;
   box-shadow: 0 2px 6px var(--workbench-mark-shadow);
 }
 .project-nav-row {
@@ -143,11 +141,6 @@
   min-height: 34px;
   padding: 8px;
   flex-shrink: 0;
-  color: var(--muted-foreground);
-}
-.workbench-rail button[aria-current="page"] {
-  color: var(--foreground);
-  background: var(--secondary);
 }
 .workbench-rail .workbench-tools {
   display: flex;

@@ -23,7 +23,7 @@
 主窗口和独立窗口使用 FlexLayout。Electron 按主服务和执行设备隔离保存布局。
 `cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。群聊和文档等标签保存类型和实体标识，恢复时校验标识并重新请求内容。独立窗口通过「标签导航」选择当前窗口的标签。Dashboard 不读取桌面布局。
 
-主题通过客户端本地的 `cwb-workbench-theme` 保存，支持 `light`、`dark` 和 `system`。跟随系统时监听颜色偏好变化。独立窗口使用自己的文档根元素及弹层容器。
+Electron 和 Dashboard 共享 [Claude + 全局配色](../../../apps/web/src/workbench/tokens.css)。浅色定义在 `:root`，深色在 `:root.dark`。客户端本地的 `cwb-workbench-theme` 保存 `light`、`dark` 或 `system`，未设置时使用浅色。工作台跟随系统时监听颜色偏好变化。[独立窗口](../../../apps/web/src/workbench/components/design-provider.tsx)使用自己的文档根元素及弹层容器。页面和浮层不再单独启用主题。
 
 `cwb-workbench-appearance` 在客户端保存界面缩放和聊天字号。FlexLayout 按视口像素计算分栏，主窗口在测量层抵消外层缩放，标签和正文再按客户端偏好缩放一次。独立窗口直接缩放内容和控件。外观随窗口上下文更新，不能通过修改这些值给原生视图授予输入权限。主窗口关闭动作在桌面数据目录的 `window-close-v1` 保存，默认最小化，也可进入正常退出流程。登录启动开关只在已打包的 macOS 发行版提供。
 

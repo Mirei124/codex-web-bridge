@@ -1,3 +1,4 @@
+import { colorClasses } from "../workbench/components/ui/color-classes";
 import { Eye, EyeOff, Sparkles } from "lucide-react";
 import "./login.css";
 import { useEffect, useRef, useState } from "react";
@@ -56,8 +57,8 @@ export function DashboardApp() {
     );
   return (
     <main className="dashboard-login">
-      <section className="dashboard-login-card">
-        <div className="dashboard-login-mark" aria-hidden="true">
+      <section className={`dashboard-login-card ${colorClasses.card}`}>
+        <div className={`dashboard-login-mark ${colorClasses.brand}`} aria-hidden="true">
           <Sparkles size={18} />
         </div>
         <h1>登录工作台</h1>

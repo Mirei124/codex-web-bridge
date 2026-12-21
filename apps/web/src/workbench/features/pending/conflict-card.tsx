@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import type { StoredExecution } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { useAction } from "../../use-workbench";
@@ -23,7 +24,12 @@ export function ConfigurationConflictCard({
   const key = conflictKey(execution.id);
   const card = usePendingFocus(source ? { source, conversationId: execution.conversationId } : undefined, key, active);
   return (
-    <section className="connection-banner pending-configuration" ref={card} tabIndex={-1} data-pending-target={key}>
+    <section
+      className={`connection-banner pending-configuration ${colorClasses.muted}`}
+      ref={card}
+      tabIndex={-1}
+      data-pending-target={key}
+    >
       <p role="status">消息尚未开始，等待修正配置。{execution.error}</p>
       <p>{execution.input}</p>
       {!offline && execution.error?.includes("推理档位") && (

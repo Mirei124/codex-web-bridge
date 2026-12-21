@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { type RemoteSourceScope } from "./source-scope";
 import { useEffect, useRef, useState, useId } from "react";
 import type { RemoteDirectoryListing, RemoteDirectorySelection } from "@cwb/runtime-core";
@@ -81,7 +82,12 @@ export function DirectoryPicker({
     };
   }, []);
   return (
-    <dialog ref={dialog} className="remote-directory-dialog" aria-labelledby={`${prefix}-title`} onCancel={onClose}>
+    <dialog
+      ref={dialog}
+      className={`remote-directory-dialog ${colorClasses.backdrop}`}
+      aria-labelledby={`${prefix}-title`}
+      onCancel={onClose}
+    >
       <h2 id={`${prefix}-title`}>{purpose === "skill" ? "选择远端Skill来源目录" : "选择远端工作目录"}</h2>
       <p className="muted">
         {purpose === "skill"

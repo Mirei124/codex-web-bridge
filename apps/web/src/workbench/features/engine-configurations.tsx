@@ -1,3 +1,4 @@
+import { colorClasses } from "../components/ui/color-classes";
 import { BackButton, type BackAction } from "../components/back-button";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
 import { PanelHeader } from "../components/panel";
@@ -205,7 +206,7 @@ function EngineConfigurationsView({
                   <button
                     type="button"
                     key={value.id}
-                    className={`engine-profile ${tab === "manual" && (summary?.id ?? draft.id) === value.id ? "selected" : ""}`}
+                    className={`engine-profile ${colorClasses.hoverSelected} ${tab === "manual" && (summary?.id ?? draft.id) === value.id ? "selected" : ""}`}
                     disabled={locked || importUnknown}
                     onClick={() => {
                       showDetail(value);

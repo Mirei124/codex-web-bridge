@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { useEffect, useId, useRef, useState } from "react";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import type { RemoteEngineSourceKind, RemoteEngineSourceListing, RemoteEngineSourceSelection } from "@cwb/runtime-core";
@@ -74,7 +75,12 @@ export function EngineSourcePicker({
             ? "选择远端Claude配置文件"
             : "选择远端Codex配置文件";
   return (
-    <dialog ref={dialog} className="remote-directory-dialog" aria-labelledby={`${prefix}-title`} onCancel={close}>
+    <dialog
+      ref={dialog}
+      className={`remote-directory-dialog ${colorClasses.backdrop}`}
+      aria-labelledby={`${prefix}-title`}
+      onCancel={close}
+    >
       <h2 id={`${prefix}-title`}>{title}</h2>
       <p className="muted">仅浏览此执行设备的目录与文件名。文件内容由远端服务读取，不回传原始配置或登录凭据。</p>
       <form

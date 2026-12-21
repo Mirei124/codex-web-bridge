@@ -1,3 +1,4 @@
+import { colorClasses } from "../components/ui/color-classes";
 import { forwardRef, type ReactNode } from "react";
 import { Button, type ButtonProps } from "../components/ui/button";
 
@@ -12,7 +13,13 @@ interface NavigationRowProps extends ButtonProps {
 /** One interactive row for projects, ordinary conversations and Agent groups. */
 export const NavigationRow = forwardRef<HTMLButtonElement, NavigationRowProps>(
   ({ icon, primary, secondary, descriptionId, badges, className, ...props }, ref) => (
-    <Button type="button" variant="ghost" ref={ref} className={`navigation-row ${className ?? ""}`} {...props}>
+    <Button
+      type="button"
+      variant="ghost"
+      ref={ref}
+      className={`navigation-row ${colorClasses.selected} ${className ?? ""}`}
+      {...props}
+    >
       {icon}
       <span className="navigation-row-copy">
         <span className="navigation-row-title" title={primary}>

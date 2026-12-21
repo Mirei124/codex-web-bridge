@@ -28,7 +28,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 全局配色选用 [TweakCN · Claude +](https://tweakcn.com/themes/cmdght103000n04lh3e2ae93r) 的原始浅色和深色主题。主操作、焦点、危险操作均跟随原主题，取代此前为发送、聚焦和归档单独指定的颜色。图片和 Tarobird 继续用于参考形状、密度和交互。
 
-[UI01](docs/developer/requirements/UI01.md) 只在已有会话的「对话」视图及所属浮层试用新配色。其余页面在[全局推广](docs/developer/requirements/frontend-migration.md)前沿用原色。运行时只读 [tokens.css](apps/web/src/workbench/tokens.css)，离线不访问主题网站。[原色快照](docs/developer/archive/design/2026-12-21-claude-plus-colors.json)仅用于校验。分别使用 `card`、`popover`、`muted`、`accent`、`secondary`、`sidebar` 等及各自的前景色。深色主题的 `secondary` 是浅底，不能配默认正文色。旧变量统一引用这些语义，页面和浮层不得自建色板。
+Electron、Dashboard 登录及全部工作台页面共用 [tokens.css](apps/web/src/workbench/tokens.css) 的文档根配色。离线不访问主题网站，[原色快照](docs/developer/archive/design/2026-12-21-claude-plus-colors.json)仅用于校验。分别使用 `card`、`popover`、`muted`、`accent`、`secondary`、`sidebar` 等及各自的前景色。深色主题的 `secondary` 是浅底，须配 `secondary-foreground`。列表选中和悬停使用对应的强调色对。页面和浮层不得自建色板。
 
 ## 样式写在哪
 
@@ -37,10 +37,9 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 - 不新增全局业务样式。仅复杂动画、伪元素或第三方内容样式可以使用 `*.module.css`。文件开头用注释写明原因，数值引用设计变量。禁止硬编码颜色、尺寸和任意像素值。
 - 业务代码不用原生 `button`、`select`、`input`、`textarea`。基础控件由 `components/ui` 封装。界面只显示用户需要的结果、操作和阻塞原因，开发者说明、内部状态流转与诊断写入脱敏日志。
 
-## 只在对话页试用时
+## 跨窗口和组件推广
 
-1. 经确认后，在共享组件中定义通用 variant，由试点入口显式选择。需要局部变量时，在 `tokens.css` 用同一个试用标记限定作用域。其他页面继续使用当前默认值。
-2. 浮层挂到触发元素所属窗口，Portal 不继承页面祖先的 CSS 变量。将相同 variant 和试用标记传到浮层内容根节点及嵌套菜单，保留[独立窗口的主题与挂载点](apps/web/src/workbench/components/design-provider.tsx)和[输入浮层的窗口选择](apps/web/src/workbench/components/composer-floating.tsx)。不要给整个 `body` 切换试用样式。
-3. 明暗主题下核对主窗口、独立窗口和浮层。确认推广后，将同一组变量提升到全局主题，把已验收的 variant 设为组件默认值，移除试用标记、冗余调用参数和旧覆盖。复查其他页面，禁止复制变量或新建平行组件。
+1. 浮层与嵌套菜单挂到触发元素所属窗口，直接继承该文档的全局主题。保留[独立窗口的主题与挂载点](apps/web/src/workbench/components/design-provider.tsx)和[输入浮层的窗口选择](apps/web/src/workbench/components/composer-floating.tsx)。禁止依赖会话专属主题标记。
+2. 组件试用只在需要的入口显式选择经确认的通用 variant，浮层同步使用。核对主窗口、独立窗口和浮层的明暗模式。确认推广后，把已验收的 variant 设为组件默认值，移除冗余调用参数和旧覆盖。复查其他页面，禁止复制变量或新建平行组件。
 
 提交前运行 `pnpm design:check`。基线、暂存检查与人工复核范围见[开发环境](docs/developer/development.md#检查与文档)。

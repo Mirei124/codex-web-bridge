@@ -4,11 +4,11 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground, var(--foreground));
-  --color-muted: var(--muted, var(--secondary));
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent, var(--secondary));
-  --color-accent-foreground: var(--accent-foreground, var(--foreground));
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -17,24 +17,26 @@
   --color-nav: var(--nav);
   --color-rail: var(--rail);
   --color-subtle: var(--subtle);
-  --color-card: var(--card, var(--background));
-  --color-card-foreground: var(--card-foreground, var(--foreground));
-  --color-popover: var(--popover, var(--background));
-  --color-popover-foreground: var(--popover-foreground, var(--foreground));
-  --color-chart-1: var(--chart-1, var(--primary));
-  --color-chart-2: var(--chart-2, var(--status-running));
-  --color-chart-3: var(--chart-3, var(--secondary));
-  --color-chart-4: var(--chart-4, var(--subtle));
-  --color-chart-5: var(--chart-5, var(--status-waiting));
-  --color-sidebar: var(--sidebar, var(--nav));
-  --color-sidebar-foreground: var(--sidebar-foreground, var(--foreground));
-  --color-sidebar-primary: var(--sidebar-primary, var(--primary));
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground, var(--primary-foreground));
-  --color-sidebar-accent: var(--sidebar-accent, var(--secondary));
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground, var(--foreground));
-  --color-sidebar-border: var(--sidebar-border, var(--border));
-  --color-sidebar-ring: var(--sidebar-ring, var(--ring));
-  --color-shadow-color: var(--shadow-color, var(--foreground));
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-label: var(--chart-label);
+  --color-emphasis-label: var(--emphasis-label);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-shadow-color: var(--shadow-color);
   --color-design-card: var(--design-card);
   --color-design-divider: var(--design-divider);
   --spacing-workbench-rail: var(--workbench-rail-width);
@@ -43,57 +45,7 @@
   --spacing-conversation-reading: var(--conversation-reading-width);
 }
 :root {
-  /* Shared production and visual-pilot surfaces. */
-  --design-card: #f3f4f6;
-  --design-divider: #e5e7eb;
-  --workbench-rail-width: 50px;
-  --workbench-sidebar-width: 228px;
-  /* Matches BROWSER_WORKSPACE_NAV_WIDTH; this is not the ordinary sidebar width. */
-  --native-browser-boundary: 246px;
-  --conversation-reading-width: 760px;
-  --destructive-foreground: #fff;
-  --shadow-card: #00000006;
-  --shadow-control: #0000000d;
-  --agent-avatar: #bd8750;
-  --status-waiting: #b48a43;
-  --attention-surface: color-mix(in srgb, var(--status-waiting) 18%, var(--background));
-  --status-running: #4a8b69;
-  --background: #fff;
-  --workbench-surround: #e9e9eb;
-  --workbench-mark-background: #e56c25;
-  --workbench-mark-shadow: #b84a2740;
-  --foreground: #202024;
-  --primary: #18181b;
-  --primary-foreground: #fff;
-  --secondary: #ededf0;
-  --muted-foreground: #686970;
-  --border: #e6e6e8;
-  --input: #dadade;
-  --ring: #2459c4;
-  --destructive: #ad3b41;
-  --nav: #f6f6f7;
-  --rail: #f3f3f4;
-  --subtle: #f8f8f9;
-}
-:root.dark {
-  --background: #222225;
-  --workbench-surround: #18181c;
-  --foreground: #efeff0;
-  --primary: #f1f1f2;
-  --primary-foreground: #18181b;
-  --secondary: #343438;
-  --muted-foreground: #b2b2ba;
-  --border: #3c3c43;
-  --input: #55555c;
-  --ring: #91b5ff;
-  --destructive: #ec999e;
-  --nav: #29292d;
-  --rail: #252528;
-  --subtle: #2e2e32;
-}
-
-/* Temporary conversation color scope. The surrounding workbench keeps its existing tokens. */
-[data-claude-plus] {
+  /* Theme colors are shared by both clients and every window. */
   --background: #faf9f5;
   --foreground: #3d3929;
   --card: #f5f4ef;
@@ -127,19 +79,71 @@
   --sidebar-border: #ebebeb;
   --sidebar-ring: #b5b5b5;
   --shadow-color: oklch(0 0 0);
+
+  /* Shared legacy aliases and third-party theme contract. */
+  --workbench-rail-width: 50px;
+  --workbench-sidebar-width: 228px;
+  --native-browser-boundary: 246px;
+  --conversation-reading-width: 760px;
   --nav: var(--card);
+  --rail: var(--sidebar);
   --subtle: var(--muted);
   --design-card: var(--card);
   --design-divider: var(--border);
   --agent-avatar: var(--primary);
   --workbench-mark-background: var(--primary);
+  --workbench-surround: var(--muted);
   --status-waiting: var(--chart-1);
   --status-running: var(--chart-2);
+  --chart-label: var(--chart-1);
+  --emphasis-label: var(--destructive);
   --attention-surface: color-mix(in srgb, var(--status-waiting) 18%, var(--background));
   --shadow-card: color-mix(in srgb, var(--shadow-color) 2.35%, transparent);
   --shadow-control: color-mix(in srgb, var(--shadow-color) 5.1%, transparent);
+  --workbench-mark-shadow: color-mix(in srgb, var(--shadow-color) 25.1%, transparent);
+  --shadow-floating: 0 6px 22px color-mix(in srgb, var(--shadow-color) 13.333%, transparent);
+  --shadow-menu: 0 8px 22px color-mix(in srgb, var(--shadow-color) 15%, transparent);
+  --flexlayout-color-background: var(--background);
+  --flexlayout-color-base: var(--background);
+  --flexlayout-color-text: var(--foreground);
+  --flexlayout-color-1: var(--card);
+  --flexlayout-color-2: var(--muted);
+  --flexlayout-color-3: var(--border);
+  --flexlayout-color-4: var(--accent);
+  --flexlayout-color-5: var(--background);
+  --flexlayout-color-6: var(--input);
+  --flexlayout-color-drag1: var(--primary);
+  --flexlayout-color-drag2: var(--chart-2);
+  --flexlayout-color-drag1-background: color-mix(in srgb, var(--primary) 10%, transparent);
+  --flexlayout-color-drag2-background: color-mix(in srgb, var(--chart-2) 7.5%, transparent);
+  --flexlayout-color-overflow: var(--muted-foreground);
+  --flexlayout-color-icon: var(--muted-foreground);
+  --flexlayout-color-focus: var(--ring);
+  --flexlayout-color-tabset-background: var(--nav);
+  --flexlayout-color-tabset-divider-line: var(--border);
+  --flexlayout-color-tab-selected-background: var(--background);
+  --flexlayout-color-tab-selected: var(--foreground);
+  --flexlayout-color-tab-unselected: var(--muted-foreground);
+  --flexlayout-color-tab-unselected-background: var(--nav);
+  --flexlayout-color-toolbar-button-hover: var(--accent);
+  --flexlayout-color-border-tab-unselected: var(--muted-foreground);
+  --flexlayout-color-edge-marker: var(--border);
+  --flexlayout-color-edge-icon: var(--muted-foreground);
+  --flexlayout-color-mini-scroll-indicator: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+  --flexlayout-color-mini-scroll-indicator-hovered: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  --flexlayout-color-splitter: var(--border);
+  --flexlayout-color-splitter-hover: var(--ring);
+  --flexlayout-color-splitter-drag: var(--ring);
+  --flexlayout-color-drag-rect-border: var(--border);
+  --flexlayout-color-popup-border: var(--border);
+  --flexlayout-color-popup-unselected: var(--popover-foreground);
+  --flexlayout-color-popup-unselected-background: var(--popover);
+  --flexlayout-color-popup-selected: var(--accent-foreground);
+  --flexlayout-color-popup-selected-background: var(--accent);
 }
-:root.dark [data-claude-plus] {
+:root.dark {
+  --chart-label: var(--chart-2);
+  --emphasis-label: var(--primary);
   --background: #262624;
   --foreground: #f1f1ef;
   --card: #2c2c2b;

@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { ComposerField, MessageComposer } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/panel";
@@ -164,7 +165,7 @@ export function QuickConversation({
             </div>
           )}
           {archived && (
-            <div role="status" className="connection-banner">
+            <div role="status" className={`connection-banner ${colorClasses.muted}`}>
               {agent.name ?? agent.id} · 已归档。草稿仍可编辑，发送前请选择其他 Agent 或恢复此 Agent。
               <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>
                 前往 Agent 详情

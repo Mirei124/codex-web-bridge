@@ -6,7 +6,6 @@
   border-radius: 8px;
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 8px 22px rgb(0 0 0 / 0.15);
 }
 .message-context-menu [role="menuitem"] {
   padding: 5px 9px;

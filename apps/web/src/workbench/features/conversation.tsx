@@ -1,4 +1,4 @@
-import { ColorScope, colorScopeProps } from "../components/ui/color-scope";
+import { colorClasses } from "../components/ui/color-classes";
 import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { ComposerField, MessageComposer } from "../components/message-composer";
@@ -200,6 +200,7 @@ export function ConversationView({
         <button
           type="button"
           role="tab"
+          className={colorClasses.segmentedTab}
           key={value}
           id={`${fieldId}-${value}-tab`}
           aria-selected={tab === value}
@@ -229,8 +230,8 @@ export function ConversationView({
       ))}
     </div>
   );
-  const content = (
-    <section {...colorScopeProps(tab === "messages", "conversation-view")}>
+  return (
+    <section className="conversation-view">
       <PanelHeader
         className="conversation-header"
         actions={
@@ -679,5 +680,4 @@ export function ConversationView({
       </MessageComposer>
     </section>
   );
-  return <ColorScope.Provider value={tab === "messages"}>{content}</ColorScope.Provider>;
 }

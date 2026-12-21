@@ -45,15 +45,9 @@
   height: auto;
   padding: 5px 8px;
   border-radius: 6px;
-  background: transparent;
-  color: var(--foreground);
   box-shadow: none;
   text-align: start;
   font-weight: 500;
-}
-.workspace-nav .navigation-row:hover,
-.workspace-nav .navigation-row.selected {
-  background: var(--secondary);
 }
 .navigation-row > :is(.agent-avatar, .navigation-row-icon) {
   display: grid;

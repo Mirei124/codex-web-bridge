@@ -1,3 +1,4 @@
+import { colorClasses } from "./components/ui/color-classes";
 import "./layout/welcome.css";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
@@ -54,7 +55,7 @@ export function WelcomeRoute({
       </div>
       <ConversationTranscript active shown label="聊天记录" executions={[]} steering={[]}>
         <div className="welcome-content">
-          <div className="welcome-brand" aria-hidden>
+          <div className={`welcome-brand ${colorClasses.brand}`} aria-hidden>
             <Sparkles size={19} />
           </div>
           <h1>新会话</h1>
@@ -81,7 +82,7 @@ export function WelcomeRoute({
             </>
           )}
           {agent && (
-            <nav className="welcome-shortcuts" aria-label="快捷入口">
+            <nav className={`welcome-shortcuts ${colorClasses.cardActions}`} aria-label="快捷入口">
               {(
                 [
                   ["knowledge", "知识库", "浏览工作资料"],

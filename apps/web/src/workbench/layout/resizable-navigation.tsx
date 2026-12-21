@@ -1,3 +1,4 @@
+import { colorClasses } from "../components/ui/color-classes";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { Maximize2, Check, Undo2, RefreshCw } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -56,7 +57,7 @@ export function ResizableNavigation({
       <div className={`chrome-${kind}`} style={{ display: "flex", height: "100%", width }}>
         {children}
         <div
-          className="chrome-resize-handle"
+          className={`chrome-resize-handle ${colorClasses.resizeFocus}`}
           role="separator"
           hidden={!enabled}
           tabIndex={enabled ? 0 : -1}

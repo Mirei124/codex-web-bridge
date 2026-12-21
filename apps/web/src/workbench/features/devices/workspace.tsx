@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { CronSourceNavigation } from "../cron/source";
 import { continueRemoteConfiguration } from "../pending/remote-continue";
 import { workerPendingSource } from "../pending/target";
@@ -389,7 +390,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         </p>
       )}
       {unknownForm && (
-        <div className="connection-banner" role="alert">
+        <div className={`connection-banner ${colorClasses.muted}`} role="alert">
           <p>此操作结果未确认。请先在设备页重新连接并核对远端记录，不会自动重发。</p>
           <Button
             type="button"

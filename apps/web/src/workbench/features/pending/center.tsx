@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import {
   createContext,
   useCallback,
@@ -235,7 +236,7 @@ export function PendingCenter({
             {children}
           </BrowserTakeoverContext.Provider>
           {notificationStatus && (
-            <p role="status" className="connection-banner">
+            <p role="status" className={`connection-banner ${colorClasses.muted}`}>
               {notificationStatus}
             </p>
           )}

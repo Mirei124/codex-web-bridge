@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { RefreshCw } from "lucide-react";
 import { PanelHeader } from "../../components/panel";
 import { IconButton } from "../../components/ui/icon-button";
@@ -105,7 +106,7 @@ export function WorkspaceContent({
           />
           <small id={`${prefix}-file-filter-hint`}>仅筛选当前目录已加载的条目</small>
           {tab === "activity" && (
-            <div className="workspace-quick-actions">
+            <div className={`workspace-quick-actions ${colorClasses.cardActions}`}>
               <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("files")}>
                 文件<small>浏览当前目录</small>
               </Button>

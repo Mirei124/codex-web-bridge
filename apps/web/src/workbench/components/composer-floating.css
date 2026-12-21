@@ -5,7 +5,6 @@
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 6px 22px #0002;
 }
 .composer-floating-panel .path-reference-results {
   padding: 8px;

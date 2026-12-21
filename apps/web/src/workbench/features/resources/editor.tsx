@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import { randomId } from "../../random-id";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
@@ -322,7 +323,7 @@ export function ResourceEditor({
           </p>
         )}
         {draft.latest && (
-          <div className="resource-conflict" role="status">
+          <div className={`resource-conflict ${colorClasses.muted}`} role="status">
             <strong>登记已由其他操作更新</strong>
             <p>
               当前版本 {draft.latest.revision} · 名称：{draft.latest.name}
@@ -340,7 +341,7 @@ export function ResourceEditor({
           </div>
         )}
         {draft.unknown ? (
-          <div className="resource-conflict" role="status">
+          <div className={`resource-conflict ${colorClasses.muted}`} role="status">
             <strong>操作结果未确认</strong>
             <p>先重新读取当前登记，确认后再继续编辑。</p>
             <div className="form-actions">

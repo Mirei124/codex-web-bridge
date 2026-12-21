@@ -31,7 +31,6 @@
 .chrome-sidebar [role="separator"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-  background: var(--secondary);
 }
 .chrome-resizable[data-navigation-only="true"] > .workspace-body {
   display: none;

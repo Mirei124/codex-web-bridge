@@ -1,3 +1,4 @@
+import { colorClasses } from "../components/ui/color-classes";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Button } from "../components/ui/button";
 import { ResourceClient } from "./resources/client";
@@ -135,12 +136,12 @@ export function AgentResources({
         </p>
       )}
       {draft?.unknown && (
-        <p role="status" className="resource-conflict">
+        <p role="status" className={`resource-conflict ${colorClasses.muted}`}>
           启用结果未确认。请读取当前清单核对，暂不重复发送。
         </p>
       )}
       {draft?.latest && (
-        <div className="resource-conflict" role="status">
+        <div className={`resource-conflict ${colorClasses.muted}`} role="status">
           <strong>已读取服务端版本 {draft.latest.revision}</strong>
           <p>
             当前启用：

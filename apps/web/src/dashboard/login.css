@@ -24,7 +24,6 @@
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--background);
 }
 .dashboard-login-mark {
   display: grid;
@@ -33,8 +32,6 @@
   height: 30px;
   margin-block-end: 12px;
   border-radius: 9px;
-  color: #fff;
-  background: var(--workbench-mark-background);
   box-shadow: 0 2px 6px var(--workbench-mark-shadow);
 }
 .dashboard-login-card h1 {

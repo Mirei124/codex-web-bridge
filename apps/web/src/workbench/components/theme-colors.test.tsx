@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import colors from "../../../../../docs/developer/archive/design/2026-12-21-claude-plus-colors.json";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ColorScope, colorScopeProps } from "./ui/color-scope";
 import { applyWorkbenchTheme, PopoutDesignProvider } from "./design-provider";
 import { ComposerFloating } from "./composer-floating";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -32,61 +31,49 @@ function expectPalette(element: Element, mode: keyof typeof colors.colors) {
     expect(computed.getPropertyValue(`--${name}`).trim(), `${mode} ${name}`).toBe(value);
 }
 
-it("maps all 33 light and dark Claude + colors on the trial root, with the old root unchanged", () => {
-  render(<section data-testid="trial" {...colorScopeProps(true, "conversation-view")} />);
-  const trial = screen.getByTestId("trial");
-  expectPalette(trial, "light");
-  expect(getComputedStyle(document.documentElement).getPropertyValue("--background").trim()).toBe("#fff");
-  expect(document.documentElement).not.toHaveAttribute("data-claude-plus");
+it("uses every source color on the global theme root in light and dark modes", () => {
+  expectPalette(document.documentElement, "light");
   act(() => applyWorkbenchTheme(true));
-  expectPalette(trial, "dark");
-  expect(getComputedStyle(document.documentElement).getPropertyValue("--background").trim()).toBe("#222225");
-  expect(getComputedStyle(document.documentElement).getPropertyValue("--secondary").trim()).toBe("#343438");
+  expectPalette(document.documentElement, "dark");
 });
 
-it("keeps a nested Select in the conversation palette and leaves unrelated open content unmarked", async () => {
+it("keeps nested Select and unrelated dialog in the same document theme across a live switch", async () => {
   const anchor = document.createElement("textarea");
   document.body.append(anchor);
-  const content = (active: boolean) => (
+  const view = render(
     <>
-      <ColorScope.Provider value={active}>
-        <ComposerFloating anchor={anchor} close={vi.fn()}>
-          <Select open value="a">
-            <SelectTrigger aria-label="模型">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="a">模型一</SelectItem>
-            </SelectContent>
-          </Select>
-        </ComposerFloating>
-      </ColorScope.Provider>
+      <ComposerFloating anchor={anchor} close={vi.fn()}>
+        <Select open value="a">
+          <SelectTrigger aria-label="模型">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="a">模型一</SelectItem>
+          </SelectContent>
+        </Select>
+      </ComposerFloating>
       <Dialog open modal={false}>
         <DialogContent aria-describedby={undefined}>
           <DialogTitle>其他页面</DialogTitle>
         </DialogContent>
       </Dialog>
-    </>
+    </>,
   );
-  const view = render(content(true));
   const popup = document.querySelector("[data-composer-floating]")!;
   const list = await screen.findByRole("listbox");
-  expect(popup).toHaveAttribute("data-claude-plus");
-  expect(list).toHaveAttribute("data-claude-plus");
-  expectPalette(popup, "light");
-  expectPalette(list, "light");
-  expect(screen.getByText("其他页面").closest('[role="dialog"]')).not.toHaveAttribute("data-claude-plus");
+  const dialog = screen.getByText("其他页面").closest('[role="dialog"]')!;
+  for (const element of [popup, list, dialog]) expect(element.ownerDocument).toBe(document);
+  expect(popup).toHaveClass("bg-popover", "text-popover-foreground");
+  expect(list).toHaveClass("bg-popover", "text-popover-foreground");
+  expectPalette(document.documentElement, "light");
   act(() => applyWorkbenchTheme(true));
-  expectPalette(popup, "dark");
-  expectPalette(list, "dark");
-  view.rerender(content(false));
-  expect(popup).not.toHaveAttribute("data-claude-plus");
-  expect(list).not.toHaveAttribute("data-claude-plus");
+  expectPalette(document.documentElement, "dark");
+  expect(list).toBeInTheDocument();
   view.unmount();
   anchor.remove();
 });
 
-it("keeps portalled menus in the independently themed owner document, without marking its body", () => {
+it("applies the global palette independently in each detached window and its portalled menus", () => {
   const frame = document.createElement("iframe");
   document.body.append(frame);
   const owner = frame.contentDocument!;
@@ -95,23 +82,20 @@ it("keeps portalled menus in the independently themed owner document, without ma
   owner.head.append(style);
   const content = (dark: boolean) => (
     <PopoutDesignProvider target={owner} dark={dark}>
-      <ColorScope.Provider value={true}>
-        <DropdownMenu open modal={false}>
-          <DropdownMenuContent>
-            <DropdownMenuItem>菜单操作</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ColorScope.Provider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuContent>
+          <DropdownMenuItem>菜单操作</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </PopoutDesignProvider>
   );
   const view = render(content(false));
   const menu = within(owner.body).getByRole("menu");
-  expect(menu).toHaveAttribute("data-claude-plus");
-  expectPalette(menu, "light");
+  expect(menu).toHaveClass("bg-popover", "text-popover-foreground");
+  expectPalette(owner.documentElement, "light");
   view.rerender(content(true));
-  expectPalette(menu, "dark");
-  expect(owner.body).not.toHaveAttribute("data-claude-plus");
-  expect(owner.documentElement).not.toHaveAttribute("data-claude-plus");
+  expectPalette(owner.documentElement, "dark");
+  expectPalette(document.documentElement, "light");
   expect(document.querySelector('[role="menu"]')).toBeNull();
   view.unmount();
   frame.remove();

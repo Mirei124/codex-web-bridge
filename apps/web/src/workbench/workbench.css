@@ -46,7 +46,6 @@ p {
   overflow: clip;
   width: var(--workbench-sidebar-width);
   flex-shrink: 0;
-  background: var(--nav);
   border-right: 1px solid var(--border);
 }
 /* Keep the sidebar width shared with native browser bounds; only its contents change. */
@@ -203,7 +202,6 @@ p {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px;
-  background: var(--secondary);
   font-size: 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -727,14 +725,11 @@ p {
   gap: 0.3rem;
   padding: 0.75rem;
   margin-block: 0.25rem;
-  color: var(--foreground);
-  background: transparent;
   border: 1px solid transparent;
   border-radius: 0.4rem;
   overflow-wrap: anywhere;
 }
 .knowledge-document-link.selected {
-  background: var(--secondary);
   border-color: var(--border);
 }
 .knowledge-document-link strong {
@@ -874,7 +869,6 @@ p {
 .knowledge-preview li > code {
   padding: 0.1rem 0.3rem;
   border-radius: 0.25rem;
-  background: var(--secondary);
   font-size: 0.9em;
 }
 .knowledge-preview .markdown-table-wrap {
@@ -1096,7 +1090,6 @@ p {
   text-align: left;
 }
 .resource-catalog li small {
-  color: var(--muted-foreground);
   font-size: 11px;
 }
 .resource-create-buttons {
@@ -1138,11 +1131,6 @@ p {
   font-weight: 500;
   margin-bottom: 10px;
 }
-.resource-editor input[type="checkbox"],
-.resource-editor input[type="radio"],
-.agent-resource-selection input {
-  accent-color: var(--foreground);
-}
 .resource-editor input[type="radio"] {
   margin-right: 8px;
 }
@@ -1154,7 +1142,6 @@ p {
   border-radius: 8px;
   padding: 16px;
   margin: 16px 0;
-  background: var(--secondary);
 }
 .resource-conflict p {
   margin: 8px 0;
@@ -1496,7 +1483,6 @@ p {
 .remote-directory-dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgb(0 0 0 / 0.4);
 }
 .remote-directory-dialog h2 {
   font-size: 20px;
@@ -1906,7 +1892,6 @@ p {
 }
 .workspace-file-list [aria-pressed="true"],
 .workspace-history-list [aria-pressed="true"] {
-  background: var(--secondary);
   outline: 1px solid var(--border);
 }
 .workspace-history-list button {
@@ -2218,7 +2203,6 @@ p {
   height: auto;
   min-height: 100px;
   padding: 18px;
-  background: var(--secondary);
   border-radius: 16px;
   white-space: normal;
   text-align: start;
@@ -2334,7 +2318,6 @@ p {
   padding: 16px;
   height: auto;
   min-height: 84px;
-  background: var(--secondary);
   border-radius: 14px;
   white-space: normal;
   text-align: start;

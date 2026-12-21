@@ -51,7 +51,6 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   bridge.startConversation.mockReturnValueOnce(pending.promise);
   render(<Workbench bridge={bridge} />);
   const text = await screen.findByLabelText("第一条消息");
-  expect(text.closest("[data-claude-plus]")).toBeNull();
   expect(screen.getByRole("combobox", { name: "Agent" })).toBeVisible();
   expect(
     within(screen.getByRole("region", { name: "聊天记录" })).getByRole("combobox", { name: "Agent" }),
@@ -73,9 +72,7 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   const result = receipt(original);
   expect(screen.queryByText("自动临时名")).not.toBeInTheDocument();
   pending.resolve(result);
-  const createdMessage = await screen.findByLabelText("消息");
-  expect(createdMessage).toHaveValue("后续草稿");
-  expect(createdMessage.closest("[data-claude-plus]")).not.toBeNull();
+  expect(await screen.findByLabelText("消息")).toHaveValue("后续草稿");
   expect(screen.getAllByText("自动临时名").length).toBeGreaterThan(0);
   expect(bridge.createConversation).not.toHaveBeenCalled();
 });

@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PortalContainer } from "./ui/portal-container";
 import "./composer-floating.css";
-import { usePopoverScopeProps } from "./ui/color-scope";
+import { colorClasses } from "./ui/color-classes";
 import { usePresentationMenu } from "./use-presentation-menu";
 
 /** A composer overlay belongs to its anchor's window, including detached tabs. */
@@ -26,7 +26,6 @@ export function ComposerFloating({
   matchWidth?: boolean;
   heightLimit?: number;
 }) {
-  const colorScope = usePopoverScopeProps("composer-floating-panel");
   const latest = useRef({ close, suspendDismiss });
   latest.current = { close, suspendDismiss };
   const owner = anchor.ownerDocument;
@@ -81,7 +80,12 @@ export function ComposerFloating({
   }, [anchor, owner, refs.floating, focusOnOpen]);
   return createPortal(
     <PortalContainer.Provider value={owner.body}>
-      <div data-composer-floating="" {...colorScope} ref={refs.setFloating} style={floatingStyles}>
+      <div
+        data-composer-floating=""
+        className={`composer-floating-panel ${colorClasses.popover} ${colorClasses.floatingShadow}`}
+        ref={refs.setFloating}
+        style={floatingStyles}
+      >
         {children}
       </div>
     </PortalContainer.Provider>,

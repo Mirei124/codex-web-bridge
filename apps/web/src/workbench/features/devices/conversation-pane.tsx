@@ -1,3 +1,4 @@
+import { colorClasses } from "../../components/ui/color-classes";
 import type { ReadPinnedKnowledge } from "../knowledge/pinned-picker";
 import { sourceImageControls } from "../conversation-images/source";
 import { searchPathReferences } from "../path-references/paths";
@@ -137,12 +138,12 @@ export function RemoteConversationPane({
         {source.label}
       </p>
       {!availability.ready && (
-        <p role="status" className="connection-banner">
+        <p role="status" className={`connection-banner ${colorClasses.muted}`}>
           原执行设备未连接；保留此前记录，不重发消息。
         </p>
       )}
       {(!bound || !bindingRead) && (
-        <div role="status" className="connection-banner">
+        <div role="status" className={`connection-banner ${colorClasses.muted}`}>
           {bindingError ?? (!bindingRead ? "正在核对当前Agent的配置绑定。" : "此Agent尚未选择连接配置。")}
           <Button
             type="button"
@@ -156,7 +157,7 @@ export function RemoteConversationPane({
         </div>
       )}
       {!engine?.available && (
-        <p role="status" className="connection-banner">
+        <p role="status" className={`connection-banner ${colorClasses.muted}`}>
           此执行设备上的引擎未安装或不可用。
         </p>
       )}

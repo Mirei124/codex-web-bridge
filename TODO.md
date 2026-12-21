@@ -21,9 +21,10 @@
 | [R11 新会话与导航样式](docs/developer/requirements/R11.md) | 已关闭 | 首发居中、日志和三视图通过 Linux 验收  |
 | [R12 轨迹和输入浮层](docs/developer/requirements/R12.md)   | 已关闭 | 已验轨迹定位、就地浮层和引用发送       |
 | [R13 界面设计规范](docs/developer/requirements/R13.md)     | 已关闭 | 规范及提交前增量检查通过独立复核       |
-| [R14 组件与主题来源](docs/developer/requirements/R14.md)   | 已关闭 | 选型与色表已核实，运行时尚未切换       |
-| [R15 全仓前端重构规划](docs/developer/requirements/R15.md) | 已关闭 | 已核对逐文件清单，迁移尚未开始         |
-| [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 待确认 | Linux 双端复核通过，确认后进入 UI02    |
+| [R14 组件与主题来源](docs/developer/requirements/R14.md)   | 已关闭 | 选型与原始色表已核实                   |
+| [R15 全仓前端重构规划](docs/developer/requirements/R15.md) | 已关闭 | 已核对逐文件清单，按迁移计划推进       |
+| [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 已关闭 | 双端复核通过，用户确认提升为全局默认   |
+| [UI09A 全局配色](docs/developer/requirements/UI09A.md)     | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续   |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

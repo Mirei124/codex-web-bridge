@@ -1,3 +1,4 @@
+import { colorClasses } from "./components/ui/color-classes";
 import type { ReadPinnedKnowledge } from "./features/knowledge/pinned-picker";
 import { sourceImageControls } from "./features/conversation-images/source";
 import { searchPathReferences } from "./features/path-references/paths";
@@ -90,12 +91,12 @@ export function PrimaryConversationPane({
     <div className="source-conversation-pane">
       <AgentPauseNotice agent={agent} onConfigure={(agentId) => navigate({ kind: "agent-configuration", agentId })} />
       {!agentEngine?.available && (
-        <div className="connection-banner" role="status">
+        <div className={`connection-banner ${colorClasses.muted}`} role="status">
           {engineName(agent.engine)} 当前未安装或不可用。配置和文档仍可编辑，发送与原生操作暂不可用。
         </div>
       )}
       {!agentBinding?.configurationId && (
-        <div className="connection-banner" role="status">
+        <div className={`connection-banner ${colorClasses.muted}`} role="status">
           {agentBinding ? "此 Agent 还未选择连接配置，暂时不能发送消息。" : "正在核对 Agent 的连接配置。"}
           <Button
             type="button"

@@ -5,15 +5,12 @@
 }
 .knowledge-folders button {
   border: 0;
-  background: transparent;
-  color: inherit;
   padding: 0.2rem 0.3rem;
   text-align: start;
   overflow-wrap: anywhere;
 }
 .knowledge-folders [aria-current] {
   font-weight: 650;
-  background: var(--secondary);
 }
 .knowledge-result-path {
   overflow-wrap: anywhere;
