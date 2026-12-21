@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationTraceQuery, TracePage, RuntimeTraceItem } from "@cwb/runtime-core";
 import { Workbench } from "../../Workbench";
-import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
+import { deferred, emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 import { ConversationView } from "../conversation";
 import { RemoteWorkspace } from "../devices/workspace";
 import { copyMessage, MessageActions } from "./message-actions";
@@ -168,8 +168,8 @@ it("quotes original text into the existing draft without sending and reports cli
     />,
   );
   fireEvent.change(screen.getByLabelText("消息"), { target: { value: "已有草稿" } });
-  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
-  expect(screen.getByRole("menuitem", { name: /复制/ })).toHaveClass(
+  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: "[data-message-body]" }));
+  expect(await screen.findByRole("menuitem", { name: /复制/ })).toHaveClass(
     "data-[highlighted]:bg-accent",
     "data-[highlighted]:text-accent-foreground",
   );
@@ -177,11 +177,11 @@ it("quotes original text into the existing draft without sending and reports cli
   expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
   expect(screen.getByLabelText("消息")).toHaveFocus();
   expect(bridge.sendMessage).not.toHaveBeenCalled();
-  fireEvent.contextMenu(screen.getByLabelText("第1轮用户消息", { selector: ".conversation-message-text" }));
+  fireEvent.contextMenu(screen.getByLabelText("第1轮用户消息", { selector: "[data-message-body]" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "复制第1轮用户消息" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith("用户原文"));
   expect(await screen.findByText(/剪贴板写入被拒绝/)).toBeInTheDocument();
-  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
+  fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: "[data-message-body]" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "定位到轨迹" }));
   expect(screen.getByRole("button", { name: "第 1 轮 助手回复" })).toHaveAttribute("aria-pressed", "true");
   expect(within(screen.getByRole("complementary", { name: "本轮调用详情" })).getByText("助手原文")).toBeInTheDocument();
@@ -280,11 +280,39 @@ it("opens the message menu in the document that owns a moved pane", async () => 
   );
   target.body.append(view.container);
   try {
-    fireEvent.contextMenu(view.container.querySelector(".conversation-message-text")!);
-    await within(target.body).findByRole("menuitem", { name: "复制独立消息" });
+    const message = view.container.querySelector<HTMLElement>("[data-message-body]")!;
+    act(() => message.focus());
+    fireEvent.keyDown(message, { key: "F10", shiftKey: true });
+    const item = await within(target.body).findByRole("menuitem", { name: "复制独立消息" });
     expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    fireEvent.keyDown(item, { key: "Escape" });
+    await waitFor(() => expect(target.activeElement).toBe(message));
   } finally {
     view.unmount();
     iframe.remove();
   }
+});
+
+it("waits for the native presentation cover and retires it if the source pane closes", async () => {
+  const cover = deferred<() => void>();
+  const release = vi.fn();
+  const preparePresentation = vi.fn(() => cover.promise);
+  const quote = vi.fn();
+  const view = render(
+    <MessageActions text="test" label="消息" quote={quote} preparePresentation={preparePresentation}>
+      test
+    </MessageActions>,
+  );
+  fireEvent.contextMenu(view.container.querySelector("[data-message-body]")!);
+  expect(preparePresentation).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("menu")).toBeNull();
+  view.rerender(
+    <MessageActions active={false} text="test" label="消息" quote={quote} preparePresentation={preparePresentation}>
+      test
+    </MessageActions>,
+  );
+  await act(async () => cover.resolve(release));
+  expect(release).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(quote).not.toHaveBeenCalled();
 });

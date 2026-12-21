@@ -15,7 +15,6 @@ import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { randomId } from "../../random-id";
 import { draftImageKey, imageFileData, type DraftImage } from "./draft";
-import "./images.css";
 
 export type ReadConversationImage = (executionId: string, id: string) => Promise<ConversationImageData>;
 export interface ComposerImageControls {
@@ -143,8 +142,29 @@ function UploadedImage({
       current = false;
     };
   }, [executionId, id, read, nearby, image]);
+  if (!draft) {
+    return (
+      <div ref={container} className="flex min-w-0 items-center gap-2">
+        <AttachmentMedia>
+          {image ? (
+            <img loading="lazy" src={`data:${image.mimeType};base64,${image.data}`} alt={label} />
+          ) : (
+            <ImageIcon aria-hidden />
+          )}
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>{label}</AttachmentTitle>
+          {!image && (failure || !read) ? (
+            <AttachmentDescription role="status">暂时无法读取{label}</AttachmentDescription>
+          ) : (
+            !image && <AttachmentDescription role="status">正在读取图片…</AttachmentDescription>
+          )}
+        </AttachmentContent>
+      </div>
+    );
+  }
   return (
-    <div ref={container} className={draft ? "size-full" : "conversation-image-frame"}>
+    <div ref={container} className="size-full">
       {image ? (
         <img loading="lazy" src={`data:${image.mimeType};base64,${image.data}`} alt={label} />
       ) : failure ? (
@@ -240,16 +260,22 @@ export function ComposerImages({
 export function HistoricalImages({ execution, read }: { execution: StoredExecution; read?: ReadConversationImage }) {
   if (!execution.images?.length) return null;
   return (
-    <ol className="conversation-images" aria-label="消息图片">
-      {execution.images.map((image, index) => (
-        <li key={image.kind === "upload" ? `upload:${image.id}` : `workspace:${image.path}`}>
-          {image.kind === "upload" ? (
-            <UploadedImage executionId={execution.id} id={image.id} label={`历史图片 ${index + 1}`} read={read} />
-          ) : (
-            <span>工作区图片 · {image.path}</span>
-          )}
-        </li>
-      ))}
-    </ol>
+    <AttachmentGroup asChild className="flex-wrap justify-end">
+      <ol aria-label="消息图片">
+        {execution.images.map((image, index) => (
+          <Attachment asChild key={image.kind === "upload" ? `upload:${image.id}` : `workspace:${image.path}`}>
+            <li>
+              {image.kind === "upload" ? (
+                <UploadedImage executionId={execution.id} id={image.id} label={`历史图片 ${index + 1}`} read={read} />
+              ) : (
+                <AttachmentContent>
+                  <AttachmentTitle>工作区图片 · {image.path}</AttachmentTitle>
+                </AttachmentContent>
+              )}
+            </li>
+          </Attachment>
+        ))}
+      </ol>
+    </AttachmentGroup>
   );
 }

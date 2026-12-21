@@ -6,7 +6,6 @@ import type { Agent, ConversationReading, RuntimeTraceItem, StoredExecution, Sto
 import { Button } from "../../components/ui/button";
 import { ConversationExchange } from "./exchange";
 import { useVisibleReply } from "./reply-visibility";
-import "./transcript.css";
 
 const pageSize = 40;
 const followDistance = 24;
@@ -41,6 +40,7 @@ export function ConversationTranscript({
   previewAddresses,
   readKnowledge,
   recoverImage,
+  preparePresentation,
   children,
   reading,
   markRead,
@@ -59,6 +59,7 @@ export function ConversationTranscript({
   previewAddresses?: PreviewAddressSource;
   readKnowledge?: ReadKnowledgeReference;
   recoverImage?(execution: StoredExecution): void;
+  preparePresentation?: () => Promise<() => void>;
   children?: ReactNode;
   reading?: ConversationReading;
   markRead?(through: number): Promise<void>;
@@ -150,9 +151,9 @@ export function ConversationTranscript({
 
   if (!shown) return null;
   return (
-    <div className="conversation-message-panel" role={tabId ? "tabpanel" : undefined} aria-labelledby={tabId}>
+    <div className="conversation-message-panel relative" role={tabId ? "tabpanel" : undefined} aria-labelledby={tabId}>
       <div
-        className="message-scroll conversation-transcript"
+        className={`message-scroll conversation-transcript [overflow-anchor:none] ${executions.length && !following ? "scroll-pb-11" : ""}`}
         role="region"
         tabIndex={0}
         ref={scroller}
@@ -172,7 +173,7 @@ export function ConversationTranscript({
       >
         <div className="conversation-reading" ref={content}>
           {start > 0 && (
-            <div className="conversation-history-control">
+            <div className="conversation-history-control flex justify-center pb-3">
               <Button type="button" variant="outline" size="sm" onClick={loadEarlier}>
                 加载更早消息
               </Button>
@@ -193,12 +194,14 @@ export function ConversationTranscript({
               previewAddresses={previewAddresses}
               readKnowledge={active ? readKnowledge : undefined}
               recoverImage={recoverImage}
+              active={active}
+              preparePresentation={preparePresentation}
             />
           ))}
         </div>
       </div>
       {!!executions.length && !following && (
-        <div className="conversation-latest-control">
+        <div className="conversation-latest-control absolute end-3 bottom-2.5">
           <Button
             type="button"
             variant="outline"

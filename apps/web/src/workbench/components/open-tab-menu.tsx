@@ -1,7 +1,5 @@
-import { colorClasses } from "./ui/color-classes";
-import * as ContextMenu from "@radix-ui/react-context-menu";
-import { cloneElement, type ReactElement, type MouseEventHandler, type KeyboardEventHandler } from "react";
-import { usePortalContainer } from "./ui/portal-container";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "./ui/context-menu";
+import { cloneElement, type ReactElement, type MouseEventHandler, type KeyboardEventHandler, useRef } from "react";
 
 /** Row actions only navigate to the authorized workbench target. */
 export function OpenTabMenu({
@@ -11,14 +9,19 @@ export function OpenTabMenu({
   children: ReactElement<{
     onAuxClick?: MouseEventHandler<HTMLElement>;
     onKeyDown?: KeyboardEventHandler<HTMLElement>;
+    onContextMenu?: MouseEventHandler<HTMLElement>;
   }>;
   open: () => void;
 }) {
-  const container = usePortalContainer();
+  const source = useRef<HTMLElement | null>(null);
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild>
+    <ContextMenu modal={false}>
+      <ContextMenuTrigger asChild>
         {cloneElement(children, {
+          onContextMenu(event) {
+            children.props.onContextMenu?.(event);
+            if (!event.defaultPrevented) source.current = event.currentTarget;
+          },
           onAuxClick(event) {
             children.props.onAuxClick?.(event);
             if (!event.defaultPrevented && event.button === 1) {
@@ -45,14 +48,10 @@ export function OpenTabMenu({
             );
           },
         })}
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal container={container}>
-        <ContextMenu.Content className={`message-context-menu ${colorClasses.menuShadow}`}>
-          <ContextMenu.Item className={colorClasses.menuHighlight} onSelect={open}>
-            在新标签中打开
-          </ContextMenu.Item>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+      </ContextMenuTrigger>
+      <ContextMenuContent restoreFocus={() => source.current}>
+        <ContextMenuItem onSelect={open}>在新标签中打开</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

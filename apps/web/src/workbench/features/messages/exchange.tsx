@@ -1,16 +1,26 @@
 import { ReplyPreviewAddresses, type PreviewAddressSource } from "./preview-addresses";
 import { HistoricalKnowledgeReferences, type ReadKnowledgeReference } from "../knowledge/conversation-references";
-import { MarkdownContent } from "../../components/markdown-content";
+import { MessageMarkdown } from "../../components/ui/message-markdown";
+import {
+  Message,
+  MessageContent,
+  MessageHeader,
+  Bubble,
+  MessageText,
+  MessageNotice,
+  MessageSource,
+  MessageReplyEnd,
+} from "../../components/ui/message";
+import { Badge } from "../../components/ui/badge";
+import { ToolDisclosure } from "../../components/ui/tool-disclosure";
 import { Button } from "../../components/ui/button";
 import { HistoricalImages, type ReadConversationImage } from "../conversation-images/view";
 import type { Agent, RuntimeTraceItem, StoredExecution, StoredSteering } from "@cwb/runtime-core";
 import { AgentAvatar } from "../agent-profile";
 import { executionLabels } from "../execution-labels";
 import { TraceDetails } from "../traces/details";
-import { Terminal } from "lucide-react";
 import { MessageActions } from "../traces/message-actions";
 import { useCronSourceNavigation } from "../cron/source";
-import "./exchange.css";
 
 const steeringLabels: Record<StoredSteering["state"], string> = {
   sending: "正在追加…",
@@ -32,6 +42,8 @@ export function ConversationExchange({
   previewAddresses,
   readKnowledge,
   recoverImage,
+  active = true,
+  preparePresentation,
 }: {
   execution: StoredExecution;
   agent?: Agent;
@@ -44,6 +56,8 @@ export function ConversationExchange({
   previewAddresses?: PreviewAddressSource;
   readKnowledge?: ReadKnowledgeReference;
   recoverImage?(execution: StoredExecution): void;
+  active?: boolean;
+  preparePresentation?: () => Promise<() => void>;
 }) {
   const label = `第${round + 1}轮`;
   const additions = steering.filter((item) => item.executionId === execution.id);
@@ -53,137 +67,146 @@ export function ConversationExchange({
   const openCron = useCronSourceNavigation();
   const showAssistant =
     !!execution.output || execution.status !== "completed" || !!execution.error || additions.length > 0;
+  const input = continuation ? (
+    <MessageText>人工接管已完成，继续原任务</MessageText>
+  ) : (
+    <MessageActions
+      text={execution.input}
+      label={`${label}用户消息`}
+      quote={quote}
+      trace={onTrace ? () => onTrace(execution.id + ":input") : undefined}
+      bubble={!system}
+      active={active}
+      preparePresentation={preparePresentation}
+    >
+      {execution.input}
+    </MessageActions>
+  );
   return (
-    <article className="conversation-exchange" aria-label={`${label}消息`} data-reading-round={execution.id}>
-      <div
+    <article
+      className="conversation-exchange mb-4 flex min-w-0 flex-col gap-4"
+      aria-label={`${label}消息`}
+      data-reading-round={execution.id}
+    >
+      <Message
         className={`conversation-message ${system ? "conversation-system-message" : "conversation-user-message"}`}
+        align={system ? "start" : "end"}
         role="group"
         aria-label={`${label}${system ? "系统通知" : "用户消息"}`}
       >
-        {system && (
-          <span className="conversation-system-label">
-            {cron ? (cron.kind === "bash" ? "Bash 计划通知" : "定时任务") : "系统通知"}
-          </span>
-        )}
-        {cron && openCron && (
-          <Button
-            type="button"
-            variant="ghost"
-
-            size="sm"
-            onClick={() => openCron(cron.runId)}
-          >
-            查看该次计划运行
-          </Button>
-        )}
-        {continuation ? (
-          <div className="conversation-message-text">人工接管已完成，继续原任务</div>
-        ) : (
-          <MessageActions
-            text={execution.input}
-            label={`${label}用户消息`}
-            quote={quote}
-            trace={onTrace ? () => onTrace(execution.id + ":input") : undefined}
-          >
-            {execution.input}
-          </MessageActions>
-        )}
-        <HistoricalImages execution={execution} read={readImage} />
-        {!!execution.knowledgeReferences?.length && (
-          <HistoricalKnowledgeReferences paths={execution.knowledgeReferences} read={readKnowledge} />
-        )}
-        {recoverImage &&
-          execution.status === "cancelled" &&
-          execution.attempts === 0 &&
-          execution.configurationConflict === "unsupported-images" && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-
-              onClick={() => recoverImage(execution)}
-            >
-              从历史取回图片消息
-            </Button>
+        <MessageContent>
+          {system ? (
+            <MessageSource>
+              <MessageHeader>
+                <Badge variant="outline">
+                  {cron ? (cron.kind === "bash" ? "Bash 计划通知" : "定时任务") : "系统通知"}
+                </Badge>
+                {cron && openCron && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => openCron(cron.runId)}>
+                    查看该次计划运行
+                  </Button>
+                )}
+              </MessageHeader>
+              {input}
+            </MessageSource>
+          ) : (
+            <Bubble>{input}</Bubble>
           )}
-      </div>
+          <HistoricalImages execution={execution} read={readImage} />
+          {!!execution.knowledgeReferences?.length && (
+            <HistoricalKnowledgeReferences paths={execution.knowledgeReferences} read={readKnowledge} />
+          )}
+          {recoverImage &&
+            execution.status === "cancelled" &&
+            execution.attempts === 0 &&
+            execution.configurationConflict === "unsupported-images" && (
+              <Button type="button" size="sm" variant="outline" onClick={() => recoverImage(execution)}>
+                从历史取回图片消息
+              </Button>
+            )}
+        </MessageContent>
+      </Message>
       {!!tools?.length && (
-        <details className="conversation-tool-summary">
-          <summary>
-            <Terminal size={14} aria-hidden /> {tools.length} 项工具操作
-          </summary>
+        <ToolDisclosure title={`${tools.length} 项工具操作`}>
           <TraceDetails items={tools} />
-        </details>
+        </ToolDisclosure>
       )}
       {showAssistant && (
-        <div
+        <Message
           className="conversation-message conversation-assistant-message"
           role="group"
           aria-label={`${label}助手消息`}
         >
-          {agent && (
-            <div className="conversation-message-byline">
-              <AgentAvatar agent={agent} />
-              <strong>{agent.name ?? "Agent"}</strong>
-            </div>
-          )}
-          {execution.output && (
-            <MessageActions
-              text={execution.output}
-              label={`${label}助手消息`}
-              quote={quote}
-              trace={onTrace ? () => onTrace(execution.id + ":output") : undefined}
-            >
-              <MarkdownContent text={execution.output} headingOffset={2} links={false} />
-              <span className="conversation-reply-end" aria-hidden />
-            </MessageActions>
-          )}
-          {execution.output && previewAddresses && execution.status !== "running" && (
-            <ReplyPreviewAddresses text={execution.output} source={previewAddresses} />
-          )}
-          {execution.status !== "completed" && (
-            <p
-              className={`conversation-execution-notice execution-${execution.status}`}
-              role={execution.status === "unknown" || execution.status === "failed" ? "alert" : "status"}
-            >
-              {executionLabels[execution.status]}
-              {execution.status === "unknown" ? "，请先核对执行结果。" : ""}
-            </p>
-          )}
-          {execution.error && (
-            <p className="conversation-execution-error" role="alert">
-              {execution.error}
-            </p>
-          )}
-          {additions.map((item) => (
-            <div
-              className="conversation-user-message conversation-steering-message"
-              role="group"
-              aria-label={`${label}追加消息`}
-              key={item.id}
-            >
+          <MessageContent>
+            {agent && (
+              <MessageHeader>
+                <AgentAvatar agent={agent} />
+                <strong>{agent.name ?? "Agent"}</strong>
+              </MessageHeader>
+            )}
+            {execution.output && (
               <MessageActions
-                text={item.input}
-                label={`${label}追加消息`}
+                text={execution.output}
+                label={`${label}助手消息`}
                 quote={quote}
-                trace={onTrace ? () => onTrace(`${execution.id}:steering:${item.id}`) : undefined}
+                trace={onTrace ? () => onTrace(execution.id + ":output") : undefined}
+                active={active}
+                preparePresentation={preparePresentation}
               >
-                {item.input}
+                <MessageMarkdown text={execution.output} />
+                <MessageReplyEnd />
               </MessageActions>
-              <p
-                className="conversation-execution-notice"
-                role={item.state === "unknown" || item.state === "rejected" ? "alert" : "status"}
+            )}
+            {execution.output && previewAddresses && execution.status !== "running" && (
+              <ReplyPreviewAddresses text={execution.output} source={previewAddresses} />
+            )}
+            {execution.status !== "completed" && (
+              <div>
+                <Badge
+                  className={`execution-${execution.status}`}
+                  variant={execution.status === "unknown" || execution.status === "failed" ? "destructive" : "outline"}
+                  role={execution.status === "unknown" || execution.status === "failed" ? "alert" : "status"}
+                >
+                  {executionLabels[execution.status]}
+                  {execution.status === "unknown" ? "，请先核对执行结果。" : ""}
+                </Badge>
+              </div>
+            )}
+            {execution.error && <MessageNotice role="alert">{execution.error}</MessageNotice>}
+            {additions.map((item) => (
+              <Message
+                className="conversation-user-message conversation-steering-message"
+                align="end"
+                role="group"
+                aria-label={`${label}追加消息`}
+                key={item.id}
               >
-                {steeringLabels[item.state]}
-              </p>
-              {item.error && (
-                <p className="conversation-execution-error" role="alert">
-                  {item.error}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
+                <MessageContent>
+                  <Bubble>
+                    <MessageActions
+                      text={item.input}
+                      label={`${label}追加消息`}
+                      quote={quote}
+                      trace={onTrace ? () => onTrace(`${execution.id}:steering:${item.id}`) : undefined}
+                      bubble
+                      active={active}
+                      preparePresentation={preparePresentation}
+                    >
+                      {item.input}
+                    </MessageActions>
+                  </Bubble>
+                  <Badge
+                    variant={item.state === "unknown" || item.state === "rejected" ? "destructive" : "outline"}
+                    role={item.state === "unknown" || item.state === "rejected" ? "alert" : "status"}
+                  >
+                    {steeringLabels[item.state]}
+                  </Badge>
+                  {item.error && <MessageNotice role="alert">{item.error}</MessageNotice>}
+                </MessageContent>
+              </Message>
+            ))}
+          </MessageContent>
+        </Message>
       )}
     </article>
   );

@@ -34,13 +34,6 @@
   min-width: 0;
 }
 
-.knowledge-message-references li > button {
-  max-inline-size: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-
 .knowledge-pins form,
 .knowledge-pins fieldset {
   display: grid;

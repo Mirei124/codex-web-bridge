@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ComposerImageButton, ComposerImages } from "./view";
+import { ComposerImageButton, ComposerImages, HistoricalImages } from "./view";
 
 afterEach(cleanup);
 
@@ -56,4 +56,32 @@ it("uses attachment primitives for a recoverable image error and keeps original 
   expect(move).toHaveBeenCalledWith(1, -1);
   fireEvent.click(screen.getByRole("button", { name: "移除图片 1" }));
   expect(remove).toHaveBeenCalledWith(0);
+});
+
+it("keeps the historical image read failure outside the clipped media", async () => {
+  const read = vi.fn(async () => {
+    throw Error("image missing");
+  });
+  render(
+    <HistoricalImages
+      execution={{
+        id: "execution",
+        conversationId: "conversation",
+        agentId: "agent",
+        input: "",
+        status: "completed",
+        attempts: 1,
+        images: [
+          { kind: "upload", id: "image" },
+          { kind: "workspace", path: "/folder/long-path.png" },
+        ],
+      }}
+      read={read}
+    />,
+  );
+  const failure = await screen.findByText("暂时无法读取历史图片 1");
+  expect(read).toHaveBeenCalledExactlyOnceWith("execution", "image");
+  expect(failure.closest('[data-slot="attachment"]')).not.toBeNull();
+  expect(failure.closest('[data-slot="attachment-media"]')).toBeNull();
+  expect(screen.getByText("工作区图片 · /folder/long-path.png")).toBeVisible();
 });

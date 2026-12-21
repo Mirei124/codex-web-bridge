@@ -233,10 +233,6 @@
   line-height: 1.3;
   font-size: 18px;
 }
-.conversation-message-text {
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
 
 .approval-disclosure {
   border: 1px solid var(--border);

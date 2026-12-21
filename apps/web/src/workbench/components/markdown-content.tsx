@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { cn } from "../lib/utils";
 
 function splitTableRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -33,11 +34,15 @@ export function MarkdownContent({
   headingOffset = 0,
   links = true,
   selectedLine,
+  className,
+  renderCodeBlock,
 }: {
   text: string;
   headingOffset?: number;
   links?: boolean;
   selectedLine?: number;
+  className?: string;
+  renderCodeBlock?(code: string, language: string): ReactNode;
 }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
@@ -60,6 +65,10 @@ export function MarkdownContent({
       index++;
       while (index < lines.length && !lines[index].startsWith("```")) code.push(lines[index++]);
       if (index < lines.length) index++;
+      if (renderCodeBlock && selectedLine === undefined) {
+        blocks.push(<Fragment key={blocks.length}>{renderCodeBlock(code.join("\n"), language)}</Fragment>);
+        continue;
+      }
       blocks.push(
         <pre
           key={blocks.length}
@@ -162,5 +171,5 @@ export function MarkdownContent({
       </p>,
     );
   }
-  return <div className="markdown-content">{blocks}</div>;
+  return <div className={cn("markdown-content", className)}>{blocks}</div>;
 }

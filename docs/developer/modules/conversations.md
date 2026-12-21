@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-21
 >
-> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -47,6 +47,12 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 圆形发送按钮在草稿没有可发送内容时禁用。首发的内容可以是非空白文字或图片，已建会话还接受单独的路径或知识引用。既有设备、目录、配置、回执和执行状态继续限制提交，按钮禁用不能单独用来判断服务是否就绪。重试图片时显示文字。执行中上箭头用于排队，「追加到当前回合」只在引擎支持时出现，停止保留独立入口。
 
 会话阅读区将用户输入和 Agent 回复分开显示。回复复用 `MarkdownContent`，禁用正文链接跳转，地址预览仍走已有入口。整条消息的复制和引用取执行记录原文，渲染结果不回写历史。工具摘要按执行 ID 汇总已加载的工具事件。「停止当前执行」和排队项「取消任务」均向原设备提交对应执行 ID，不改变当前草稿。
+
+[阅读区](../../../apps/web/src/workbench/features/messages/transcript.tsx)初次展示最近 40 轮。首条未读更早时向前扩到该轮。上翻后记录首个可见轮次的执行 ID 和相对顶部的偏移量，向前加载或内容高度变化时据此对齐。保留这一处滚动控制，避免流式输出打断阅读。点「回到最新」恢复跟随。[已读判断](../../../apps/web/src/workbench/features/messages/reply-visibility.ts)依赖回复末尾的可见标记、当前面板和所属窗口的可见及聚焦状态。
+
+[消息菜单](../../../apps/web/src/workbench/features/traces/message-actions.tsx)只在选区两端都位于当前正文且选中文字非空时复制选区。整条引用不受选区影响。桌面端优先调用工作台剪贴板，浏览器提供写入接口时使用该接口。缺少接口的 HTTP 环境在点击时同步复制并恢复焦点和选区，写入被拒绝则提示手动复制。
+
+回复和展开的知识引用使用 [MessageMarkdown](../../../apps/web/src/workbench/components/ui/message-markdown.tsx)。长表格和代码在各自区域横向滚动。「复制代码」只取解析后的代码正文，保留行间空行，不含代码围栏、语言名称和复制反馈。整条消息仍按原文处理。知识库编辑器的行定位继续由原有 Markdown 渲染路径处理。
 
 新会话与已建会话共用[模型与推理设置](../../../apps/web/src/workbench/features/execution-preferences/popover.tsx)。[输入浮层](../../../apps/web/src/workbench/components/composer-floating.tsx)通过 Floating UI 跟踪锚点，优先向上打开，空间不足时避让窗口边缘。设置和固定知识分别以齿轮和书本按钮为锚，路径候选跟随文本框。浮层挂在锚点所属窗口的文档中，避免占据输入区的布局空间。打开前等待原生网页隐藏，关闭或离开时释放遮挡。输入时不主动聚焦路径候选，搜索或应用设置不能提交外层消息表单。
 

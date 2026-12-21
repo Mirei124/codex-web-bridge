@@ -368,6 +368,7 @@ export function ConversationView({
       )}
       <ConversationTranscript
         active={readingActive}
+        preparePresentation={preparePresentation}
         agent={agent}
         reading={conversation.reading}
         markRead={markRead}

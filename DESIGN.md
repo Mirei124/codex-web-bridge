@@ -20,6 +20,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 输入浮层的外观沿用 [FloatingPanel](apps/web/src/workbench/components/ui/floating-panel.tsx)。可选的长文本用 [TruncatedButton](apps/web/src/workbench/components/ui/truncated-button.tsx) 单行省略，通过悬停和键盘聚焦提供完整内容。草稿引用和图片用 [Attachment](apps/web/src/workbench/components/ui/attachment.tsx)，附件栏独立滚动。
 
+[消息样板](apps/web/src/workbench/features/messages/exchange.tsx)使用 [Message 和 Bubble](apps/web/src/workbench/components/ui/message.tsx) 区分来往消息。正文和字号预览共用 MessageText 的排版规则。回复用 [MessageMarkdown](apps/web/src/workbench/components/ui/message-markdown.tsx) 组合安全解析器和 [CodeBlock](apps/web/src/workbench/components/ui/code-block.tsx)。工具摘要用 [ToolDisclosure](apps/web/src/workbench/components/ui/tool-disclosure.tsx)，右键操作用 [ContextMenu](apps/web/src/workbench/components/ui/context-menu.tsx)。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

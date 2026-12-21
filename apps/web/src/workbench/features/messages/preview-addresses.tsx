@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { previewAddressKind, type DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
-import { copyMessage } from "../traces/message-actions";
-import "./preview-addresses.css";
+import { copyWorkbenchMessage } from "../../components/clipboard";
+import {
+  Attachment,
+  AttachmentGroup,
+  AttachmentContent,
+  AttachmentTitle,
+  AttachmentDescription,
+  AttachmentActions,
+} from "../../components/ui/attachment";
 
 export interface PreviewAddressSource {
   label: string;
@@ -54,49 +61,63 @@ function PreviewAddress({ address, source }: { address: string; source: PreviewA
   const local = !!source.open && !!source.localPrimaryId;
   const canOpen = kind === "client" || (kind === "loopback" && local);
   return (
-    <li className="preview-address">
-      <code>{address}</code>
-      {canOpen &&
-        (source.open ? (
+    <Attachment asChild>
+      <li>
+        <AttachmentContent>
+          <AttachmentTitle>
+            <code>{address}</code>
+          </AttachmentTitle>
+          <AttachmentDescription>
+            {source.label}
+            {kind === "listener"
+              ? " · 监听地址，仅可复制"
+              : kind === "loopback" && !local
+                ? " · 设备回环，仅可复制"
+                : ""}
+          </AttachmentDescription>
+          {!!status && <AttachmentDescription role="status">{status}</AttachmentDescription>}
+        </AttachmentContent>
+        <AttachmentActions>
+          {canOpen &&
+            (source.open ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+
+                onClick={() => {
+                  setStatus("");
+                  void source.open!({ address, ...(local && { primaryInstanceId: source.localPrimaryId }) }).catch(() =>
+                    setStatus("无法打开预览，请复制原地址。"),
+                  );
+                }}
+              >
+                打开预览
+              </Button>
+            ) : (
+              <Button asChild size="sm" variant="outline">
+                <a href={address} target="_blank" rel="noopener noreferrer">
+                  打开预览
+                </a>
+              </Button>
+            ))}
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
 
-            onClick={() => {
-              setStatus("");
-              void source.open!({ address, ...(local && { primaryInstanceId: source.localPrimaryId }) }).catch(() =>
-                setStatus("无法打开预览，请复制原地址。"),
-              );
-            }}
+            onClick={(event) =>
+              void copyWorkbenchMessage(address, event.currentTarget.ownerDocument).then(
+                () => setStatus("已复制原地址"),
+                () => setStatus("请选中原地址手动复制。"),
+              )
+            }
           >
-            打开预览
+            复制地址
           </Button>
-        ) : (
-          <a href={address} target="_blank" rel="noopener noreferrer">
-            打开预览
-          </a>
-        ))}
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-
-        onClick={() =>
-          void copyMessage(address).then(
-            () => setStatus("已复制原地址"),
-            () => setStatus("请选中原地址手动复制。"),
-          )
-        }
-      >
-        复制地址
-      </Button>
-      <span className="muted">
-        {source.label}
-        {kind === "listener" ? " · 监听地址，仅可复制" : kind === "loopback" && !local ? " · 设备回环，仅可复制" : ""}
-      </span>
-      <span role="status">{status}</span>
-    </li>
+        </AttachmentActions>
+      </li>
+    </Attachment>
   );
 }
 
@@ -104,10 +125,12 @@ export function ReplyPreviewAddresses({ text, source }: { text: string; source: 
   const addresses = replyPreviewAddresses(text);
   if (!addresses.length) return null;
   return (
-    <ul className="preview-addresses" aria-label="预览地址">
-      {addresses.map((address) => (
-        <PreviewAddress key={address} source={source} address={address} />
-      ))}
-    </ul>
+    <AttachmentGroup asChild className="flex-wrap">
+      <ul aria-label="预览地址">
+        {addresses.map((address) => (
+          <PreviewAddress key={address} source={source} address={address} />
+        ))}
+      </ul>
+    </AttachmentGroup>
   );
 }

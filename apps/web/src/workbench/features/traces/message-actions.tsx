@@ -1,65 +1,53 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import * as ContextMenu from "@radix-ui/react-context-menu";
-import { colorClasses } from "../../components/ui/color-classes";
-import { usePortalContainer } from "../../components/ui/portal-container";
-import "./message-actions.css";
-export async function copyMessage(
-  text: string,
-  document = globalThis.document,
-  native?: (text: string) => Promise<void>,
-) {
-  if (native) return native(text);
-  const window = document.defaultView;
-  const clipboard = window?.navigator.clipboard;
-  if (clipboard?.writeText) {
-    try {
-      await clipboard.writeText(text);
-    } catch {
-      throw Error("剪贴板写入被拒绝。请选中文字后使用系统复制快捷键，或检查浏览器的站点权限。");
-    }
-    return;
-  }
-  // Explicit HTTP support: keep this fallback synchronous within the user's click activation.
-  const active = document.activeElement,
-    selection = window?.getSelection(),
-    ranges = selection
-      ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index).cloneRange())
-      : [];
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.readOnly = true;
-  field.style.cssText = "position:fixed;inset:0;opacity:0;pointer-events:none";
-  document.body.append(field);
-  field.select();
-  try {
-    if (typeof document.execCommand !== "function" || !document.execCommand("copy"))
-      throw Error("剪贴板不可用，请选中文字手动复制，或使用 HTTPS 访问。");
-  } finally {
-    field.remove();
-    if (active instanceof (window?.HTMLElement ?? HTMLElement)) active.focus({ preventScroll: true });
-    if (selection) {
-      selection.removeAllRanges();
-      for (const range of ranges) selection.addRange(range);
-    }
-  }
-}
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from "../../components/ui/context-menu";
+import { BubbleContent, MessageText, MessageNotice } from "../../components/ui/message";
+import { usePresentationMenu } from "../../components/use-presentation-menu";
+import { copyWorkbenchMessage } from "../../components/clipboard";
+export { copyMessage } from "../../components/clipboard";
 export function MessageActions({
   text,
   label,
   quote,
   trace,
   children,
+  bubble = false,
+  active = true,
+  preparePresentation,
 }: {
   text: string;
   label: string;
   quote(text: string): void;
   trace?(): void;
   children: ReactNode;
+  bubble?: boolean;
+  active?: boolean;
+  preparePresentation?: () => Promise<() => void>;
 }) {
-  const container = usePortalContainer();
+  const menu = usePresentationMenu({
+    active,
+    preparePresentation,
+    failureMessage: "无法确认网页隐藏，请重试消息操作。",
+  });
+  const Body = bubble ? BubbleContent : MessageText;
   const [menuDocument, setMenuDocument] = useState<Document>();
   const trigger = useRef<HTMLDivElement>(null);
   const copied = useRef(text);
+  const selectedOtherTarget = useRef(false);
+  useEffect(() => {
+    if (!menu.opening || !menuDocument) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!trigger.current || !event.composedPath().includes(trigger.current)) menu.close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing) menu.close();
+    };
+    menuDocument.addEventListener("pointerdown", dismiss, true);
+    menuDocument.addEventListener("keydown", escape);
+    return () => {
+      menuDocument.removeEventListener("pointerdown", dismiss, true);
+      menuDocument.removeEventListener("keydown", escape);
+    };
+  }, [menu.opening, menuDocument]);
   const [feedback, setFeedback] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(
@@ -74,16 +62,16 @@ export function MessageActions({
     timer.current = setTimeout(() => setFeedback(""), 3000);
   };
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild>
-        <div
-          className="conversation-message-text"
+    <ContextMenu modal={false} open={menu.open} onOpenChange={(next) => void menu.changeOpen(next)}>
+      <ContextMenuTrigger asChild>
+        <Body
           aria-label={label}
           tabIndex={0}
           ref={trigger}
           onContextMenu={(event) => {
             const owner = event.currentTarget.ownerDocument;
             setMenuDocument(owner);
+            selectedOtherTarget.current = false;
             const selection = owner.getSelection();
             copied.current =
               selection?.anchorNode &&
@@ -111,51 +99,50 @@ export function MessageActions({
           }}
         >
           {children}
-        </div>
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal container={menuDocument?.body ?? container}>
-        <ContextMenu.Content className={`message-context-menu ${colorClasses.menuShadow}`} aria-label={`${label}操作`}>
-          <ContextMenu.Item
-            className={colorClasses.menuHighlight}
-            aria-label={`复制${label}`}
+        </Body>
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        container={menuDocument?.body}
+        restoreFocus={() => trigger.current}
+        onCloseAutoFocus={(event) => {
+          if (selectedOtherTarget.current) event.preventDefault();
+          selectedOtherTarget.current = false;
+        }}
+        aria-label={`${label}操作`}
+      >
+        <ContextMenuItem
+          aria-label={`复制${label}`}
+          onSelect={() => {
+            void copyWorkbenchMessage(copied.current, trigger.current?.ownerDocument ?? document)
+              .then(() => report("已复制"))
+              .catch((error: unknown) => report(error instanceof Error ? error.message : "复制失败，请手动复制。"));
+          }}
+        >
+          复制
+        </ContextMenuItem>
+        <ContextMenuItem
+          aria-label={`引用${label}`}
+          onSelect={() => {
+            selectedOtherTarget.current = true;
+            quote(text);
+            report("已引用到草稿，尚未发送");
+          }}
+        >
+          引用到输入框
+        </ContextMenuItem>
+        {trace && (
+          <ContextMenuItem
             onSelect={() => {
-              const native = globalThis.window.workbench?.copyWorkbenchText;
-              void copyMessage(
-                copied.current,
-                trigger.current?.ownerDocument,
-                native &&
-                  (async (text) => {
-                    if (!(await native(text)).ok) throw Error("复制失败，请选中文字后使用系统复制快捷键。");
-                  }),
-              )
-                .then(() => report("已复制"))
-                .catch((error: unknown) => report(error instanceof Error ? error.message : "复制失败，请手动复制。"));
+              selectedOtherTarget.current = true;
+              trace();
             }}
           >
-            复制
-          </ContextMenu.Item>
-          <ContextMenu.Item
-            className={colorClasses.menuHighlight}
-            aria-label={`引用${label}`}
-            onSelect={() => {
-              quote(text);
-              report("已引用到草稿，尚未发送");
-            }}
-          >
-            引用到输入框
-          </ContextMenu.Item>
-          {trace && (
-            <ContextMenu.Item className={colorClasses.menuHighlight} onSelect={trace}>
-              定位到轨迹
-            </ContextMenu.Item>
-          )}
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-      {feedback && (
-        <span role="status" className="message-action-feedback">
-          {feedback}
-        </span>
-      )}
-    </ContextMenu.Root>
+            定位到轨迹
+          </ContextMenuItem>
+        )}
+      </ContextMenuContent>
+      {feedback && <MessageNotice role="status">{feedback}</MessageNotice>}
+      {menu.error && <MessageNotice role="alert">{menu.error}</MessageNotice>}
+    </ContextMenu>
   );
 }

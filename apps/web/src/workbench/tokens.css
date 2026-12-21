@@ -87,6 +87,11 @@
   --native-browser-boundary: 246px;
   --conversation-reading-width: 760px;
   --conversation-font-size: 15px;
+  --message-line-height: 1.55;
+  --message-bubble-inset: min(16%, 100px);
+  --message-bubble-radius: 12px 12px 4px 12px;
+  --context-menu-layer: 1100;
+  --context-menu-min-width: 140px;
   --input-group-gutter: 24px;
   --input-group-compact-gutter: 12px;
   --input-group-margin-top: 4px;

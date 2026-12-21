@@ -1,3 +1,4 @@
+import { MessageText } from "../../components/ui/message";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../../components/management";
 import { PanelHeader } from "../../components/panel";
 import { useWorkbenchClients } from "../../clients-context";
@@ -382,9 +383,9 @@ export function ConnectedPreferencesPage({
                   ))}
                 </select>
               </label>
-              <p className="conversation-message-text" aria-label="聊天字号预览">
-                这是一条示例会话消息。
-              </p>
+              <MessageText asChild>
+                <p aria-label="聊天字号预览">这是一条示例会话消息。</p>
+              </MessageText>
             </section>
           )}
           {section === "about" && (

@@ -88,3 +88,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## UI05 Message presentation (2026-12-21)
+
+The [Message example](https://ui.shadcn.com/docs/ai-elements/radix/message)
+composes Message, Bubble and message actions. The [Tool example](https://ui.shadcn.com/docs/ai-elements/radix/tool)
+uses Trace and [Code Block](https://ui.shadcn.com/docs/components/radix/code-block).
+The following official registry sources were retrieved on 2026-12-21
+and adapted under the shadcn/ui MIT license above. These hashes identify the
+exact upstream source files in each registry entry.
+
+| Source                                                                                                                               | SHA-256                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| [New York v4 Message](https://ui.shadcn.com/r/styles/new-york-v4/message.json), `registry/new-york-v4/ui/message.tsx`                | `64e9ae0f9d1e268b0ed7b738a53d374d273fe1e7e2dd7b35ad7417e50a9bbe6c` |
+| [New York v4 Bubble](https://ui.shadcn.com/r/styles/new-york-v4/bubble.json), `registry/new-york-v4/ui/bubble.tsx`                   | `df1e461e33e835b7f69296939c2325e8cd76941b5ec69375d80d639793c5c4e2` |
+| [New York v4 Context Menu](https://ui.shadcn.com/r/styles/new-york-v4/context-menu.json), `registry/new-york-v4/ui/context-menu.tsx` | `bcde5df1ed9887bb050f0badabfb5f79912eb53bdc883dbe6c003d05914d99a4` |
+| [Radix Nova Trace](https://ui.shadcn.com/r/styles/radix-nova/trace.json), `registry/radix-nova/ui/trace.tsx`                         | `17f86b0e19fcfc7a8277061efa8c1af9b8f779436f60e1adb70c95f3e20b4468` |
+| [Radix Nova Code Block](https://ui.shadcn.com/r/styles/radix-nova/code-block.json), `registry/radix-nova/ui/code-block.tsx`          | `24eb7eaf7af4a2fcc24b73e541a0ead1f7e2476346de571c8091b33bb55f06b7` |
+
+The local Message and Bubble use the needed role alignment and muted
+bubble structure, preserving shared reading width and current font preference.
+The shared Context Menu reuses the installed Radix package, existing portal
+container, and explicit Escape focus return. The Tool disclosure adapts the Trace
+line/icon/title presentation while retaining the existing native details and
+the same trace records. Code Block retains the safe Markdown parser, existing
+clipboard strategies and theme. It renders plain source text without adding
+the registry's optional syntax highlighting dependency or line-number
+transforms. CWB keeps its existing messages, actions, reading position, and
+engine runtime. The existing Attachment component also renders historical
+images and references; the original upload/read and reference operations remain
+unchanged.
