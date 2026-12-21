@@ -791,6 +791,18 @@ it("previews, sorts and retries only the failed pasted/dropped image before subm
   const input = await screen.findByRole("textbox", { name: "消息" });
   await waitFor(() => expect(input).toBeEnabled());
   const png = (name: string) => new File([name], name, { type: "image/png" });
+  const send = screen.getByRole("button", { name: "发送" });
+  expect(send).toBeDisabled();
+  fireEvent.change(input, { target: { value: "  \n " } });
+  expect(send).toBeDisabled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "" } });
+  fireEvent.paste(input, { clipboardData: { files: [png("single.png")], getData: () => "" } });
+  expect(send).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "移除图片 1" }));
+  expect(send).toBeDisabled();
+  expect(f.bridge.uploadConversationImage).not.toHaveBeenCalled();
   fireEvent.paste(input, { clipboardData: { files: [png("first.png"), png("remove.png")], getData: () => "" } });
   fireEvent.drop(input, { dataTransfer: { files: [png("other.png")], types: ["Files"] } });
   fireEvent.click(screen.getByRole("button", { name: "移除图片 2" }));

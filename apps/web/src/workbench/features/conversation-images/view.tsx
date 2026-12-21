@@ -34,7 +34,8 @@ export function ComposerImageButton({ add, disabled }: { add(files: Iterable<Fil
         }}
       />
       <IconButton
-        className="composer-icon"
+        size="icon-sm"
+        tooltip
         icon={<Paperclip />}
         label="添加图片"
         disabled={disabled}

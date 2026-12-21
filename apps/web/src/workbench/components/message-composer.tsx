@@ -1,4 +1,7 @@
 import type { ComponentProps } from "react";
+import { ArrowUp } from "lucide-react";
+import { Button } from "./ui/button";
+import { IconButton } from "./ui/icon-button";
 import { Label } from "./ui/label";
 import { cn } from "../lib/utils";
 import { InputGroup, InputGroupTextarea } from "./ui/input-group";
@@ -45,5 +48,37 @@ export function ComposerField({
         }}
       />
     </>
+  );
+}
+
+export function ComposerSendButton({
+  label,
+  status,
+  disabled,
+  type = "submit",
+}: {
+  label: string;
+  status?: string;
+  disabled?: boolean;
+  type?: "button" | "submit";
+}) {
+  if (status) {
+    return (
+      <Button type={type} size="sm" disabled={disabled}>
+        {status}
+        <ArrowUp aria-hidden />
+      </Button>
+    );
+  }
+  return (
+    <IconButton
+      type={type}
+      variant="default"
+      size="icon-sm"
+      icon={<ArrowUp aria-hidden />}
+      label={label}
+      tooltip
+      disabled={disabled}
+    />
   );
 }

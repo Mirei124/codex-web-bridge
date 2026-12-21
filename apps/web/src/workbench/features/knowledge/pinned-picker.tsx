@@ -74,7 +74,8 @@ export function PinnedKnowledgePicker({
     <div className="knowledge-pinned-picker">
       <IconButton
         ref={trigger}
-        className="composer-icon"
+        size="icon-sm"
+        tooltip
         label="引用已固定知识"
         icon={<BookOpen />}
         aria-expanded={open}

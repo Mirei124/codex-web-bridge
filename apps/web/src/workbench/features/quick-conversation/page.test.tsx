@@ -56,8 +56,13 @@ it("actual home entry opens message-first with defaults; IME does not send and l
     within(screen.getByRole("region", { name: "聊天记录" })).getByRole("combobox", { name: "Agent" }),
   ).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("默认助理 · Codex");
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.change(text, { target: { value: "  \n " } });
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.keyDown(text, { key: "Enter" });
+  expect(bridge.startConversation).not.toHaveBeenCalled();
   fireEvent.change(text, { target: { value: "首条中文" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
   expect(bridge.startConversation).not.toHaveBeenCalled();
   fireEvent.keyDown(text, { key: "Enter", shiftKey: true });
@@ -95,9 +100,9 @@ it("failed binding reads are explicit and retryable; unknown first message remai
   const view = render(<QuickConversation {...props} />);
   expect(await screen.findByText("binding read failed")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "重新核对 Agent 配置" }));
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原消息" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   bridge.startConversation.mockRejectedValueOnce(Error("lost ACK"));
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原消息" } });
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await screen.findByRole("button", { name: "只读核对原首消息" });
   view.unmount();
@@ -247,8 +252,8 @@ it("production first-message menu applies only its full candidate and includes i
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
   const text = await screen.findByLabelText("第一条消息");
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(text, { target: { value: "first message" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   fireEvent.keyDown(await screen.findByLabelText("模型来源"), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: "手动输入模型 ID" }));
@@ -299,8 +304,8 @@ it("keeps the current directory above the message and preserves typing while its
   expect(path).toHaveValue("/workspace");
   expect(directory).toHaveAccessibleDescription("工作目录 · 主 Server");
   expect(directory.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(message, { target: { value: "before picker" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(directory);
   expect(bridge.chooseDirectory).toHaveBeenCalledOnce();
   expect(directory).toBeDisabled();
@@ -368,6 +373,8 @@ it("starts a real project draft at the project directory and sends the changed A
   const directory = await screen.findByRole("button", { name: "选择工作目录" });
   const path = screen.getByRole("textbox", { name: /工作目录/ });
   expect(path).toHaveValue("/project/root");
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Project first message" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(path, { target: { value: "" } });
   expect(path).toHaveValue("");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
@@ -501,14 +508,22 @@ it("stages an image-only first message before calling the original atomic start 
   });
   render(<Workbench bridge={bridge} />);
   const field = await screen.findByLabelText("第一条消息");
-  fireEvent.paste(field, {
-    clipboardData: {
-      files: [new File(["test"], "first.png", { type: "image/png" })],
-      getData: () => "",
-    },
-  });
   const send = screen.getByRole("button", { name: "发送并开始会话" });
+  expect(send).toBeDisabled();
+  const paste = () =>
+    fireEvent.paste(field, {
+      clipboardData: {
+        files: [new File(["test"], "first.png", { type: "image/png" })],
+        getData: () => "",
+      },
+    });
+  paste();
   await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "移除图片 1" }));
+  expect(send).toBeDisabled();
+  expect(bridge.uploadConversationImage).not.toHaveBeenCalled();
+  paste();
+  expect(send).toBeEnabled();
   fireEvent.click(send);
   await waitFor(() => expect(bridge.uploadConversationImage).toHaveBeenCalledOnce());
   expect(bridge.startConversation).not.toHaveBeenCalled();

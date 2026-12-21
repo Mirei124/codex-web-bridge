@@ -30,12 +30,12 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   render(<RemoteWorkspace {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
   const first = await screen.findByLabelText("第一条消息");
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   const directory = screen.getByRole("button", { name: "选择工作目录" });
   expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/worker/default");
   expect(directory).toHaveAccessibleDescription("工作目录 · 远端 · worker");
   expect(directory.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.change(first, { target: { value: "atomic worker first" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.keyDown(first, { key: "Enter", isComposing: true });
   expect(bridge.startRemoteConversation).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));

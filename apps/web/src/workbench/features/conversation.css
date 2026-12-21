@@ -39,13 +39,6 @@
   margin-inline-start: auto;
   justify-content: flex-end;
 }
-.conversation-composer-tools > button,
-.conversation-composer-tools .knowledge-pinned-picker > button {
-  height: 28px;
-}
-.conversation-composer-tools .composer-icon {
-  width: 28px;
-}
 @container (max-width: 400px) {
   .conversation-view .conversation-header {
     align-items: flex-start;
@@ -86,10 +79,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.conversation-running button {
-  width: 28px;
-  height: 28px;
 }
 .conversation-queue summary {
   cursor: pointer;

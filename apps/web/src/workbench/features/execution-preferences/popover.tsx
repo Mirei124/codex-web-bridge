@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
+import { IconButton } from "../../components/ui/icon-button";
 import { ComposerFloating } from "../../components/composer-floating";
 import { Input } from "../../components/ui/input";
 import { ExecutionOptionsSelect as Select } from "./select";
@@ -223,21 +224,19 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
   );
   return (
     <span className="execution-options-trigger">
-      <Button
+      <IconButton
         ref={trigger}
-        type="button"
         id={`${id}-open`}
-        aria-label="模型与推理设置"
+        label="模型与推理设置"
+        icon={<Settings aria-hidden />}
+        tooltip
         aria-haspopup="dialog"
         aria-expanded={visible}
-        variant="ghost"
-        size="icon"
+        size="icon-sm"
         aria-busy={pending}
         disabled={pending}
         onClick={() => (visible ? close() : void open())}
-      >
-        <Settings aria-hidden />
-      </Button>
+      />
       {visible && trigger.current && (
         <ComposerFloating anchor={trigger.current} close={close} suspendDismiss={selectOpen} focusOnOpen>
           <div role="dialog" aria-labelledby={`${id}-title`}>

@@ -4,9 +4,9 @@ import "./layout/welcome.css";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { useId } from "react";
-import { ArrowUp, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { WorkbenchIcon } from "./components/workbench-icon";
-import { ComposerField, MessageComposer } from "./components/message-composer";
+import { ComposerField, ComposerSendButton, MessageComposer } from "./components/message-composer";
 import { ConversationTranscript } from "./features/messages/transcript";
 import { useWorkbenchClients } from "./clients-context";
 
@@ -121,9 +121,7 @@ export function WelcomeRoute({
           />
           <InputGroupAddon align="block-end">
             <InputGroupText id={`${messageId}-hint`}>完成设置后可发送此草稿。</InputGroupText>
-            <Button type="button" disabled>
-              发送 <ArrowUp aria-hidden />
-            </Button>
+            <ComposerSendButton label="发送" type="button" disabled />
           </InputGroupAddon>
         </MessageComposer>
       )}

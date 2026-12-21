@@ -2,8 +2,8 @@ import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
 import { colorClasses } from "../components/ui/color-classes";
 import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
-import { ComposerField, MessageComposer } from "../components/message-composer";
-import { ArrowUp, FolderPlus, Square } from "lucide-react";
+import { ComposerField, ComposerSendButton, MessageComposer } from "../components/message-composer";
+import { FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/panel";
 import "./conversation.css";
@@ -408,6 +408,8 @@ export function ConversationView({
               <IconButton
                 icon={<Square />}
                 label="停止当前执行"
+                size="icon-sm"
+                tooltip
                 disabled={!canCancel}
                 onClick={() => cancel(running)}
               />
@@ -573,7 +575,7 @@ export function ConversationView({
               <Button
                 type="button"
                 variant="outline"
-
+                size="sm"
                 disabled={
                   submissionBlocked ||
                   !!unconfirmedSteer ||
@@ -641,10 +643,10 @@ export function ConversationView({
                 追加到当前回合
               </Button>
             )}
-            <Button
-              type="submit"
-              size="sm"
+            <ComposerSendButton
+              label="发送"
               disabled={
+                !hasMessage ||
                 submissionBlocked ||
                 !!unconfirmedSteer ||
                 busy ||
@@ -653,14 +655,14 @@ export function ConversationView({
                 blocked ||
                 executionOptionsBlocked
               }
-            >
-              {busy
-                ? "正在提交…"
-                : images?.values.some((image) => image.kind === "upload" && image.error)
-                  ? "重试图片并发送"
-                  : "发送"}
-              <ArrowUp aria-hidden />
-            </Button>
+              status={
+                busy
+                  ? "正在提交…"
+                  : images?.values.some((image) => image.kind === "upload" && image.error)
+                    ? "重试图片并发送"
+                    : undefined
+              }
+            />
           </div>
         </InputGroupAddon>
         <InputGroupText id={`${fieldId}-hint`}>

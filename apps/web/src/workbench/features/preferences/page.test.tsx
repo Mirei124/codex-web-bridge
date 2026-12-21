@@ -66,7 +66,9 @@ it("keeps an unavailable default Agent selected and offers device repair in both
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   await screen.findByText("此 Agent 的引擎当前不可用。");
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("当前默认 · Codex");
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "不可用引擎草稿" } });
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "对话" }));
   const newChat = within(screen.getByRole("heading", { name: "会话" }).parentElement!).getByRole("button", {
     name: "新建",
@@ -74,6 +76,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
   fireEvent.click(newChat);
   await screen.findByRole("button", { name: "关闭草稿" });
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("当前默认 · Codex");
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "不可用引擎草稿" } });
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.queryByText(/直接发送第一条消息/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "检查执行设备" }));
@@ -96,8 +99,9 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   act(() => emit({ sequence: 12, event: { type: "agent.created", agent } }));
   expect(await screen.findByRole("textbox", { name: /工作目录/ })).toHaveValue("/shared");
   expect(screen.getByLabelText("第一条消息")).toHaveValue("待完成设置的草稿");
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
+  expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   bridge.workbenchPreferences.mockResolvedValue({
     preferences: { revision: 2, defaultAgentId: agent.id, defaultCwd: "/shared/new", onboardingHandled: false },
     nativeDefaults,

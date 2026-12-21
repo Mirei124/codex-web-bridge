@@ -163,8 +163,9 @@ it("lists pins from the current Worker conversation and adds only the selected d
 it("two visible remote panes read their own binding and keep independent drafts through close/reopen", async () => {
   const f = fixture();
   f.choose("one");
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toBeEnabled());
   fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "one draft" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   f.choose("two");
   await screen.findByRole("heading", { name: "Two" });
   fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "two draft" } });
@@ -205,6 +206,8 @@ it("two visible remote panes read their own binding and keep independent drafts 
 it("keeps an offline Worker's ordinary draft while switching tabs and discards it on close", async () => {
   const f = fixture();
   f.choose("one");
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toBeEnabled());
+  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "online Worker draft" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   f.view.rerender(<RemoteWorkspace {...f.props} connected={false} />);
   const message = screen.getByRole("textbox", { name: "消息" });
@@ -301,7 +304,8 @@ it("keeps the recovery-only remote stop entry usable without enabling ordinary s
     />,
   );
   f.choose("one");
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeDisabled());
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toBeDisabled());
+  expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "活动与审批" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "取消执行" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "取消执行" }));

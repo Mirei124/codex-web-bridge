@@ -1,9 +1,8 @@
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { colorClasses } from "../../components/ui/color-classes";
-import { ComposerField, MessageComposer } from "../../components/message-composer";
+import { ComposerField, ComposerSendButton, MessageComposer } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/panel";
-import { ArrowUp } from "lucide-react";
 import "../conversation.css";
 import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";
 import { AgentAvatar } from "../agent-profile";
@@ -296,7 +295,7 @@ export function QuickConversation({
               <Button
                 type="button"
                 variant="ghost"
-
+                size="sm"
                 disabled={locked || draft.picking}
                 onClick={() => {
                   if (client.close(draftKey, () => window.confirm("关闭后会丢失此新会话草稿。要继续吗？"))) onCancel();
@@ -305,17 +304,22 @@ export function QuickConversation({
                 关闭草稿
               </Button>
             )}
-            <Button
-              type="submit"
-              disabled={!ready || locked || draft.picking || !configured || !available || archived || !directoryReady}
-            >
-              {draft.busy
-                ? "正在提交…"
-                : draft.images?.some((image) => image.error)
-                  ? "重试图片并开始会话"
-                  : "发送并开始会话"}
-              <ArrowUp aria-hidden />
-            </Button>
+            <ComposerSendButton
+              label="发送并开始会话"
+              disabled={
+                !ready ||
+                locked ||
+                draft.picking ||
+                !configured ||
+                !available ||
+                archived ||
+                !directoryReady ||
+                (!draft.text.trim() && !draft.images?.length)
+              }
+              status={
+                draft.busy ? "正在提交…" : draft.images?.some((image) => image.error) ? "重试图片并开始会话" : undefined
+              }
+            />
           </div>
         </InputGroupAddon>
       </MessageComposer>

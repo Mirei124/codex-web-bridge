@@ -58,8 +58,9 @@ it("two explicit panes retain independent drafts and bindings; closing a submitt
   const pending = deferred<StoredExecution>();
   f.bridge.sendMessage.mockReturnValue(pending.promise);
   const alpha = await screen.findByLabelText("消息");
-  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
+  await waitFor(() => expect(alpha).toBeEnabled());
   fireEvent.change(alpha, { target: { value: "Alpha original" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
   await waitFor(() => expect(f.bridge.sendMessage).toHaveBeenCalledOnce());
   fireEvent.change(alpha, { target: { value: "Alpha newer draft" } });
@@ -100,9 +101,15 @@ it("two explicit panes retain independent drafts and bindings; closing a submitt
 
 it("returning from configuration refreshes both visible bindings before enabling either pane", async () => {
   const f = setup();
-  await screen.findByLabelText("消息");
+  const alpha = await screen.findByRole("textbox", { name: "消息" });
+  await waitFor(() => expect(alpha).toBeEnabled());
+  fireEvent.change(alpha, { target: { value: "Alpha draft" } });
   fireEvent.click(screen.getByRole("button", { name: "Open Beta" }));
-  await screen.findByRole("heading", { name: "Beta" });
+  const beta = within(
+    (await screen.findByRole("heading", { name: "Beta" })).closest(".conversation-view")! as HTMLElement,
+  ).getByRole("textbox", { name: "消息" });
+  await waitFor(() => expect(beta).toBeEnabled());
+  fireEvent.change(beta, { target: { value: "Beta draft" } });
   const dock = primaryDock(f.bridge, "test-runtime");
   act(() =>
     dock.model.doAction(
@@ -127,6 +134,7 @@ it("returning from configuration refreshes both visible bindings before enabling
   const alphaPane = (await screen.findByRole("heading", { name: "Alpha" })).closest(
     ".conversation-view",
   )! as HTMLElement;
+  expect(within(alphaPane).getByLabelText("消息")).toHaveValue("Alpha draft");
   await waitFor(() => expect(within(alphaPane).getByRole("button", { name: "发送" })).toBeDisabled());
   const betaPane = screen.getByRole("heading", { name: "Beta" }).closest(".conversation-view")! as HTMLElement;
   await waitFor(() => expect(within(betaPane).getByRole("button", { name: "发送" })).toBeEnabled());
