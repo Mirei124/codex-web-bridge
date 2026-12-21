@@ -14,6 +14,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。
 
+带工具栏的多行消息输入沿用 [Prompt Input 样板](apps/web/src/workbench/components/message-composer.tsx)，由 [InputGroup、InputGroupTextarea 和 InputGroupAddon](apps/web/src/workbench/components/ui/input-group.tsx) 组合。输入组负责外框与焦点，表单只保留一个提交入口。独立多行字段继续用 Textarea。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

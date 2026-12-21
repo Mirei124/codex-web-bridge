@@ -1,12 +1,18 @@
-import "./message-composer.css";
 import type { ComponentProps } from "react";
 import { Label } from "./ui/label";
-import { Textarea } from "./ui/textarea";
+import { cn } from "../lib/utils";
+import { InputGroup, InputGroupTextarea } from "./ui/input-group";
 
-export function MessageComposer({ children, ...props }: ComponentProps<"form">) {
+export function MessageComposer({ children, className, ...props }: ComponentProps<"form">) {
   return (
-    <form className="composer message-composer-card" {...props}>
-      {children}
+    <form
+      className={cn(
+        "mx-auto mt-[var(--input-group-margin-top)] mb-[var(--input-group-margin-bottom)] w-[calc(100%_-_var(--input-group-gutter))] max-w-conversation-reading flex-none min-w-0 @max-input-group-compact:w-[calc(100%_-_var(--input-group-compact-gutter))] @max-input-group-compact:mb-[var(--input-group-compact-margin-bottom)]",
+        className,
+      )}
+      {...props}
+    >
+      <InputGroup>{children}</InputGroup>
     </form>
   );
 }
@@ -16,13 +22,13 @@ export function ComposerField({
   label = "消息",
   onKeyDown,
   ...props
-}: ComponentProps<typeof Textarea> & { id: string; label?: string }) {
+}: ComponentProps<typeof InputGroupTextarea> & { id: string; label?: string }) {
   return (
     <>
-      <Label className="composer-label" htmlFor={id}>
+      <Label className="sr-only" htmlFor={id}>
         {label}
       </Label>
-      <Textarea
+      <InputGroupTextarea
         id={id}
         name="message"
         rows={2}

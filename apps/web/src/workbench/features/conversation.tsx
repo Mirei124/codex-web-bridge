@@ -1,3 +1,4 @@
+import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
 import { colorClasses } from "../components/ui/color-classes";
 import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
@@ -553,7 +554,7 @@ export function ConversationView({
         {!canSteer && agent.engine === "claude" && (
           <p className="field-hint">Claude 暂不支持在运行回合中追加消息。普通消息仍按顺序执行。</p>
         )}
-        <div className="composer-footer">
+        <InputGroupAddon align="block-end">
           <div className="conversation-composer-tools">
             {images && <ComposerImageButton add={addImages} />}
             {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
@@ -661,8 +662,8 @@ export function ConversationView({
               <ArrowUp aria-hidden />
             </Button>
           </div>
-        </div>
-        <span id={`${fieldId}-hint`}>
+        </InputGroupAddon>
+        <InputGroupText id={`${fieldId}-hint`}>
           {blocked
             ? namingOwnsSlot
               ? conversation.titleGeneration?.canRetryStop
@@ -676,7 +677,7 @@ export function ConversationView({
               : pathReferences?.search
                 ? "Enter 发送，Shift+Enter 换行，@ 查找路径"
                 : "Enter 发送，Shift+Enter 换行"}
-        </span>
+        </InputGroupText>
       </MessageComposer>
     </section>
   );

@@ -53,9 +53,6 @@
   gap: 0.5rem;
 }
 
-.knowledge-pinned-picker {
-  padding-inline: 0.75rem;
-}
 .knowledge-history,
 .knowledge-history-restore {
   display: grid;

@@ -25,6 +25,7 @@
 | [R15 全仓前端重构规划](docs/developer/requirements/R15.md) | 已关闭 | 已核对逐文件清单，按迁移计划推进       |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 已关闭 | 双端复核通过，用户确认提升为全局默认   |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)     | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续   |
+| [UI02 消息输入框](docs/developer/requirements/UI02.md)     | 待确认 | Linux 双端复核通过，确认后进入 UI03    |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

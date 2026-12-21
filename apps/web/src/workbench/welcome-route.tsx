@@ -1,3 +1,4 @@
+import { InputGroupAddon, InputGroupText } from "./components/ui/input-group";
 import { colorClasses } from "./components/ui/color-classes";
 import "./layout/welcome.css";
 import { Badge } from "./components/ui/badge";
@@ -118,12 +119,12 @@ export function WelcomeRoute({
             onChange={(event) => setDraft(event.target.value)}
             aria-describedby={`${messageId}-hint`}
           />
-          <div className="composer-footer">
-            <span id={`${messageId}-hint`}>完成设置后可发送此草稿。</span>
+          <InputGroupAddon align="block-end">
+            <InputGroupText id={`${messageId}-hint`}>完成设置后可发送此草稿。</InputGroupText>
             <Button type="button" disabled>
               发送 <ArrowUp aria-hidden />
             </Button>
-          </div>
+          </InputGroupAddon>
         </MessageComposer>
       )}
       <div className="welcome-footer">

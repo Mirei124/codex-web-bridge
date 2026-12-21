@@ -52,9 +52,6 @@
   align-items: safe center;
   padding-block: 8px;
 }
-.welcome .composer-footer {
-  justify-content: space-between;
-}
 .welcome .welcome-footer {
   flex: none;
   padding: 5px 0;

@@ -36,3 +36,41 @@ plugin utilities are omitted rather than adding an unapproved runtime dependency
 Only the six corresponding Radix packages were added, with exact direct versions and
 lockfile integrity hashes. These primitives are available for later feature migrations;
 R1 does not replace any existing workbench controls.
+
+## UI02 Prompt Input presentation (2026-12-21)
+
+The Radix [Prompt Input example](https://ui.shadcn.com/docs/ai-elements/radix/prompt-input)
+uses the shadcn/ui Input Group directly. The local `ui/input-group.tsx` adapts
+InputGroup, InputGroupTextarea, InputGroupAddon (block-end), and InputGroupText from
+the [New York registry source](https://ui.shadcn.com/r/styles/new-york/input-group.json)
+(`ui/input-group.tsx` inside that registry entry, downloaded 2026-12-21).
+The version is identified by the SHA-256 of the retrieved source:
+`6da6459f05d525c8ea765ee666aa51560c7f320309a7bf538ef804c1f01837f8`.
+The registry snapshot SHA-256 is
+`3bae888339430238002654651bd3eedaf69570254bcd7dbaaf6628db219984d0`.
+The adaptation reuses the existing Textarea, follows the local design tokens,
+retains vertical resizing and existing footer order, and omits unused input and
+button variants and the addon's automatic input focus. CWB retains its own form
+submission, draft, attachment and reference behavior.
+
+[shadcn/ui MIT license](https://github.com/shadcn-ui/ui/blob/main/LICENSE.md)
+
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

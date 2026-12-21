@@ -27,13 +27,6 @@
   flex: 1 1 0;
   overflow: auto;
 }
-.conversation-view .composer {
-  gap: 4px;
-}
-.conversation-view .composer-footer {
-  gap: 5px;
-  flex-wrap: wrap;
-}
 .conversation-composer-tools,
 .conversation-composer-actions {
   display: flex;
@@ -53,31 +46,13 @@
 .conversation-composer-tools .composer-icon {
   width: 28px;
 }
-.conversation-view .composer > [id$="-hint"] {
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-.conversation-view .composer .knowledge-pinned-picker {
-  margin: 0;
-  padding: 0;
-}
 @container (max-width: 400px) {
   .conversation-view .conversation-header {
     align-items: flex-start;
   }
-  .conversation-view .composer {
-    width: calc(100% - 12px);
-    margin-bottom: 6px;
-  }
-  .conversation-view .composer textarea {
-    min-height: 44px;
-  }
   .conversation-view .conversation-transcript {
     padding-inline: 8px;
   }
-}
-.conversation-view .composer[hidden] {
-  display: none;
 }
 .conversation-header > .panel-heading {
   flex: 1 1 130px;

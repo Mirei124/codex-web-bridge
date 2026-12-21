@@ -1,3 +1,4 @@
+import { InputGroupAddon } from "../../components/ui/input-group";
 import { colorClasses } from "../../components/ui/color-classes";
 import { ComposerField, MessageComposer } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
@@ -261,7 +262,7 @@ export function QuickConversation({
           disabled={locked}
         />
         {imageError && <p role="alert">{imageError}</p>}
-        <div className="composer-footer">
+        <InputGroupAddon align="block-end">
           <div className="conversation-composer-tools">
             <ComposerImageButton add={addImages} disabled={locked} />
             {preparePresentation && agent && (
@@ -316,7 +317,7 @@ export function QuickConversation({
               <ArrowUp aria-hidden />
             </Button>
           </div>
-        </div>
+        </InputGroupAddon>
       </MessageComposer>
       {[...state.drafts.values()]
         .filter((value) => value.originKey === draftKey)
