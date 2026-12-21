@@ -72,9 +72,9 @@ describe("real workbench forms", () => {
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "新建会话" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
-    fireEvent.click(screen.getByRole("button", { name: "对话" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
     expect(await screen.findByLabelText("消息")).toBeDisabled();
     fireEvent.click(await screen.findByRole("button", { name: "活动与审批" }));

@@ -84,9 +84,15 @@ export function NavigationFilterBar({
   return (
     <MultiFilterBar
       dimensions={dimensions}
-      clear={resetFilters}
+      clear={
+        compact &&
+        !filters.search.trim() &&
+        !(scope !== "projects" && (filters.agentIds.length || filters.projectIds.length)) &&
+        !(scope !== "conversations" && (filters.projectGroups.length || filters.projectStatuses.join(",") !== "active"))
+          ? undefined
+          : resetFilters
+      }
       compact={compact}
-      className={compact && scope === "projects" ? "compact-project-filters" : undefined}
       preparePresentation={preparePresentation}
     >
       {children}

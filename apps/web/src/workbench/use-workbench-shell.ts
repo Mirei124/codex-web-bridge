@@ -11,8 +11,6 @@ import { resolveRoute } from "./navigation/resolve";
 import type { PlainKind, WorkbenchRoute } from "./navigation/routes";
 import { useNavigation } from "./navigation/use-navigation";
 import { useAgentBinding, useWorkbenchSession } from "./use-workbench-session";
-import { deriveNavigationLists } from "./navigation/filters";
-import { useNavigationFilters } from "./navigation/use-filters";
 import { applyWorkbenchTheme, readWorkbenchTheme, systemPrefersDark } from "./components/design-provider";
 
 export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
@@ -39,14 +37,6 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const preferencesState = useSyncExternalStore(preferencesClient.subscribe, preferencesClient.getState);
   const projectState = useSyncExternalStore(projectClient.subscribe, projectClient.getState);
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
-  const navigationScope = JSON.stringify(["primary", desktop.instanceId ?? "pending"]);
-  const {
-    filters: navigationFilters,
-    updateFilters: updateNavigationFilters,
-    resetFilters: resetNavigationFilters,
-  } = useNavigationFilters(navigationScope);
-  const navigationSearch = navigationFilters.search;
-  const setNavigationSearch = (search: string) => updateNavigationFilters({ search });
   const chromeState = useSyncExternalStore(chromeClient.subscribe, chromeClient.getSnapshot);
   const sidebarCollapsed = chromeState.display.effective.sidebarCollapsed;
   const setSidebarCollapsed = (value: boolean) => {
@@ -245,17 +235,6 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const agentEngine = snapshot?.engines.find((value) => value.id === agent?.engine);
   const navigationSourceProjects = snapshot?.projects ?? [];
   const project = navigationSourceProjects.find((value) => value.id === selectedProject);
-  const navigationLists = deriveNavigationLists(
-    { snapshot, projects: navigationSourceProjects, connected: ready, loading: desktop.status === "starting" },
-    navigationFilters,
-  );
-  const {
-    search,
-    projects: navigationProjects,
-    projectGroups: navigationProjectGroups,
-    conversations,
-    availability: navigationAvailability,
-  } = navigationLists;
   const openConversation = (value: Conversation) => {
     navigate({ kind: "conversation", conversationId: value.id });
   };
@@ -333,15 +312,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     projectState,
     workspaceOpen,
     setWorkspaceOpen,
-    navigationSearch,
-    setNavigationSearch,
-    navigationScope,
-    navigationFilters,
-    updateNavigationFilters,
-    resetNavigationFilters,
     navigationSourceProjects,
-    navigationProjectGroups,
-    navigationAvailability,
     sidebarCollapsed,
     setSidebarCollapsed,
     projectDraftKey,
@@ -380,9 +351,6 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     agent,
     agentEngine,
     project,
-    search,
-    navigationProjects,
-    conversations,
     openConversation,
     beginConversation,
     beginProjectConversation,

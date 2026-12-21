@@ -225,9 +225,9 @@ describe("device knowledge workbench", () => {
     });
     expect(bridge.saveKnowledgeDocument).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^会话$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "项目" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("button", { name: "项目甲" }));
-    fireEvent.click(screen.getByRole("button", { name: "对话" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("button", { name: "目标会话" }));
     const cite = await screen.findByRole("button", { name: "引用已固定知识" });
     expect(cite.closest("form")).toBe(screen.getByRole("textbox", { name: "消息" }).closest("form"));

@@ -125,7 +125,7 @@ it("opens project and conversation row actions as distinct tabs and restores the
   const chat = await screen.findByRole("button", { name: "Conversation tab" });
   fireEvent(chat, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
   fireEvent.change(await screen.findByRole("textbox", { name: "消息" }), { target: { value: "会话草稿" } });
-  fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.contextMenu(screen.getByRole("button", { name: "Project tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "在新标签中打开" }));
   await screen.findByRole("heading", { name: "Project tab" });
@@ -183,7 +183,7 @@ it("opens the separate Agent settings directory without a configuration button i
   window.history.replaceState(null, "", "#/welcome");
   const f = makeBridge({ ...emptySnapshot(), agents: [{ id: "guide", name: "导航助理", engine: "codex" }] });
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
   expect(screen.queryByRole("button", { name: "Agent 配置" })).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: /导航助理/ })).toBeVisible();
   expect(screen.queryByRole("button", { name: "退出工作台" })).not.toBeInTheDocument();

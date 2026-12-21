@@ -1,8 +1,7 @@
-import { colorClasses } from "../components/ui/color-classes";
-import { forwardRef, type ReactNode } from "react";
-import { Button, type ButtonProps } from "../components/ui/button";
+import { forwardRef, type ComponentProps, type ReactNode } from "react";
+import { ItemButton, ItemContent, ItemDescription, ItemTitle } from "../components/ui/item";
 
-interface NavigationRowProps extends ButtonProps {
+interface NavigationRowProps extends ComponentProps<typeof ItemButton> {
   icon: ReactNode;
   primary: string;
   secondary?: string;
@@ -12,27 +11,23 @@ interface NavigationRowProps extends ButtonProps {
 
 /** One interactive row for projects, ordinary conversations and Agent groups. */
 export const NavigationRow = forwardRef<HTMLButtonElement, NavigationRowProps>(
-  ({ icon, primary, secondary, descriptionId, badges, className, ...props }, ref) => (
-    <Button
-      type="button"
-      variant="ghost"
-      ref={ref}
-      className={`navigation-row ${colorClasses.selected} ${className ?? ""}`}
-      {...props}
-    >
+  ({ icon, primary, secondary, descriptionId, badges, ...props }, ref) => (
+    <ItemButton size="compact" ref={ref} {...props}>
       {icon}
-      <span className="navigation-row-copy">
-        <span className="navigation-row-title" title={primary}>
-          {primary}
-        </span>
+      <ItemContent>
+        <ItemTitle title={primary}>{primary}</ItemTitle>
         {(secondary || badges) && (
-          <small className="navigation-row-description" id={descriptionId}>
-            {secondary && <span title={secondary}>{secondary}</span>}
+          <ItemDescription id={descriptionId}>
+            {secondary && (
+              <span className="min-w-0 flex-1 truncate" title={secondary}>
+                {secondary}
+              </span>
+            )}
             {badges}
-          </small>
+          </ItemDescription>
         )}
-      </span>
-    </Button>
+      </ItemContent>
+    </ItemButton>
   ),
 );
 NavigationRow.displayName = "NavigationRow";

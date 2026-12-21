@@ -99,13 +99,7 @@
 .chrome-navigation-frame[hidden] {
   display: none;
 }
-.chrome-sidebar .workspace-navigation-content {
-  padding-bottom: 12px;
-}
-.chrome-sidebar .workspace-navigation-content > .conversation-navigation {
-  flex: 0 0 auto;
-  min-height: 0;
-}
+
 .chrome-sidebar .nav-footer {
   flex-shrink: 0;
 }

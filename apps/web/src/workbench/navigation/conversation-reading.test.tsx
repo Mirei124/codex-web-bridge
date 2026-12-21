@@ -41,7 +41,7 @@ it("orders ordinary navigation by message activity and independently clears unre
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   const alpha = await screen.findByRole("button", { name: "Alpha" });
   const beta = screen.getByRole("button", { name: "Beta" });
-  const list = within(alpha.closest(".conversation-navigation")! as HTMLElement);
+  const list = within(alpha.closest('[role="tabpanel"]')! as HTMLElement);
   const order = () => list.getAllByRole("button", { name: /Alpha|Beta/ });
   expect(order()).toEqual([beta, alpha]);
   expect(alpha).toHaveAccessibleDescription(/未读.*待处理/);

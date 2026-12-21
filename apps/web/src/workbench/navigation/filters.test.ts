@@ -101,6 +101,9 @@ it("keeps presentation choices across route-only rerenders and isolates another 
   expect(hook.result.current.filters.projectIds).toEqual([projectFilterKey(undefined)]);
   hook.rerender({ scope: "remote:one", route: "devices" });
   expect(hook.result.current.filters).toEqual(initialNavigationFilters());
+  hook.rerender({ scope: "primary:one", route: "welcome" });
+  expect(hook.result.current.filters).toEqual(initialNavigationFilters());
+  hook.rerender({ scope: "remote:one", route: "devices" });
   act(() => hook.result.current.updateFilters({ search: "Remote" }));
   expect(hook.result.current.filters.agentIds).toEqual([]);
 });

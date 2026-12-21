@@ -24,74 +24,6 @@
   font-size: 11px;
   color: var(--muted-foreground);
 }
-.navigation-filter-summary button {
-  max-inline-size: 100%;
-  block-size: auto;
-  min-inline-size: 0;
-}
-.navigation-filter-summary button > span {
-  min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.workspace-nav .navigation-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  min-height: 42px;
-  height: auto;
-  padding: 5px 8px;
-  border-radius: 6px;
-  box-shadow: none;
-  text-align: start;
-  font-weight: 500;
-}
-.navigation-row > :is(.agent-avatar, .navigation-row-icon) {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--background);
-  color: var(--muted-foreground);
-}
-.navigation-row .navigation-row-copy {
-  display: grid;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-.navigation-row-title,
-.navigation-row-description > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.navigation-row-title {
-  font-size: 13px;
-}
-.navigation-row-description {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: var(--muted-foreground);
-  font-size: 10px;
-  font-weight: 400;
-}
-.navigation-row-description > span:first-child {
-  flex: 1;
-}
-.navigation-row-description .conversation-status-labels {
-  flex-shrink: 0;
-}
-
 .unassigned-project-group {
   min-width: 0;
   border-bottom: 1px solid var(--border);
@@ -102,29 +34,4 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 550;
-}
-.agent-conversation-group {
-  border-bottom: 1px solid var(--border);
-  padding-block-end: 6px;
-}
-.agent-conversation-list {
-  padding-inline-start: 10px;
-}
-.agent-conversation-list .nav-empty,
-.unassigned-project-group .nav-empty {
-  margin: 0;
-  padding-block: 5px;
-}
-
-.compact-project-filters .multi-filter-fields {
-  gap: 3px;
-}
-.compact-project-filters .multi-filter-fields button:not(.multi-filter-clear) {
-  padding-inline: 4px;
-  gap: 2px;
-  font-size: 12px;
-}
-.compact-project-filters .multi-filter-fields > button svg {
-  width: 10px;
-  height: 10px;
 }

@@ -19,12 +19,23 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { NavigationFilterSummary } from "./navigation/filter-summary";
-import { Ellipsis, Search, Folder } from "lucide-react";
+import { Ellipsis, Search, Folder, Plus, RefreshCw } from "lucide-react";
 import { AgentAvatar } from "./features/agent-profile";
 import { engineName } from "./features/engine-label";
 import { NavigationFilterBar } from "./navigation/filter-bar";
 import { useWorkbenchClients } from "./clients-context";
+import { IconButton } from "./components/ui/icon-button";
+import { ItemMedia } from "./components/ui/item";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
+import { deriveNavigationLists } from "./navigation/filters";
+import { useNavigationFilters } from "./navigation/use-filters";
 import type { WorkbenchShell } from "./use-workbench-shell";
+
+const sections = [
+  ["projects", "项目"],
+  ["conversations", "对话"],
+  ["agents", "Agent"],
+] as const;
 
 export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const {
@@ -39,22 +50,13 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     selectedProject,
     agent,
     project,
-    search,
-    navigationProjects,
-    navigationProjectGroups,
     navigationSourceProjects,
-    conversations,
     openConversation,
     beginConversation,
     beginProjectConversation,
     desktop,
     snapshot,
     ready,
-    navigationFilters: filters,
-    updateNavigationFilters: updateFilters,
-    resetNavigationFilters: resetFilters,
-    navigationAvailability,
-    navigationScope,
   } = shell;
   const pendingIds = pendingConversationIds(snapshot?.pending ?? [], snapshot?.executions ?? []);
   const { projectClient, browserClient, devicesClient } = useWorkbenchClients();
@@ -62,6 +64,21 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const prefix = useId();
   const [view, setView] = useState<"projects" | "conversations" | "agents">();
   const section = view ?? (snapshot?.conversations.some((item) => !item.purpose) ? "conversations" : "projects");
+  const projectFilters = useNavigationFilters(JSON.stringify([desktop.instanceId, "projects"]));
+  const conversationFilters = useNavigationFilters(JSON.stringify([desktop.instanceId, "conversations"]));
+  const agentFilters = useNavigationFilters(JSON.stringify([desktop.instanceId, "agents"]));
+  const { filters, updateFilters, resetFilters } =
+    section === "projects" ? projectFilters : section === "agents" ? agentFilters : conversationFilters;
+  const {
+    search,
+    projects: navigationProjects,
+    projectGroups: navigationProjectGroups,
+    conversations,
+    availability: navigationAvailability,
+  } = deriveNavigationLists(
+    { snapshot, projects: navigationSourceProjects, connected: ready, loading: desktop.status === "starting" },
+    filters,
+  );
   const status =
     desktop.status === "starting"
       ? "正在连接"
@@ -82,6 +99,8 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const byAgent = new Map<string, Conversation[]>();
   for (const value of ordinary) {
     if (!value.projectId) unassigned.push(value);
+  }
+  for (const value of section === "agents" ? conversations : ordinary) {
     const group = byAgent.get(value.agentId) ?? [];
     group.push(value);
     byAgent.set(value.agentId, group);
@@ -92,7 +111,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
       const owner = owners.get(id);
       return owner ? [owner] : [];
     })
-    .concat((snapshot?.agents ?? []).filter((value) => !byAgent.has(value.id)));
+    .concat(conversationFiltered ? [] : (snapshot?.agents ?? []).filter((value) => !byAgent.has(value.id)));
   const projectsById = new Map(navigationSourceProjects.map((value) => [value.id, value]));
   const rowsVisible = shell.workspaceMode && !sidebarCollapsed;
   const conversationRow = (value: Conversation, view: string) => {
@@ -104,7 +123,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           aria-label={value.title ?? "会话"}
           aria-describedby={description}
           aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
-          className={`conversation-nav-item ${selectedConversation === value.id && mode === "conversation" ? "selected" : ""}`}
+          data-navigation-row="conversation"
           icon={<AgentAvatar agent={owner ?? { name: value.agentId }} />}
           primary={value.title ?? "会话"}
           descriptionId={description}
@@ -115,6 +134,213 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
       </OpenTabMenu>
     );
   };
+  function renderProjects() {
+    return (
+      <>
+        <div>
+          {navigationProjectGroups.map((group) => (
+            <section key={group.key}>
+              <h3 className="my-2 truncate text-xs text-muted-foreground" title={group.name ?? "无分组标签"}>
+                {group.name === undefined ? "无分组标签" : `分组：${group.name}`}
+              </h3>
+              <ul className="m-0 list-none p-0">
+                {group.projects.map((value) => (
+                  <li key={value.id} className="project-nav-row">
+                    <OpenTabMenu
+                      open={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
+                    >
+                      <NavigationRow
+                        data-navigation-row="project"
+                        aria-label={value.name + (value.archived ? " · 已归档" : "")}
+                        aria-current={selectedProject === value.id ? "page" : undefined}
+                        icon={
+                          <ItemMedia>
+                            <Folder aria-hidden />
+                          </ItemMedia>
+                        }
+                        primary={value.name}
+                        secondary={value.archived ? `已归档 · ${value.cwd}` : value.cwd}
+                        onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
+                      />
+                    </OpenTabMenu>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="project-nav-menu"
+                          aria-label={`${value.name}更多操作`}
+                        >
+                          <Ellipsis aria-hidden />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          disabled={!ready || value.archived}
+                          onSelect={() => beginProjectConversation(value)}
+                        >
+                          新建会话
+                        </DropdownMenuItem>
+                        {["项目设置", "重命名"].map((label) => (
+                          <DropdownMenuItem
+                            key={label}
+                            disabled={!ready}
+                            onSelect={() => {
+                              setProjectDraftKey(projectClient.editDraft(value));
+                              navigate({
+                                kind: "project-editor",
+                                projectId: value.id,
+                                agentId: selectedAgent,
+                              });
+                            }}
+                          >
+                            {label}
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuItem
+                          disabled={
+                            !ready ||
+                            projectState.drafts.get(`archive:${value.id}`)?.busy ||
+                            !!projectState.drafts.get(`archive:${value.id}`)?.pending
+                          }
+                          onSelect={() => {
+                            navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
+                            void projectClient.archive(value);
+                          }}
+                        >
+                          {value.archived ? "恢复项目" : "归档"}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        {projectState.loading && <p className="nav-empty">正在读取项目…</p>}
+        {projectState.error && (
+          <p role="alert" className="form-error">
+            {projectState.error}
+          </p>
+        )}
+        {!navigationProjects.length && !projectState.loading && !projectState.error && (
+          <p className="nav-empty">
+            {!snapshot
+              ? "尚未读取项目"
+              : search || filters.projectGroups.length > 0 || filters.projectStatuses.join(",") !== "active"
+                ? "没有匹配的项目"
+                : "暂无未归档项目"}
+          </p>
+        )}
+        <div className="relative">
+          <details open>
+            <summary className="cursor-pointer pr-10 py-2 text-sm font-medium">未指定项目</summary>
+            {rowsVisible && unassigned.map((value) => conversationRow(value, "unassigned"))}
+            {!unassigned.length && <p className="nav-empty">还没有未指定项目的会话</p>}
+          </details>
+          <div className="absolute right-0 top-0">
+            <IconButton
+              label="新建普通会话"
+              tooltip
+              icon={<Plus aria-hidden />}
+              disabled={!ready || !agent}
+              onClick={() => beginConversation(false)}
+            />
+          </div>
+        </div>
+      </>
+    );
+  }
+  function renderAgents() {
+    return (
+      <>
+        {orderedAgents.length ? (
+          <div className="flex flex-col gap-3">
+            {orderedAgents.map((value) => (
+              <section key={value.id} className="pb-2" aria-label={value.name ?? value.id}>
+                <NavigationRow
+                  aria-pressed={selectedAgent === value.id}
+                  data-navigation-row="agent"
+                  data-selected={selectedAgent === value.id && !selectedConversation ? true : undefined}
+                  icon={<AgentAvatar agent={value} />}
+                  primary={value.name ?? value.id}
+                  secondary={engineName(value.engine)}
+                  onClick={() => {
+                    const preserve = [
+                      "groups",
+                      "devices",
+                      "resources",
+                      "knowledge",
+                      "cron",
+                      "engine-configurations",
+                      "preferences",
+                    ].includes(route.kind);
+                    navigate(
+                      preserve && route.kind !== "conversation" && route.kind !== "directory-conversation"
+                        ? { ...route, agentId: value.id }
+                        : selectedProject
+                          ? { kind: "project", projectId: selectedProject, agentId: value.id }
+                          : { kind: "welcome", agentId: value.id },
+                    );
+                  }}
+                />
+                <div className="pl-2">
+                  {rowsVisible &&
+                    section === "agents" &&
+                    byAgent.get(value.id)?.map((conversation) => conversationRow(conversation, "agent"))}
+                  {!byAgent.has(value.id) && <p className="nav-empty">还没有会话</p>}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <p className="nav-empty">
+            {snapshot ? (conversationFiltered ? "没有匹配的 Agent" : "还没有 Agent") : "尚未读取 Agent"}
+          </p>
+        )}
+      </>
+    );
+  }
+  function renderConversations() {
+    return (
+      <>
+        {navigationAvailability !== "ready" && (
+          <p className="nav-empty">
+            {navigationAvailability === "offline"
+              ? snapshot
+                ? "离线：显示已读取的会话"
+                : "设备未连接，尚未读取会话"
+              : "正在读取会话…"}
+          </p>
+        )}
+        {rowsVisible && section === "conversations" && conversations.map((value) => conversationRow(value, "recent"))}
+        {!conversations.length && navigationAvailability === "ready" && (
+          <p className="nav-empty">{conversationFiltered ? "没有匹配的会话" : "还没有普通会话"}</p>
+        )}
+        {shell.conversation && !conversations.some((value) => value.id === selectedConversation) && (
+          <p role="status" className="nav-empty">
+            当前会话已被列表筛选隐藏，仍保持打开。
+          </p>
+        )}
+      </>
+    );
+  }
+  const renderResults = { projects: renderProjects, agents: renderAgents, conversations: renderConversations }[section];
+  const count = {
+    projects: navigationProjects.length,
+    agents: orderedAgents.length,
+    conversations: conversations.length,
+  }[section];
+  const createLabel = { projects: "新建项目", agents: "新建 Agent", conversations: "新建会话" }[section];
+  function create() {
+    if (section === "projects") {
+      setProjectDraftKey(projectClient.createDraft());
+      navigate({ kind: "project-editor", agentId: selectedAgent });
+    } else if (section === "agents") shell.beginAgentSetup();
+    else beginConversation(!!project);
+  }
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
     <div
@@ -125,301 +351,125 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
       <header className="brand">
         <strong>CWB 工作台</strong>
       </header>
-      <div className="navigation-search">
-        <NavigationFilterBar
-          compact
-          key={JSON.stringify([navigationScope, section])}
-          active={shell.workspaceMode && !sidebarCollapsed && section !== "agents"}
-          scope={section === "projects" ? "projects" : "conversations"}
-          filters={filters}
-          updateFilters={updateFilters}
-          resetFilters={resetFilters}
-          agents={snapshot?.agents ?? []}
-          projects={navigationSourceProjects}
-          preparePresentation={() => browserClient.coverPresentation()}
-          projectDevice={
-            section === "projects"
-              ? {
-                  label: "项目设备",
-                  shortLabel: "设备",
-                  single: true,
-                  hideCount: true,
-                  selected: [""],
-                  options: [
-                    { value: "", label: scopeLabel },
-                    ...hosts.map((host) => ({
-                      value: host.id,
-                      label: host.apiOrigin ? `${host.name} · ${host.apiOrigin}` : host.name,
-                    })),
-                  ],
-                  onChange: ([id]) => {
-                    const host = hosts.find((value) => value.id === id);
-                    if (host) navigate({ kind: "devices", hostId: host.id, remoteView: "projects" });
-                  },
-                }
-              : undefined
-          }
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="workbench-search-trigger"
-            aria-label="快速导航"
-            aria-keyshortcuts="Control+K Meta+K"
-            onClick={openQuickNavigation}
-          >
-            <Search size={15} aria-hidden />
-            <span>搜索工作区</span>
-            <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
-          </Button>
-        </NavigationFilterBar>
-        {section !== "agents" && (
-          <NavigationFilterSummary
-            filters={filters}
-            updateFilters={updateFilters}
-            resetFilters={resetFilters}
-            agents={snapshot?.agents ?? []}
-            projects={navigationSourceProjects}
-            scopeLabel={scopeLabel}
-            scope={section === "projects" ? "projects" : "conversations"}
-          />
-        )}
-      </div>
-      <nav className="workspace-nav-segments" aria-label="会话导航分类">
-        {(
-          [
-            ["projects", "项目"],
-            ["conversations", "对话"],
-            ["agents", "Agent"],
-          ] as const
-        ).map(([target, label]) => (
-          <Button
-            key={target}
-            type="button"
-            size="sm"
-            variant={section === target ? "secondary" : "ghost"}
-            aria-pressed={section === target}
-            onClick={() => setView(target)}
-          >
-            {label}
-          </Button>
-        ))}
-      </nav>
-      <div className="workspace-navigation-content">
-        <nav className="navigation-section project-navigation" aria-label="项目" hidden={section !== "projects"}>
-          <div className="navigation-heading">
-            <h2>项目</h2>
-            <Button
-              type="button"
-              variant="ghost"
-
-              size="sm"
-              disabled={!ready}
-              onClick={() => {
-                setProjectDraftKey(projectClient.createDraft());
-                navigate({ kind: "project-editor", agentId: selectedAgent });
-              }}
+      <Tabs value={section} onValueChange={(value) => setView(value as typeof section)} asChild>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="navigation-search @container min-h-0 max-h-1/3 overflow-y-auto">
+            <NavigationFilterBar
+              compact
+              key={JSON.stringify([desktop.instanceId, section])}
+              active={shell.workspaceMode && !sidebarCollapsed}
+              scope={section === "projects" ? "projects" : "conversations"}
+              filters={filters}
+              updateFilters={updateFilters}
+              resetFilters={resetFilters}
+              agents={snapshot?.agents ?? []}
+              projects={navigationSourceProjects}
+              preparePresentation={() => browserClient.coverPresentation()}
+              projectDevice={
+                section === "projects"
+                  ? {
+                      label: "项目设备",
+                      shortLabel: "设备",
+                      single: true,
+                      hideCount: true,
+                      selected: [""],
+                      options: [
+                        { value: "", label: scopeLabel },
+                        ...hosts.map((host) => ({
+                          value: host.id,
+                          label: host.apiOrigin ? `${host.name} · ${host.apiOrigin}` : host.name,
+                        })),
+                      ],
+                      onChange: ([id]) => {
+                        const host = hosts.find((value) => value.id === id);
+                        if (host) navigate({ kind: "devices", hostId: host.id, remoteView: "projects" });
+                      },
+                    }
+                  : undefined
+              }
             >
-              新建项目
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-
-              size="sm"
-              disabled={!ready || projectState.loading}
-              onClick={() => void Promise.all([projectClient.refresh(), shell.refresh()])}
-            >
-              刷新项目
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-w-0 flex-1 justify-start"
+                aria-label="快速导航"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={openQuickNavigation}
+              >
+                <Search size={15} aria-hidden />
+                <span className="min-w-0 truncate">搜索工作区</span>
+                <kbd className="ml-auto shrink-0 text-xs @max-navigation-compact:hidden">
+                  {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}
+                </kbd>
+              </Button>
+            </NavigationFilterBar>
+            {
+              <NavigationFilterSummary
+                filters={filters}
+                updateFilters={updateFilters}
+                resetFilters={resetFilters}
+                agents={snapshot?.agents ?? []}
+                projects={navigationSourceProjects}
+                compact
+                scopeLabel={scopeLabel}
+                scope={section === "projects" ? "projects" : "conversations"}
+              />
+            }
           </div>
-          <div className="project-nav-list">
-            {navigationProjectGroups.map((group) => (
-              <section key={group.key} className="navigation-project-group">
-                <h3>{group.name === undefined ? "无分组标签" : `分组：${group.name}`}</h3>
-                <ul>
-                  {group.projects.map((value) => (
-                    <li key={value.id} className="project-nav-row">
-                      <OpenTabMenu
-                        open={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
-                      >
-                        <NavigationRow
-                          className={`project-nav-item ${selectedProject === value.id ? "selected" : ""}`}
-                          aria-label={value.name + (value.archived ? " · 已归档" : "")}
-                          aria-current={selectedProject === value.id ? "page" : undefined}
-                          icon={
-                            <span className="navigation-row-icon">
-                              <Folder aria-hidden />
-                            </span>
-                          }
-                          primary={value.name}
-                          secondary={value.archived ? `已归档 · ${value.cwd}` : value.cwd}
-                          onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
-                        />
-                      </OpenTabMenu>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="project-nav-menu"
-                            aria-label={`${value.name}更多操作`}
-                          >
-                            <Ellipsis aria-hidden />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            disabled={!ready || value.archived}
-                            onSelect={() => beginProjectConversation(value)}
-                          >
-                            新建会话
-                          </DropdownMenuItem>
-                          {["项目设置", "重命名"].map((label) => (
-                            <DropdownMenuItem
-                              key={label}
-                              disabled={!ready}
-                              onSelect={() => {
-                                setProjectDraftKey(projectClient.editDraft(value));
-                                navigate({ kind: "project-editor", projectId: value.id, agentId: selectedAgent });
-                              }}
-                            >
-                              {label}
-                            </DropdownMenuItem>
-                          ))}
-                          <DropdownMenuItem
-                            disabled={
-                              !ready ||
-                              projectState.drafts.get(`archive:${value.id}`)?.busy ||
-                              !!projectState.drafts.get(`archive:${value.id}`)?.pending
-                            }
-                            onSelect={() => {
-                              navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
-                              void projectClient.archive(value);
-                            }}
-                          >
-                            {value.archived ? "恢复项目" : "归档"}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+          <TabsList aria-label="会话导航分类" className="mx-2 shrink-0">
+            {sections.map(([target, label]) => (
+              <TabsTrigger
+                key={target}
+                value={target}
+                className="min-w-0 flex-1"
+                onMouseDown={(event) => {
+                  if (event.button === 0 && !event.ctrlKey) setView(target);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === " " || event.key === "Enter") setView(target);
+                }}
+              >
+                {label}
+              </TabsTrigger>
             ))}
-          </div>
-          {projectState.loading && <p className="nav-empty">正在读取项目…</p>}
-          {projectState.error && (
-            <p role="alert" className="form-error">
-              {projectState.error}
-            </p>
-          )}
-          {!navigationProjects.length && !projectState.loading && !projectState.error && (
-            <p className="nav-empty">
-              {!snapshot
-                ? "尚未读取项目"
-                : search || filters.projectGroups.length > 0 || filters.projectStatuses.join(",") !== "active"
-                  ? "没有匹配的项目"
-                  : "暂无未归档项目"}
-            </p>
-          )}
-          <details className="unassigned-project-group" open>
-            <summary>未指定项目</summary>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!ready || !agent}
-              onClick={() => beginConversation(false)}
-            >
-              新建普通会话
-            </Button>
-            {rowsVisible && section === "projects" && unassigned.map((value) => conversationRow(value, "unassigned"))}
-            {!unassigned.length && <p className="nav-empty">还没有未指定项目的会话</p>}
-          </details>
-        </nav>
-        <div className="navigation-section" hidden={section !== "agents"}>
-          <div className="navigation-heading">
-            <h2>Agent</h2>
-          </div>
-          {snapshot?.agents.length ? (
-            <div className="agent-list">
-              {orderedAgents.map((value) => (
-                <section key={value.id} className="agent-conversation-group" aria-label={value.name ?? value.id}>
-                  <NavigationRow
-                    aria-pressed={selectedAgent === value.id}
-                    className={`agent-nav-item ${selectedAgent === value.id && !selectedConversation ? "selected" : ""}`}
-                    icon={<AgentAvatar agent={value} />}
-                    primary={value.name ?? value.id}
-                    secondary={engineName(value.engine)}
-                    onClick={() => {
-                      const preserve = [
-                        "groups",
-                        "devices",
-                        "resources",
-                        "knowledge",
-                        "cron",
-                        "engine-configurations",
-                        "preferences",
-                      ].includes(route.kind);
-                      navigate(
-                        preserve && route.kind !== "conversation" && route.kind !== "directory-conversation"
-                          ? { ...route, agentId: value.id }
-                          : selectedProject
-                            ? { kind: "project", projectId: selectedProject, agentId: value.id }
-                            : { kind: "welcome", agentId: value.id },
-                      );
-                    }}
-                  />
-                  <div className="agent-conversation-list">
-                    {rowsVisible &&
-                      section === "agents" &&
-                      byAgent.get(value.id)?.map((conversation) => conversationRow(conversation, "agent"))}
-                    {!byAgent.has(value.id) && <p className="nav-empty">还没有会话</p>}
+          </TabsList>
+          {sections.map(([target, label]) => (
+            <TabsContent key={target} value={target} className="flex flex-1 flex-col data-[state=inactive]:hidden">
+              {section === target && (
+                <>
+                  <div className="flex shrink-0 items-center justify-between gap-1 px-2">
+                    <h2 className="min-w-0 truncate text-sm font-medium">
+                      {label} <span className="text-muted-foreground">({count})</span>
+                    </h2>
+                    <div className="flex shrink-0 items-center">
+                      {section === "projects" && (
+                        <IconButton
+                          label="刷新项目"
+                          tooltip
+                          icon={<RefreshCw aria-hidden />}
+                          disabled={!ready || projectState.loading}
+                          onClick={() => void Promise.all([projectClient.refresh(), shell.refresh()])}
+                        />
+                      )}
+                      <IconButton
+                        label={createLabel}
+                        tooltip
+                        icon={<Plus aria-hidden />}
+                        disabled={!ready || (section === "conversations" && !agent)}
+                        onClick={create}
+                      />
+                    </div>
                   </div>
-                </section>
-              ))}
-            </div>
-          ) : (
-            <p className="nav-empty">{snapshot ? "还没有 Agent" : "尚未读取 Agent"}</p>
-          )}
+                  <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2">
+                    {renderResults()}
+                  </nav>
+                </>
+              )}
+            </TabsContent>
+          ))}
         </div>
-        <div className="navigation-section conversation-navigation" hidden={section !== "conversations"}>
-          <div className="navigation-heading">
-            <h2>会话</h2>
-            <Button
-              type="button"
-              variant="ghost"
-
-              size="sm"
-              disabled={!ready || !agent}
-              onClick={() => beginConversation(!!project)}
-            >
-              新建
-            </Button>
-          </div>
-          {navigationAvailability !== "ready" && (
-            <p className="nav-empty">
-              {navigationAvailability === "offline"
-                ? snapshot
-                  ? "离线：显示已读取的会话"
-                  : "设备未连接，尚未读取会话"
-                : "正在读取会话…"}
-            </p>
-          )}
-          {rowsVisible && section === "conversations" && conversations.map((value) => conversationRow(value, "recent"))}
-          {!conversations.length && navigationAvailability === "ready" && (
-            <p className="nav-empty">{conversationFiltered ? "没有匹配的会话" : "还没有普通会话"}</p>
-          )}
-          {shell.conversation && !conversations.some((value) => value.id === selectedConversation) && (
-            <p role="status" className="nav-empty">
-              当前会话已被列表筛选隐藏，仍保持打开。
-            </p>
-          )}
-        </div>
-      </div>
+      </Tabs>
       <ConversationIntentArchives />
       <footer className="nav-footer">
         <p role="status">

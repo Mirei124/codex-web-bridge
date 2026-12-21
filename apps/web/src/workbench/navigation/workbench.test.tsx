@@ -27,6 +27,22 @@ it("waits for the initial snapshot before resolving a valid conversation deep li
   expect(bridge.createConversation).not.toHaveBeenCalled();
   expect(window.location.hash).not.toContain("private");
 });
+it("retains an explicitly selected initial project tab while the first snapshot is loading", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const pending = deferred<typeof snapshot>();
+  const { bridge } = makeBridge(snapshot);
+  bridge.snapshot.mockReturnValue(pending.promise);
+  render(<Workbench bridge={bridge} />);
+  const list = within(await screen.findByRole("tablist", { name: "会话导航分类" }));
+  const projects = list.getByRole("tab", { name: "项目" });
+  expect(projects).toHaveAttribute("aria-selected", "true");
+  fireEvent.mouseDown(projects, { button: 0, ctrlKey: false });
+  pending.resolve(snapshot);
+  await list.findByRole("tab", { name: "项目", selected: true });
+  await screen.findByRole("button", { name: "深链会话" });
+  expect(projects).toHaveAttribute("aria-selected", "true");
+  expect(list.getByRole("tab", { name: "对话" })).toHaveAttribute("aria-selected", "false");
+});
 it.each([
   "#/conversation?conversationId=deleted",
   "#/project?projectId=deleted",
@@ -48,7 +64,7 @@ it.each([
 it("synchronizes menu navigation with Back and Forward without pushing replacement history entries", async () => {
   const { bridge } = makeBridge(snapshot);
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
-  await screen.findByRole("button", { name: "新建会话" });
+  await within(screen.getByRole("complementary", { name: "工作区导航" })).findByRole("button", { name: "新建会话" });
   fireEvent.click(screen.getByRole("button", { name: "深链会话" }));
   await screen.findByRole("textbox", { name: "消息" });
   const conversationHash = window.location.hash;
@@ -92,13 +108,13 @@ it("groups all ordinary sessions by Agent and separately lists unassigned sessio
   });
   bridge.projects.mockResolvedValue([project]);
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
-  fireEvent.click(await screen.findByRole("button", { name: "对话" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
   fireEvent.keyDown(await screen.findByRole("button", { name: "会话 Agent" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "路由助理" }));
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
   expect(screen.queryByRole("button", { name: "普通会话 31" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   const nav = screen.getByRole("navigation", { name: "项目" });
   expect(within(nav).getByRole("button", { name: "普通会话 31" })).toBeVisible();
   expect(within(nav).queryByRole("button", { name: "项目会话" })).not.toBeInTheDocument();
@@ -114,7 +130,7 @@ it("groups all ordinary sessions by Agent and separately lists unassigned sessio
   fireEvent.click(within(nav).getByRole("button", { name: "新建普通会话" }));
   expect(await screen.findByRole("textbox", { name: "第一条消息" })).toBeVisible();
   expect(window.location.hash).not.toContain("projectId");
-  fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
   const owner = screen.getByRole("region", { name: "另一助理" });
   expect(within(owner).getByRole("button", { name: "普通会话 31" })).toBeVisible();
   expect(within(owner).getByRole("button", { name: "项目会话" })).toBeVisible();

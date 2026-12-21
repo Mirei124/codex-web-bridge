@@ -28,6 +28,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [切换同一视图的内容](apps/web/src/workbench/features/conversation.tsx)用 [Tabs](apps/web/src/workbench/components/ui/tabs.tsx)，更多操作放在标签组外。选择框含头像时用 [SelectTrigger](apps/web/src/workbench/components/ui/select.tsx) 的 `size="content"`，长名称按[首发选择器](apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)单行省略。纯文字选择框沿用默认规格。
 
+[侧栏条目](apps/web/src/workbench/navigation/row.tsx)用 [ItemButton](apps/web/src/workbench/components/ui/item.tsx) 的 `size="compact"`，图标、两行文字和状态分别占位。名称过长时优先保留操作和状态。分组的新建、刷新等操作放在标题右侧，使用带提示的 IconButton。待处理中心仍用可换行的默认 Item。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

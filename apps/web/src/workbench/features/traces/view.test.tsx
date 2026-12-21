@@ -75,9 +75,9 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   const { bridge } = makeBridge(snapshot);
   bridge.conversationTraces.mockImplementation(async (query) => page(query));
   render(<Workbench bridge={bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: /轨迹助理/ }));
-  fireEvent.click(screen.getByRole("button", { name: "对话" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
   await waitFor(() =>
     expect(bridge.conversationTraces).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "c" })),
@@ -87,9 +87,15 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   const draft = screen.getByRole("textbox", { name: "消息" });
   fireEvent.change(draft, { target: { value: "切换轨迹保留的草稿" } });
   expect(screen.getByText("1 项工具操作")).toBeVisible();
-  const messages = screen.getByRole("tab", { name: "对话" });
-  expect(messages).toHaveAttribute("aria-controls", screen.getByRole("tabpanel", { name: "对话" }).id);
-  expect(screen.getByRole("tabpanel", { name: "对话" })).toHaveAttribute("aria-labelledby", messages.id);
+  const messages = within(screen.getByRole("tablist", { name: "会话视图" })).getByRole("tab", { name: "对话" });
+  expect(messages).toHaveAttribute(
+    "aria-controls",
+    document.getElementById(messages.getAttribute("aria-controls")!)!.id,
+  );
+  expect(document.getElementById(messages.getAttribute("aria-controls")!)!).toHaveAttribute(
+    "aria-labelledby",
+    messages.id,
+  );
   const inactiveTrace = screen.getByRole("tab", { name: "轨迹" });
   expect(inactiveTrace.ownerDocument.getElementById(inactiveTrace.getAttribute("aria-controls")!)).not.toBeVisible();
   messages.focus();
@@ -121,7 +127,9 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByText(/已记录观察区间（非主回合总耗时）/)).toBeInTheDocument();
   expect(screen.getByText("主回合计时见本轮引擎信息")).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("tab", { name: "轨迹" }), { key: "Home" });
-  await waitFor(() => expect(screen.getByRole("tab", { name: "对话" })).toHaveFocus());
+  await waitFor(() =>
+    expect(within(screen.getByRole("tablist", { name: "会话视图" })).getByRole("tab", { name: "对话" })).toHaveFocus(),
+  );
   expect(draft).toBeVisible();
   expect(draft).toHaveValue("切换轨迹保留的草稿");
 });
@@ -135,9 +143,12 @@ it("names the original pending message, navigation archive, and expanded trace s
   bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "profile" });
   bridge.sendMessage.mockRejectedValueOnce(Error("controlled lost acknowledgement"));
   render(<Workbench bridge={bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Agent" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: /轨迹助理/ }));
-  fireEvent.click(screen.getByRole("button", { name: "对话" }));
+  fireEvent.mouseDown(
+    within(screen.getByRole("tablist", { name: "会话导航分类" })).getByRole("tab", { name: "对话" }),
+    { button: 0, ctrlKey: false },
+  );
   fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
   const message = await screen.findByLabelText("消息");
   await waitFor(() => expect(message).toBeEnabled());
@@ -191,7 +202,10 @@ it("quotes original text into the existing draft without sending and reports cli
   fireEvent.click(await screen.findByRole("menuitem", { name: "定位到轨迹" }));
   expect(screen.getByRole("button", { name: "第 1 轮 助手回复" })).toHaveAttribute("aria-pressed", "true");
   expect(within(screen.getByRole("complementary", { name: "本轮调用详情" })).getByText("助手原文")).toBeInTheDocument();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
+  fireEvent.mouseDown(within(screen.getByRole("tablist", { name: "会话视图" })).getByRole("tab", { name: "对话" }), {
+    button: 0,
+    ctrlKey: false,
+  });
   expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
 });
 it("supports an explicit HTTP copy fallback and keeps focus, with clear failure when the fallback is unavailable", async () => {

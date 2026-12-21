@@ -49,17 +49,7 @@ p {
   border-right: 1px solid var(--border);
 }
 /* Keep the sidebar width shared with native browser bounds; only its contents change. */
-.workspace-navigation-content {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.workspace-navigation-content > * {
-  flex-shrink: 0;
-}
+
 .rail-label,
 .composer-label {
   position: absolute;
@@ -74,33 +64,7 @@ p {
 .workspace-nav[hidden] {
   display: none;
 }
-.workspace-navigation-content > button {
-  justify-content: flex-start;
-  margin: 0 12px 10px;
-  padding-inline: 9px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.navigation-section {
-  padding: 13px 12px;
-}
-.navigation-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 9px 8px;
-}
-.navigation-heading h2 {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted-foreground);
-}
-.navigation-heading button {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  height: 28px;
-  padding-inline: 8px;
-}
+
 .agent-list {
   display: grid;
   gap: 4px;
@@ -143,12 +107,7 @@ p {
   font-size: 10px;
   color: var(--muted-foreground);
 }
-.conversation-navigation {
-  border-top: 1px solid var(--border);
-  flex: 1;
-  min-height: 120px;
-  padding-top: 13px;
-}
+
 .nav-empty {
   padding: 12px 10px;
   font-size: 12px;
@@ -389,18 +348,11 @@ p {
     width: 22px;
     font-size: 20px;
   }
-  .navigation-section {
-    padding-inline: 7px;
-  }
+
   .agent-avatar {
     display: none;
   }
-  .navigation-heading {
-    padding-inline: 3px;
-  }
-  .navigation-heading button {
-    padding-inline: 3px;
-  }
+
   .nav-footer {
     padding: 12px 8px;
   }
@@ -1428,27 +1380,6 @@ p {
   overflow-wrap: anywhere;
 }
 
-.project-navigation {
-  padding-block-end: 10px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.project-nav-list {
-  max-block-size: 240px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.project-nav-list ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.project-nav-list summary {
-  color: var(--muted-foreground);
-  font-size: 11px;
-  padding: 5px 8px;
-  cursor: pointer;
-}
 .project-archive-filter {
   display: flex;
   align-items: center;
@@ -1521,13 +1452,6 @@ p {
 }
 .project-page > .workspace-header > button,
 .project-context-bar > button {
-  flex-shrink: 0;
-}
-.project-navigation .navigation-heading {
-  flex-wrap: wrap;
-}
-.project-navigation .navigation-heading h2 {
-  white-space: nowrap;
   flex-shrink: 0;
 }
 

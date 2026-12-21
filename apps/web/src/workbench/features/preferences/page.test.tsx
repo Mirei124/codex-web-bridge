@@ -69,9 +69,9 @@ it("keeps an unavailable default Agent selected and offers device repair in both
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "不可用引擎草稿" } });
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "对话" }));
-  const newChat = within(screen.getByRole("heading", { name: "会话" }).parentElement!).getByRole("button", {
-    name: "新建",
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
+  const newChat = within(screen.getByRole("heading", { name: /^对话/ }).parentElement!).getByRole("button", {
+    name: "新建会话",
   });
   fireEvent.click(newChat);
   await screen.findByRole("button", { name: "新会话更多操作" });

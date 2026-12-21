@@ -9,11 +9,6 @@
 .multi-filter-trigger {
   flex: none;
 }
-.multi-filter-trigger[data-compact],
-.multi-filter-clear {
-  width: 30px;
-  height: 30px;
-}
 .multi-filter-fields {
   display: flex;
   flex-wrap: wrap;
@@ -28,18 +23,4 @@
   max-height: min(280px, var(--radix-dropdown-menu-content-available-height));
   max-width: min(320px, var(--radix-dropdown-menu-content-available-width));
   overflow: auto;
-}
-
-.multi-filter-fields button:not(.multi-filter-clear) {
-  padding-inline: 5px;
-  gap: 4px;
-  height: 27px;
-}
-.multi-filter-fields > button svg {
-  width: 12px;
-  height: 12px;
-}
-.multi-filter-fields > .multi-filter-clear {
-  width: 24px;
-  height: 27px;
 }

@@ -138,13 +138,13 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
     return result(project, input.requestId);
   });
   render(<Workbench bridge={f.bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   expect(await screen.findByRole("heading", { name: p.name, level: 1 })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "对话" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   const beta = screen
     .getAllByRole("button", { name: /Beta session/ })
-    .find((x) => x.classList.contains("conversation-nav-item"))!;
+    .find((x) => x.matches('[data-navigation-row="conversation"]'))!;
   const betaAvatar = beta.querySelector(".agent-avatar img");
   expect(betaAvatar).toBeTruthy();
   fireEvent.click(beta);
@@ -154,13 +154,14 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
     betaAvatar!.getAttribute("src"),
   );
   expect(screen.getByRole("button", { name: "项目概览" })).toHaveTextContent(p.name);
-  expect(document.querySelector('.agent-nav-item[aria-pressed="true"]')).toHaveTextContent("Beta Agent");
-  expect(document.querySelector(".agent-nav-item.selected")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
+  expect(document.querySelector('[data-navigation-row="agent"][aria-pressed="true"]')).toHaveTextContent("Beta Agent");
+  expect(document.querySelector('[data-navigation-row="agent"][data-selected="true"]')).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "项目概览" }));
   fireEvent.click(screen.getByRole("button", { name: "归档项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "恢复项目" })).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: p.name })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
   fireEvent.keyDown(await screen.findByRole("button", { name: "项目状态" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "已归档项目" }));
@@ -168,13 +169,13 @@ it("shows all Agents' project conversations, switches the fixed Agent on open an
   await waitFor(() => expect(screen.getByRole("button", { name: /One Project.*已归档/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "恢复项目" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "归档项目" })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   expect(screen.queryByRole("button", { name: "工作台概览" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Plain session" }));
   await screen.findByRole("heading", { name: "Plain session" });
-  fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Agent" }), { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("button", { name: /Alpha Agent Codex/ }));
-  fireEvent.click(screen.getByRole("button", { name: "对话" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   expect(screen.getByRole("button", { name: "Plain session" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Beta session/ })).toBeInTheDocument();
 });
@@ -301,13 +302,13 @@ it("moves a regular conversation through its own menu and shows independent stat
   });
   render(<Workbench bridge={f.bridge} />);
   const title = conversation.title!;
-  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   const emptyProject = await screen.findByRole("heading", { name: "项目会话" });
   expect(
     within(emptyProject.parentElement!).queryByRole("button", { name: new RegExp(title) }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "对话" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(title) }));
   fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
   expect(screen.queryByRole("menuitem", { name: /Other Project/ })).not.toBeInTheDocument();
@@ -356,7 +357,7 @@ it("uses the project default for new drafts and keeps the explicit choice when r
   const configured = { ...p, defaultAgentId: "b" };
   const f = makeBridge({ ...emptySnapshot(), projects: [configured], agents: [a, b] });
   render(<Workbench bridge={f.bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const field = await screen.findByRole("combobox", { name: "Agent" });
@@ -371,7 +372,7 @@ it("keeps an unavailable project default visible and waits for explicit Agent ch
   const configured = { ...p, defaultAgentId: "foreign" };
   const f = makeBridge({ ...emptySnapshot(), projects: [configured], agents: [a] });
   render(<Workbench bridge={f.bridge} />);
-  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   expect(await screen.findByText("原 Agent 在此设备不可用，请重新选择。")).toBeVisible();
@@ -395,7 +396,7 @@ it("opens a project’s fixed document through the actual Dashboard project tab"
   }));
   f.bridge.knowledgeDocument.mockResolvedValue({ ...doc, text: "# 项目配置说明\n\n项目正文" });
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
-  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("button", { name: p.name }));
   fireEvent.click(await screen.findByText("关联知识库"));
   fireEvent.click(await screen.findByRole("button", { name: doc.title }));

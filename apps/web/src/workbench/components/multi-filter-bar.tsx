@@ -48,15 +48,7 @@ export function MultiFilterBar({
     failureMessage: "无法打开筛选，请重试。",
   });
   const reset = open && clear && (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="multi-filter-clear"
-      onClick={clear}
-      aria-label="重置筛选"
-      title="重置筛选"
-    >
+    <Button type="button" variant="ghost" size="icon-sm" onClick={clear} aria-label="重置筛选" title="重置筛选">
       <X aria-hidden />
     </Button>
   );
@@ -67,9 +59,8 @@ export function MultiFilterBar({
         <Button
           type="button"
           variant={open ? "secondary" : "outline"}
-          size={compact ? "icon" : "sm"}
+          size={compact ? "icon-sm" : "sm"}
           className="multi-filter-trigger"
-          data-compact={compact || undefined}
           ref={trigger}
           aria-label={label}
           aria-expanded={open}

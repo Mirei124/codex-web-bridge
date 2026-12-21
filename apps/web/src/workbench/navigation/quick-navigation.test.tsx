@@ -283,7 +283,7 @@ it("switches project device from the shared single-selection filter without impl
   bridge.remoteHosts.mockResolvedValue([host, other]);
   bridge.remoteHostState.mockImplementation(async (hostId) => ({ hostId, phase: "disconnected" }));
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
-  fireEvent.click(await screen.findByRole("button", { name: "项目" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   expect(screen.queryByRole("button", { name: "项目设备" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
   const device = await screen.findByRole("button", { name: "项目设备" });

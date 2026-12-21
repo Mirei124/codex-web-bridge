@@ -32,6 +32,7 @@
 | [UI06 审批与待处理](docs/developer/requirements/UI06.md)   | 已关闭 | 双端已复核，用户确认继续               |
 | [UI07 调用轨迹](docs/developer/requirements/UI07.md)       | 已关闭 | 双端已复核，用户确认继续               |
 | [UI08 会话入口与头部](docs/developer/requirements/UI08.md) | 待确认 | 双端已复核，用户确认后进入 UI09        |
+| [UI10A 会话左侧导航](docs/developer/requirements/UI10A.md) | 待确认 | Linux 双端已复核，等待用户确认视觉效果 |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 
