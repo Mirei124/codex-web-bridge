@@ -1,3 +1,5 @@
+import { TraceBody, TraceDescription, TraceHeading, TraceSection, TraceTextBlock } from "../../components/ui/trace";
+import { MessageNotice } from "../../components/ui/message";
 import { TraceRoundContext } from "./round-context";
 import type { TraceClient } from "./client";
 import type {
@@ -58,73 +60,77 @@ export function ExecutionTraceDetails({
     requests.set(row.request.key, group);
   }
   return (
-    <div className="execution-trace-details">
-      <div className="execution-trace-metadata">
-        <p>
+    <TraceBody>
+      <TraceBody>
+        <TraceDescription>
           状态：{executionLabels[execution.status]} · 尝试 {execution.attempts}
-        </p>
-        <p>模型：{execution.effectivePreferences?.model ?? "未记录"}</p>
-        <p>推理等级：{execution.resolvedReasoningEffort ?? "未记录"}</p>
-        <p>{readContext ? "主回合计时见本轮引擎信息" : "主回合总耗时未记录"}</p>
+        </TraceDescription>
+        <TraceDescription>模型：{execution.effectivePreferences?.model ?? "未记录"}</TraceDescription>
+        <TraceDescription>推理等级：{execution.resolvedReasoningEffort ?? "未记录"}</TraceDescription>
+        <TraceDescription>{readContext ? "主回合计时见本轮引擎信息" : "主回合总耗时未记录"}</TraceDescription>
         {bounds && (
-          <p>
+          <TraceDescription>
             已记录观察区间（非主回合总耗时）：{new Date(bounds.start).toLocaleString()} —{" "}
             {new Date(bounds.end).toLocaleString()}
-          </p>
+          </TraceDescription>
         )}
-      </div>
-      <section data-trace-event={execution.id + ":input"}>
-        <h4>{execution.origin?.kind === "browser-continuation" || execution.cronSource ? "系统通知" : "原用户输入"}</h4>
-        <pre tabIndex={0}>{traceExecutionInput(execution)}</pre>
-      </section>
-      <section data-trace-event={execution.id + ":output"}>
-        <h4>助手输出</h4>
-        {execution.output !== undefined ? <pre tabIndex={0}>{execution.output}</pre> : <p>尚无已记录的助手输出。</p>}
-        {execution.output !== undefined && <p>尝试 {execution.attempts}</p>}
-      </section>
-      {execution.error && (
-        <p role="alert" className="execution-trace-error">
-          {execution.error}
-        </p>
-      )}
+      </TraceBody>
+      <TraceSection data-trace-event={execution.id + ":input"}>
+        <TraceHeading>
+          {execution.origin?.kind === "browser-continuation" || execution.cronSource ? "系统通知" : "原用户输入"}
+        </TraceHeading>
+        <TraceTextBlock>{traceExecutionInput(execution)}</TraceTextBlock>
+      </TraceSection>
+      <TraceSection data-trace-event={execution.id + ":output"}>
+        <TraceHeading>助手输出</TraceHeading>
+        {execution.output !== undefined ? (
+          <TraceTextBlock>{execution.output}</TraceTextBlock>
+        ) : (
+          <TraceDescription>尚无已记录的助手输出。</TraceDescription>
+        )}
+        {execution.output !== undefined && <TraceDescription>尝试 {execution.attempts}</TraceDescription>}
+      </TraceSection>
+      {execution.error && <MessageNotice role="alert">{execution.error}</MessageNotice>}
       {steering
         .filter((item) => item.executionId === execution.id)
         .map((item) => (
-          <section key={item.id} data-trace-event={execution.id + ":steering:" + item.id}>
-            <h4>
+          <TraceSection key={item.id} data-trace-event={execution.id + ":steering:" + item.id}>
+            <TraceHeading>
               用户追加消息 ·{" "}
               {{ sending: "正在提交", accepted: "已接受", rejected: "未接受", unknown: "结果未知" }[item.state]}
-            </h4>
-            {item.attempt !== undefined && <p>尝试 {item.attempt}</p>}
-            <pre tabIndex={0}>{item.input}</pre>
-            {item.error && <p className="execution-trace-error">{item.error}</p>}
-          </section>
+            </TraceHeading>
+            {item.attempt !== undefined && <TraceDescription>尝试 {item.attempt}</TraceDescription>}
+            <TraceTextBlock>{item.input}</TraceTextBlock>
+            {item.error && <MessageNotice role="alert">{item.error}</MessageNotice>}
+          </TraceSection>
         ))}
       {[...requests].map(([key, rows]) => {
         const summaries = [...new Set(rows.flatMap((row) => (row.request?.summary ? [row.request.summary] : [])))];
         return (
-          <section key={key} className="trace-public-item" data-trace-request-group>
-            <h4>{rows[0]!.label}</h4>
-            {rows[0]!.attempt !== undefined && <p>尝试 {rows[0]!.attempt}</p>}
+          <TraceSection key={key} data-trace-request-group>
+            <TraceHeading>{rows[0]!.label}</TraceHeading>
+            {rows[0]!.attempt !== undefined && <TraceDescription>尝试 {rows[0]!.attempt}</TraceDescription>}
             {summaries.map((summary) => (
-              <p key={summary}>{summary}</p>
+              <TraceDescription key={summary}>{summary}</TraceDescription>
             ))}
             {rows.map((row) => (
-              <p key={row.key} data-trace-event={row.key}>
+              <TraceDescription data-trace-event={row.key} key={row.key}>
                 {row.request?.stateText} · 时间未记录
-              </p>
+              </TraceDescription>
             ))}
-          </section>
+          </TraceSection>
         );
       })}
       {execution.status === "cancelled" && (
-        <p data-trace-event={execution.id + ":cancelled"}>停止执行 · 已取消 · 尝试 {execution.attempts}</p>
+        <TraceDescription data-trace-event={execution.id + ":cancelled"}>
+          停止执行 · 已取消 · 尝试 {execution.attempts}
+        </TraceDescription>
       )}
       {title?.executionId === execution.id && (
-        <p>
+        <TraceDescription>
           标题辅助调用（独立） · {title.state} ·{" "}
           {Number.isFinite(start) && Number.isFinite(end) && end >= start ? traceDuration(end - start) : "时长未记录"}
-        </p>
+        </TraceDescription>
       )}
       <TraceRoundContext
         key={selectedKey}
@@ -135,6 +141,6 @@ export function ExecutionTraceDetails({
         initialAttempt={initialAttempt}
       />
       <TraceDetails items={items} />
-    </div>
+    </TraceBody>
   );
 }

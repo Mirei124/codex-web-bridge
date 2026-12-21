@@ -1,5 +1,7 @@
 @theme inline {
   --container-input-group-compact: 400px;
+  --container-trace-clock: 380px;
+  --container-trace-wide: 660px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -90,6 +92,18 @@
   --message-line-height: 1.55;
   --message-bubble-inset: min(16%, 100px);
   --message-bubble-radius: 12px 12px 4px 12px;
+  --timeline-overview-max-height: 120px;
+  --timeline-grid: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--border) calc(25% - 1px) 25%);
+  --timeline-track-height: 24px;
+  --timeline-marker-height: 12px;
+  --timeline-marker-hit-width: 24px;
+  --timeline-marker-min-width: 4px;
+  --timeline-point-width: 8px;
+  --trace-text-max-height: 420px;
+  --trace-pane-max-height: min(62vh, 620px);
+  --trace-detail-min-height: min(320px, 52vh);
+  --trace-event-columns: 74px minmax(50px, 0.5fr) minmax(0, 1fr) 66px;
+  --trace-event-columns-compact: minmax(45px, 0.6fr) minmax(0, 1fr) 66px;
   --context-menu-layer: 1100;
   --context-menu-min-width: 140px;
   --input-group-gutter: 24px;

@@ -24,6 +24,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [审批与提问](apps/web/src/workbench/features/requests.tsx)用 [Confirmation](apps/web/src/workbench/components/ui/confirmation.tsx) 组合详情与明确的决策按钮。需保留表单内置校验的单选用 [NativeSelect](apps/web/src/workbench/components/ui/native-select.tsx)，多选用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)。[待处理中心](apps/web/src/workbench/features/pending/center.tsx)用 [ItemButton](apps/web/src/workbench/components/ui/item.tsx) 展示可换行的多行条目，整行定位到来源。单行候选仍用 TruncatedButton。
 
+[轨迹样板](apps/web/src/workbench/features/traces/waterfall.tsx)用[共享 Trace 组件](apps/web/src/workbench/components/ui/trace.tsx)排列事件和整轮详情。时间图用 TimelineMarker 区分时点、时长和观察窗口。顺序标记和列表行沿用 Button 的 `ghost` 选中态。长命令、参数和结果通过 TraceTextBlock 显示原文。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

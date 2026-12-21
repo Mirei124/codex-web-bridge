@@ -194,7 +194,7 @@ it("reads the selected event's attempt only after opening engine info and keeps 
   const detail = screen.getByRole("complementary", { name: "本轮调用详情" });
   expect(readContext).not.toHaveBeenCalled();
   const summary = within(detail).getByText("本轮引擎信息");
-  const disclosure = summary.parentElement as HTMLDetailsElement;
+  const disclosure = summary.closest("details") as HTMLDetailsElement;
   disclosure.open = true;
   fireEvent(disclosure, new Event("toggle"));
   await within(detail).findByText("基础提示不可用。");
@@ -216,7 +216,7 @@ it("reads the selected event's attempt only after opening engine info and keeps 
   expect(readContext.mock.calls.length).toBeGreaterThan(previousCalls);
   expect(readContext).toHaveBeenLastCalledWith("e", 1);
   fireEvent.click(screen.getByRole("button", { name: "第 1 轮 safe command" }));
-  const toolDisclosure = within(detail).getByText("本轮引擎信息").parentElement as HTMLDetailsElement;
+  const toolDisclosure = within(detail).getByText("本轮引擎信息").closest("details") as HTMLDetailsElement;
   toolDisclosure.open = true;
   fireEvent(toolDisclosure, new Event("toggle"));
   await within(detail).findByText("catalog_read");

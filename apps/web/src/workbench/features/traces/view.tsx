@@ -9,10 +9,11 @@ import type {
 import { TraceClient, type TraceSource, type TraceState } from "./client";
 import { PanelHeader } from "../../components/panel";
 import { IconButton } from "../../components/ui/icon-button";
+import { TraceSurface, TraceStickyHeader, TraceDescription } from "../../components/ui/trace";
+import { MessageNotice } from "../../components/ui/message";
 import { Button } from "../../components/ui/button";
 import { RefreshCw } from "lucide-react";
 import { TraceWaterfall } from "./waterfall";
-import "./view.css";
 export { TraceDetails } from "./details";
 const empty: TraceState = { items: [], loading: false, hasMore: false, limited: false, availability: "unavailable" };
 const noop = () => () => {};
@@ -59,32 +60,31 @@ export function TraceTimeline({
   const started = executions.filter((execution) => execution.attempts > 0);
   const outstanding = pending.filter((request) => request.state !== "resolved").length;
   return (
-    <section className="execution-trace-list" aria-label={label}>
-      <PanelHeader
-        className="execution-trace-heading"
-        actions={
-          <IconButton
-            icon={<RefreshCw />}
-            label="只读刷新"
-            disabled={state.loading}
-            onClick={() => {
-              setRefreshContext((value) => value + 1);
-              refresh();
-            }}
-          />
-        }
-      >
-        <h2>调用轨迹</h2>
-      </PanelHeader>
-      {state.error && (
-        <p role="alert" className="execution-trace-error">
-          {state.error}
-        </p>
+    <TraceSurface aria-label={label}>
+      <TraceStickyHeader data-slot="trace-timeline-heading">
+        <PanelHeader
+          actions={
+            <IconButton
+              icon={<RefreshCw />}
+              label="只读刷新"
+              disabled={state.loading}
+              onClick={() => {
+                setRefreshContext((value) => value + 1);
+                refresh();
+              }}
+            />
+          }
+        >
+          <h2>调用轨迹</h2>
+        </PanelHeader>
+      </TraceStickyHeader>
+      {state.error && <MessageNotice role="alert">{state.error}</MessageNotice>}
+      {state.limited && <TraceDescription role="status">部分轨迹因记录或显示预算已省略。</TraceDescription>}
+      {state.availability === "unavailable" && <TraceDescription>暂无公开推理或工具调用记录。</TraceDescription>}
+      {outstanding > 0 && (
+        <TraceDescription role="status">有 {outstanding} 个授权或提问待处理，可在会话工作区查看。</TraceDescription>
       )}
-      {state.limited && <p role="status">部分轨迹因记录或显示预算已省略。</p>}
-      {state.availability === "unavailable" && <p>暂无公开推理或工具调用记录。</p>}
-      {outstanding > 0 && <p role="status">有 {outstanding} 个授权或提问待处理，可在会话工作区查看。</p>}
-      {!started.length && <p>发送第一条消息后，这里展示各轮公开轨迹。</p>}
+      {!started.length && <TraceDescription>发送第一条消息后，这里展示各轮公开轨迹。</TraceDescription>}
       <TraceWaterfall
         executions={started}
         activity={state.activity}
@@ -96,12 +96,12 @@ export function TraceTimeline({
         readContext={readContext}
         refreshContext={refreshContext}
       />
-      {state.loading && <p role="status">正在读取轨迹…</p>}
+      {state.loading && <TraceDescription role="status">正在读取轨迹…</TraceDescription>}
       {state.hasMore && (
         <Button type="button" variant="outline" disabled={state.loading} onClick={more}>
           继续读取历史轨迹
         </Button>
       )}
-    </section>
+    </TraceSurface>
   );
 }

@@ -146,3 +146,16 @@ Radix package. Native Select keeps the platform selection UI and required form
 semantics. The Item adaptation uses its default row layout and a real button
 for a selectable multiline item. Local styling uses shared tokens and avoids
 unused variants. The shadcn/ui MIT license above applies.
+
+## UI07 Public trace presentation (2026-12-21)
+
+The [Radix Nova Trace registry](https://ui.shadcn.com/r/styles/radix-nova/trace.json)
+retrieved in UI05 supplies the trace line, title, description and disclosure
+presentation. The local `ui/trace.tsx` adapts those primitives using the same
+MIT source snapshot recorded above, with native details so the app retains its
+existing lazy per-attempt retrieval. Existing Button, Input, PanelHeader,
+IconButton and wrapped raw text presentation are reused. The time axis marker
+is a local shared control with a separate interactive hit area and visible
+time shape; its geometry, event sequence and observed versus engine durations
+come from CWB's existing timing functions. No provider/runtime code or record
+collection is imported, and no dependency or Button variant is added.

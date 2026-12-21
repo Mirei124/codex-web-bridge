@@ -16,6 +16,12 @@
 
 时间图只使用有来源的时间，区分引擎起止、观察窗口和观察时点。引擎报告 1.2 秒而观察跨度 43 秒时，不能把 43 秒写为运行耗时。未记录实际时间的消息按已有顺序定位，未启动的排队项或取消项不计轮次。交互摘要经过过滤，详情只读。
 
+[时间图和耗时列](../../../apps/web/src/workbench/features/traces/timing.ts)分别计算。绘图优先取有效起止，其次取观察窗口，只知道开始或首次观察时画点。仅有耗时不能推算在图上的位置。耗时列优先取有效报告值（包括零），否则用可信起止差值。缺失时显示「未记录」。[顺序栏](../../../apps/web/src/workbench/features/traces/timeline-data.ts)只列有事件序号的记录，不能从标记间距推算耗时。
+
+[数据源](../../../apps/web/src/workbench/features/traces/sources.ts)绑定原设备实例，主服务订阅事件，Worker 定期读取。[轨迹客户端](../../../apps/web/src/workbench/features/traces/client.ts)分开维护历史分页与增量游标，按事件身份和版本合并。展开[本轮引擎信息](../../../apps/web/src/workbench/features/traces/round-context.tsx)才读取相应执行与尝试。切换来源后丢弃迟到响应。刷新只读取记录。
+
+[整轮详情](../../../apps/web/src/workbench/features/traces/execution-details.tsx)也用于[群投递](../../../apps/web/src/workbench/features/group-delivery-details.tsx)，其中的[公开工具与推理](../../../apps/web/src/workbench/features/traces/details.tsx)还用于会话中的工具摘要。调整共享呈现时需覆盖这三个入口。命令、参数、错误和工具输出按原文显示，不执行其中的内容。
+
 ## 工具事件
 
 工具的 `input`、`output` 是经过筛选的文本。Codex 命令可附执行目录，MCP 和动态工具保留参数及公开的文本结果，MCP 还可附结构化结果。Claude 按工具调用 ID 配对，文件编辑和写入可显示引擎提供的修改内容。命令的 `exitCode` 只取引擎明确提供的整数，0 保留，缺失时不推测。
@@ -80,7 +86,7 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 Electron 右键复制消息经可信工作台的 `workbench:copy-text` 写入纯文本，UTF-8 上限为 4,000,000 字节。内嵌网页不获得剪贴板权限。Dashboard 使用浏览器能力，拒绝时提示手动复制。
 
-消息上下文菜单提供复制、引用及定位轨迹，弹层使用触发消息所在的窗口。轨迹行按执行轮次组织，每轮列出输入、事件和已有输出。顶部时间图只使用有时间记录的事件，优先使用工具开始时间，缺失时使用首次观察时间。会话输入与输出来自执行记录，缺少独立时间时在时间列显示「—」，悬停提示「时间未记录」。切到轨迹时隐藏输入区，返回对话继续原草稿。点击时间图的标记会选中并滚动到对应行。点击行在右侧打开唯一的「本轮调用详情」，关闭后焦点回到原行。窄窗在列表区域显示详情。展示层不采集额外请求内容。
+消息菜单的「定位到轨迹」按执行 ID 和输入、回复或追加的身份选中[轨迹行](../../../apps/web/src/workbench/features/traces/waterfall.tsx)。切到轨迹时隐藏输入区，返回对话继续原草稿。选中时间标记、顺序标记或事件行会在唯一的「本轮调用详情」中定位对应内容。窄窗里详情使用列表区域，关闭后焦点回到原行。会话输入与输出没有独立时间时，时间列显示「—」，不从相邻的工具调用推算时间。
 
 [时间线](../../../apps/web/src/workbench/features/traces/timeline-data.ts)按事件定位[整轮详情](../../../apps/web/src/workbench/features/traces/execution-details.tsx)中的输入、输出、追加、交互、停止及工具记录。历史交互可能已从待处理快照中消失，仍需保留已读取的公开摘要、状态变化、决定与接收情况。工具定位包含执行、尝试、原生线程、回合及工具项标识。展开「本轮引擎信息」时，优先读取选中事件的尝试，缺少尝试编号则选最近一次。
 
