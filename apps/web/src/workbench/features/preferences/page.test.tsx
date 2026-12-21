@@ -74,7 +74,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
     name: "新建",
   });
   fireEvent.click(newChat);
-  await screen.findByRole("button", { name: "关闭草稿" });
+  await screen.findByRole("button", { name: "新会话更多操作" });
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("当前默认 · Codex");
   fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "不可用引擎草稿" } });
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();

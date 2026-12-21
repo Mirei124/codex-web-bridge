@@ -168,6 +168,14 @@ describe("conversation directory switch", () => {
     await waitFor(() => expect(bridge.chooseDirectory).toHaveBeenCalledOnce());
     expect(screen.queryByLabelText("第一条消息")).not.toBeInTheDocument();
     await openDirectory();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded directory draft" } });
+    fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "丢弃草稿" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(bridge.startConversation).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText("消息")).toBeInTheDocument();
+    await openDirectory();
     const draft = await screen.findByLabelText("第一条消息");
     expect(draft).toHaveValue("");
     expect(screen.getByText(/沿用.*未归项目/)).toBeVisible();

@@ -218,7 +218,7 @@ export class QuickConversationClient extends IntentStore<State> {
 
   close(key: string, confirmDiscard: () => boolean) {
     const draft = this.state.drafts.get(key);
-    if (!draft || draft.busy || draft.pending || draft.picking) return false;
+    if (!draft || draft.busy || draft.pending || draft.picking || draft.receipt) return false;
     if (
       (draft.agentId !== draft.initialAgentId ||
         draft.text.trim() ||

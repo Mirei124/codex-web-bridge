@@ -1,8 +1,17 @@
+import { Ellipsis } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "../../components/ui/dropdown-menu";
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { colorClasses } from "../../components/ui/color-classes";
 import { ComposerField, ComposerSendButton, MessageComposer } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/panel";
+import { usePresentationMenu } from "../../components/use-presentation-menu";
 import "../conversation.css";
 import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";
 import { AgentAvatar } from "../agent-profile";
@@ -53,6 +62,11 @@ export function QuickConversation({
   const [imageError, setImageError] = useState<string>();
   const [bindingError, setBindingError] = useState<string>();
   const [bindingRead, setBindingRead] = useState(0);
+  const discardMenu = usePresentationMenu({
+    preparePresentation,
+    active: active && !!onCancel,
+    failureMessage: "无法确认网页隐藏，请重试丢弃草稿。",
+  });
   const bridge = client.bridge;
   const targetAgent = snapshot?.agents.find(({ id }) => id === draft?.agentId);
   const targetAgentId = targetAgent?.id;
@@ -89,9 +103,37 @@ export function QuickConversation({
   const project = snapshot?.projects?.find((value) => value.id === draft.projectId);
   return (
     <section className="conversation-view quick-conversation">
-      <PanelHeader>
+      <PanelHeader
+        actions={
+          onCancel && (
+            <DropdownMenu
+              modal={false}
+              open={discardMenu.open}
+              onOpenChange={(open) => void discardMenu.changeOpen(open)}
+            >
+              <DropdownMenuTrigger asChild>
+                <IconButton label="新会话更多操作" icon={<Ellipsis />} disabled={discardMenu.opening} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={locked || draft.picking || !!draft.receipt}
+                  onSelect={() => {
+                    if (client.close(draftKey, () => window.confirm("确定丢弃这份新会话草稿吗？丢弃后无法恢复。"))) {
+                      setImageError(undefined);
+                      onCancel();
+                    }
+                  }}
+                >
+                  丢弃草稿
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
+      >
         <h1>新会话</h1>
       </PanelHeader>
+      {discardMenu.error && <p role="alert">{discardMenu.error}</p>}
       <ConversationTranscript active={active} agent={agent} shown label="聊天记录" executions={[]} steering={[]}>
         <div className="quick-conversation-settings">
           {draft.sourceConversationId && (
@@ -291,19 +333,6 @@ export function QuickConversation({
             )}
           </div>
           <div className="conversation-composer-actions">
-            {onCancel && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={locked || draft.picking}
-                onClick={() => {
-                  if (client.close(draftKey, () => window.confirm("关闭后会丢失此新会话草稿。要继续吗？"))) onCancel();
-                }}
-              >
-                关闭草稿
-              </Button>
-            )}
             <ComposerSendButton
               label="发送并开始会话"
               disabled={

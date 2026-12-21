@@ -29,7 +29,20 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   };
   render(<RemoteWorkspace {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded remote draft" } });
+    fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "丢弃草稿" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(bridge.startRemoteConversation).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByLabelText("第一条消息")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
+  } finally {
+    confirm.mockRestore();
+  }
   const first = await screen.findByLabelText("第一条消息");
+  expect(first).toHaveValue("");
   const directory = screen.getByRole("button", { name: "选择工作目录" });
   expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/worker/default");
   expect(directory).toHaveAccessibleDescription("工作目录 · 远端 · worker");
@@ -157,6 +170,18 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   fireEvent.click(screen.getByRole("button", { name: "项目" }));
   fireEvent.click(await screen.findByRole("button", { name: "Worker project" }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded Worker draft" } });
+    fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "丢弃草稿" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(bridge.startRemoteConversation).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+    expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
+  } finally {
+    confirm.mockRestore();
+  }
   const path = await screen.findByRole("textbox", { name: /工作目录/ });
   expect(path).toHaveValue("/worker/project");
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Worker chosen · Codex");

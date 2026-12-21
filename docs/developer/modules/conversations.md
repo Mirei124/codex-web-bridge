@@ -38,7 +38,9 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 ## 职责与行为
 
-首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
+首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。已建会话标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
+
+新会话标题右上角的「…」菜单提供「丢弃草稿」。普通切页保留草稿。只有明确丢弃才调用 [QuickConversationClient.close](../../../apps/web/src/workbench/features/quick-conversation/client.ts)，按草稿内容和设置变更判断是否需要确认。选择目录、提交中、回执未明或已收到成功回执时禁止丢弃。首页丢弃后立即准备空稿，项目和另选目录入口按来源返回。已建会话关闭标签的确认流程独立处理。
 
 欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页允许编辑但不发送。群聊继续使用独立表单。
 

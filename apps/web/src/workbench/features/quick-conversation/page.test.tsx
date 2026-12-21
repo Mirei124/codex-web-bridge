@@ -10,6 +10,11 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+async function discardMenuItem() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
+  return screen.findByRole("menuitem", { name: "丢弃草稿" });
+}
+
 function setup() {
   const snapshot = emptySnapshot();
   snapshot.agents = [{ id: "a", engine: "codex", name: "默认助理" }];
@@ -74,6 +79,9 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   expect(original.cwd).toBeUndefined();
   expect(bridge.chooseDirectory).not.toHaveBeenCalled();
   fireEvent.change(text, { target: { value: "后续草稿" } });
+  const busyDiscard = await discardMenuItem();
+  expect(busyDiscard).toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(busyDiscard, { key: "Escape" });
   const result = receipt(original);
   expect(screen.queryByText("自动临时名")).not.toBeInTheDocument();
   pending.resolve(result);
@@ -110,7 +118,9 @@ it("failed binding reads are explicit and retryable; unknown first message remai
   expect(screen.getByLabelText("第一条消息")).toHaveValue("原消息");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "选择工作目录" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "关闭草稿" })).toBeDisabled();
+  const discard = await discardMenuItem();
+  expect(discard).toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(discard, { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: "只读核对原首消息" }));
   await screen.findByText(/尚未查到原首消息回执/);
   expect(bridge.startConversation).toHaveBeenCalledTimes(1);
@@ -309,6 +319,9 @@ it("keeps the current directory above the message and preserves typing while its
   fireEvent.click(directory);
   expect(bridge.chooseDirectory).toHaveBeenCalledOnce();
   expect(directory).toBeDisabled();
+  const discard = await discardMenuItem();
+  expect(discard).toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(discard, { key: "Escape" });
   fireEvent.change(message, { target: { value: "typed during picker" } });
   fireEvent.keyDown(message, { key: "Enter", keyCode: 13 });
   expect(bridge.startConversation).not.toHaveBeenCalled();
@@ -348,11 +361,22 @@ it("preserves a home draft across rail navigation and confirms explicit discard 
   expect(confirm).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
   expect(await screen.findByLabelText("第一条消息")).toHaveValue("keep my draft");
-  fireEvent.click(screen.getByRole("button", { name: "关闭草稿" }));
-  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "关闭草稿" })).toBeNull();
+  const trigger = screen.getByRole("button", { name: "新会话更多操作" });
+  expect(trigger.closest("header")).toBeTruthy();
+  expect(trigger.closest("form")).toBeNull();
+  fireEvent.click(await discardMenuItem());
+  expect(confirm).toHaveBeenCalledExactlyOnceWith("确定丢弃这份新会话草稿吗？丢弃后无法恢复。");
   expect(screen.getByLabelText("第一条消息")).toHaveValue("keep my draft");
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("menuitem", { name: "丢弃草稿" })).toBeNull();
   confirm.mockReturnValue(true);
-  fireEvent.click(screen.getByRole("button", { name: "关闭草稿" }));
+  fireEvent.click(await discardMenuItem());
+  expect(confirm).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(screen.getByLabelText("第一条消息")).toHaveValue(""));
+  await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
+  fireEvent.click(await discardMenuItem());
+  expect(confirm).toHaveBeenCalledTimes(2);
   expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });
@@ -370,6 +394,13 @@ it("starts a real project draft at the project directory and sends the changed A
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "Review project" }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded project draft" } });
+  fireEvent.click(await discardMenuItem());
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
+  expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
   const directory = await screen.findByRole("button", { name: "选择工作目录" });
   const path = screen.getByRole("textbox", { name: /工作目录/ });
   expect(path).toHaveValue("/project/root");
@@ -611,4 +642,58 @@ it("waits for the native presentation cover before opening the Agent menu and re
   expect(release).toHaveBeenCalledOnce();
   expect(screen.queryByRole("option", { name: /第二助理/ })).not.toBeInTheDocument();
   expect(props.onChange).not.toHaveBeenCalled();
+});
+
+it("keeps an embedded draft without its own cancel callback and does not expose a duplicate discard action", () => {
+  const { bridge, snapshot } = setup();
+  const client = new QuickConversationClient(bridge);
+  client.connect({ status: "ready", instanceId: "runtime" });
+  client.begin("embedded", "a", {
+    revision: 0,
+    defaultAgentId: "a",
+    defaultCwd: "/workspace",
+    onboardingHandled: true,
+  });
+  render(
+    <QuickConversation
+      client={client}
+      draftKey="embedded"
+      snapshot={snapshot}
+      ready={false}
+      onCreated={vi.fn()}
+      onConfigure={vi.fn()}
+      onReloadDefaults={async () => undefined}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "新会话更多操作" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "embedded draft" } });
+  expect(client.getState().drafts.get("embedded")?.text).toBe("embedded draft");
+});
+
+it("waits for the browser cover before showing the discard menu and releases it if the page leaves", async () => {
+  const { bridge, snapshot } = setup();
+  const client = new QuickConversationClient(bridge);
+  client.connect({ status: "ready", instanceId: "runtime" });
+  client.begin("covered", "a", { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true });
+  const cover = deferred<() => void>();
+  const release = vi.fn();
+  const view = render(
+    <QuickConversation
+      client={client}
+      draftKey="covered"
+      snapshot={snapshot}
+      ready
+      onCancel={vi.fn()}
+      onCreated={vi.fn()}
+      onConfigure={vi.fn()}
+      onReloadDefaults={async () => undefined}
+      preparePresentation={() => cover.promise}
+    />,
+  );
+  fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
+  expect(screen.queryByRole("menuitem", { name: "丢弃草稿" })).toBeNull();
+  view.unmount();
+  await act(async () => cover.resolve(release));
+  expect(release).toHaveBeenCalledOnce();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
 });

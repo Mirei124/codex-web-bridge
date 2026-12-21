@@ -26,7 +26,7 @@
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 已关闭 | 双端复核通过，用户确认提升为全局默认   |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)     | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续   |
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)     | 已关闭 | Linux 双端复核通过，用户确认继续       |
-| [UI03 发送和工具按钮](docs/developer/requirements/UI03.md) | 待确认 | 双端已复核，远端滚动收起提示见工单     |
+| [UI03 发送和工具按钮](docs/developer/requirements/UI03.md) | 待确认 | 丢弃草稿已移到标题菜单，双端已复核     |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 
