@@ -26,12 +26,15 @@
     "prototype:dashboard": "node scripts/build-sea.mjs --target dashboard",
     "test:sea": "node --test scripts/sea/*.test.cjs scripts/sea/*.test.mjs",
     "test:desktop-package": "node --test scripts/desktop/*.test.mjs",
-    "test:ci": "node --test scripts/ci/*.test.mjs"
+    "test:ci": "node --test scripts/ci/*.test.mjs",
+    "design:check": "node scripts/check-design.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
     "better-sqlite3": "12.0.0",
+    "color-name": "1.1.4",
     "esbuild": "^0.28.1",
+    "postcss": "8.5.21",
     "postject": "1.0.0-alpha.6",
     "prettier": "^3.6.2",
     "ssh2": "^1.17.0",

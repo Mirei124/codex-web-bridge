@@ -97,6 +97,16 @@ Electron，保留 Server 待核对记录与其他任务。
 pnpm test
 pnpm typecheck
 pnpm format:check
+pnpm design:check
+pnpm docs:check
 # 包含真实受审 Node 构建的交付回归
 CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node24 pnpm test:sea
 ```
+
+界面改动先读 [DESIGN.md](../../DESIGN.md)。`pnpm design:check` 对比 `HEAD` 与工作区，包含未跟踪的前端源文件。用 Git 中已有的源码作基线，旧问题不阻塞提交。要复核整个分支已提交的改动，运行 `pnpm design:check --base <起点提交> --committed`。起点需在本地 Git 历史中可读。
+
+运行 `git config --get core.hooksPath` 检查本地钩子。新克隆且未配置钩子时，运行 `git config core.hooksPath .githooks` 启用仓库的[提交前检查](../../.githooks/pre-commit)。其中 `pnpm design:check --staged` 只对比即将提交的内容，原有格式和类型检查仍检查工作区。用 `pnpm test:ci` 验证检查脚本。
+
+[检查脚本](../../scripts/check-design.mjs)对比 `apps/web/src` 的生产源码，按文件、改动位置和[规则](../../scripts/design-rules.mjs)识别新增问题。删除旧问题不会增加其他文件的可用额度。移动或大幅重写遗留代码时，原样式可能被视为新增，迁移时请一并清理。
+
+检查范围包括颜色字面量、任意像素值、绕过组件库的原生控件、常见的控件外观覆盖、新增全局样式及 CSS 模块文件头。允许在 `tokens.css` 集中声明变量，在 `components/ui` 内封装原生控件。评审仍须核对动态拼接的样式、组件语义、例外原因、浮层继承和面向用户的文案。遇到缺失的 variant，先向用户确认。

@@ -4,6 +4,8 @@ CWB Workbench is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, 
 
 Follow the [collaboration and acceptance protocol](docs/developer/collaboration.md) and [active work orders](TODO.md) before implementing a requirement.
 
+Before any UI change, read [DESIGN.md](DESIGN.md). Reuse the shared shadcn/ui variants. If no existing variant fits, ask the user before adding or changing one. Never work around a missing variant with page-level styling.
+
 Start with the [source map](docs/developer/source-map.md), [architecture](docs/developer/architecture.md), and applicable [engineering conventions](docs/developer/engineering-conventions.md). Use the [documentation index](docs/README.md) to find product decisions and current module contracts.
 
 | Task                  | Command                                                                                      |
@@ -13,6 +15,7 @@ Start with the [source map](docs/developer/source-map.md), [architecture](docs/d
 | Develop Electron      | `pnpm desktop:dev`                                                                           |
 | Run tests             | `pnpm test`                                                                                  |
 | Check types           | `pnpm typecheck`                                                                             |
+| Check UI changes      | `pnpm design:check` for the working tree or `pnpm design:check --staged` before committing   |
 | Check style and docs  | `pnpm format:check` and `pnpm docs:check` (no separate ESLint script)                        |
 | Inspect package plans | `pnpm package:server --plan`, `pnpm package:dashboard --plan`, `pnpm package:desktop --plan` |
 

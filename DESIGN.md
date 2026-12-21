@@ -1,0 +1,30 @@
+# CWB 界面规范
+
+Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量](apps/web/src/workbench/tokens.css)和[组件定义](apps/web/src/workbench/components/ui)，按下表选择。现有 variant 无法表达需求时，先向用户说明差异并取得确认，禁止在页面上补样式。
+
+## 场景与样板
+
+| 场景     | 组件和现有 variant                                                                                                                                                                                                                 | 样板代码                                                                                                                                          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 主操作   | [Button](apps/web/src/workbench/components/ui/button.tsx) 的 `default`，可省略。突出当前任务的提交动作                                                                                                                             | [会话发送](apps/web/src/workbench/features/conversation.tsx)                                                                                      |
+| 次操作   | `Button` 用 `outline`，弱化的取消或辅助入口用 `ghost`                                                                                                                                                                              | [模型设置](apps/web/src/workbench/features/execution-preferences/popover.tsx)                                                                     |
+| 危险操作 | `Button` 用 `destructive`，文案明确动作及对象                                                                                                                                                                                      | [确认删除登记](apps/web/src/workbench/features/resources/editor.tsx)                                                                              |
+| 工具按钮 | [IconButton](apps/web/src/workbench/components/ui/icon-button.tsx) 默认 `ghost` 和 `size="icon"`，传入可读的 `label`。有切换状态时保留对应的 ARIA 属性                                                                             | [会话更多操作](apps/web/src/workbench/features/quick-conversation/titles.tsx)                                                                     |
+| 输入框   | 单行 [Input](apps/web/src/workbench/components/ui/input.tsx)、多行 [Textarea](apps/web/src/workbench/components/ui/textarea.tsx) 用默认外观，现无 `variant` 参数。枚举用 [Select](apps/web/src/workbench/components/ui/select.tsx) | [消息输入](apps/web/src/workbench/components/message-composer.tsx) · [模型选择](apps/web/src/workbench/features/execution-preferences/select.tsx) |
+
+样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。
+
+## 样式写在哪
+
+- 默认使用 Tailwind。沿用现有组件和主题的值。新增或统一颜色、尺寸、圆角、字阶和阴影时，在 `tokens.css` 定义共享变量。按控件用途和状态命名，例如 `--control-height`（命名示例，尚未定义），不用 `--chat-button-height`。variant 同样按语义命名，禁止按页面、引擎或设备另建一套。
+- 公共控件外观及悬停、聚焦、按下、选中、禁用状态只在 `components/ui` 的默认样式和 variant 中定义。业务传入的 `className` 只做布局与定位，例如 `flex-1`、`ml-auto`。禁止改变颜色、边框、圆角、阴影、字号、字重、高度或内边距，也不能通过父选择器、内联样式或任意值绕过。
+- 不新增全局业务样式。仅复杂动画、伪元素或第三方内容样式可以使用 `*.module.css`。文件开头用注释写明原因，数值引用设计变量。禁止硬编码颜色、尺寸和任意像素值。
+- 业务代码不用原生 `button`、`select`、`input`、`textarea`。基础控件由 `components/ui` 封装。界面只显示用户需要的结果、操作和阻塞原因，开发者说明、内部状态流转与诊断写入脱敏日志。
+
+## 只在对话页试用时
+
+1. 经确认后，在共享组件中定义通用 variant，由试点入口显式选择。需要局部变量时，在 `tokens.css` 用同一个试用标记限定作用域。其他页面继续使用当前默认值。
+2. 浮层挂到触发元素所属窗口，Portal 不继承页面祖先的 CSS 变量。将相同 variant 和试用标记传到浮层内容根节点及嵌套菜单，保留[独立窗口的主题与挂载点](apps/web/src/workbench/components/design-provider.tsx)和[输入浮层的窗口选择](apps/web/src/workbench/components/composer-floating.tsx)。不要给整个 `body` 切换试用样式。
+3. 明暗主题下核对主窗口、独立窗口和浮层。确认推广后，将同一组变量提升到全局主题，把已验收的 variant 设为组件默认值，移除试用标记、冗余调用参数和旧覆盖。复查其他页面，禁止复制变量或新建平行组件。
+
+提交前运行 `pnpm design:check`。基线、暂存检查与人工复核范围见[开发环境](docs/developer/development.md#检查与文档)。
