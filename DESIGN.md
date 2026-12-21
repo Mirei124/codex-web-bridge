@@ -28,7 +28,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 全局配色选用 [TweakCN · Claude +](https://tweakcn.com/themes/cmdght103000n04lh3e2ae93r) 的原始浅色和深色主题。主操作、焦点、危险操作均跟随原主题，取代此前为发送、聚焦和归档单独指定的颜色。图片和 Tarobird 继续用于参考形状、密度和交互。
 
-当前运行时仍读取 [tokens.css](apps/web/src/workbench/tokens.css)，主题切换尚未实施。接入时只迁入配色，分别映射 `card`、`popover`、`muted`、`accent`、`secondary`、`sidebar` 等及各自的前景色。尤其注意深色主题的 `secondary` 是浅底，不能配默认正文色。旧变量统一引用这些语义，页面和浮层不得自建色板。离线运行不访问主题网站。
+[UI01](docs/developer/requirements/UI01.md) 只在已有会话的「对话」视图及所属浮层试用新配色。其余页面在[全局推广](docs/developer/requirements/frontend-migration.md)前沿用原色。运行时只读 [tokens.css](apps/web/src/workbench/tokens.css)，离线不访问主题网站。[原色快照](docs/developer/archive/design/2026-12-21-claude-plus-colors.json)仅用于校验。分别使用 `card`、`popover`、`muted`、`accent`、`secondary`、`sidebar` 等及各自的前景色。深色主题的 `secondary` 是浅底，不能配默认正文色。旧变量统一引用这些语义，页面和浮层不得自建色板。
 
 ## 样式写在哪
 

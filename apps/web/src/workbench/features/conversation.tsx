@@ -1,3 +1,4 @@
+import { ColorScope, colorScopeProps } from "../components/ui/color-scope";
 import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { ComposerField, MessageComposer } from "../components/message-composer";
@@ -228,8 +229,8 @@ export function ConversationView({
       ))}
     </div>
   );
-  return (
-    <section className="conversation-view">
+  const content = (
+    <section {...colorScopeProps(tab === "messages", "conversation-view")}>
       <PanelHeader
         className="conversation-header"
         actions={
@@ -678,4 +679,5 @@ export function ConversationView({
       </MessageComposer>
     </section>
   );
+  return <ColorScope.Provider value={tab === "messages"}>{content}</ColorScope.Provider>;
 }

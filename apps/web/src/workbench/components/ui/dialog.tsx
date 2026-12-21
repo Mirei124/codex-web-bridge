@@ -1,3 +1,4 @@
+import { useColorScopeAttributes } from "./color-scope";
 import { usePortalContainer } from "./portal-container";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -28,9 +29,10 @@ const DialogContent = React.forwardRef<
   <DialogPortal container={usePortalContainer()}>
     <DialogOverlay />
     <DialogPrimitive.Content
+      {...useColorScopeAttributes()}
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-background p-6 shadow-lg duration-200 sm:rounded-lg",
+        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-background text-foreground accent-primary p-6 shadow-lg duration-200 sm:rounded-lg",
         className,
       )}
       {...props}

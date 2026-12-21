@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
+import { useColorScopeAttributes, useMenuHighlightScopeProps } from "../../components/ui/color-scope";
 import { usePortalContainer } from "../../components/ui/portal-container";
 import "./message-actions.css";
 export async function copyMessage(
@@ -56,6 +57,8 @@ export function MessageActions({
   children: ReactNode;
 }) {
   const container = usePortalContainer();
+  const colorScope = useColorScopeAttributes();
+  const highlight = useMenuHighlightScopeProps();
   const [menuDocument, setMenuDocument] = useState<Document>();
   const trigger = useRef<HTMLDivElement>(null);
   const copied = useRef(text);
@@ -113,8 +116,9 @@ export function MessageActions({
         </div>
       </ContextMenu.Trigger>
       <ContextMenu.Portal container={menuDocument?.body ?? container}>
-        <ContextMenu.Content className="message-context-menu" aria-label={`${label}操作`}>
+        <ContextMenu.Content {...colorScope} className="message-context-menu" aria-label={`${label}操作`}>
           <ContextMenu.Item
+            {...highlight}
             aria-label={`复制${label}`}
             onSelect={() => {
               const native = globalThis.window.workbench?.copyWorkbenchText;
@@ -133,6 +137,7 @@ export function MessageActions({
             复制
           </ContextMenu.Item>
           <ContextMenu.Item
+            {...highlight}
             aria-label={`引用${label}`}
             onSelect={() => {
               quote(text);
@@ -141,7 +146,11 @@ export function MessageActions({
           >
             引用到输入框
           </ContextMenu.Item>
-          {trace && <ContextMenu.Item onSelect={trace}>定位到轨迹</ContextMenu.Item>}
+          {trace && (
+            <ContextMenu.Item {...highlight} onSelect={trace}>
+              定位到轨迹
+            </ContextMenu.Item>
+          )}
         </ContextMenu.Content>
       </ContextMenu.Portal>
       {feedback && (

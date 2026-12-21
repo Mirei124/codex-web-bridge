@@ -23,7 +23,7 @@
 | [R13 界面设计规范](docs/developer/requirements/R13.md)     | 已关闭 | 规范及提交前增量检查通过独立复核       |
 | [R14 组件与主题来源](docs/developer/requirements/R14.md)   | 已关闭 | 选型与色表已核实，运行时尚未切换       |
 | [R15 全仓前端重构规划](docs/developer/requirements/R15.md) | 已关闭 | 已核对逐文件清单，迁移尚未开始         |
-| [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 待开发 | 已有会话、独立窗口和所属浮层试用原色   |
+| [UI01 对话主题试点](docs/developer/requirements/UI01.md)   | 待确认 | Linux 双端复核通过，确认后进入 UI02    |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

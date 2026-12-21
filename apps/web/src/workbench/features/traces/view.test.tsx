@@ -85,6 +85,7 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.queryByText("推理等级：high")).not.toBeInTheDocument();
   expect(screen.queryByText("推理与工具 · 2 项")).not.toBeInTheDocument();
   const draft = screen.getByRole("textbox", { name: "消息" });
+  expect(draft.closest("[data-claude-plus]")).not.toBeNull();
   fireEvent.change(draft, { target: { value: "切换轨迹保留的草稿" } });
   expect(screen.getByText("1 项工具操作")).toBeVisible();
   const messages = screen.getByRole("tab", { name: "对话" });
@@ -94,6 +95,7 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.getByRole("tab", { name: "轨迹" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("heading", { name: "调用轨迹" })).toBeInTheDocument();
   expect(draft).not.toBeVisible();
+  expect(screen.getByRole("heading", { name: "调用轨迹" }).closest("[data-claude-plus]")).toBeNull();
   const waterfall = within(screen.getByRole("region", { name: "公开事件时间线" }));
   const userEvent = waterfall.getByRole("button", { name: "第 1 轮 用户输入" });
   const commandEvent = waterfall.getByRole("button", { name: "第 1 轮 Command" });
@@ -169,6 +171,11 @@ it("quotes original text into the existing draft without sending and reports cli
   );
   fireEvent.change(screen.getByLabelText("消息"), { target: { value: "已有草稿" } });
   fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: ".conversation-message-text" }));
+  expect(await screen.findByRole("menu")).toHaveAttribute("data-claude-plus");
+  expect(screen.getByRole("menuitem", { name: /复制/ })).toHaveClass(
+    "data-[highlighted]:bg-accent",
+    "data-[highlighted]:text-accent-foreground",
+  );
   fireEvent.click(await screen.findByRole("menuitem", { name: "引用第1轮助手消息" }));
   expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
   expect(screen.getByLabelText("消息")).toHaveFocus();

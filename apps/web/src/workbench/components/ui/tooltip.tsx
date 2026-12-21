@@ -1,3 +1,4 @@
+import { useColorScopeAttributes } from "./color-scope";
 import { usePortalContainer } from "./portal-container";
 import * as React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -16,6 +17,7 @@ const TooltipContent = React.forwardRef<
 >(({ className, sideOffset = 4, ...props }, ref) => (
   <TooltipPrimitive.Portal container={usePortalContainer()}>
     <TooltipPrimitive.Content
+      {...useColorScopeAttributes()}
       ref={ref}
       sideOffset={sideOffset}
       className={cn(

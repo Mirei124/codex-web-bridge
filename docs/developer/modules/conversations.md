@@ -6,6 +6,12 @@
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
+## 对话配色范围
+
+主服务和 Worker 共用 [ConversationView](../../../apps/web/src/workbench/features/conversation.tsx)。仅在已有会话的「对话」视图启用 [Claude + 配色](../../../apps/web/src/workbench/tokens.css)。试用范围随 React 上下文传入消息右键菜单、会话操作、输入浮层和嵌套选择器。浮层仍挂到触发控件所在窗口，显式传递标记以免跨出页面后丢失局部变量。窗口根只负责原有的深浅模式与缩放。
+
+切换到「轨迹」时撤掉试用标记，草稿和阅读位置仍由会话管理。首发页也使用 `.conversation-view`，不能靠这个类名判断是否启用。全局推广和移除试用标记见[前端迁移计划](../requirements/frontend-migration.md)。
+
 ## 轨迹顺序与时间
 
 普通轨迹请求保持原有响应。主端或 Worker 的轨迹查询可传 `activity=1`，同一游标页可多带最多 512 条公开事件，包含已有输入、回复、追加、首次工具事件、请求状态与停止记录。客户端按事件序列合并，单页没有工具不代表读取结束。只读取已存日志，不新增模型代理、调试接口或消息计时。旧服务缺少活动数据时保留原轨迹。

@@ -3,8 +3,6 @@
   width: min(340px, calc(100vw - 16px));
   overflow: auto;
   box-sizing: border-box;
-  color: var(--foreground);
-  background: var(--background);
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 6px 22px #0002;

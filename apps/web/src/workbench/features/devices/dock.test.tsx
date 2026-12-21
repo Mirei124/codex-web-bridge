@@ -96,6 +96,7 @@ it("adds a Worker knowledge reference to the selected ordinary draft and reads h
   fireEvent.click(screen.getByRole("button", { name: "添加知识库引用" }));
   await screen.findByRole("heading", { name: "Two" });
   const send = screen.getByRole("button", { name: "发送" });
+  expect(send.closest("[data-claude-plus]")).not.toBeNull();
   await waitFor(() => expect(send).toBeEnabled());
   fireEvent.click(send);
   await waitFor(() =>

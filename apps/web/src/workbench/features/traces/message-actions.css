@@ -14,9 +14,6 @@
   outline: none;
   cursor: default;
 }
-.message-context-menu [data-highlighted] {
-  background: var(--accent);
-}
 .message-action-feedback {
   color: var(--muted-foreground);
   font-size: 12px;
