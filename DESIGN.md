@@ -14,6 +14,22 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。
 
+## 对话组件优先复用
+
+已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。
+
+1. [shadcn AI Elements](https://ui.shadcn.com/docs/ai-elements) 首选 Radix 示例。输入与附件看 [Prompt Input](https://ui.shadcn.com/docs/ai-elements/radix/prompt-input)，消息和气泡看 [Message](https://ui.shadcn.com/docs/ai-elements/radix/message)，工具过程和审批看 [Tool](https://ui.shadcn.com/docs/ai-elements/radix/tool) 与 [Confirmation](https://ui.shadcn.com/docs/ai-elements/radix/confirmation)。
+2. [Prompt Kit](https://github.com/ibelick/prompt-kit/tree/main/components/prompt-kit) 补充文件上传、代码块、引用来源和系统消息。[回到底部](https://github.com/ibelick/prompt-kit/blob/main/components/prompt-kit/scroll-button.tsx) 依赖滚动上下文，先核对与现有阅读位置恢复的兼容性。接入时复用本仓库的 shadcn、变量及浮层挂载点。
+3. [assistant-ui](https://github.com/assistant-ui/assistant-ui) 适合需要联动的会话列表、消息操作和选区工具栏。其 [Primitives](https://www.assistant-ui.com/docs/primitives) 依赖运行时上下文，采用前先核对 [ExternalStoreRuntime](https://www.assistant-ui.com/docs/runtimes/custom/external-store) 与当前状态的映射。
+
+上游示例只提供界面能力。保留现有草稿、滚动位置、排队、插话、停止和审批语义，执行与历史仍归 Server。引入前核对依赖和许可，保留来源。不得直接覆盖本地组件或额外建立发送链路。
+
+## 统一配色
+
+全局配色选用 [TweakCN · Claude +](https://tweakcn.com/themes/cmdght103000n04lh3e2ae93r) 的原始浅色和深色主题。主操作、焦点、危险操作均跟随原主题，取代此前为发送、聚焦和归档单独指定的颜色。图片和 Tarobird 继续用于参考形状、密度和交互。
+
+当前运行时仍读取 [tokens.css](apps/web/src/workbench/tokens.css)，主题切换尚未实施。接入时只迁入配色，分别映射 `card`、`popover`、`muted`、`accent`、`secondary`、`sidebar` 等及各自的前景色。尤其注意深色主题的 `secondary` 是浅底，不能配默认正文色。旧变量统一引用这些语义，页面和浮层不得自建色板。离线运行不访问主题网站。
+
 ## 样式写在哪
 
 - 默认使用 Tailwind。沿用现有组件和主题的值。新增或统一颜色、尺寸、圆角、字阶和阴影时，在 `tokens.css` 定义共享变量。按控件用途和状态命名，例如 `--control-height`（命名示例，尚未定义），不用 `--chat-button-height`。variant 同样按语义命名，禁止按页面、引擎或设备另建一套。
