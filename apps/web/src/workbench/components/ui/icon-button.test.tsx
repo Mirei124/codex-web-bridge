@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { IconButton } from "./icon-button";
 import { PortalContainer } from "./portal-container";
@@ -32,5 +32,41 @@ test("tooltip uses the real button, forwards its ref and closes with Escape with
   } finally {
     view.unmount();
     portal.remove();
+  }
+});
+
+test("defers focus tooltip past native scrolling but still dismisses on later scroll and quick blur", async () => {
+  const view = render(
+    <div data-testid="scroll">
+      <IconButton label="第一项" icon={<svg aria-hidden />} tooltip />
+      <IconButton label="第二项" icon={<svg aria-hidden />} tooltip />
+    </div>,
+  );
+  try {
+    const first = screen.getByRole("button", { name: "第一项" });
+    const second = screen.getByRole("button", { name: "第二项" });
+    const scroller = screen.getByTestId("scroll");
+    act(() => first.focus());
+    expect(first.matches(":focus-visible")).toBe(true);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.scroll(scroller);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("第一项");
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    act(() => second.focus());
+    act(() => first.focus());
+    fireEvent.scroll(scroller);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("第一项");
+    act(() => second.focus());
+    fireEvent.keyDown(second, { key: "Escape" });
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())),
+      );
+    });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(second).toHaveFocus();
+  } finally {
+    view.unmount();
   }
 });

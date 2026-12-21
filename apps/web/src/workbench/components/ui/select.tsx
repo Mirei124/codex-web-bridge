@@ -1,4 +1,5 @@
 import { usePortalContainer } from "./portal-container";
+import { useNestedFloatingLayer } from "./floating-panel";
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "./primitive-icons";
@@ -68,6 +69,7 @@ const SelectContent = React.forwardRef<
       ref={ref}
       className={cn(
         "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md origin-[var(--radix-select-content-transform-origin)]",
+        useNestedFloatingLayer() && "z-[var(--floating-panel-nested-layer)]",
         position === "popper" &&
           "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
         className,

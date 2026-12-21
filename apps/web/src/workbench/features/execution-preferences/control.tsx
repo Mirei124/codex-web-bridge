@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { FieldDescription } from "../../components/ui/field-description";
 import { Button } from "../../components/ui/button";
 import type { ConversationExecutionPreferences } from "@cwb/runtime-core";
 import type { ExecutionPreferencesClient } from "./client";
@@ -73,14 +74,14 @@ export function ConversationExecutionOptions({
       onUseCurrent={draft.loaded && !draft.pending ? () => client.useCurrent(conversationId) : undefined}
       details={
         <>
-          <p title={client.origin.instanceId}>来源：{client.origin.label}</p>
-          <p>
+          <FieldDescription title={client.origin.instanceId}>来源：{client.origin.label}</FieldDescription>
+          <FieldDescription>
             当前模型：{draft.current.model ?? "继承 Agent"}；推理：{draft.current.reasoningEffort ?? "继承 Agent"}
             。仅影响尚未启动的任务。
-          </p>
+          </FieldDescription>
           {draft.pending && (
             <>
-              <p>原请求：{draft.pending.id}</p>
+              <FieldDescription>原请求：{draft.pending.id}</FieldDescription>
               <Button
                 variant="outline"
                 type="button"

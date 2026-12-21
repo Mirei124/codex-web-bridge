@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { GroupMember, GroupPathReference } from "@cwb/runtime-core";
+import { FloatingPanelBody } from "../components/ui/floating-panel";
+import { TruncatedButton } from "../components/ui/truncated-button";
 import { Button } from "../components/ui/button";
-import { usePathMention } from "./path-references/mention";
+import { PathCandidate, usePathMention } from "./path-references/mention";
 
 export function useGroupPathPicker(
   bridge: DesktopBridge,
@@ -84,14 +86,15 @@ export function GroupPathPicker({
   if (!match) return null;
   const term = match.query.trim().toLocaleLowerCase();
   return (
-    <div
-      className="path-reference-results"
+    <FloatingPanelBody
+      className="shrink-0"
       id={id}
       ref={list}
       role="group"
       aria-label="群成员与文件路径"
       onMouseDown={(event) => event.preventDefault()}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape") {
           event.preventDefault();
           close();
@@ -111,32 +114,22 @@ export function GroupPathPicker({
         {members
           .filter((entry) => memberName(entry).toLocaleLowerCase().includes(term))
           .map((entry) => (
-            <Button
-              key={entry.id}
-              type="button"
-              size="sm"
-              variant="outline"
-
-              onClick={() => mention(entry)}
-            >
+            <TruncatedButton key={entry.id} description={`@ ${memberName(entry)}`} onClick={() => mention(entry)}>
               @ {memberName(entry)}
-            </Button>
+            </TruncatedButton>
           ))}
       </div>
       <div role="group" aria-label="按成员工作目录查找">
         {!member && <p>选择成员工作目录，再按文件或目录名称搜索。</p>}
         {members.map((entry) => (
-          <Button
+          <TruncatedButton
             key={entry.id}
-            type="button"
-            size="sm"
-            variant="ghost"
-
+            description={`查找 ${memberName(entry)} 的目录`}
             aria-pressed={member?.id === entry.id}
             onClick={() => picker.choose(entry)}
           >
             查找 {memberName(entry)} 的目录
-          </Button>
+          </TruncatedButton>
         ))}
         {member && (
           <div role="group" aria-label={`${memberName(member)} 的文件和目录`}>
@@ -146,16 +139,7 @@ export function GroupPathPicker({
             {state.entries
               .filter((entry) => entry.memberId === member.id && entry.conversationId === member.conversationId)
               .map((entry) => (
-                <Button
-                  key={entry.path}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-
-                  onClick={() => reference(entry)}
-                >
-                  {entry.kind === "directory" ? "目录" : "文件"} · {entry.path}
-                </Button>
+                <PathCandidate key={entry.path} entry={entry} onClick={() => reference(entry)} />
               ))}
             {state.partial && <p role="status">仅显示部分路径，可以输入更具体的名称。</p>}
           </div>
@@ -164,6 +148,6 @@ export function GroupPathPicker({
       <Button type="button" size="sm" variant="ghost" onClick={close}>
         关闭候选
       </Button>
-    </div>
+    </FloatingPanelBody>
   );
 }

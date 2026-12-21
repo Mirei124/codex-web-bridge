@@ -20,11 +20,6 @@
   object-fit: contain;
 }
 
-.conversation-image-actions {
-  display: flex;
-  flex-wrap: wrap;
-}
-
 .conversation-image-frame {
   min-block-size: 96px;
   min-inline-size: 96px;

@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import {
+  Attachment,
+  AttachmentGroup,
+  AttachmentTitle,
+  AttachmentContent,
+  AttachmentActions,
+} from "../../components/ui/attachment";
+import { IconButton } from "../../components/ui/icon-button";
+import "./references.css";
 import { Button } from "../../components/ui/button";
 import type { PathReference } from "./paths";
-import "./references.css";
+import { FloatingPanelBody } from "../../components/ui/floating-panel";
+import { TruncatedButton } from "../../components/ui/truncated-button";
 
 export type PathSearch<T = PathReference> = (
   query: string,
@@ -78,14 +89,15 @@ export function PathMentionResults({
   const { match, state, list } = picker;
   if (!match) return null;
   return (
-    <div
-      className="path-reference-results"
+    <FloatingPanelBody
+      className="shrink-0"
       id={id}
       ref={list}
       role="group"
       aria-label="工作区文件与目录"
       onMouseDown={(event) => event.preventDefault()}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape") {
           event.preventDefault();
           cancel();
@@ -105,22 +117,13 @@ export function PathMentionResults({
       {state.error && <p role="status">无法读取当前会话的路径。</p>}
       {!state.loading && !state.error && !state.entries.length && <p role="status">没有找到匹配路径。</p>}
       {state.entries.map((entry) => (
-        <Button
-          key={entry.path}
-          type="button"
-          size="sm"
-          variant="outline"
-
-          onClick={() => select(entry, match)}
-        >
-          {entry.kind === "directory" ? "目录" : "文件"} · {entry.path}
-        </Button>
+        <PathCandidate key={entry.path} entry={entry} onClick={() => select(entry, match)} />
       ))}
       {state.partial && <p role="status">仅显示部分结果，可以输入更具体的名称。</p>}
       <Button type="button" size="sm" variant="ghost" onClick={cancel}>
         取消路径查找
       </Button>
-    </div>
+    </FloatingPanelBody>
   );
 }
 
@@ -133,24 +136,52 @@ export function PathReferenceBlocks({
 }) {
   if (!references.length) return null;
   return (
-    <ul className="path-reference-blocks" aria-label="消息路径引用">
-      {references.map(({ kind, path }) => (
-        <li key={path}>
-          <span>
-            {kind === "directory" ? "目录" : "文件"} · {path}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+    <AttachmentGroup asChild>
+      <ul aria-label="消息路径引用">
+        {references.map(({ kind, path }) => (
+          <ReferenceAttachment
+            key={path}
+            label={`${kind === "directory" ? "目录" : "文件"} · ${path}`}
+            removeLabel={`移除路径引用 ${path}`}
+            remove={() => remove(path)}
+          />
+        ))}
+      </ul>
+    </AttachmentGroup>
+  );
+}
 
-            aria-label={`移除路径引用 ${path}`}
-            onClick={() => remove(path)}
-          >
-            移除
-          </Button>
-        </li>
-      ))}
-    </ul>
+export function ReferenceAttachment({
+  label,
+  removeLabel,
+  remove,
+}: {
+  label: string;
+  removeLabel: string;
+  remove(): void;
+}) {
+  return (
+    <Attachment asChild>
+      <li>
+        <AttachmentContent>
+          <AttachmentTitle>{label}</AttachmentTitle>
+        </AttachmentContent>
+        <AttachmentActions>
+          <IconButton size="icon-sm" tooltip label={removeLabel} icon={<X aria-hidden />} onClick={remove} />
+        </AttachmentActions>
+      </li>
+    </Attachment>
+  );
+}
+
+export function PathCandidate({ entry, onClick }: { entry: PathReference; onClick(): void }) {
+  const kind = entry.kind === "directory" ? "目录" : "文件";
+  const filename = entry.path.split(/[\\/]/).filter(Boolean).at(-1) ?? entry.path;
+  const full = `${kind} · ${entry.path}`;
+  return (
+    <TruncatedButton description={full} aria-label={full} onClick={onClick}>
+      {kind} · {filename}
+      {filename !== entry.path && ` · ${entry.path}`}
+    </TruncatedButton>
   );
 }

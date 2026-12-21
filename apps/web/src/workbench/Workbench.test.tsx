@@ -769,6 +769,13 @@ it("adds cwd path references from the tree and @ search only after a choice, the
     scopeId: scope("right").scopeId,
     query: "needle",
   });
+  expect(found).toHaveTextContent("needle file.md");
+  fireEvent.keyDown(message, { key: "Enter", isComposing: true, keyCode: 229 });
+  fireEvent.keyDown(message, { key: "Enter", keyCode: 229 });
+  fireEvent.keyDown(message, { key: "Enter", shiftKey: true });
+  expect(message).toHaveValue("查看 @needle");
+  expect(f.bridge.sendMessage).not.toHaveBeenCalled();
+  expect(found).not.toHaveFocus();
   fireEvent.keyDown(message, { key: "Enter" });
   expect(found).toHaveFocus();
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();

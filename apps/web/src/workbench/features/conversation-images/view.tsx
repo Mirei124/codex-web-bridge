@@ -1,7 +1,17 @@
-import { Paperclip } from "lucide-react";
+import { Paperclip, ArrowLeft, ArrowRight, X, ImageIcon } from "lucide-react";
+import {
+  Attachment,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentContent,
+  AttachmentTitle,
+  AttachmentDescription,
+  AttachmentActions,
+} from "../../components/ui/attachment";
 import { IconButton } from "../../components/ui/icon-button";
 import { useEffect, useRef, useState } from "react";
 import { conversationImageByteLimit, type ConversationImageData, type StoredExecution } from "@cwb/runtime-core";
+import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { randomId } from "../../random-id";
 import { draftImageKey, imageFileData, type DraftImage } from "./draft";
@@ -21,7 +31,7 @@ export function ComposerImageButton({ add, disabled }: { add(files: Iterable<Fil
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input
+      <Input
         ref={input}
         type="file"
         accept="image/png,image/jpeg,image/gif,image/webp"
@@ -87,11 +97,13 @@ function UploadedImage({
   id,
   label,
   read,
+  draft = false,
 }: {
   executionId: string;
   id: string;
   label: string;
   read?: ReadConversationImage;
+  draft?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [nearby, setNearby] = useState(false);
@@ -132,7 +144,7 @@ function UploadedImage({
     };
   }, [executionId, id, read, nearby, image]);
   return (
-    <div ref={container} className="conversation-image-frame">
+    <div ref={container} className={draft ? "size-full" : "conversation-image-frame"}>
       {image ? (
         <img loading="lazy" src={`data:${image.mimeType};base64,${image.data}`} alt={label} />
       ) : failure ? (
@@ -153,69 +165,75 @@ export function ComposerImages({
 }) {
   if (!controls.values.length) return null;
   return (
-    <ol className="conversation-images" aria-label="待发送图片">
-      {controls.values.map((image, index) => {
-        const label = `图片 ${index + 1}`;
-        return (
-          <li key={`${image.kind}:${draftImageKey(image)}`}>
-            {image.kind === "upload" && image.file && <ClientImage file={image.file} label={label} />}
-            {image.kind === "upload" && !image.file && image.historyExecutionId && (
-              <UploadedImage executionId={image.historyExecutionId} id={image.id} label={label} read={controls.read} />
-            )}
-            {image.kind === "workspace" && image.preview && <img src={image.preview} alt={label} />}
-            <span>{image.kind === "upload" ? image.file?.name || label : image.path}</span>
-            {image.kind === "upload" && image.error && <p role="status">{image.error}</p>}
-            <div className="conversation-image-actions">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-
-                disabled={disabled || index === 0}
-                aria-label={`前移${label}`}
-                onClick={() => controls.move(index, -1)}
-              >
-                前移
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-
-                disabled={disabled || index === controls.values.length - 1}
-                aria-label={`后移${label}`}
-                onClick={() => controls.move(index, 1)}
-              >
-                后移
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-
-                disabled={disabled}
-                aria-label={`移除${label}`}
-                onClick={() => controls.remove(index)}
-              >
-                移除
-              </Button>
-              {image.kind === "workspace" && image.reference && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-
-                  disabled={disabled}
-                  onClick={() => controls.remove(index, true)}
-                >
-                  改发路径
-                </Button>
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+    <AttachmentGroup asChild>
+      <ol aria-label="待发送图片">
+        {controls.values.map((image, index) => {
+          const label = `图片 ${index + 1}`;
+          const error = image.kind === "upload" ? image.error : undefined;
+          return (
+            <Attachment asChild state={error ? "error" : "done"} key={`${image.kind}:${draftImageKey(image)}`}>
+              <li>
+                <AttachmentMedia>
+                  {image.kind === "upload" && image.file && <ClientImage file={image.file} label={label} />}
+                  {image.kind === "upload" && !image.file && image.historyExecutionId && (
+                    <UploadedImage
+                      executionId={image.historyExecutionId}
+                      id={image.id}
+                      label={label}
+                      read={controls.read}
+                      draft
+                    />
+                  )}
+                  {image.kind === "workspace" &&
+                    (image.preview ? <img src={image.preview} alt={label} /> : <ImageIcon aria-hidden />)}
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle>{image.kind === "upload" ? image.file?.name || label : image.path}</AttachmentTitle>
+                  {error && <AttachmentDescription role="status">{error}</AttachmentDescription>}
+                </AttachmentContent>
+                <AttachmentActions>
+                  <IconButton
+                    size="icon-sm"
+                    tooltip
+                    label={`前移${label}`}
+                    icon={<ArrowLeft aria-hidden />}
+                    disabled={disabled || index === 0}
+                    onClick={() => controls.move(index, -1)}
+                  />
+                  <IconButton
+                    size="icon-sm"
+                    tooltip
+                    label={`后移${label}`}
+                    icon={<ArrowRight aria-hidden />}
+                    disabled={disabled || index === controls.values.length - 1}
+                    onClick={() => controls.move(index, 1)}
+                  />
+                  <IconButton
+                    size="icon-sm"
+                    tooltip
+                    label={`移除${label}`}
+                    icon={<X aria-hidden />}
+                    disabled={disabled}
+                    onClick={() => controls.remove(index)}
+                  />
+                  {image.kind === "workspace" && image.reference && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={disabled}
+                      onClick={() => controls.remove(index, true)}
+                    >
+                      改发路径
+                    </Button>
+                  )}
+                </AttachmentActions>
+              </li>
+            </Attachment>
+          );
+        })}
+      </ol>
+    </AttachmentGroup>
   );
 }
 

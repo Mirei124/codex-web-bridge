@@ -1,6 +1,6 @@
 import { forwardRef, type ReactNode } from "react";
 import { Button, type ButtonProps } from "./button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
+import { ActionTooltip } from "./action-tooltip";
 
 type IconButtonProps = Omit<ButtonProps, "asChild"> & { label: string; icon: ReactNode; tooltip?: boolean };
 
@@ -21,14 +21,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
       </Button>
     );
     if (!tooltip) return button;
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>{button}</TooltipTrigger>
-          <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    );
+    return <ActionTooltip content={label}>{button}</ActionTooltip>;
   },
 );
 IconButton.displayName = "IconButton";

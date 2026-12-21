@@ -1,3 +1,5 @@
+import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
+import { ReferenceAttachment } from "./path-references/mention";
 import "../components/message-composer.css";
 import { ManagementLayout, ManagementNavigation } from "../components/management";
 import { PanelHeader } from "../components/panel";
@@ -886,38 +888,32 @@ function GroupsPageView({
                     </ComposerMentionFloating>
                   )}
                   {messageDraft.paths.length > 0 && (
-                    <ul className="path-reference-blocks" aria-label="群消息路径引用">
-                      {messageDraft.paths.map((entry) => {
-                        const target = members.find(
-                          (value) => value.id === entry.memberId && value.conversationId === entry.conversationId,
-                        );
-                        return (
-                          <li key={groupPathKey(entry)}>
-                            <span>
-                              {entry.kind === "directory" ? "目录" : "文件"} · {entry.path} ·{" "}
-                              {target ? memberName(target) : "原成员会话已变化"}
-                            </span>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-
-                              aria-label={`移除路径引用 ${entry.path}`}
-                              onClick={() =>
-                                updateMessage({
-                                  ...messageDraft,
-                                  paths: messageDraft.paths.filter(
-                                    (value) => groupPathKey(value) !== groupPathKey(entry),
-                                  ),
-                                })
-                              }
-                            >
-                              移除
-                            </Button>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <AttachmentShelf>
+                      <AttachmentGroup asChild>
+                        <ul aria-label="群消息路径引用">
+                          {messageDraft.paths.map((entry) => {
+                            const target = members.find(
+                              (value) => value.id === entry.memberId && value.conversationId === entry.conversationId,
+                            );
+                            return (
+                              <ReferenceAttachment
+                                key={groupPathKey(entry)}
+                                label={`${entry.kind === "directory" ? "目录" : "文件"} · ${entry.path} · ${target ? memberName(target) : "原成员会话已变化"}`}
+                                removeLabel={`移除路径引用 ${entry.path}`}
+                                remove={() =>
+                                  updateMessage({
+                                    ...messageDraft,
+                                    paths: messageDraft.paths.filter(
+                                      (value) => groupPathKey(value) !== groupPathKey(entry),
+                                    ),
+                                  })
+                                }
+                              />
+                            );
+                          })}
+                        </ul>
+                      </AttachmentGroup>
+                    </AttachmentShelf>
                   )}
                 </fieldset>
                 <p id="group-send-hint" className="muted">

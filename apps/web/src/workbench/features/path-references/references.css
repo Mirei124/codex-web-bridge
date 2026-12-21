@@ -1,26 +1,3 @@
-.path-reference-results,
-.path-reference-blocks {
-  display: grid;
-  gap: 4px;
-  max-block-size: 12rem;
-  overflow: auto;
-}
-
-.path-reference-results button,
-.path-reference-blocks span {
-  min-inline-size: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-
-.path-reference-blocks li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .workspace-file-list .workspace-reference-row {
   display: flex;
   align-items: center;

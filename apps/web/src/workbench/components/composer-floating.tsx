@@ -2,8 +2,7 @@ import { autoUpdate, flip, offset, shift, size, useFloating } from "@floating-ui
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PortalContainer } from "./ui/portal-container";
-import "./composer-floating.css";
-import { colorClasses } from "./ui/color-classes";
+import { FloatingPanel } from "./ui/floating-panel";
 import { usePresentationMenu } from "./use-presentation-menu";
 
 /** A composer overlay belongs to its anchor's window, including detached tabs. */
@@ -80,14 +79,9 @@ export function ComposerFloating({
   }, [anchor, owner, refs.floating, focusOnOpen]);
   return createPortal(
     <PortalContainer.Provider value={owner.body}>
-      <div
-        data-composer-floating=""
-        className={`composer-floating-panel ${colorClasses.popover} ${colorClasses.floatingShadow}`}
-        ref={refs.setFloating}
-        style={floatingStyles}
-      >
+      <FloatingPanel data-composer-floating="" ref={refs.setFloating} style={floatingStyles}>
         {children}
-      </div>
+      </FloatingPanel>
     </PortalContainer.Provider>,
     owner.body,
   );

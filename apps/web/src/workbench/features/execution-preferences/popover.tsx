@@ -7,7 +7,9 @@ import { ExecutionOptionsSelect as Select } from "./select";
 import { Settings } from "lucide-react";
 import { validConversationModelId, type ExecutionPreferences } from "@cwb/runtime-core";
 import { errorMessage } from "../../client";
-import "./popover.css";
+import { FloatingPanelBody } from "../../components/ui/floating-panel";
+import { Label } from "../../components/ui/label";
+import { FieldDescription } from "../../components/ui/field-description";
 
 export interface ExecutionOptionsPopoverProps {
   active?: boolean;
@@ -95,8 +97,9 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
     if (!visible && !pending) releaseCover();
   }, [visible, pending]);
   const content = (
-    <div className="execution-options">
+    <FloatingPanelBody className="shrink-0">
       <form
+        className="grid min-w-0 gap-2"
         aria-labelledby={`${id}-title`}
         onCompositionStart={() => {
           composing.current = true;
@@ -117,8 +120,8 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
         }}
       >
         <h2 id={`${id}-title`}>模型与推理设置</h2>
-        <p role="status">{props.status}</p>
-        <label id={`${id}-model-mode-label`}>模型来源</label>
+        <FieldDescription role="status">{props.status}</FieldDescription>
+        <Label id={`${id}-model-mode-label`}>模型来源</Label>
         <Select
           labelledBy={`${id}-model-mode-label`}
           value={props.candidate.model === null ? "inherit" : "custom"}
@@ -137,7 +140,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
         />
         {props.candidate.model !== null && (
           <>
-            <label htmlFor={`${id}-model`}>模型 ID</label>
+            <Label htmlFor={`${id}-model`}>模型 ID</Label>
             <Input
               id={`${id}-model`}
               value={props.candidate.model}
@@ -156,14 +159,14 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           </>
         )}
         {modelError && (
-          <p id={`${id}-model-error`} role="alert">
+          <FieldDescription id={`${id}-model-error`} role="alert">
             {modelError}
-          </p>
+          </FieldDescription>
         )}
-        <p>可手动指定目录外模型；可用性由引擎实际执行验证。</p>
+        <FieldDescription>可手动指定目录外模型；可用性由引擎实际执行验证。</FieldDescription>
         {props.engine === "codex" ? (
           <>
-            <label id={`${id}-effort-label`}>推理等级</label>
+            <Label id={`${id}-effort-label`}>推理等级</Label>
             <Select
               labelledBy={`${id}-effort-label`}
               value={props.candidate.reasoningEffort ?? "inherit"}
@@ -180,11 +183,11 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
                 if (typeof value === "string") props.onChange({ reasoningEffort: value === "inherit" ? null : value });
               }}
             />
-            <p>此处列出可提交的显式值，不代表当前模型已确认支持。</p>
+            <FieldDescription>此处列出可提交的显式值，不代表当前模型已确认支持。</FieldDescription>
           </>
         ) : (
           <>
-            <p>Claude 暂不支持在此选择推理等级。</p>
+            <FieldDescription>Claude 暂不支持在此选择推理等级。</FieldDescription>
             {props.candidate.reasoningEffort !== null && (
               <Button type="button" disabled={props.disabled} onClick={() => props.onChange({ reasoningEffort: null })}>
                 清除推理等级候选
@@ -193,8 +196,8 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           </>
         )}
         {props.details}
-        {(props.error || error) && <p role="alert">{props.error || error}</p>}
-        <div className="execution-options-actions">
+        {(props.error || error) && <FieldDescription role="alert">{props.error || error}</FieldDescription>}
+        <div className="flex flex-wrap gap-2">
           {props.onUseCurrent && (
             <Button variant="outline" type="button" disabled={props.disabled} onClick={props.onUseCurrent}>
               采用当前值
@@ -220,10 +223,10 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
           </Button>
         </div>
       </form>
-    </div>
+    </FloatingPanelBody>
   );
   return (
-    <span className="execution-options-trigger">
+    <span className="inline-flex items-center">
       <IconButton
         ref={trigger}
         id={`${id}-open`}

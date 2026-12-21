@@ -94,6 +94,13 @@
   --input-group-compact-margin-bottom: 6px;
   --input-group-radius: 24px;
   --control-compact-size: 28px;
+  --floating-panel-width: 340px;
+  --floating-panel-gutter: 16px;
+  --floating-panel-radius: 10px;
+  --floating-panel-layer: 1200;
+  --floating-panel-nested-layer: 1201;
+  --attachment-media-size: 64px;
+  --attachment-shelf-max-height: 160px;
   --input-group-padding: 7px;
   --input-group-gap: 4px;
   --input-group-addon-gap: 5px;

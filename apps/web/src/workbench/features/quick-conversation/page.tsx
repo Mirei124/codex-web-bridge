@@ -6,6 +6,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "../../components/ui/dropdown-menu";
+import { FieldDescription } from "../../components/ui/field-description";
+import { AttachmentShelf } from "../../components/ui/attachment";
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { colorClasses } from "../../components/ui/color-classes";
 import { ComposerField, ComposerSendButton, MessageComposer } from "../../components/message-composer";
@@ -293,15 +295,19 @@ export function QuickConversation({
           value={draft.text}
           onChange={(event) => client.change(draftKey, { text: event.target.value })}
         />
-        <ComposerImages
-          controls={{
-            values: draft.images ?? [],
-            add: (images) => client.addFirstImages(draftKey, images),
-            remove: (index) => client.removeFirstImage(draftKey, index),
-            move: (index, direction) => client.moveFirstImage(draftKey, index, direction),
-          }}
-          disabled={locked}
-        />
+        {!!draft.images?.length && (
+          <AttachmentShelf>
+            <ComposerImages
+              controls={{
+                values: draft.images ?? [],
+                add: (images) => client.addFirstImages(draftKey, images),
+                remove: (index) => client.removeFirstImage(draftKey, index),
+                move: (index, direction) => client.moveFirstImage(draftKey, index, direction),
+              }}
+              disabled={locked}
+            />
+          </AttachmentShelf>
+        )}
         {imageError && <p role="alert">{imageError}</p>}
         <InputGroupAddon align="block-end">
           <div className="conversation-composer-tools">
@@ -328,7 +334,11 @@ export function QuickConversation({
                 preparePresentation={preparePresentation}
                 onChange={(patch) => client.changeInitialCandidate(draftKey, patch)}
                 onApply={() => client.applyInitial(draftKey, agent.engine)}
-                details={<p>首次发送前可选择 Agent 和工作目录。创建后两者固定，首轮成功回复后自动生成名称。</p>}
+                details={
+                  <FieldDescription>
+                    首次发送前可选择 Agent 和工作目录。创建后两者固定，首轮成功回复后自动生成名称。
+                  </FieldDescription>
+                }
               />
             )}
           </div>

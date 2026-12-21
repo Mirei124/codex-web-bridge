@@ -239,9 +239,23 @@ describe("device knowledge workbench", () => {
     expect(within(choices).getAllByText("使用说明")).toHaveLength(1);
     expect(option).toHaveTextContent("当前项目 · 当前 Agent · 设备全局");
     expect(bridge.knowledgeList).toHaveBeenLastCalledWith({ conversationId: "c", query: "", offset: 0, limit: 20 });
+    const search = within(choices).getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "使用说明" } });
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true, keyCode: 229 });
+    fireEvent.keyDown(search, { key: "Enter", keyCode: 229 });
+    expect(bridge.knowledgeList).toHaveBeenLastCalledWith({ conversationId: "c", query: "", offset: 0, limit: 20 });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() =>
+      expect(bridge.knowledgeList).toHaveBeenLastCalledWith({
+        conversationId: "c",
+        query: "使用说明",
+        offset: 0,
+        limit: 20,
+      }),
+    );
     expect(screen.queryByRole("button", { name: /^移除知识库引用/ })).not.toBeInTheDocument();
     expect(bridge.sendMessage).not.toHaveBeenCalled();
-    fireEvent.click(option);
+    fireEvent.click(await within(choices).findByRole("button", { name: /使用说明/ }));
     expect(await screen.findByRole("button", { name: "移除知识库引用 说明.md" })).toBeVisible();
     const send = screen.getByRole("button", { name: "发送" });
     await waitFor(() => expect(send).toBeEnabled());

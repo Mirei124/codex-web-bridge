@@ -53,6 +53,20 @@ retains vertical resizing and existing footer order, and omits unused input and
 button variants and the addon's automatic input focus. CWB retains its own form
 submission, draft, attachment and reference behavior.
 
+## UI04 Attachment presentation (2026-12-21)
+
+The [Prompt Input example](https://ui.shadcn.com/docs/ai-elements/radix/prompt-input)
+uses the [shadcn/ui Attachment](https://ui.shadcn.com/docs/components/radix/attachment).
+The local draft attachment presentation adapts the
+[New York v4 registry entry](https://ui.shadcn.com/r/styles/new-york-v4/attachment.json)
+retrieved on 2026-12-21. The SHA-256 of `registry/new-york-v4/ui/attachment.tsx` is
+`243feb168430d01288586d2460822e7789ffde8ebf2d0c436fa73c59c3d764e5`.
+The registry snapshot SHA-256 is
+`f956407828a239269d4a23503045f4b300aeeb84c7ff7eb076c07f5d75c9b0b0`.
+The adaptation keeps CWB's list semantics, preview sources, ordering, removal
+and upload retries. It uses the existing controls and theme. The MIT license
+below applies to both Input Group and Attachment.
+
 [shadcn/ui MIT license](https://github.com/shadcn-ui/ui/blob/main/LICENSE.md)
 
 Copyright (c) 2023 shadcn

@@ -1,3 +1,4 @@
+import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
 import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
 import { colorClasses } from "../components/ui/color-classes";
 import { AgentAvatar } from "./agent-profile";
@@ -15,7 +16,13 @@ import {
   type ComposerImageControls,
 } from "./conversation-images/view";
 import { ComposerMentionFloating } from "../components/composer-floating";
-import { PathMentionResults, PathReferenceBlocks, usePathMention, type PathSearch } from "./path-references/mention";
+import {
+  PathMentionResults,
+  PathReferenceBlocks,
+  ReferenceAttachment,
+  usePathMention,
+  type PathSearch,
+} from "./path-references/mention";
 import { PinnedKnowledgePicker, type ReadPinnedKnowledge } from "./knowledge/pinned-picker";
 import type { ReadKnowledgeReference } from "./knowledge/conversation-references";
 import type { PathReference } from "./path-references/paths";
@@ -514,29 +521,30 @@ export function ConversationView({
                 />
               </ComposerMentionFloating>
             )}
-            <PathReferenceBlocks references={pathReferences.values} remove={pathReferences.remove} />
           </>
         )}
-        {hasKnowledge && (
-          <ul className="path-reference-blocks" aria-label="草稿的知识库引用">
-            {knowledgeReferences?.values.map((path) => (
-              <li key={path}>
-                <span>知识库 · {path}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-
-                  aria-label={`移除知识库引用 ${path}`}
-                  onClick={() => knowledgeReferences.remove(path)}
-                >
-                  移除
-                </Button>
-              </li>
-            ))}
-          </ul>
+        {(!!pathReferences?.values.length || hasKnowledge || hasImages) && (
+          <AttachmentShelf>
+            {pathReferences && (
+              <PathReferenceBlocks references={pathReferences.values} remove={pathReferences.remove} />
+            )}
+            {hasKnowledge && (
+              <AttachmentGroup asChild>
+                <ul aria-label="草稿的知识库引用">
+                  {knowledgeReferences?.values.map((path) => (
+                    <ReferenceAttachment
+                      key={path}
+                      label={`知识库 · ${path}`}
+                      removeLabel={`移除知识库引用 ${path}`}
+                      remove={() => knowledgeReferences.remove(path)}
+                    />
+                  ))}
+                </ul>
+              </AttachmentGroup>
+            )}
+            {images && <ComposerImages controls={images} />}
+          </AttachmentShelf>
         )}
-        {images && <ComposerImages controls={images} />}
         {imageRecovery.error && <p role="alert">{imageRecovery.error}</p>}
         {imageError && (
           <p className="form-error" role="alert">

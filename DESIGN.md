@@ -18,6 +18,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 消息输入区的圆形图标用 `IconButton` 的 `size="icon-sm"`，传 `label` 和 `tooltip`。普通工具用 `ghost`，发送用 `default`。首发、已建会话和欢迎页共用 `ComposerSendButton`。需要明确说明动作的追加、重试保留文字。其他页面的默认尺寸不变。
 
+输入浮层的外观沿用 [FloatingPanel](apps/web/src/workbench/components/ui/floating-panel.tsx)。可选的长文本用 [TruncatedButton](apps/web/src/workbench/components/ui/truncated-button.tsx) 单行省略，通过悬停和键盘聚焦提供完整内容。草稿引用和图片用 [Attachment](apps/web/src/workbench/components/ui/attachment.tsx)，附件栏独立滚动。
+
 ## 对话组件优先复用
 
 已有公共组件继续复用。补齐能力前依次查下列来源，能直接组合就不另写同类控件。以下是选型顺序，项目未整套安装这些库。

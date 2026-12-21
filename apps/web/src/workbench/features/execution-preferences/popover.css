@@ -1,36 +1,4 @@
-.execution-options {
-  width: 100%;
-  padding: 16px;
-  box-sizing: border-box;
-}
-.execution-options form {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.execution-options h2,
-.execution-options p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.execution-options p {
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.execution-options-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.execution-options-trigger {
-  display: inline-flex;
-  align-items: center;
-}
 .execution-options-archives {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.execution-options-select-content {
-  z-index: 1201;
 }

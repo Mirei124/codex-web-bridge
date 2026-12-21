@@ -50,6 +50,12 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 新会话与已建会话共用[模型与推理设置](../../../apps/web/src/workbench/features/execution-preferences/popover.tsx)。[输入浮层](../../../apps/web/src/workbench/components/composer-floating.tsx)通过 Floating UI 跟踪锚点，优先向上打开，空间不足时避让窗口边缘。设置和固定知识分别以齿轮和书本按钮为锚，路径候选跟随文本框。浮层挂在锚点所属窗口的文档中，避免占据输入区的布局空间。打开前等待原生网页隐藏，关闭或离开时释放遮挡。输入时不主动聚焦路径候选，搜索或应用设置不能提交外层消息表单。
 
+[共享浮层](../../../apps/web/src/workbench/components/ui/floating-panel.tsx)为嵌套的选择器和提示提供层级。模型设置展开下拉列表时，Esc 先关闭列表，再按一次关闭设置。知识和路径候选使用[单行按钮](../../../apps/web/src/workbench/components/ui/truncated-button.tsx)，省略只影响显示。路径选择仍使用原始条目，保留成员、会话和设备边界。
+
+键盘聚焦可能让浏览器自动滚动。[工具提示](../../../apps/web/src/workbench/components/ui/action-tooltip.tsx)在所属窗口等待两帧再显示，以免被这次滚动立刻关闭。后续手动滚动所在列表时，提示收起，焦点保留。独立窗口需单独监听触发元素所属窗口的滚动，关闭和卸载时解除监听。
+
+[草稿附件](../../../apps/web/src/workbench/components/ui/attachment.tsx)横向滚动，避免多图把发送操作挤出窄窗。[图片控件](../../../apps/web/src/workbench/features/conversation-images/view.tsx)按原有草稿顺序预览和移动图片，工作区图片只有带可用引用时才能改发路径。历史图片仍按执行记录读取。数量、格式及大小以[会话图片契约](../../../packages/runtime-core/src/conversation-images.ts)为准。
+
 主服务和 Worker 的会话标题区合并显示项目与执行目录，悬停可看完整路径。审批摘要折叠时仍参与前台可见性判断，避免对可见请求重复通知。从待处理列表或通知定位时展开对应审批并聚焦，只有用户选择操作才提交结果。
 
 首发目录区分继承默认值与显式输入。手动清空后保留空值并阻止发送，恢复默认后重新使用项目或设备的默认规则。主服务对手输路径先调用 selectPrimarySource 登记并采用规范路径。Worker 在首发前通过 selectRemoteDirectory 核验手输路径，使用当前实例有效的 selectionId 创建会话。目录核验失败时不提交首发。
