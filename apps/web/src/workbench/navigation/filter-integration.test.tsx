@@ -57,10 +57,15 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   const add = sidebar.getByRole("button", { name: "新建会话" });
   expect(header).toContainElement(funnel);
   expect(header).toContainElement(add);
+  expect(funnel.className).toBe(add.className);
+  expect(funnel).toHaveAttribute("title", "筛选列表");
+  expect(funnel).toHaveAttribute("aria-expanded", "false");
   expect(funnel.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(header).not.toContainElement(sidebar.getByRole("button", { name: "快速导航" }));
   fireEvent.click(funnel);
   const agents = await screen.findByRole("button", { name: "会话 Agent" });
+  expect(funnel.className).toBe(add.className);
+  expect(funnel).toHaveAttribute("aria-expanded", "true");
   expect(header.compareDocumentPosition(agents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(
     agents.compareDocumentPosition(sidebar.getByRole("navigation", { name: "对话" })) &

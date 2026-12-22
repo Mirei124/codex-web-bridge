@@ -1,6 +1,7 @@
 import { useId, useRef } from "react";
 import { ChevronDown, Filter, X } from "lucide-react";
 import { Button } from "./ui/button";
+import { IconButton } from "./ui/icon-button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -56,7 +57,17 @@ export function MultiFilterBar({
       <X aria-hidden />
     </Button>
   );
-  const filterTrigger = (
+  const toggleFilters = () => void changeOpen(!open && !opening);
+  const filterTrigger = renderHeader ? (
+    <IconButton
+      label={label}
+      icon={<Filter aria-hidden />}
+      ref={trigger}
+      aria-expanded={open}
+      aria-controls={id}
+      onClick={toggleFilters}
+    />
+  ) : (
     <Button
       type="button"
       variant={open ? "secondary" : "outline"}
@@ -67,7 +78,7 @@ export function MultiFilterBar({
       aria-expanded={open}
       aria-controls={id}
       title={label}
-      onClick={() => void changeOpen(!open && !opening)}
+      onClick={toggleFilters}
     >
       <Filter aria-hidden />
       {!compact && label}
