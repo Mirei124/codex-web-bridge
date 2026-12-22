@@ -1,16 +1,19 @@
 import { ConnectionNotice, FormError, ListStatus, EmptyState } from "../components/ui/status";
 import { colorClasses } from "../components/ui/color-classes";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
+import { BackButton } from "../components/ui/back-button";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw } from "lucide-react";
-import "./resources/catalog.css";
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MarkdownContent } from "../components/markdown-content";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
+import { ItemButton, ItemContent, ItemDescription, ItemTitle } from "../components/ui/item";
+import { FieldDescription } from "../components/ui/field-description";
+import { ConfirmationDisclosure, ConfirmationSummary } from "../components/ui/confirmation";
 import { ResourceClient } from "./resources/client";
 import { McpDetails } from "./resources/mcp-details";
 import { ResourceEditor } from "./resources/editor";
@@ -25,6 +28,7 @@ export function ResourcesPage({
   client,
   ready,
   deviceLabel,
+  flow = false,
   headingLevel = 1,
   mcpOriginals,
   instanceId,
@@ -35,6 +39,7 @@ export function ResourcesPage({
   client: ResourceClient;
   ready: boolean;
   deviceLabel?: string;
+  flow?: boolean;
   headingLevel?: 1 | 2;
   mcpOriginals?: readonly McpImportIntent[];
   instanceId?: string;
@@ -52,6 +57,33 @@ export function ResourcesPage({
     selectedDraft = state.selected ? state.drafts.get(state.selected) : undefined,
     draft = selectedDraft?.kind === kind ? selectedDraft : undefined,
     summary = client.summaries().find((item) => item.id === state.selected);
+  const [view, setView] = useState<"resource" | "discovery" | "prompts" | "import">("resource");
+  const imports = useSyncExternalStore(client.imports.subscribe, client.imports.getState);
+  const content = useRef<HTMLDivElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const returning = useRef(false);
+  const reveal = useRef(false);
+  useLayoutEffect(() => {
+    if (content.current) {
+      content.current.scrollTop = 0;
+      if (reveal.current && flow) content.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+    reveal.current = false;
+    if (returning.current) {
+      returning.current = false;
+      (selectedRow.current ?? search.current)?.focus();
+    }
+  }, [view, kind, state.selected, flow]);
+  const show = (next: typeof view) => {
+    reveal.current = true;
+    setView(next);
+  };
+  const chooseKind = (next: "skill" | "mcp") => {
+    reveal.current = false;
+    setKind(next);
+    setView("resource");
+  };
   const [queries, setQueries] = useState({ skill: "", mcp: "" });
   const registered = kind === "skill" ? state.skills : state.mcp;
   const keyword = queries[kind].trim().toLocaleLowerCase();
@@ -72,9 +104,11 @@ export function ResourcesPage({
     return () => window.removeEventListener("focus", reload);
   }, [client, ready]);
   return (
-    <section className="resources-page @container/management">
-      <ManagementLayout className="resources-layout">
-        <ManagementNavigation className="resource-catalog" aria-label="登记资源">
+    <section
+      className={`flex min-h-0 min-w-0 flex-col overflow-hidden @container/management ${flow ? "h-120 flex-none" : "h-full"}`}
+    >
+      <ManagementLayout>
+        <ManagementNavigation className="flex flex-col gap-2" aria-label="登记资源">
           <PanelHeader
             actions={
               <IconButton
@@ -87,62 +121,97 @@ export function ResourcesPage({
           >
             <Heading>{deviceLabel ? `${deviceLabel}的资源库` : "资源库"}</Heading>
           </PanelHeader>
-          <nav aria-label="资源类型" className="resource-kind-nav segmented-control">
+          <nav aria-label="资源类型" className="flex shrink-0 gap-1">
             <Button
               type="button"
-              variant={kind === "skill" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-current={kind === "skill" ? "page" : undefined}
               aria-pressed={kind === "skill"}
-              onClick={() => setKind("skill")}
+              onClick={() => chooseKind("skill")}
             >
               Skills
             </Button>
             <Button
               type="button"
-              variant={kind === "mcp" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-current={kind === "mcp" ? "page" : undefined}
               aria-pressed={kind === "mcp"}
-              onClick={() => setKind("mcp")}
+              onClick={() => chooseKind("mcp")}
             >
               MCP
             </Button>
           </nav>
-          <section>
-            <PanelHeader
-              actions={
-                <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={() => client.create(kind)}>
-                  {kind === "skill" ? "登记 Skill" : "登记 MCP"}
-                </Button>
-              }
-            >
-              <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
-            </PanelHeader>
-            <Input
-              type="search"
-              aria-label="筛选登记资源"
-              placeholder="查找名称或简介"
-              value={queries[kind]}
-              onChange={(event) => setQueries({ ...queries, [kind]: event.target.value })}
-            />
-            <ul>
-              {matching.map((item) => (
-                <li key={item.id}>
-                  <Button
-                    type="button"
-                    variant={state.selected === item.id ? "secondary" : "ghost"}
-                    aria-current={state.selected === item.id ? "true" : undefined}
-                    onClick={() => client.open(item)}
-                  >
-                    <span>{item.name}</span>
-                    <small
-                      className={state.selected === item.id ? colorClasses.secondaryCaption : colorClasses.mutedCaption}
+          {kind === "skill" && (imports.unknown || imports.error || imports.readError) && (
+            <FieldDescription role="status">MCP 导入有待核对或未完成事项，请切换 MCP 查看。</FieldDescription>
+          )}
+          <PanelHeader
+            actions={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!ready}
+                onClick={() => {
+                  client.create(kind);
+                  show("resource");
+                }}
+              >
+                {kind === "skill" ? "登记 Skill" : "登记 MCP"}
+              </Button>
+            }
+          >
+            <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
+          </PanelHeader>
+          <Input
+            ref={search}
+            className="shrink-0"
+            type="search"
+            aria-label="筛选登记资源"
+            placeholder="查找名称或简介"
+            value={queries[kind]}
+            onChange={(event) => setQueries({ ...queries, [kind]: event.target.value })}
+          />
+          <div
+            role="region"
+            aria-label="登记资源结果"
+            className="flex min-h-16 min-w-0 flex-col gap-2 overflow-y-auto @min-management-narrow/management:flex-1 @max-management-narrow/management:shrink-0 @max-management-narrow/management:max-h-[var(--management-nav-max-height)]"
+          >
+            <ul className="grid min-w-0 grid-cols-1 gap-1">
+              {matching.map((item) => {
+                const itemDraft = state.drafts.get(item.id);
+                return (
+                  <li key={item.id}>
+                    <ItemButton
+                      size="compact"
+                      ref={state.selected === item.id ? selectedRow : undefined}
+                      aria-current={view === "resource" && state.selected === item.id ? "page" : undefined}
+                      onClick={() => {
+                        client.open(item);
+                        show("resource");
+                      }}
                     >
-                      {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
-                    </small>
-                  </Button>
-                  {item.kind === "mcp" && item.description && <p className="muted">{item.description}</p>}
-                </li>
-              ))}
+                      <ItemContent>
+                        <ItemTitle title={item.name}>{item.name}</ItemTitle>
+                        <ItemDescription>
+                          <span className="shrink-0">
+                            {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
+                          </span>
+                          {item.kind === "mcp" && item.description && (
+                            <span className="min-w-0 truncate" title={item.description}>
+                              {item.description}
+                            </span>
+                          )}
+                        </ItemDescription>
+                        {(itemDraft?.unknown || itemDraft?.error || itemDraft?.dirty) && (
+                          <ItemDescription>
+                            {itemDraft.unknown ? "需核对" : itemDraft.error ? "保存未完成" : "未保存"}
+                          </ItemDescription>
+                        )}
+                      </ItemContent>
+                    </ItemButton>
+                  </li>
+                );
+              })}
             </ul>
             {!matching.length && (
               <ListStatus
@@ -153,40 +222,115 @@ export function ResourcesPage({
                 empty={registered.length ? "没有匹配的登记" : "尚无登记"}
               />
             )}
-          </section>
-          {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
-            <section>
-              <Subheading>未完成草稿</Subheading>
-              <ul>
-                {[...state.drafts.values()]
-                  .filter((item) => item.kind === kind && !item.revision)
-                  .map((item) => (
-                    <li key={item.id}>
-                      <Button
-                        type="button"
-                        variant={state.selected === item.id ? "secondary" : "ghost"}
-                        onClick={() => client.selectDraft(item.id)}
-                      >
-                        {item.name ||
-                          `未命名 ${item.kind === "skill" ? "Skill" : `MCP · ${item.transport === "stdio" ? "stdio" : "HTTP"}`}`}
-                        {item.unknown ? " · 需核对" : ""}
-                      </Button>
-                    </li>
-                  ))}
-              </ul>
-            </section>
-          )}
+            {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
+              <section>
+                <PanelHeader>
+                  <Subheading>未完成草稿</Subheading>
+                </PanelHeader>
+                <ul className="grid min-w-0 grid-cols-1 gap-1">
+                  {[...state.drafts.values()]
+                    .filter((item) => item.kind === kind && !item.revision)
+                    .map((item) => (
+                      <li key={item.id}>
+                        <ItemButton
+                          size="compact"
+                          ref={state.selected === item.id ? selectedRow : undefined}
+                          aria-current={view === "resource" && state.selected === item.id ? "page" : undefined}
+                          onClick={() => {
+                            client.selectDraft(item.id);
+                            show("resource");
+                          }}
+                        >
+                          <ItemContent>
+                            <ItemTitle title={item.name || undefined}>
+                              {item.name ||
+                                `未命名 ${item.kind === "skill" ? "Skill" : `MCP · ${item.transport === "stdio" ? "stdio" : "HTTP"}`}`}
+                              {item.unknown ? " · 需核对" : ""}
+                            </ItemTitle>
+                            {item.error && !item.unknown && <ItemDescription>保存未完成</ItemDescription>}
+                          </ItemContent>
+                        </ItemButton>
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            )}
+          </div>
+          <nav aria-label="资源库辅助操作" className="grid min-w-0 shrink-0 grid-cols-1 gap-1">
+            {kind === "mcp" && (
+              <ItemButton
+                size="compact"
+                aria-current={view === "import" ? "page" : undefined}
+                onClick={() => show("import")}
+              >
+                <ItemContent>
+                  <ItemTitle>批量导入 MCP</ItemTitle>
+                  {(imports.unknown ||
+                    imports.error ||
+                    imports.readError ||
+                    imports.preview ||
+                    imports.busy ||
+                    imports.notice) && (
+                    <ItemDescription>
+                      {imports.unknown
+                        ? "需核对原确认"
+                        : imports.error || imports.readError
+                          ? "读取或操作未完成"
+                          : imports.busy
+                            ? "正在处理"
+                            : imports.preview
+                              ? "待确认预览"
+                              : "已有导入结果"}
+                    </ItemDescription>
+                  )}
+                </ItemContent>
+              </ItemButton>
+            )}
+            {state.discovery && (
+              <ItemButton
+                size="compact"
+                aria-current={view === "discovery" ? "page" : undefined}
+                onClick={() => show("discovery")}
+              >
+                <ItemContent>
+                  <ItemTitle title="原生资源发现与首次登记">原生资源发现与首次登记</ItemTitle>
+                </ItemContent>
+              </ItemButton>
+            )}
+            {documents && (
+              <ItemButton
+                size="compact"
+                aria-current={view === "prompts" ? "page" : undefined}
+                onClick={() => show("prompts")}
+              >
+                <ItemContent>
+                  <ItemTitle title="管理 Agent 启动提示词">管理 Agent 启动提示词</ItemTitle>
+                </ItemContent>
+              </ItemButton>
+            )}
+          </nav>
         </ManagementNavigation>
-        <ManagementContent className="resource-detail">
+        <ManagementContent ref={content}>
+          {view !== "resource" && (
+            <BackButton
+              label={draft ? "返回资源详情" : "返回资源列表"}
+              onBack={() => {
+                returning.current = true;
+                setView("resource");
+              }}
+            />
+          )}
           {!ready && (
             <ConnectionNotice role="status">
               {deviceLabel ? "此设备当前不可写，仅查看已读取的内容。" : "本机服务尚未就绪，当前仅查看已读取的内容。"}
             </ConnectionNotice>
           )}
           {state.error && <FormError>{state.error}</FormError>}
-          {state.discovery && (
-            <details className="resource-discovery">
-              <summary>原生资源发现与首次登记</summary>
+          {view === "discovery" && state.discovery && (
+            <section className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere">
+              <PanelHeader>
+                <Subheading>原生资源发现结果</Subheading>
+              </PanelHeader>
               <p>
                 Skill 持续发现并引用执行用户 ~/.agents/skills 原目录。MCP
                 仅首次复制支持的配置，后续由本应用管理；不会启动 MCP，也不会自动为 Agent 启用资源。
@@ -236,9 +380,9 @@ export function ResourcesPage({
                   </li>
                 ))}
               </ul>
-            </details>
+            </section>
           )}
-          <div hidden={kind !== "mcp"}>
+          <div hidden={kind !== "mcp" || view !== "import"}>
             <McpImportSection
               client={client.imports}
               ready={ready}
@@ -249,134 +393,154 @@ export function ResourcesPage({
           </div>
           {documents && (
             <AgentPromptLibrary
+              active={view === "prompts"}
               client={documents}
               agents={agents ?? noAgents}
               ready={ready}
               headingLevel={headingLevel === 1 ? 2 : 3}
             />
           )}
-          {draft ? (
-            <>
-              <ResourceEditor
-                key={draft.id}
-                client={client}
-                draft={draft}
-                summary={summary}
-                agents={agents ?? noAgents}
-                ready={ready}
-                headingLevel={headingLevel === 1 ? 2 : 3}
-              />
-              {draft.kind === "mcp" && summary?.kind === "mcp" && (
-                <McpDetails
-                  key={summary.id + ":" + summary.revision}
+          <div hidden={view !== "resource"}>
+            {draft ? (
+              <>
+                <ResourceEditor
+                  key={draft.id}
                   client={client}
+                  draft={draft}
                   summary={summary}
-                  ready={ready && !draft.busy && !draft.unknown}
+                  skillDescription={draft.kind === "skill" ? state.sources.get(draft.id)?.description : undefined}
+                  agents={agents ?? noAgents}
+                  ready={ready}
                   headingLevel={headingLevel === 1 ? 2 : 3}
                 />
-              )}
-              {draft.kind === "skill" && draft.revision && (
-                <section className="resource-source">
-                  <PanelHeader
-                    actions={
-                      <Button
-                        type="button"
-                        variant="outline"
-
-                        disabled={!ready || state.loadingSources.has(draft.id)}
-                        onClick={() => void client.loadSource(draft.id)}
-                      >
-                        读取最新来源
-                      </Button>
-                    }
-                  >
-                    <Subheading>已登记来源的当前正文</Subheading>
-                    <p className="muted">只读浏览；编辑请在原目录完成，下一轮会重新读取。</p>
-                  </PanelHeader>
-                  {summary?.kind === "skill" && (
-                    <SkillFolderAction
-                      key={summary.id}
-                      path={summary.sourceRoot}
-                      open={openSkillFolder && ready ? () => openSkillFolder(summary.id) : undefined}
+                {draft.kind === "mcp" && summary?.kind === "mcp" && (
+                  <McpDetails
+                    key={summary.id + ":" + summary.revision}
+                    client={client}
+                    summary={summary}
+                    ready={ready && !draft.busy && !draft.unknown}
+                    headingLevel={headingLevel === 1 ? 2 : 3}
+                  />
+                )}
+                {draft.kind === "skill" && draft.revision && (
+                  <section className="grid min-w-0 grid-cols-1 gap-3 py-3 wrap-anywhere">
+                    <PanelHeader>
+                      <Subheading>已登记来源的当前正文</Subheading>
+                      <FieldDescription>只读浏览；编辑请在原目录完成，下一轮会重新读取。</FieldDescription>
+                    </PanelHeader>
+                    <SkillSourceActions
+                      key={draft.id}
+                      path={summary?.kind === "skill" ? summary.sourceRoot : undefined}
+                      open={
+                        summary?.kind === "skill" && openSkillFolder && ready
+                          ? () => openSkillFolder(summary.id)
+                          : undefined
+                      }
+                      readDisabled={!ready || state.loadingSources.has(draft.id)}
+                      onRead={() => void client.loadSource(draft.id)}
                     />
-                  )}
-                  {state.loadingSources.has(draft.id) ? (
-                    <p role="status">正在读取来源…</p>
-                  ) : state.sourceErrors.get(draft.id) ? (
-                    <FormError>{state.sourceErrors.get(draft.id)}</FormError>
-                  ) : state.sources.get(draft.id) ? (
-                    (() => {
-                      const source = state.sources.get(draft.id)!;
-                      return (
-                        <>
-                          <div className="resource-source-meta">
-                            <Badge variant="outline">{source.nativeName}</Badge>
-                            <span>
-                              {source.files.length} 个文件 · {Math.ceil(source.bytes / 1024)} KiB
-                            </span>
-                          </div>
-                          <p>{source.description}</p>
-                          <p className="source-path">{source.sourceRoot}</p>
-                          {source.canonicalRoot !== source.sourceRoot && (
-                            <p className="muted source-path">当前指向：{source.canonicalRoot}</p>
-                          )}
-                          <div className={`knowledge-preview resource-preview ${colorClasses.inlineCode}`}>
-                            <MarkdownContent text={source.markdown} headingOffset={headingLevel + 1} links={false} />
-                          </div>
-                          <details>
-                            <summary>支撑文件（{source.files.length}）</summary>
-                            <ul className="resource-files">
-                              {source.files.map((file) => (
-                                <li key={file.path}>
-                                  <code>{file.path}</code>
-                                  {file.executable && <span>可执行</span>}
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        </>
-                      );
-                    })()
-                  ) : (
-                    <p className="muted">读取来源后显示正文。</p>
-                  )}
-                </section>
-              )}
-            </>
-          ) : (
-            <EmptyState title={<Subheading>登记可复用的能力</Subheading>}>
-              Skill 引用执行设备的原目录；MCP 登记运行配置。登记后，到 Agent 配置中选择启用。
-              <br />
-              资源不会自动加入所有 Agent，也不会创建项目或会话级覆盖。
-            </EmptyState>
-          )}
+                    {state.loadingSources.has(draft.id) ? (
+                      <p role="status">正在读取来源…</p>
+                    ) : state.sourceErrors.get(draft.id) ? (
+                      <FormError>{state.sourceErrors.get(draft.id)}</FormError>
+                    ) : state.sources.get(draft.id) ? (
+                      (() => {
+                        const source = state.sources.get(draft.id)!;
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="outline">{source.nativeName}</Badge>
+                              <span>
+                                {source.files.length} 个文件 · {Math.ceil(source.bytes / 1024)} KiB
+                              </span>
+                            </div>
+                            {summary?.kind !== "skill" || source.sourceRoot !== summary.sourceRoot ? (
+                              <FieldDescription>已读取来源：{source.sourceRoot}</FieldDescription>
+                            ) : null}
+                            {source.canonicalRoot !== source.sourceRoot && (
+                              <FieldDescription>当前指向：{source.canonicalRoot}</FieldDescription>
+                            )}
+                            <div className={`knowledge-preview ${colorClasses.inlineCode}`}>
+                              <MarkdownContent text={source.markdown} headingOffset={headingLevel + 1} links={false} />
+                            </div>
+                            <ConfirmationDisclosure>
+                              <ConfirmationSummary>支撑文件（{source.files.length}）</ConfirmationSummary>
+                              <ul className="grid min-w-0 grid-cols-1 gap-2">
+                                {source.files.map((file) => (
+                                  <li key={file.path}>
+                                    <code>{file.path}</code>
+                                    {file.executable && <span>可执行</span>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </ConfirmationDisclosure>
+                          </>
+                        );
+                      })()
+                    ) : (
+                      <FieldDescription>读取来源后显示正文。</FieldDescription>
+                    )}
+                  </section>
+                )}
+              </>
+            ) : (
+              <EmptyState title={<Subheading>{kind === "skill" ? "Skill 资源" : "MCP 资源"}</Subheading>}>
+                {registered.length
+                  ? matching.length
+                    ? "选择左侧登记查看详情，或登记新资源。"
+                    : "调整搜索条件或清空搜索，查看已有登记。"
+                  : state.catalogRead[kind] === "ready"
+                    ? kind === "skill"
+                      ? "登记 Skill 原目录，然后在 Agent 设置中选择启用。"
+                      : "登记或批量导入 MCP，然后在 Agent 设置中选择启用。"
+                    : "读取登记列表后可选择资源。"}
+              </EmptyState>
+            )}
+          </div>
         </ManagementContent>
       </ManagementLayout>
     </section>
   );
 }
 
-function SkillFolderAction({ path, open }: { path: string; open?: () => Promise<void> }) {
+function SkillSourceActions({
+  path,
+  open,
+  onRead,
+  readDisabled,
+}: {
+  path?: string;
+  open?: () => Promise<void>;
+  onRead(): void;
+  readDisabled: boolean;
+}) {
   const [feedback, setFeedback] = useState("");
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={readDisabled} onClick={onRead}>
+          读取最新来源
+        </Button>
+        {path && (
+          <Button
+            type="button"
+            variant="outline"
 
-        onClick={async () => {
-          try {
-            if (open) await open();
-            else await copyMessage(path);
-            setFeedback(open ? "已打开文件夹。" : "已复制设备路径。");
-          } catch {
-            setFeedback(open ? "无法打开来源目录。" : "无法复制，请手动选择目录路径。");
-          }
-        }}
-      >
-        {open ? "打开文件夹" : "复制设备路径"}
-      </Button>
-      {feedback && <p role="status">{feedback}</p>}
+            onClick={async () => {
+              try {
+                if (open) await open();
+                else await copyMessage(path);
+                setFeedback(open ? "已打开文件夹。" : "已复制设备路径。");
+              } catch {
+                setFeedback(open ? "无法打开来源目录。" : "无法复制，请手动选择目录路径。");
+              }
+            }}
+          >
+            {open ? "打开文件夹" : "复制设备路径"}
+          </Button>
+        )}
+      </div>
+      {feedback && <FieldDescription role="status">{feedback}</FieldDescription>}
     </>
   );
 }

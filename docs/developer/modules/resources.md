@@ -1,6 +1,6 @@
 # Skills 与 MCP 资源库
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-23
 >
 > 对应代码：`apps/web/src/workbench/features/resources-page.tsx`, `apps/web/src/workbench/features/resources/editor.tsx`, `apps/web/src/workbench/features/resources/client.ts`, `apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`
 >
@@ -8,7 +8,9 @@
 
 ## 职责与行为
 
-资源导航聚合类型切换、登记入口和登记列表，正文显示所选资源及操作。导航与详情使用共享管理布局，空列表仍可登记资源。列表只筛选已读取的资源。已登记资源默认打开只读详情，编辑草稿、冲突及回执未知的核对路径优先。MCP 摘要沿用现有脱敏字段。
+主服务和 Worker 共用[资源库](../../../apps/web/src/workbench/features/resources-page.tsx)。导航按 Skills 和 MCP 分开保存筛选文字，搜索只匹配已读取的名称和简介。登记入口在分类标题旁，未完成的新登记草稿独立列出。宽窗结果区单独滚动，空间不足时导航自身也可滚动，窄面板把导航放在正文上方。Worker 在[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)内打开[远端资源库](../../../apps/web/src/workbench/features/resources/remote-page.tsx)，保留该设备的来源选择与返回路径。
+
+资源默认打开只读详情，编辑草稿、冲突及回执未知的核对路径优先。Skill 详情可读取最新来源。连接本机主服务的 Electron 可打开已登记文件夹，其余入口可复制设备路径。目录、已读取来源和实际指向不同时分别显示。MCP 摘要沿用现有脱敏字段。
 
 [资源编辑表单](../../../apps/web/src/workbench/features/resources/editor.tsx)保留供读屏使用的「资源配置」分组名称。该隐藏标题以所属字段组为定位参照，避免远端工作区中已滚出视口的标题撑高整个文档。核对低高度窗口时，分开检查窗口文档和工作区内部的滚动。
 
@@ -16,11 +18,11 @@
 
 设备级资源库登记 Skill 原目录和 MCP 配置；每个 Agent 显式选择启用项。Skill 原目录的修改在下一次新执行准备资源时生效。安全重试沿用原有快照，避免同一次执行混用两版工具。
 
-资源库按 Skills 和 MCP 分类显示列表和登记入口，切换类型不改变 Agent 的启用项。MCP 导入操作只在 MCP 分类中显示。
+资源发现结果、[批量导入 MCP](../../../apps/web/src/workbench/features/resources/mcp-import.tsx)和[管理 Agent 启动提示词](../../../apps/web/src/workbench/features/resources/agent-prompts.tsx)从导航进入，正文只显示当前任务。返回时优先聚焦原条目，无可见选中项时回到搜索框。切换任务保留登记草稿和导入预览，提示词与 Agent 详情共用同一份文档草稿。切换分类不会改变任何 Agent 的启用项。
 
 ## 边界与故障处理
 
-MCP 的导入预览、确认、连接测试和为 Agent 启用是独立操作。名称冲突要求处理现有资源。调用方使用登记身份，不把私有 MCP 定义当作列表展示数据。
+MCP 分类才提供批量导入。预览、确认创建副本、连接测试和为 Agent 启用是独立操作。同名项目在预览中标为跳过，修改请编辑现有登记。确认回执未知时，[导入客户端](../../../apps/web/src/workbench/features/resources/mcp-import-client.ts)锁定新提交，切到 Skills 仍提示回到 MCP 核对。只读核对不会重发原确认。登记和删除同样需要按原操作核对。调用方使用登记身份，私有定义不进入列表。
 
 ## 接口与验证
 

@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import type { McpResourceDetails, McpResourceSummary, McpResourceTestResult } from "@cwb/runtime-core";
+import { PanelHeader } from "../../components/ui/panel";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
+import { Confirmation } from "../../components/ui/confirmation";
 import { Button } from "../../components/ui/button";
 import { errorMessage } from "../../client";
 import { knownResourceRejection, type ResourceClient } from "./client";
@@ -52,9 +56,11 @@ export function McpDetails({
   }, [client, id, revision, ready, reload]);
 
   return (
-    <section className="management-section mcp-resource-details">
-      <Heading>MCP 登记详情</Heading>
-      <dl className="resource-readonly-fields">
+    <section className="grid min-w-0 grid-cols-1 gap-3 py-3 wrap-anywhere">
+      <PanelHeader>
+        <Heading>MCP 登记详情</Heading>
+      </PanelHeader>
+      <dl className="grid min-w-0 grid-cols-1 gap-2 wrap-anywhere @min-field-horizontal:grid-cols-[var(--field-columns)]">
         <dt>连接方式</dt>
         <dd>{summary.transport === "stdio" ? "执行设备进程（stdio）" : (summary.endpointOrigin ?? "HTTP")}</dd>
         {summary.transport === "stdio" && (
@@ -81,6 +87,7 @@ export function McpDetails({
         </dd>
       </dl>
       <Button
+        className="justify-self-start"
         type="button"
         variant="outline"
 
@@ -101,14 +108,16 @@ export function McpDetails({
       >
         {testing ? "正在测试…" : "测试连接并列出工具"}
       </Button>
-      {testError && <p role="alert">{testError}</p>}
+      {testError && <FormError>{testError}</FormError>}
       {(testUnknown || readFailed) && (
-        <div>
-          <p role="status">{testUnknown ? "测试结果未确认，请读取上次结果。" : "暂时无法读取登记详情。"}</p>
+        <Confirmation>
+          <FieldDescription role="status">
+            {testUnknown ? "测试结果未确认，请读取上次结果。" : "暂时无法读取登记详情。"}
+          </FieldDescription>
           <Button
             type="button"
-            variant="ghost"
-
+            variant="outline"
+            className="self-start"
             disabled={!ready || testing}
             onClick={() => {
               setReload((value) => value + 1);
@@ -116,10 +125,10 @@ export function McpDetails({
           >
             读取最新测试结果
           </Button>
-        </div>
+        </Confirmation>
       )}
       {lastTest && (
-        <div role="status">
+        <Confirmation role="status">
           <p>
             上次测试 <time dateTime={lastTest.testedAt}>{new Date(lastTest.testedAt).toLocaleString()}</time>
             {lastTest.revision !== revision && " · 适用于先前登记版本"}
@@ -140,7 +149,7 @@ export function McpDetails({
               )}
             </>
           )}
-        </div>
+        </Confirmation>
       )}
     </section>
   );

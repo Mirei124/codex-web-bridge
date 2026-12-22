@@ -1,4 +1,11 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { Field, FieldContent } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { PanelHeader } from "../../components/ui/panel";
+import { FormError } from "../../components/ui/status";
+import { Confirmation, ConfirmationDisclosure, ConfirmationSummary } from "../../components/ui/confirmation";
+import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
+import { ItemButton, ItemTitle } from "../../components/ui/item";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -39,14 +46,17 @@ export function McpImportSection({
   for (const record of state.archives) history.set(record.previewId, record);
   for (const record of originals) history.set(record.previewId, record);
   return (
-    <details className="resource-import">
-      <summary>批量导入 MCP</summary>
+    <section className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere">
+      <PanelHeader>
+        <Heading id={`${prefix}-title`}>MCP 来源预览</Heading>
+      </PanelHeader>
       <p>粘贴 JSON 或选择当前执行设备的原生文件。预览后确认登记，同名项目跳过。登记时不会连接 MCP。</p>
-      <p className="muted">
+      <FieldDescription>
         Codex 通常为 ~/.codex/config.toml；Claude 用户配置通常为 ~/.claude.json，项目配置为 .mcp.json。不会执行
         headersHelper 或其他命令。
-      </p>
+      </FieldDescription>
       <form
+        className="grid min-w-0 grid-cols-1 gap-3"
         aria-labelledby={`${prefix}-title`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -55,28 +65,29 @@ export function McpImportSection({
           });
         }}
       >
-        <Heading id={`${prefix}-title`}>MCP 来源预览</Heading>
-        <fieldset disabled={!ready || !!state.busy || locked}>
+        <fieldset className="relative grid min-w-0 gap-2" disabled={!ready || !!state.busy || locked}>
           <legend>导入来源</legend>
-          <div role="radiogroup" aria-label="导入来源" className="flex flex-wrap gap-3">
+          <RadioGroup
+            aria-label="导入来源"
+            className="flex flex-wrap gap-2"
+            disabled={!ready || !!state.busy || locked}
+            value={state.source}
+            onValueChange={(source) => {
+              setJson("");
+              client.selectSource(source as keyof typeof sourceNames);
+            }}
+          >
             {(["codex", "claude", "json"] as const).map((source) => (
-              <label key={source} className="inline-flex items-center gap-2">
-                <input
-                  type="radio"
-                  name={`${prefix}-source`}
-                  checked={state.source === source}
-                  onChange={() => {
-                    setJson("");
-                    client.selectSource(source);
-                  }}
-                />
-                {sourceNames[source]}
-              </label>
+              <RadioGroupItem asChild key={source} value={source}>
+                <ItemButton size="compact" className="w-auto" data-selected={state.source === source}>
+                  <ItemTitle>{sourceNames[source]}</ItemTitle>
+                </ItemButton>
+              </RadioGroupItem>
             ))}
-          </div>
+          </RadioGroup>
         </fieldset>
         {state.source === "json" ? (
-          <>
+          <Field>
             <Label htmlFor={`${prefix}-json-text`}>MCP JSON</Label>
             <Textarea
               id={`${prefix}-json-text`}
@@ -91,29 +102,31 @@ export function McpImportSection({
               disabled={!ready || locked || !!state.busy}
               placeholder={'{"mcpServers":{"示例":{"command":"my-mcp"}}}'}
             />
-          </>
+          </Field>
         ) : (
-          <>
+          <Field>
             <Label htmlFor={`${prefix}-path`}>已授权的 MCP 来源文件</Label>
-            <Input
-              id={`${prefix}-path`}
-              name="sourceFile"
-              readOnly
-              value={state.path}
-              placeholder="通过专用文件选择器授权来源"
-            />
-            <Button
-              type="button"
-              variant="outline"
+            <FieldContent>
+              <Input
+                id={`${prefix}-path`}
+                name="sourceFile"
+                readOnly
+                value={state.path}
+                placeholder="通过专用文件选择器授权来源"
+              />
+              <Button
+                type="button"
+                variant="outline"
 
-              disabled={!ready || locked || (!!state.busy && state.busy !== "choose")}
-              onClick={() => void client.choose()}
-            >
-              {state.busy === "choose" ? "正在选择…" : "选择 MCP 来源文件"}
-            </Button>
-          </>
+                disabled={!ready || locked || (!!state.busy && state.busy !== "choose")}
+                onClick={() => void client.choose()}
+              >
+                {state.busy === "choose" ? "正在选择…" : "选择 MCP 来源文件"}
+              </Button>
+            </FieldContent>
+          </Field>
         )}
-        <div className="device-actions">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
             disabled={!ready || locked || !!state.busy || !(state.source === "json" ? json.trim() : state.path)}
@@ -122,15 +135,13 @@ export function McpImportSection({
           </Button>
         </div>
       </form>
-      {state.error && (
-        <p role="alert" className="form-error">
-          {state.error}
-        </p>
-      )}
+      {state.error && <FormError>{state.error}</FormError>}
       {state.notice && <p role="status">{state.notice}</p>}
       {state.unknown ? (
-        <section>
-          <Heading>原确认待核对</Heading>
+        <Confirmation>
+          <PanelHeader>
+            <Heading>原确认待核对</Heading>
+          </PanelHeader>
           <p>
             {sourceNames[state.unknown.source]} 原预览：{state.unknown.previewId}
           </p>
@@ -157,12 +168,14 @@ export function McpImportSection({
           >
             结束此编辑（不撤销原确认）
           </Button>
-        </section>
+        </Confirmation>
       ) : (
         state.preview && (
-          <section>
-            <Heading>{sourceNames[state.preview.source]} MCP 预览</Heading>
-            <ul>
+          <Confirmation>
+            <PanelHeader>
+              <Heading>{sourceNames[state.preview.source]} MCP 预览</Heading>
+            </PanelHeader>
+            <ul className="grid min-w-0 grid-cols-1 gap-1">
               {state.preview.items.map((item) => (
                 <li key={item.ordinal}>
                   #{item.ordinal}：
@@ -189,43 +202,43 @@ export function McpImportSection({
             >
               结束当前预览
             </Button>
-          </section>
+          </Confirmation>
         )
       )}
-      {state.readError && (
-        <p role="alert" className="form-error">
-          {state.readError}
-        </p>
-      )}
-      <details>
-        <summary>原 MCP 导入确认记录（{history.size}）</summary>
-        <p className="muted">只枚举已开始或完成的确认。未查到成功回执不代表原请求未执行，核对不会重新发送确认。</p>
-        <Button
-          type="button"
-          variant="outline"
+      {state.readError && <FormError>{state.readError}</FormError>}
+      <ConfirmationDisclosure>
+        <ConfirmationSummary>原 MCP 导入确认记录（{history.size}）</ConfirmationSummary>
+        <Confirmation>
+          <FieldDescription>
+            只枚举已开始或完成的确认。未查到成功回执不代表原请求未执行，核对不会重新发送确认。
+          </FieldDescription>
+          <Button
+            type="button"
+            variant="outline"
 
-          disabled={!ready || state.loadingRecords}
-          onClick={() => void client.refreshRecords()}
-        >
-          读取确认记录
-        </Button>
-        <ul>
-          {[...history.values()].map((item) => (
-            <li key={item.previewId}>
-              <Button
-                type="button"
-                variant="ghost"
+            disabled={!ready || state.loadingRecords}
+            onClick={() => void client.refreshRecords()}
+          >
+            读取确认记录
+          </Button>
+          <ul className="grid min-w-0 grid-cols-1 gap-1">
+            {[...history.values()].map((item) => (
+              <li key={item.previewId}>
+                <Button
+                  type="button"
+                  variant="ghost"
 
-                disabled={!ready || !!state.busy || locked}
-                onClick={() => client.inspect(item)}
-              >
-                只读核对 {sourceNames[item.source]} {item.previewId.slice(0, 8)}
-              </Button>
-              {item.instanceId && <small> 原实例 {item.instanceId}</small>}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </details>
+                  disabled={!ready || !!state.busy || locked}
+                  onClick={() => client.inspect(item)}
+                >
+                  只读核对 {sourceNames[item.source]} {item.previewId.slice(0, 8)}
+                </Button>
+                {item.instanceId && <small> 原实例 {item.instanceId}</small>}
+              </li>
+            ))}
+          </ul>
+        </Confirmation>
+      </ConfirmationDisclosure>
+    </section>
   );
 }

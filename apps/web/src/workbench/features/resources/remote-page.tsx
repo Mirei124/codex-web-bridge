@@ -111,6 +111,7 @@ export function RemoteResources({
         <section className="remote-library-panel" aria-label={`${deviceLabel}的资源库`}>
           <BackButton label="返回远端会话" onBack={onClose} />
           <ResourcesPage
+            flow
             agents={workspace.snapshot.agents}
             documents={documents}
             client={adapter.resources}

@@ -8,7 +8,7 @@ import { makeBridge } from "../test-bridge";
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 afterEach(cleanup);
 describe("real resource management forms", () => {
-  it("shows collapsed execution-device discovery outcomes without changing an unsaved resource draft", async () => {
+  it("opens execution-device discovery outcomes without changing an unsaved resource draft", async () => {
     const { bridge } = makeBridge();
     bridge.nativeResourceDiscovery.mockResolvedValue({
       initialized: true,
@@ -20,16 +20,22 @@ describe("real resource management forms", () => {
     });
     const client = new ResourceClient(bridge);
     render(<ResourcesPage client={client} ready />);
-    await screen.findByText(/来源不存在/);
-    const details = screen.getByText("原生资源发现与首次登记").closest("details")!;
-    expect(details.open).toBe(false);
+    const discovery = await screen.findByRole("button", { name: "原生资源发现与首次登记" });
+    expect(screen.queryByText(/来源不存在/)).not.toBeInTheDocument();
+    fireEvent.click(discovery);
+    expect(await screen.findByText(/来源不存在/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "返回资源列表" }));
     fireEvent.click(screen.getByRole("button", { name: "MCP" }));
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "Keep draft" } });
     fireEvent.click(screen.getByRole("button", { name: "重新读取资源库" }));
     await waitFor(() => expect(client.getState().loading).toBe(false));
     expect(screen.getByLabelText("名称")).toHaveValue("Keep draft");
-    expect(screen.getByText(/包含尚不支持的设置/)).toBeTruthy();
+    fireEvent.click(discovery);
+    expect(screen.getByText(/包含尚不支持的设置/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "返回资源详情" }));
+    expect(screen.getByLabelText("名称")).toHaveValue("Keep draft");
+    expect(screen.getByRole("button", { name: "Keep draft" })).toHaveFocus();
   });
   it("discards only the selected unregistered draft without a server deletion and cannot bypass an unknown result", async () => {
     const { bridge } = makeBridge(),
@@ -231,4 +237,63 @@ it("distinguishes a pending and failed catalog read from a successful empty cata
   bridge.skillResources.mockResolvedValue([]);
   fireEvent.click(screen.getByRole("button", { name: "重新读取资源库" }));
   expect(await screen.findByText("尚无登记")).toBeVisible();
+});
+
+it("keeps resource actions in the catalog and presents auxiliary content independently of the selected draft", async () => {
+  const { bridge } = makeBridge();
+  bridge.nativeResourceDiscovery.mockResolvedValue({ initialized: true, sources: [], items: [] });
+  const client = new ResourceClient(bridge);
+  render(<ResourcesPage client={client} ready />);
+  const catalog = screen.getByLabelText("登记资源");
+  const discovery = await screen.findByRole("button", { name: "原生资源发现与首次登记" });
+  expect(catalog).toContainElement(discovery);
+  expect(screen.getByRole("region", { name: "登记资源结果" })).toContainElement(await screen.findByText("尚无登记"));
+  fireEvent.click(screen.getByRole("button", { name: "登记 Skill" }));
+  fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留登记草稿" } });
+  fireEvent.click(discovery);
+  expect(screen.queryByRole("form", { name: "登记 Skill" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "原生资源发现结果" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保留登记草稿" }));
+  expect(screen.getByLabelText("名称")).toHaveValue("保留登记草稿");
+  expect(bridge.createSkillResource).not.toHaveBeenCalled();
+});
+
+it("preserves explicit argument and write-only value replacement through shared checkboxes", async () => {
+  const { bridge } = makeBridge();
+  const summary = {
+    id,
+    revision: 1,
+    name: "stdio fixture",
+    kind: "mcp" as const,
+    transport: "stdio" as const,
+    environmentKeys: ["SECRET"],
+    headerNames: [],
+  };
+  bridge.mcpResources.mockResolvedValue([summary]);
+  bridge.updateMcpResource.mockResolvedValue({ ...summary, revision: 2 });
+  const client = new ResourceClient(bridge);
+  render(<ResourcesPage client={client} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.click(await screen.findByRole("button", { name: /stdio fixture/ }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑登记" }));
+  const value = screen.getByLabelText("环境变量值 1");
+  expect(value).toBeDisabled();
+  expect(value).toHaveValue("");
+  fireEvent.click(screen.getByText("替换值"));
+  expect(value).toBeEnabled();
+  expect(value).toHaveAttribute("type", "password");
+  fireEvent.change(value, { target: { value: "fixture-only" } });
+  fireEvent.click(screen.getByText("替换全部已保存参数"));
+  fireEvent.click(screen.getByRole("button", { name: "添加参数" }));
+  fireEvent.change(screen.getByLabelText("参数 1"), { target: { value: "one" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存登记" }));
+  await waitFor(() =>
+    expect(bridge.updateMcpResource).toHaveBeenCalledExactlyOnceWith({
+      id,
+      expectedRevision: 1,
+      name: "stdio fixture",
+      args: ["one"],
+      env: { SECRET: "fixture-only" },
+    }),
+  );
 });

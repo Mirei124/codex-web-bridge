@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ComponentPropsWithoutRef } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cn } from "../../lib/utils";
 import { Tabs } from "./tabs";
@@ -77,7 +77,7 @@ export function ManagementBody({ className, ...props }: ComponentPropsWithoutRef
   return <div className={cn(managementBodyClassName, className)} {...props} />;
 }
 
-export function ManagementContent({ className, children, ...props }: ComponentPropsWithoutRef<"div">) {
+export function ManagementContent({ className, children, ...props }: ComponentPropsWithRef<"div">) {
   return (
     <div className={cn("management-main min-h-0 min-w-0 overflow-auto", className)} {...props}>
       <ManagementBody>{children}</ManagementBody>
