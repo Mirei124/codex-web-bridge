@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import type { WorkerInstallSettings } from "./install-page";
 import { BootstrapProbe } from "./bootstrap-probe";
 import { randomId } from "../../random-id";
@@ -212,7 +213,7 @@ export function HostForm({
         <legend>连接与服务路径</legend>
         <div className="field">
           <Label htmlFor="host-launch-mode">服务启动方式</Label>
-          <select
+          <NativeSelect
             id="host-launch-mode"
             name="launchMode"
             value={draft.mode}
@@ -220,7 +221,7 @@ export function HostForm({
           >
             <option value="node-script">Node 与服务脚本</option>
             <option value="single-executable">单文件可执行程序</option>
-          </select>
+          </NativeSelect>
           <p className="field-hint">选择已部署在远端的程序；登记不会安装或下载。路径作为原样参数使用。</p>
         </div>
         {[...fields, ...launchFields].map(([key, label, placeholder]) => (
@@ -260,7 +261,7 @@ export function HostForm({
         </div>
         <div className="field">
           <Label htmlFor="host-auth">SSH 认证方式</Label>
-          <select
+          <NativeSelect
             id="host-auth"
             value={draft.authentication}
             onChange={(event) =>
@@ -273,7 +274,7 @@ export function HostForm({
             <option value="password">每次连接输入密码</option>
             <option value="ssh-agent">SSH Agent</option>
             <option value="identity-file">私钥文件</option>
-          </select>
+          </NativeSelect>
         </div>
         {draft.authentication === "identity-file" && (
           <div className="field">

@@ -1,3 +1,7 @@
+import { Checkbox } from "../../components/ui/checkbox";
+import { FieldDescription } from "../../components/ui/field-description";
+import { NativeSelect } from "../../components/ui/native-select";
+import { Field, FieldContent } from "../../components/ui/field";
 import { MessageText } from "../../components/ui/message";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../../components/ui/management";
 import { PanelHeader } from "../../components/ui/panel";
@@ -71,11 +75,12 @@ export function PreferencesPage({
             void client.save();
           }}
         >
-          <div className="field management-field">
+          <Field>
             <Label htmlFor={`${prefix}-agent`}>默认 Agent</Label>
-            <select
+            <NativeSelect
               id={`${prefix}-agent`}
               name="defaultAgent"
+              aria-describedby={`${prefix}-agent-hint`}
               value={draft.defaultAgentId ?? ""}
               disabled={locked}
               onChange={(event) => client.change({ defaultAgentId: event.target.value || null })}
@@ -99,22 +104,26 @@ export function PreferencesPage({
                       : "（引擎不可用）"}
                   </option>
                 ))}
-            </select>
-            <p className="muted">Agent 的引擎创建后固定。使用前仍需在 Agent 页面绑定已导入或手动创建的引擎配置。</p>
-          </div>
-          <div className="field management-field">
+            </NativeSelect>
+            <FieldDescription id={`${prefix}-agent-hint`}>
+              Agent 的引擎创建后固定。使用前仍需在 Agent 页面绑定已导入或手动创建的引擎配置。
+            </FieldDescription>
+          </Field>
+          <Field>
             <Label htmlFor={`${prefix}-cwd`}>默认工作目录</Label>
-            <Input id={`${prefix}-cwd`} name="defaultCwd" readOnly value={draft.defaultCwd} />
-            <Button
-              type="button"
-              variant="outline"
+            <FieldContent>
+              <Input id={`${prefix}-cwd`} name="defaultCwd" readOnly value={draft.defaultCwd} />
+              <Button
+                type="button"
+                variant="outline"
 
-              disabled={locked || state.busy}
-              onClick={() => void client.chooseDirectory()}
-            >
-              选择默认工作目录
-            </Button>
-          </div>
+                disabled={locked || state.busy}
+                onClick={() => void client.chooseDirectory()}
+              >
+                选择默认工作目录
+              </Button>
+            </FieldContent>
+          </Field>
           {dirty && <p role="status">有未保存的修改</p>}
           <div className="form-actions">
             <Button type="submit" disabled={locked || state.busy}>
@@ -219,6 +228,7 @@ export function ConnectedPreferencesPage({
 }) {
   const { preferencesClient } = useWorkbenchClients();
   const appearance = useWorkbenchAppearance();
+  const settingsId = useId();
   const [native, setNative] = useState<DesktopClientSettings>();
   const [nativeError, setNativeError] = useState("");
   const [nativeBusy, setNativeBusy] = useState(false);
@@ -306,21 +316,22 @@ export function ConnectedPreferencesPage({
               {native && (
                 <div className="form-stack">
                   {native.openAtLogin !== undefined && (
-                    <label>
-                      <input
-                        type="checkbox"
+                    <div className="relative flex items-center gap-2">
+                      <Checkbox
+                        id={`${settingsId}-login`}
                         checked={native.openAtLogin}
                         disabled={nativeBusy}
-                        onChange={(event) =>
-                          void changeNative({ kind: "open-at-login", value: event.currentTarget.checked })
+                        onCheckedChange={(checked) =>
+                          void changeNative({ kind: "open-at-login", value: checked === true })
                         }
                       />
-                      登录时启动工作台
-                    </label>
+                      <Label htmlFor={`${settingsId}-login`}>登录时启动工作台</Label>
+                    </div>
                   )}
-                  <label className="field management-field">
-                    关闭主窗口时
-                    <select
+                  <Field>
+                    <Label htmlFor={`${settingsId}-close`}> 关闭主窗口时</Label>
+                    <NativeSelect
+                      id={`${settingsId}-close`}
                       disabled={nativeBusy}
                       value={native.closeBehavior}
                       onChange={(event) =>
@@ -332,8 +343,8 @@ export function ConnectedPreferencesPage({
                     >
                       <option value="minimize">最小化，保持任务运行</option>
                       <option value="quit">确认后退出工作台</option>
-                    </select>
-                  </label>
+                    </NativeSelect>
+                  </Field>
                 </div>
               )}
             </div>
@@ -343,17 +354,22 @@ export function ConnectedPreferencesPage({
               <PanelHeader>
                 <h1>外观</h1>
               </PanelHeader>
-              <label className="field management-field">
-                工作台主题
-                <select value={theme} onChange={(event) => setTheme(event.target.value as WorkbenchTheme)}>
+              <Field>
+                <Label htmlFor={`${settingsId}-theme`}> 工作台主题</Label>
+                <NativeSelect
+                  id={`${settingsId}-theme`}
+                  value={theme}
+                  onChange={(event) => setTheme(event.target.value as WorkbenchTheme)}
+                >
                   <option value="system">跟随系统</option>
                   <option value="light">浅色</option>
                   <option value="dark">深色</option>
-                </select>
-              </label>
-              <label className="field management-field">
-                界面缩放
-                <select
+                </NativeSelect>
+              </Field>
+              <Field>
+                <Label htmlFor={`${settingsId}-scale`}> 界面缩放</Label>
+                <NativeSelect
+                  id={`${settingsId}-scale`}
                   value={appearance.scale}
                   onChange={(event) => {
                     const scale = workbenchScales.find((size) => size === Number(event.currentTarget.value));
@@ -365,11 +381,12 @@ export function ConnectedPreferencesPage({
                       {size}%
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="field management-field">
-                聊天字号
-                <select
+                </NativeSelect>
+              </Field>
+              <Field>
+                <Label htmlFor={`${settingsId}-font`}> 聊天字号</Label>
+                <NativeSelect
+                  id={`${settingsId}-font`}
                   value={appearance.font}
                   onChange={(event) => {
                     const font = conversationFontSizes.find((size) => size === Number(event.currentTarget.value));
@@ -381,8 +398,8 @@ export function ConnectedPreferencesPage({
                       {size} px
                     </option>
                   ))}
-                </select>
-              </label>
+                </NativeSelect>
+              </Field>
               <MessageText asChild>
                 <p aria-label="聊天字号预览">这是一条示例会话消息。</p>
               </MessageText>

@@ -697,30 +697,6 @@ p {
   outline-offset: 2px;
 }
 
-.agent-document-editor select {
-  width: 100%;
-  min-height: 36px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--background);
-  color: var(--foreground);
-  font: inherit;
-}
-.agent-document-editor select:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.creation-pane select {
-  width: 100%;
-  min-height: 36px;
-  border: 1px solid var(--input);
-  border-radius: 6px;
-  padding: 7px 10px;
-  background: var(--background);
-  color: var(--foreground);
-}
-
 .resources-page {
   min-height: 0;
   height: 100%;
@@ -974,20 +950,6 @@ p {
 }
 .device-form .field {
   margin-bottom: 16px;
-}
-.devices-page select {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--background);
-  color: var(--foreground);
-  min-height: 36px;
-  padding: 7px 10px;
-  width: 100%;
-  font-size: 13px;
-}
-.devices-page select:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .device-actions {
   display: flex;

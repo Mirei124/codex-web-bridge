@@ -1,3 +1,4 @@
+import { NativeSelect } from "../components/ui/native-select";
 import { BackButton, type BackAction } from "../components/ui/back-button";
 import { DetailPane, DetailSplit } from "../components/detail-split";
 import { PanelHeader } from "../components/ui/panel";
@@ -80,7 +81,7 @@ function ScheduleFields({
     <>
       <div className="field">
         <Label htmlFor={id + "-mode"}>计划类型</Label>
-        <select
+        <NativeSelect
           id={id + "-mode"}
           value={mode}
           onChange={(event) => {
@@ -100,7 +101,7 @@ function ScheduleFields({
           <option value="weekly">每周</option>
           <option value="once">一次性提醒</option>
           <option value="advanced">高级 Cron</option>
-        </select>
+        </NativeSelect>
       </div>
       {value.mode === "once" ? (
         <div className="field">
@@ -123,7 +124,7 @@ function ScheduleFields({
           {mode === "weekly" && (
             <label className="field">
               星期
-              <select
+              <NativeSelect
                 value={day}
                 onChange={(event) =>
                   onChange({ expression: scheduleExpression(time || "09:00", event.currentTarget.value) })
@@ -134,7 +135,7 @@ function ScheduleFields({
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           <label className="field">

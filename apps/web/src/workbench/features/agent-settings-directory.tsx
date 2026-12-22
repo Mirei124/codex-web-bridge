@@ -1,3 +1,7 @@
+import { useId } from "react";
+import { Field } from "../components/ui/field";
+import { Label } from "../components/ui/label";
+import { NativeSelect } from "../components/ui/native-select";
 import type { Agent, RemoteHost } from "@cwb/runtime-core";
 import { ManagementContent } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
@@ -35,6 +39,7 @@ export function AgentSettingsDirectory({
   onBack?(): void;
   managementDisabled?: boolean;
 }) {
+  const deviceId = useId();
   return (
     <ManagementContent>
       <PanelHeader
@@ -54,17 +59,21 @@ export function AgentSettingsDirectory({
         <p className="muted">{deviceLabel}</p>
       </PanelHeader>
       {onDevice && (
-        <label className="field management-field">
-          <span>管理执行设备</span>
-          <select value={hostId ?? ""} onChange={(event) => onDevice(event.target.value || undefined)}>
+        <Field>
+          <Label htmlFor={deviceId}>管理执行设备</Label>
+          <NativeSelect
+            id={deviceId}
+            value={hostId ?? ""}
+            onChange={(event) => onDevice(event.target.value || undefined)}
+          >
             <option value="">主服务</option>
             {hosts.map((host) => (
               <option key={host.id} value={host.id}>
                 {agentSettingsDeviceLabel(host)}
               </option>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Field>
       )}
       {agents?.length ? (
         <ul className="agent-list management-section" aria-label="Agent 配置列表">

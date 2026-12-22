@@ -1,3 +1,6 @@
+import { Checkbox } from "../components/ui/checkbox";
+import { NativeSelect } from "../components/ui/native-select";
+import { Field } from "../components/ui/field";
 import { managementBodyClassName } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
 import { AgentAvatarPicker } from "./agent-profile";
@@ -99,7 +102,7 @@ export function CreateAgent({
           </div>
         )}
         <div hidden={more && tab !== "basic"}>
-          <div className="field management-field">
+          <Field>
             <Label htmlFor={`${prefix}-name`}>名称</Label>
             <Input
               id={`${prefix}-name`}
@@ -111,10 +114,10 @@ export function CreateAgent({
               disabled={locked}
               onChange={(event) => client.change({ name: event.target.value })}
             />
-          </div>
-          <div className="field management-field">
+          </Field>
+          <Field>
             <Label htmlFor={`${prefix}-engine`}>执行引擎</Label>
-            <select
+            <NativeSelect
               id={`${prefix}-engine`}
               name="engine"
               value={state.engine}
@@ -132,8 +135,8 @@ export function CreateAgent({
                   {engines.some((value) => value.id === engine && value.available) ? "" : "（未安装）"}
                 </option>
               ))}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
           <AgentAvatarPicker
             name={state.name}
             avatar={state.avatar}
@@ -143,10 +146,10 @@ export function CreateAgent({
               if (client.getState().agentId === state.agentId) client.change({ avatar: avatar ?? undefined });
             }}
           />
-          <div className="field management-field">
+          <Field>
             {profiles.length > 0 ? <Label htmlFor={`${prefix}-configuration`}>引擎配置</Label> : <span>引擎配置</span>}
             {profiles.length > 0 ? (
-              <select
+              <NativeSelect
                 id={`${prefix}-configuration`}
                 name="configuration"
                 value={state.configurationId ?? ""}
@@ -162,26 +165,27 @@ export function CreateAgent({
                     {profile.name} · {profile.model}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             ) : onConfigure ? (
               <Button type="button" variant="outline" disabled={locked} onClick={onConfigure}>
                 导入或新建引擎配置
               </Button>
             ) : null}
-          </div>
-          <div className="field management-field">
-            <label htmlFor={`${prefix}-default`}>
-              <input
+          </Field>
+          <Field>
+            <div className="relative flex items-center gap-2 col-span-full">
+              <Checkbox
                 id={`${prefix}-default`}
                 name="setDefault"
-                type="checkbox"
                 checked={firstAgent || !!state.setDefault}
                 disabled={locked || state.loading || firstAgent}
-                onChange={(event) => client.change({ setDefault: event.target.checked })}
-              />{" "}
-              {firstAgent ? "首个 Agent 自动设为默认" : "设为默认 Agent，后续新会话自动使用"}
-            </label>
-          </div>
+                onCheckedChange={(checked) => client.change({ setDefault: checked === true })}
+              />
+              <Label htmlFor={`${prefix}-default`}>
+                {firstAgent ? "首个 Agent 自动设为默认" : "设为默认 Agent，后续新会话自动使用"}
+              </Label>
+            </div>
+          </Field>
         </div>
         {more && tab === "documents" && (
           <>
@@ -221,20 +225,24 @@ export function CreateAgent({
               <p>此设备尚未注册 Skill 或 MCP。</p>
             ) : (
               resources.map((resource) => (
-                <label className="mb-2 flex items-center gap-2" key={resource.id}>
-                  <input
-                    type="checkbox"
+                <div className="mb-2 flex items-center gap-2 relative" key={resource.id}>
+                  <Checkbox
+                    id={`${prefix}-resource-${resource.id}`}
+                    disabled={locked}
                     checked={state.resourceIds.includes(resource.id)}
-                    onChange={(event) =>
+                    onCheckedChange={(checked) =>
                       client.change({
-                        resourceIds: event.target.checked
-                          ? [...state.resourceIds, resource.id]
-                          : state.resourceIds.filter((id) => id !== resource.id),
+                        resourceIds:
+                          checked === true
+                            ? [...state.resourceIds, resource.id]
+                            : state.resourceIds.filter((id) => id !== resource.id),
                       })
                     }
                   />
-                  {resource.name} · {resource.kind === "skill" ? "Skill" : "MCP"}
-                </label>
+                  <Label htmlFor={`${prefix}-resource-${resource.id}`}>
+                    {resource.name} · {resource.kind === "skill" ? "Skill" : "MCP"}
+                  </Label>
+                </div>
               ))
             )}
             {resources &&

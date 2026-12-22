@@ -177,3 +177,12 @@ window path corrects Radix's global document lookup for navigation keys using
 the owning tab list's document. The shared Select Trigger adds the approved
 content size for a leading avatar and a shrinking value label, leaving its
 normal size unchanged. No package or new runtime is added.
+
+## UI09C Shared management forms (2026-12-22)
+
+[Field](ui/field.tsx) follows the [shadcn/ui Field composition](https://ui.shadcn.com/docs/components/radix/field)
+under the shadcn/ui MIT license cited above. It uses the existing Radix Slot
+to preserve fieldsets and legends. The grid responds to the available panel
+width, with descriptions and errors under their associated controls. Forms
+reuse the existing Label, Input, Textarea, Native Select and Checkbox components.
+Field values, validation and submission remain with the calling forms.

@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { Agent } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -45,7 +46,7 @@ export function AgentPromptLibrary({
       ) : (
         <>
           <Label htmlFor={`${prefix}-agent`}>提示词所属 Agent</Label>
-          <select
+          <NativeSelect
             id={`${prefix}-agent`}
             name="promptAgent"
             value={agent?.id ?? ""}
@@ -56,7 +57,7 @@ export function AgentPromptLibrary({
                 {item.name ?? item.id} · {engineName(item.engine)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <Button
             type="button"
             variant="outline"

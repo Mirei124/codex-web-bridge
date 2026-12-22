@@ -1,3 +1,5 @@
+import { Label } from "../components/ui/label";
+import { Field, FieldError } from "../components/ui/field";
 import "./agent-profile.css";
 import { useEffect, useId, useRef, useState } from "react";
 import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate } from "@cwb/runtime-core";
@@ -91,74 +93,79 @@ export function AgentAvatarPicker({
   onChange: (avatar: string | null) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const uploadErrorId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const { animal, image } = avatarImage(avatar);
   const initial = avatarInitial(name);
+  const choose = (avatar: string | null) => {
+    setError(undefined);
+    onChange(avatar);
+  };
   return (
-    <fieldset disabled={disabled || busy} className="agent-profile-avatar management-field relative">
-      <legend className="sr-only">头像</legend>
-      <span aria-hidden>头像</span>
-      <div className="flex min-w-0 flex-col gap-2">
-        <AvatarPreview label="当前头像" image={image} fallback={initial} />
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="候选头像">
-          <IconButton
-            size="icon-sm"
-            label="选择头像 名称首字"
-            icon={<span>{initial}</span>}
-            variant={!image ? "secondary" : "outline"}
-            aria-pressed={!image}
-            onClick={() => onChange(null)}
-          />
-          {agentAvatarAnimals.map((candidate) => (
+    <Field asChild>
+      <fieldset disabled={disabled || busy} className="agent-profile-avatar relative">
+        <legend className="sr-only">头像</legend>
+        <span aria-hidden>头像</span>
+        <div className="flex min-w-0 flex-col gap-2">
+          <AvatarPreview label="当前头像" image={image} fallback={initial} />
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="候选头像">
             <IconButton
-              key={candidate}
               size="icon-sm"
-              label={"选择头像 " + candidate}
-              icon={<img src={animalImages[candidate]} alt="" className="size-6 object-contain" />}
-              variant={avatar === candidate ? "secondary" : "outline"}
-              aria-pressed={avatar === candidate}
-              onClick={() => onChange(candidate)}
+              label="选择头像 名称首字"
+              icon={<span>{initial}</span>}
+              variant={!image ? "secondary" : "outline"}
+              aria-pressed={!image}
+              onClick={() => choose(null)}
             />
-          ))}
-          <IconButton
-            size="icon-sm"
-            label="上传本地图片"
-            icon={<ImageUp aria-hidden />}
-            variant={image && !animal ? "secondary" : "outline"}
-            aria-pressed={!!image && !animal}
-            onClick={() => fileInput.current?.click()}
+            {agentAvatarAnimals.map((candidate) => (
+              <IconButton
+                key={candidate}
+                size="icon-sm"
+                label={"选择头像 " + candidate}
+                icon={<img src={animalImages[candidate]} alt="" className="size-6 object-contain" />}
+                variant={avatar === candidate ? "secondary" : "outline"}
+                aria-pressed={avatar === candidate}
+                onClick={() => choose(candidate)}
+              />
+            ))}
+            <IconButton
+              size="icon-sm"
+              label="上传本地图片"
+              aria-describedby={error ? uploadErrorId : undefined}
+              aria-invalid={!!error}
+              icon={<ImageUp aria-hidden />}
+              variant={image && !animal ? "secondary" : "outline"}
+              aria-pressed={!!image && !animal}
+              onClick={() => fileInput.current?.click()}
+            />
+          </div>
+          <Input
+            ref={fileInput}
+            type="file"
+            hidden
+            aria-label="选择头像图片"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              setBusy(true);
+              onBusy(true);
+              setError(undefined);
+              void resizeAvatar(file)
+                .then(choose)
+                .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
+                .finally(() => {
+                  setBusy(false);
+                  onBusy(false);
+                });
+            }}
           />
         </div>
-        <input
-          ref={fileInput}
-          type="file"
-          hidden
-          aria-label="选择头像图片"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            setBusy(true);
-            onBusy(true);
-            setError(undefined);
-            void resizeAvatar(file)
-              .then(onChange)
-              .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
-              .finally(() => {
-                setBusy(false);
-                onBusy(false);
-              });
-          }}
-        />
-      </div>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-    </fieldset>
+        {error && <FieldError id={uploadErrorId}>{error}</FieldError>}
+      </fieldset>
+    </Field>
   );
 }
 
@@ -243,8 +250,8 @@ export function AgentProfileForm({
           .finally(() => setBusy(false));
       }}
     >
-      <div className="field management-field">
-        <label htmlFor={id + "-name"}>Agent 名称</label>
+      <Field>
+        <Label htmlFor={id + "-name"}>Agent 名称</Label>
         <Input
           id={id + "-name"}
           value={draft.name}
@@ -253,7 +260,7 @@ export function AgentProfileForm({
           disabled={!ready || busy}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
         />
-      </div>
+      </Field>
       <AgentAvatarPicker
         name={draft.name}
         avatar={draft.avatar}

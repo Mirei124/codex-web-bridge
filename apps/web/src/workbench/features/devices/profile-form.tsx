@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import { randomId } from "../../random-id";
 import { useState } from "react";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
@@ -84,7 +85,7 @@ export function RemoteProfileForm({
         <legend>连接配置</legend>
         <div className="field">
           <Label htmlFor="remote-profile-engine">引擎</Label>
-          <select
+          <NativeSelect
             id="remote-profile-engine"
             value={engine}
             onChange={(event) => {
@@ -94,7 +95,7 @@ export function RemoteProfileForm({
           >
             <option value="codex">Codex</option>
             <option value="claude">Claude</option>
-          </select>
+          </NativeSelect>
         </div>
         <div className="field">
           <Label htmlFor="remote-profile-name">配置名称</Label>
@@ -125,25 +126,29 @@ export function RemoteProfileForm({
           <>
             <div className="field">
               <Label htmlFor="remote-profile-effort">推理档位</Label>
-              <select id="remote-profile-effort" value={effort} onChange={(event) => setEffort(event.target.value)}>
+              <NativeSelect
+                id="remote-profile-effort"
+                value={effort}
+                onChange={(event) => setEffort(event.target.value)}
+              >
                 <option value="">引擎模型默认（未知模型需手动选择）</option>
                 {["none", "minimal", "low", "medium", "high", "xhigh"].map((value) => (
                   <option key={value} value={value}>
                     {value}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div className="field">
               <Label htmlFor="remote-profile-auth">认证</Label>
-              <select
+              <NativeSelect
                 id="remote-profile-auth"
                 value={auth}
                 onChange={(event) => setAuth(event.target.value as typeof auth)}
               >
                 <option value="api-key">API Key</option>
                 <option value="none">无认证</option>
-              </select>
+              </NativeSelect>
             </div>
           </>
         )}

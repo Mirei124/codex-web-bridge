@@ -2,14 +2,7 @@
   padding-block: 10px;
   border-block-end: 1px solid var(--border);
 }
-.management-body .management-field {
-  min-height: 43px;
-  display: grid;
-  gap: 6px 12px;
-  margin: 0;
-  padding: 6px 0;
-  border-block-end: 1px solid var(--border);
-}
+
 .management-body :is(form, fieldset, select, input, textarea) {
   min-width: 0;
   max-width: 100%;
@@ -18,13 +11,4 @@
   flex-wrap: wrap;
   justify-content: flex-start;
   margin-block-start: 10px;
-}
-@container (min-width: 470px) {
-  .management-body .management-field {
-    grid-template-columns: minmax(125px, 0.75fr) minmax(0, 1.25fr);
-    align-items: center;
-  }
-  .management-field > .field-hint {
-    grid-column: 2;
-  }
 }

@@ -11,13 +11,6 @@
   }
 }
 
-.agent-memory-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-block: 8px;
-}
-
 .agent-profile-form {
   display: grid;
   gap: 9px;
@@ -106,9 +99,7 @@
   font-size: 14px;
   font-weight: 650;
 }
-.agent-binding-form .management-field > select {
-  width: 100%;
-}
+
 .agent-binding-form .form-actions > button {
   max-width: 100%;
   white-space: normal;

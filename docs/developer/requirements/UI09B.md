@@ -1,6 +1,6 @@
 # UI09B · 公共容器与标题
 
-状态：待用户确认。2026-12-22，基线 `849e07c`。用户在询问「对照 docs/developer/requirements/frontend-migration.md，下一步该做什么」后确认「好的按这个执行」。对话样板 [UI08](UI08.md)、[UI08B](UI08B.md)、[UI08C](UI08C.md)、[UI08D](UI08D.md) 已验收，按[迁移计划](frontend-migration.md)推进本单。
+状态：已关闭。2026-12-22 用户确认继续 UI09C。2026-12-22，基线 `849e07c`。用户在询问「对照 docs/developer/requirements/frontend-migration.md，下一步该做什么」后确认「好的按这个执行」。对话样板 [UI08](UI08.md)、[UI08B](UI08B.md)、[UI08C](UI08C.md)、[UI08D](UI08D.md) 已验收，按[迁移计划](frontend-migration.md)推进本单。
 
 ## 任务与边界
 

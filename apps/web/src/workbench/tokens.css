@@ -1,4 +1,5 @@
 @theme inline {
+  --container-field-horizontal: 470px;
   --container-management-narrow: 621px;
   --container-navigation-compact: 200px;
   --container-input-group-compact: 400px;
@@ -89,6 +90,7 @@
   --panel-padding-inline: 13px;
   --panel-padding-block: 10px;
   --panel-title-size: 15px;
+  --field-columns: minmax(125px, 0.75fr) minmax(0, 1.25fr);
   --management-columns: minmax(135px, 210px) minmax(0, 1fr);
   --management-nav-max-height: min(30vh, 180px);
   --management-body-width: 850px;

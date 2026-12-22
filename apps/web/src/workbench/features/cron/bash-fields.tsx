@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import type { CronClient } from "./client";
@@ -42,14 +43,14 @@ export function CronActionFields({
       <legend>计划动作</legend>
       <div className="field">
         <Label htmlFor={id + "-action"}>动作类型</Label>
-        <select
+        <NativeSelect
           id={id + "-action"}
           value={value.action}
           onChange={(event) => onChange({ action: event.target.value === "bash" ? "bash" : "message" })}
         >
           <option value="message">发送会话消息</option>
           <option value="bash">运行 Bash</option>
-        </select>
+        </NativeSelect>
       </div>
       {value.action === "message" ? (
         <div className="field">
@@ -108,7 +109,7 @@ export function CronActionFields({
           </div>
           <div className="field">
             <Label htmlFor={id + "-failure"}>最终失败后</Label>
-            <select
+            <NativeSelect
               id={id + "-failure"}
               value={value.bash.failure}
               onChange={(event) =>
@@ -117,11 +118,11 @@ export function CronActionFields({
             >
               <option value="pause">暂停计划</option>
               <option value="continue">下次照常</option>
-            </select>
+            </NativeSelect>
           </div>
           <div className="field">
             <Label htmlFor={id + "-notification"}>会话通知</Label>
-            <select
+            <NativeSelect
               id={id + "-notification"}
               value={value.bash.notify}
               onChange={(event) =>
@@ -143,7 +144,7 @@ export function CronActionFields({
                   {text}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </>
       )}

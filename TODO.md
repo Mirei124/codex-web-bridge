@@ -36,7 +36,8 @@
 | [UI08B 首发与模型设置](docs/developer/requirements/UI08B.md) | 已关闭 | 已确认首发网格和模型设置               |
 | [UI08C 首发与侧栏修正](docs/developer/requirements/UI08C.md) | 已关闭 | 已确认切换、组合按钮和筛选布局         |
 | [UI08D 头像选择](docs/developer/requirements/UI08D.md)       | 已关闭 | 已确认首字、动物候选和头像预览         |
-| [UI09B 公共容器与标题](docs/developer/requirements/UI09B.md) | 待确认 | 公共标题和管理容器已通过双端复核       |
+| [UI09B 公共容器与标题](docs/developer/requirements/UI09B.md) | 已关闭 | 公共标题和管理容器已通过双端复核       |
+| [UI09C 公共表单控件](docs/developer/requirements/UI09C.md)   | 待确认 | 双端表单已复核，即时设置暂保留复选框   |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

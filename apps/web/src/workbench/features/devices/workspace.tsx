@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import { colorClasses } from "../../components/ui/color-classes";
 import { CronSourceNavigation } from "../cron/source";
 import { continueRemoteConfiguration } from "../pending/remote-continue";
@@ -266,7 +267,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       <div className="remote-workspace-toolbar" hidden={management}>
         <div>
           <Label htmlFor={`${workspaceId}-remote-agent`}>远端 Agent</Label>
-          <select
+          <NativeSelect
             disabled={unknownForm || formBusy}
             id={`${workspaceId}-remote-agent`}
             value={agentId ?? ""}
@@ -279,11 +280,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                 {value.archived ? " · 已归档" : ""}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div>
           <Label htmlFor={`${workspaceId}-remote-conversation`}>远端会话</Label>
-          <select
+          <NativeSelect
             disabled={unknownForm || formBusy}
             id={`${workspaceId}-remote-conversation`}
             value={conversationId ?? ""}
@@ -305,7 +306,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                 ))}
               </optgroup>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="device-actions">
           <Button
@@ -727,7 +728,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               <p className="muted">{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</p>
               <div className="field">
                 <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
-                <select
+                <NativeSelect
                   id={`${workspaceId}-remote-binding`}
                   disabled={!canWrite || formBusy || unknownForm}
                   value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
@@ -741,7 +742,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                         {value.name} · {value.model}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </div>
               <Button
                 type="button"

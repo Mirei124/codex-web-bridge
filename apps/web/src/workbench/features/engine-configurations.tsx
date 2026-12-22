@@ -1,3 +1,6 @@
+import { FieldDescription } from "../components/ui/field-description";
+import { NativeSelect } from "../components/ui/native-select";
+import { Field } from "../components/ui/field";
 import { colorClasses } from "../components/ui/color-classes";
 import { BackButton, type BackAction } from "../components/ui/back-button";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
@@ -539,20 +542,23 @@ function EngineConfigurationsView({
                 </div>
               )}
               <fieldset disabled={client.locked() || (!ready && !busy)}>
-                <div className="field management-field">
+                <Field>
                   <Label htmlFor={`${prefix}-profile-engine`}>配置引擎</Label>
-                  <select
+                  <NativeSelect
                     id={`${prefix}-profile-engine`}
+                    aria-describedby={`${prefix}-profile-engine-hint`}
                     value={draft.engine}
                     disabled={busy || draft.revision !== undefined}
                     onChange={(event) => chooseEngine(event.target.value as Engine)}
                   >
                     <option value="codex">Codex</option>
                     <option value="claude">Claude</option>
-                  </select>
-                  <p className="muted">保存后引擎固定，Agent 只能选择相同引擎的配置。</p>
-                </div>
-                <div className="field management-field">
+                  </NativeSelect>
+                  <FieldDescription id={`${prefix}-profile-engine-hint`}>
+                    保存后引擎固定，Agent 只能选择相同引擎的配置。
+                  </FieldDescription>
+                </Field>
+                <Field>
                   <Label htmlFor={`${prefix}-engine-name`}>配置名称</Label>
                   <Input
                     id={`${prefix}-engine-name`}
@@ -561,8 +567,8 @@ function EngineConfigurationsView({
                     value={draft.name}
                     onChange={(event) => change("name", event.target.value)}
                   />
-                </div>
-                <div className="field management-field">
+                </Field>
+                <Field>
                   <Label htmlFor={`${prefix}-engine-model`}>模型</Label>
                   <Input
                     id={`${prefix}-engine-model`}
@@ -573,8 +579,8 @@ function EngineConfigurationsView({
                     value={draft.model}
                     onChange={(event) => change("model", event.target.value)}
                   />
-                </div>
-                <div className="field management-field">
+                </Field>
+                <Field>
                   <Label htmlFor={`${prefix}-engine-url`}>
                     {draft.engine === "claude" ? "Messages 服务地址" : "Responses 接口地址"}
                   </Label>
@@ -596,19 +602,20 @@ function EngineConfigurationsView({
                     onChange={(event) => change("baseUrl", event.target.value)}
                     aria-describedby={`${prefix}-engine-url-hint`}
                   />
-                  <p id={`${prefix}-engine-url-hint`} className="muted">
+                  <FieldDescription id={`${prefix}-engine-url-hint`}>
                     {chatgpt
                       ? "ChatGPT登录固定使用官方Codex接口，不能改为其他地址。"
                       : current
                         ? `当前站点：${current.endpointOrigin}。留空保留完整接口路径。`
                         : "填写完整接口地址，不包含查询参数或用户凭据。"}
-                  </p>
-                </div>
+                  </FieldDescription>
+                </Field>
                 {draft.engine === "codex" && (
-                  <div className="field management-field">
+                  <Field>
                     <Label htmlFor={`${prefix}-engine-effort`}>推理档位</Label>
-                    <select
+                    <NativeSelect
                       id={`${prefix}-engine-effort`}
+                      aria-describedby={`${prefix}-engine-effort-hint`}
                       value={draft.effort}
                       onChange={(event) => change("effort", event.target.value)}
                     >
@@ -618,15 +625,15 @@ function EngineConfigurationsView({
                           {value}
                         </option>
                       ))}
-                    </select>
-                    <p className="muted">
+                    </NativeSelect>
+                    <FieldDescription id={`${prefix}-engine-effort-hint`}>
                       使用模型目录中的默认档位。若提供方未在目录中公布此模型，请明确选择该提供方支持的档位。已有待处理消息可在原会话调整档位后继续执行。
-                    </p>
-                  </div>
+                    </FieldDescription>
+                  </Field>
                 )}
-                <div className="field management-field">
+                <Field>
                   <Label htmlFor={`${prefix}-engine-auth`}>认证方式</Label>
-                  <select
+                  <NativeSelect
                     id={`${prefix}-engine-auth`}
                     disabled={chatgpt}
                     value={chatgpt ? "keep" : draft.auth}
@@ -638,28 +645,31 @@ function EngineConfigurationsView({
                     <option value="api-key">{draft.revision === undefined ? "API Key" : "替换 API Key"}</option>
                     {draft.engine === "claude" && <option value="bearer">静态 Bearer</option>}
                     {draft.engine === "codex" && <option value="none">无认证</option>}
-                  </select>
-                </div>
+                  </NativeSelect>
+                </Field>
                 {draft.engine === "claude" && (
                   <p className="muted">
                     Claude 使用 API Key 或静态 Bearer 原生直连，工具环境可继承所选凭据。暂不支持 OAuth 或无认证。
                   </p>
                 )}
                 {!chatgpt && (draft.auth === "api-key" || draft.auth === "bearer") && (
-                  <div className="field management-field">
+                  <Field>
                     <Label htmlFor={`${prefix}-engine-key`}>
                       {draft.auth === "bearer" ? "Bearer Token" : "API Key"}
                     </Label>
                     <Input
                       id={`${prefix}-engine-key`}
+                      aria-describedby={`${prefix}-engine-key-hint`}
                       type="password"
                       required
                       autoComplete="new-password"
                       value={draft.key}
                       onChange={(event) => change("key", event.target.value)}
                     />
-                    <p className="muted">密钥仅写入，不会从服务回传或在配置列表中显示。</p>
-                  </div>
+                    <FieldDescription id={`${prefix}-engine-key-hint`}>
+                      密钥仅写入，不会从服务回传或在配置列表中显示。
+                    </FieldDescription>
+                  </Field>
                 )}
               </fieldset>
               {latest && (
@@ -707,9 +717,9 @@ function EngineConfigurationsView({
                     <p>当前没有 Agent 绑定此配置。</p>
                   )}
                   {boundAgents.length > 0 && (
-                    <div className="field management-field">
+                    <Field>
                       <Label htmlFor={`${prefix}-copy-agent`}>副本仅绑定到</Label>
-                      <select
+                      <NativeSelect
                         id={`${prefix}-copy-agent`}
                         disabled={locked || !ready || !!latest}
                         value={copyTarget?.id ?? ""}
@@ -721,8 +731,8 @@ function EngineConfigurationsView({
                             {agent.name ? `${agent.name}（${agent.id}）` : agent.id}
                           </option>
                         ))}
-                      </select>
-                    </div>
+                      </NativeSelect>
+                    </Field>
                   )}
                 </section>
               )}
@@ -797,9 +807,9 @@ function EngineConfigurationsView({
                 Key或auth.json中的ChatGPT登录；登录失效后需在原生Codex重新登录，再显式导入。Claude 只读导入
                 settings.json 中明确的模型、服务地址与 API Key 或静态 Bearer，不读取登录认证文件。
               </p>
-              <div className="field management-field">
+              <Field>
                 <Label htmlFor={`${prefix}-import-engine`}>导入引擎</Label>
-                <select
+                <NativeSelect
                   id={`${prefix}-import-engine`}
                   value={importEngine}
                   disabled={busy || importUnknown}
@@ -811,9 +821,9 @@ function EngineConfigurationsView({
                 >
                   <option value="codex">Codex</option>
                   <option value="claude">Claude</option>
-                </select>
-              </div>
-              <div className="field management-field">
+                </NativeSelect>
+              </Field>
+              <Field>
                 <Label htmlFor={`${prefix}-native-config-path`}>
                   {importEngine === "claude" ? "Claude settings.json" : "Codex config.toml"}
                 </Label>
@@ -846,9 +856,9 @@ function EngineConfigurationsView({
                     选择配置文件
                   </Button>
                 </div>
-              </div>
+              </Field>
               {importEngine === "codex" && (
-                <div className="field management-field">
+                <Field>
                   <Label htmlFor={`${prefix}-native-auth-path`}>auth.json（可选）</Label>
                   <div className="engine-import-file">
                     <Input
@@ -893,7 +903,7 @@ function EngineConfigurationsView({
                       )}
                     </div>
                   </div>
-                </div>
+                </Field>
               )}
               <Button
                 id={previewTriggerId}

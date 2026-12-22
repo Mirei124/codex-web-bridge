@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import { AgentAvatar } from "../agent-profile";
 import {
   ConversationStatusLabels,
@@ -154,7 +155,7 @@ export function ProjectEditor({
         </div>
         <label className="field">
           默认 Agent（可选）
-          <select
+          <NativeSelect
             disabled={fieldsBlocked}
             value={draft.defaultAgentId ?? ""}
             onChange={(event) => client.edit(draftKey, { defaultAgentId: event.currentTarget.value || undefined })}
@@ -172,7 +173,7 @@ export function ProjectEditor({
                   {agent.name ?? agent.id}
                 </option>
               ))}
-          </select>
+          </NativeSelect>
         </label>
         <div className="field">
           <Label htmlFor={fieldId("group")}>分组（可选）</Label>
@@ -442,7 +443,7 @@ export function ProjectConversationForm({
       >
         <div className="field">
           <Label htmlFor={fieldId("agent")}>Agent</Label>
-          <select
+          <NativeSelect
             id={fieldId("agent")}
             name="project-conversation-agent"
             value={draft.agentId}
@@ -456,7 +457,7 @@ export function ProjectConversationForm({
                 {agent.name ?? agent.id} · {agent.engine}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="field">
           <Label htmlFor={fieldId("name")}>会话名称</Label>

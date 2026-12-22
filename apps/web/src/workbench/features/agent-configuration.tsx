@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/ui/checkbox";
 import { type BackAction } from "../components/ui/back-button";
 import { AgentAvatar, AgentProfileForm } from "./agent-profile";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
@@ -367,26 +368,31 @@ function MemoryOptions({
   disabled: boolean;
 }) {
   const settings = parseAgentMemorySettings(text);
+  const memoryId = useId();
   return (
     <div>
-      <label className="agent-memory-option">
-        <input
-          type="checkbox"
+      <div className="relative flex items-center gap-2">
+        <Checkbox
+          id={`${memoryId}-long`}
           checked={settings.memory}
           disabled={disabled}
-          onChange={(event) => onChange?.(JSON.stringify({ memory: event.target.checked, recent: settings.recent }))}
+          onCheckedChange={(checked) =>
+            onChange?.(JSON.stringify({ memory: checked === true, recent: settings.recent }))
+          }
         />
-        启用长期记忆，允许按明确交办记住结论
-      </label>
-      <label className="agent-memory-option">
-        <input
-          type="checkbox"
+        <Label htmlFor={`${memoryId}-long`}>启用长期记忆，允许按明确交办记住结论</Label>
+      </div>
+      <div className="relative flex items-center gap-2">
+        <Checkbox
+          id={`${memoryId}-recent`}
           checked={settings.recent}
           disabled={disabled}
-          onChange={(event) => onChange?.(JSON.stringify({ memory: settings.memory, recent: event.target.checked }))}
+          onCheckedChange={(checked) =>
+            onChange?.(JSON.stringify({ memory: settings.memory, recent: checked === true }))
+          }
         />
-        使用同项目、同目录的近期私聊摘录
-      </label>
+        <Label htmlFor={`${memoryId}-recent`}>使用同项目、同目录的近期私聊摘录</Label>
+      </div>
     </div>
   );
 }

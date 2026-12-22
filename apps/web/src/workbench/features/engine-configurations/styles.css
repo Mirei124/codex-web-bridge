@@ -39,20 +39,7 @@
   margin: 0;
   min-width: 0;
 }
-.engine-profile-form select {
-  width: 100%;
-  min-height: 36px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--background);
-  color: var(--foreground);
-  font: inherit;
-}
-.engine-profile-form select:focus-visible:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
+
 .engine-profile-form .muted {
   line-height: 1.65;
   margin: 0;

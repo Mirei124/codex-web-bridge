@@ -1,4 +1,7 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { Checkbox } from "../../components/ui/checkbox";
+import { Label } from "../../components/ui/label";
+import { FieldDescription } from "../../components/ui/field-description";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import { browserNotificationSupport } from "./browser";
 
 export type NotificationClient = "electron" | "dashboard";
@@ -76,34 +79,36 @@ export const NotificationPreferencesContext = createContext<ReturnType<typeof us
 );
 
 export function ClientNotificationSettings() {
+  const id = useId();
   const settings = useContext(NotificationPreferencesContext);
   if (!settings) return null;
   const denied = settings.permission === "denied";
   return (
-    <section aria-label="客户端通知">
+    <section aria-label="客户端通知" className="flex flex-col gap-2">
       <h2>客户端通知</h2>
-      <label className="inline-flex items-center gap-2">
-        <input
-          type="checkbox"
+      <div className="relative flex items-center gap-2">
+        <Checkbox
+          id={`${id}-enabled`}
+          aria-describedby={`${id}-description`}
           checked={settings.value.enabled}
           disabled={settings.requesting || (!settings.value.enabled && (!!settings.unsupported || denied))}
-          onChange={(event) => void settings.enable(event.target.checked === true)}
+          onCheckedChange={(checked) => void settings.enable(checked === true)}
         />
-        系统通知
-      </label>
-      <p className="muted">
+        <Label htmlFor={`${id}-enabled`}>系统通知</Label>
+      </div>
+      <FieldDescription id={`${id}-description`}>
         {settings.unsupported ??
           (denied ? "浏览器已禁止通知，请到站点权限中允许。" : "收到审批或提问时提醒。偏好只保存在当前客户端。")}
-      </p>
-      <label className="inline-flex items-center gap-2">
-        <input
-          type="checkbox"
+      </FieldDescription>
+      <div className="relative flex items-center gap-2">
+        <Checkbox
+          id={`${id}-completed`}
           checked={settings.value.completed}
           disabled={!settings.active}
-          onChange={(event) => settings.complete(event.target.checked === true)}
+          onCheckedChange={(checked) => settings.complete(checked === true)}
         />
-        执行完成时也提醒
-      </label>
+        <Label htmlFor={`${id}-completed`}>执行完成时也提醒</Label>
+      </div>
     </section>
   );
 }

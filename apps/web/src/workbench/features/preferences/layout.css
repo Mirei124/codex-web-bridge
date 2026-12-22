@@ -20,23 +20,7 @@
   width: 100%;
   padding: 5px 0 16px;
 }
-.settings-section .management-field {
-  margin-block: 0;
-}
-.settings-section .management-field > :is(p, button) {
-  grid-column: 2;
-}
-.settings-section .management-field > button {
-  justify-self: start;
-}
-.settings-section .management-field > :is(select, input) {
-  min-width: 0;
-}
-@container (max-width: 469px) {
-  .settings-section .management-field > :is(p, button) {
-    grid-column: auto;
-  }
-}
+
 @container management (max-width: 620px) {
   .workbench-settings-nav {
     flex-direction: row;

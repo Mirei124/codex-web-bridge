@@ -1,3 +1,4 @@
+import { NativeSelect } from "../../components/ui/native-select";
 import { PanelHeader } from "../../components/ui/panel";
 import { BootstrapProbe } from "./bootstrap-probe";
 import type { RemoteBootstrapResult } from "@cwb/runtime-core";
@@ -168,7 +169,7 @@ export function ServerInstallPage({
           {field("username", "目标 SSH 用户")}
           <div className="form-field">
             <Label htmlFor={`${prefix}-auth`}>安装 SSH 认证方式</Label>
-            <select
+            <NativeSelect
               id={`${prefix}-auth`}
               name="authentication"
               value={d.authentication}
@@ -180,7 +181,7 @@ export function ServerInstallPage({
               <option value="password">密码（仅本次操作）</option>
               <option value="ssh-agent">SSH Agent</option>
               <option value="identity-file">主 Server 私钥</option>
-            </select>
+            </NativeSelect>
           </div>
           {d.authentication === "identity-file" && (
             <div className="form-field">

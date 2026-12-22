@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { FieldDescription } from "../components/ui/field-description";
+import { NativeSelect } from "../components/ui/native-select";
+import { Field } from "../components/ui/field";
+import { useEffect, useId, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
@@ -24,6 +27,7 @@ export function EngineBinding({
   onBound: () => void;
   drafts: BindingDrafts;
 }) {
+  const fieldId = useId();
   const [profiles, setProfiles] = useState<EngineConfigurationSummary[]>([]),
     [selected, setSelected] = useState(drafts.get(agentId) ?? ""),
     [saved, setSaved] = useState<string>(),
@@ -82,10 +86,11 @@ export function EngineBinding({
       }}
     >
       <h2>连接配置</h2>
-      <div className="management-field">
-        <Label htmlFor="agent-engine-profile">此 Agent 使用的配置</Label>
-        <select
-          id="agent-engine-profile"
+      <Field>
+        <Label htmlFor={fieldId}>此 Agent 使用的配置</Label>
+        <NativeSelect
+          id={fieldId}
+          aria-describedby={`${fieldId}-hint`}
           disabled={busy || !loaded || !ready}
           value={selected}
           onChange={(event) => {
@@ -100,9 +105,11 @@ export function EngineBinding({
               {value.name} · {value.model}
             </option>
           ))}
-        </select>
-      </div>
-      <p className="muted">需要显式选择配置后才能执行。变更在下一轮生效；正在执行的任务使用原配置。</p>
+        </NativeSelect>
+        <FieldDescription id={`${fieldId}-hint`}>
+          需要显式选择配置后才能执行。变更在下一轮生效；正在执行的任务使用原配置。
+        </FieldDescription>
+      </Field>
       {error && (
         <p role="alert" className="form-error">
           {error}

@@ -148,3 +148,26 @@ it("keeps first-character and preview in sync for whitespace, non-BMP names and 
   expect(screen.getByRole("button", { name: "选择头像 名称首字" })).toBeDisabled();
   expect(screen.getByRole("img", { name: "当前头像" })).toHaveTextContent("🐱");
 });
+
+it("clears the associated upload error when an avatar is selected", async () => {
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(async () => {
+      throw new Error("invalid image");
+    }),
+  );
+  const onChange = vi.fn();
+  render(<AgentAvatarPicker name="Agent" onBusy={vi.fn()} onChange={onChange} />);
+  const upload = screen.getByRole("button", { name: "上传本地图片" });
+  fireEvent.change(screen.getByLabelText("选择头像图片"), {
+    target: { files: [new File(["broken"], "bad.png", { type: "image/png" })] },
+  });
+  const error = await screen.findByRole("alert");
+  expect(upload).toHaveAttribute("aria-describedby", error.id);
+  expect(upload).toHaveAttribute("aria-invalid", "true");
+  await waitFor(() => expect(upload).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "选择头像 🐱" }));
+  expect(onChange).toHaveBeenCalledWith("🐱");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(upload).not.toHaveAttribute("aria-describedby");
+});
