@@ -10,7 +10,7 @@ import { workerPendingSource } from "../pending/target";
 import { conversationStatus, pendingConversationIds } from "../../navigation/conversation-status";
 import { RemoteConversationDock } from "./dock";
 import type { RemotePaneSource } from "./pane-source";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Input } from "../../components/ui/input";
 import { NavigationFilterBar } from "../../navigation/filter-bar";
 import { NavigationFilterSummary } from "../../navigation/filter-summary";
@@ -22,6 +22,7 @@ import { Label } from "../../components/ui/label";
 import { randomId } from "../../random-id";
 import { AgentConfiguration } from "../agent-configuration";
 import { RemoteCron } from "../cron/remote-page";
+import { RemoteEngineConfigurationsAdapter } from "../engine-configurations/remote";
 import { RemoteEngineConfigurations } from "../engine-configurations/remote-page";
 import { engineName } from "../engine-label";
 import { RemoteKnowledge } from "../knowledge/remote-page";
@@ -134,6 +135,11 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
   useEffect(() => {
     if (requestedGroup?.documentId) setKnowledgeDocumentId(requestedGroup.documentId);
   }, [requestedGroup?.documentId, requestedGroup?.nonce]);
+  const engineAdapter = useMemo(
+    () => new RemoteEngineConfigurationsAdapter(client, target),
+    [client, target.hostId, target.instanceId],
+  );
+  useSyncExternalStore(engineAdapter.configurations.subscribe, engineAdapter.configurations.getState);
   const workspaceId = useId();
   const bindingProfiles = workspace.profiles.filter((profile) => profile.engine === agent?.engine);
   const bindingSelected = agent ? (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") : "";
@@ -513,6 +519,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         }}
       />
       <RemoteEngineConfigurations
+        providedAdapter={engineAdapter}
         devices={client}
         workspace={workspace}
         connected={connected}
@@ -813,6 +820,13 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           snapshot={snapshot}
           ready={canWrite && !busy}
           deviceLabel="当前远端设备"
+          importDisabled={!canWrite || busy || !engineAdapter.configurations.canOpenImport()}
+          onImport={() => {
+            if (engineAdapter.configurations.canOpenImport() && setPanel("engine-configurations")) {
+              engineAdapter.configurations.openImport();
+              setEngineBack("preferences");
+            }
+          }}
           onConfigure={() => {
             if (setPanel("engine-configurations")) setEngineBack("preferences");
           }}

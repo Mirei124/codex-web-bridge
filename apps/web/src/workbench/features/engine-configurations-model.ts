@@ -15,10 +15,12 @@ export function useEngineConfigurationsModel({
   deviceLabel,
   headingLevel = 1,
   nativeDefaults,
+  applyNativeDefaults = true,
   authorizeSource,
   onImportSourceChange,
 }: {
   nativeDefaults?: import("@cwb/runtime-core").NativeConfigurationDefaults;
+  applyNativeDefaults?: boolean;
   authorizeSource?: (input: {
     purpose: import("@cwb/runtime-core").RemoteEngineSourceKind;
     path: string;
@@ -45,6 +47,7 @@ export function useEngineConfigurationsModel({
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const {
     profiles,
+    detailId,
     profileRead,
     profileReadError,
     copyAgentId,
@@ -101,8 +104,8 @@ export function useEngineConfigurationsModel({
     setAuthPathValue(path ?? "");
   };
   useEffect(() => {
-    if (nativeDefaults) client.applyNativeDefaults(nativeDefaults);
-  }, [client, nativeDefaults]);
+    if (applyNativeDefaults && nativeDefaults) client.applyNativeDefaults(nativeDefaults);
+  }, [client, nativeDefaults, applyNativeDefaults]);
   const refresh = () => client.refresh(),
     operation = (action: () => Promise<void>) => client.operation(action);
   const change = (field: keyof typeof draft, value: string) => client.change(field, value),
@@ -130,6 +133,7 @@ export function useEngineConfigurationsModel({
     PreviewHeading,
     ExclusionsHeading,
     profiles,
+    detailId,
     profileRead,
     profileReadError,
     copyAgentId,

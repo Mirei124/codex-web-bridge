@@ -1,6 +1,9 @@
 import { errorMessage } from "../../client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { NativeConfigurationDefaults, RemoteEngineSourceKind } from "@cwb/runtime-core";
+import { FieldDescription } from "../../components/ui/field-description";
+import { PanelHeader } from "../../components/ui/panel";
+import { Confirmation } from "../../components/ui/confirmation";
 import { Button } from "../../components/ui/button";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { EngineConfigurations } from "../engine-configurations";
@@ -14,6 +17,7 @@ interface Picker {
 }
 export function RemoteEngineConfigurations({
   devices,
+  providedAdapter,
   workspace,
   connected,
   generation,
@@ -25,6 +29,7 @@ export function RemoteEngineConfigurations({
   onPicking,
 }: {
   devices: DevicesClient;
+  providedAdapter?: RemoteEngineConfigurationsAdapter;
   workspace: DeviceWorkspace;
   connected: boolean;
   generation: number;
@@ -36,8 +41,8 @@ export function RemoteEngineConfigurations({
   onPicking(value: boolean): void;
 }) {
   const adapter = useMemo(
-    () => new RemoteEngineConfigurationsAdapter(devices, workspace.target),
-    [devices, workspace.target.hostId, workspace.target.instanceId],
+    () => providedAdapter ?? new RemoteEngineConfigurationsAdapter(devices, workspace.target),
+    [providedAdapter, devices, workspace.target.hostId, workspace.target.instanceId],
   );
   adapter.connection(connected, generation);
   useEffect(() => adapter.invalidateSources(), [adapter, connected, generation]);
@@ -92,8 +97,9 @@ export function RemoteEngineConfigurations({
   return (
     <>
       {active && (
-        <section className="remote-engine-configurations">
+        <section className="remote-engine-configurations grid grid-cols-1 gap-3">
           <Button
+            className="justify-self-start"
             type="button"
             variant="outline"
 
@@ -107,14 +113,16 @@ export function RemoteEngineConfigurations({
             读取原确认记录
           </Button>
           {pending.length > 0 && (
-            <section aria-label="原导入确认记录">
-              <h2>原导入确认记录</h2>
-              <p className="muted">投递结果曾未确认。只读核对原回执，不会重新发送确认。</p>
+            <Confirmation aria-label="原导入确认记录">
+              <PanelHeader>
+                <h2>原导入确认记录</h2>
+              </PanelHeader>
+              <FieldDescription>投递结果曾未确认。只读核对原回执，不会重新发送确认。</FieldDescription>
               {pending.map((op) => (
-                <div key={op.requestId} className="engine-operation-index">
-                  <p className="muted">
+                <div key={op.requestId} className="grid min-w-0 grid-cols-1 gap-2 wrap-anywhere">
+                  <FieldDescription>
                     原实例：{op.instanceId}；当前查询实例：{workspace.target.instanceId}。仅读取持久回执，不重发确认。
-                  </p>
+                  </FieldDescription>
                   <Button
                     type="button"
                     variant="outline"
@@ -127,9 +135,10 @@ export function RemoteEngineConfigurations({
                   </Button>
                 </div>
               ))}
-            </section>
+            </Confirmation>
           )}
           <EngineConfigurations
+            flow
             client={adapter.configurations}
             back={{ label: closeLabel, onBack: onClose }}
             nativeDefaults={nativeDefaults}

@@ -51,7 +51,7 @@ it("opens an existing profile as a read-only detail and edits only after an expl
   expect(screen.getByLabelText("配置名称")).toHaveValue(summary.name);
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "未保存的名称" } });
   const back = screen.getByRole("button", { name: "返回详情" });
-  expect(back.closest(".engine-settings-actions")?.firstElementChild).toBe(back);
+  expect(screen.getByRole("group", { name: "引擎配置操作" }).firstElementChild).toBe(back);
   expect(screen.queryByRole("button", { name: "返回 Agent 设置" })).toBeNull();
   fireEvent.click(back);
   expect(screen.getByRole("button", { name: "返回 Agent 设置" })).toBeVisible();
@@ -451,4 +451,75 @@ it("allows local draft typing while its own save makes the device unavailable fo
     auth: "api-key",
   });
   expect(bridge.createEngineConfiguration).toHaveBeenCalledOnce();
+});
+
+it("keeps the settings categories beside the engine configuration and opens import without previewing", async () => {
+  const bridge = setup();
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  const categories = await screen.findByRole("navigation", { name: "设置分类" });
+  fireEvent.click(within(categories).getByRole("button", { name: "引擎配置" }));
+  await screen.findByRole("region", { name: "引擎配置详情" });
+  expect(categories).toBeVisible();
+  expect(within(categories).getByRole("button", { name: "引擎配置" })).toHaveAttribute("aria-current", "page");
+  const profiles = screen.getByLabelText("已保存的引擎配置");
+  expect(profiles).toBeVisible();
+  expect(within(profiles).getByRole("button", { name: /工作连接/ })).toHaveAttribute("aria-current", "page");
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "暂存编辑" } });
+  fireEvent.click(within(categories).getByRole("button", { name: "外观" }));
+  expect(await screen.findByRole("heading", { name: "外观" })).toBeVisible();
+  fireEvent.click(within(categories).getByRole("button", { name: "引擎配置" }));
+  expect(await screen.findByLabelText("配置名称")).toHaveValue("暂存编辑");
+  fireEvent.click(within(categories).getByRole("button", { name: "通用设置" }));
+  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  expect(await screen.findByRole("heading", { name: "一次性导入" })).toBeVisible();
+  expect(within(categories).getByRole("button", { name: "引擎配置" })).toHaveAttribute("aria-current", "page");
+  expect(bridge.previewCodexImport).not.toHaveBeenCalled();
+  expect(bridge.previewClaudeImport).not.toHaveBeenCalled();
+  expect(bridge.confirmCodexImport).not.toHaveBeenCalled();
+  expect(bridge.confirmClaudeImport).not.toHaveBeenCalled();
+  expect(bridge.createEngineConfiguration).not.toHaveBeenCalled();
+  expect(bridge.updateEngineConfiguration).not.toHaveBeenCalled();
+});
+
+it("protects the unknown configuration write when returning through settings", async () => {
+  const bridge = setup();
+  bridge.createEngineConfiguration.mockRejectedValueOnce(Error("连接中断"));
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  const categories = await screen.findByRole("navigation", { name: "设置分类" });
+  fireEvent.click(within(categories).getByRole("button", { name: "引擎配置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "新建配置" }));
+  fill();
+  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  await screen.findByRole("button", { name: "核对保存结果" });
+  fireEvent.click(within(categories).getByRole("button", { name: "通用设置" }));
+  expect(screen.getByRole("button", { name: "从原生配置导入" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "打开引擎配置" }));
+  expect(await screen.findByRole("button", { name: "核对保存结果" })).toBeVisible();
+  expect(screen.getByLabelText("API Key")).toHaveValue("private-test-key");
+  expect(bridge.createEngineConfiguration).toHaveBeenCalledOnce();
+  expect(bridge.previewCodexImport).not.toHaveBeenCalled();
+  expect(bridge.confirmCodexImport).not.toHaveBeenCalled();
+  expect(bridge.confirmClaudeImport).not.toHaveBeenCalled();
+});
+
+it("keeps a deliberately cleared authentication path when entering engine configuration from settings", async () => {
+  const bridge = setup();
+  window.history.replaceState(null, "", "#/engine-configurations");
+  try {
+    render(<Workbench bridge={bridge} />);
+    fireEvent.click(await screen.findByRole("button", { name: "从原生配置导入" }));
+    const auth = await screen.findByLabelText("auth.json（可选）");
+    await waitFor(() => expect(auth).not.toHaveValue(""));
+    fireEvent.click(screen.getByRole("button", { name: "不使用认证文件" }));
+    expect(auth).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "从原生配置导入" }));
+    expect(await screen.findByLabelText("auth.json（可选）")).toHaveValue("");
+    expect(bridge.previewCodexImport).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });

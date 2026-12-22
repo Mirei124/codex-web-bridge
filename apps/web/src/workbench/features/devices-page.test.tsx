@@ -761,3 +761,29 @@ it("keeps the complete long device name and address available through selection 
   await waitFor(() => expect(row).toHaveFocus());
   expect(within(table).getByRole("button", { name: longName })).toBeVisible();
 });
+
+it("opens native import from this Worker's default settings without authorizing, previewing or writing", async () => {
+  const { bridge, client } = fixture();
+  render(
+    <RemoteWorkspace
+      client={client}
+      workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+      connected
+      connectionGeneration={1}
+      writable
+      busy={false}
+      pollPaused={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+  const importButton = await screen.findByRole("button", { name: "从原生配置导入" });
+  expect(importButton).toBeEnabled();
+  fireEvent.click(importButton);
+  expect(await screen.findByRole("heading", { name: "一次性导入" })).toBeVisible();
+  expect(bridge.previewRemoteEngineImport).not.toHaveBeenCalled();
+  expect(bridge.selectRemoteEngineSource).not.toHaveBeenCalled();
+  expect(bridge.confirmRemoteEngineImport).not.toHaveBeenCalled();
+  expect(bridge.previewCodexImport).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "返回远端设置" }));
+  expect(await screen.findByRole("heading", { name: "工作台默认设置" })).toBeVisible();
+});

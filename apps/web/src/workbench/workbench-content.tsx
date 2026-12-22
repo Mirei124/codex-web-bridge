@@ -387,7 +387,16 @@ export function WorkbenchContent({
           quitting={shell.quitting}
           onQuit={shell.requestQuit}
           desktopBridge={clientKind === "electron" ? bridge : undefined}
-          onConfigure={() => void openEngineSettings({ label: "返回设置", onBack: () => void page("preferences") })}
+          renderEngines={(active) => (
+            <EngineConfigurations
+              active={active}
+              ready={ready}
+              onChanged={configurationChanged}
+              applyNativeDefaults={false}
+              nativeDefaults={preferencesState.nativeDefaults}
+              authorizeSource={(input) => bridge.selectPrimarySource(input)}
+            />
+          )}
           openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
         />
       )}

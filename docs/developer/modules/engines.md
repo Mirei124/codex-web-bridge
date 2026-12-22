@@ -1,6 +1,6 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-23
 >
 > 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
@@ -8,11 +8,17 @@
 
 ## 职责与行为
 
-编辑配置时，内容区左上角只显示「返回详情」。从已有配置进入新建或导入时先回到上一层，再回原来的 Agent 或设置页。首次引导无配置时保留返回创建页的入口。
+[通用设置](../../../apps/web/src/workbench/features/preferences/page.tsx)中的「从原生配置导入」可直接进入一次性导入表单。「引擎配置」分类则打开配置管理，保留上一级分类及选中态。外层分类和内层配置列表各自按可用宽度排列，可直接切换到「外观」等分类。[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)使用目标设备的连接和来源授权，返回时保留原设备。
+
+从 Agent 或首次创建直接进入时保留独立视图及来源返回操作。编辑已有配置时，左上角「返回详情」先回所选配置。首次引导无配置时保留返回创建页的入口。
 
 [配置列表](../../../apps/web/src/workbench/features/engine-configurations/client.ts)单独记录读取进度和失败原因。只有当前设备的列表成功返回且没有条目时才提示可以创建或导入。刷新失败不清除旧配置，切换实例后旧读取不能覆盖新列表。
 
 Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览、确认导入，之后由应用管理。Codex 的 ChatGPT 登录失效后重新通过原生客户端登录并显式导入；Claude 直连供应商，环境变量优先于 settings.json 的相应设置。
+
+[一次性导入](../../../apps/server/src/runtime/engine-configuration/service.ts)在用户主动预览时读取来源，确认时重新读取并比对指纹。预览有效期为五分钟，过期或来源发生变化时需要重新预览。确认前不创建配置，导入后也不会自动绑定 Agent。已确认的预览按原回执核对。
+
+[设备页](../../../apps/web/src/workbench/features/devices-page.tsx)的「执行程序检测」检查所选设备上的命令行程序。远端需要先连接，已进入工作区时通过「设备连接与记录」回到检测区。配置详情中的「测试模型」检查所选连接，不能用程序检测成功推断模型可用。两者由[诊断组件](../../../apps/web/src/workbench/features/engine-configurations/diagnostics.tsx)分别展示。
 
 已有连接且没有正在编辑的草稿时，首次进入手动配置视图默认展示首个配置的详情。从左侧选择已有配置时先显示只读详情，点「编辑配置」后才能修改。引擎配置页可以直接设置 API Key。编辑现有配置时保留或显式替换凭据，保存后不回显密钥。Agent 绑定的是同一引擎下的配置，选择与写入凭据分开进行。
 

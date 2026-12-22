@@ -81,6 +81,7 @@ interface State {
   drafts: Record<string, Draft>;
   draft: Draft;
   copyAgentId?: string;
+  detailId?: string | null;
   tab: "manual" | "import";
   busy: boolean;
   error?: string;
@@ -152,6 +153,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
               profileRead: "unread",
               profileReadError: undefined,
               copyAgentId: undefined,
+              detailId: undefined,
               latest: undefined,
               ...(!this.locked() ? { draft: fresh(this.state.draft.engine), drafts: {} } : {}),
             }
@@ -223,7 +225,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
   }
   select(profile?: EngineConfigurationSummary, copyAgentId?: string) {
     if (this.state.busy || this.locked()) return;
-    this.update({ copyAgentId });
+    this.update({ copyAgentId, detailId: null });
     const { draft, drafts } = this.state;
     if (profile?.id === draft.id || (!profile && draft.revision === undefined)) return;
     this.update({
@@ -256,6 +258,14 @@ export class EngineConfigurationsClient extends IntentStore<State> {
       this.state.authImport?.unknown ||
       this.state.importUnknown
     );
+  }
+  canOpenImport() {
+    return !this.state.busy && !this.locked();
+  }
+  openImport() {
+    if (!this.canOpenImport()) return false;
+    this.patch("tab", "import");
+    return true;
   }
   async refresh() {
     const ticket = ++this.reads,

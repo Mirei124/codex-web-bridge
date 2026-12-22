@@ -7,7 +7,8 @@ import { MessageText } from "../../components/ui/message";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../../components/ui/management";
 import { PanelHeader } from "../../components/ui/panel";
 import { useWorkbenchClients } from "../../clients-context";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ItemButton, ItemTitle } from "../../components/ui/item";
 import type {
   DesktopBridge,
   DesktopClientSettings,
@@ -33,6 +34,8 @@ export function PreferencesPage({
   snapshot,
   ready,
   onConfigure,
+  onImport,
+  importDisabled,
   deviceLabel = "当前主 Server",
 }: {
   deviceLabel?: string;
@@ -40,6 +43,8 @@ export function PreferencesPage({
   snapshot?: RuntimeSnapshot;
   ready: boolean;
   onConfigure: () => void;
+  onImport?: () => void;
+  importDisabled?: boolean;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     prefix = useId();
@@ -189,13 +194,22 @@ export function PreferencesPage({
           </Button>
         </div>
       )}
-      <details>
-        <summary>原生配置导入</summary>
-        <p>仅在你明确预览并确认后导入，后续不连续同步原生配置。</p>
-        <Button type="button" variant="outline" onClick={onConfigure}>
-          打开引擎配置
-        </Button>
-      </details>
+      <section className="grid gap-2" aria-label="原生配置导入">
+        <PanelHeader>
+          <h2>原生配置导入</h2>
+        </PanelHeader>
+        <FieldDescription>仅在你明确预览并确认后导入，后续不连续同步原生配置。</FieldDescription>
+        <div className="flex flex-wrap gap-2">
+          {onImport && (
+            <Button type="button" variant="outline" disabled={importDisabled} onClick={onImport}>
+              从原生配置导入
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={onConfigure}>
+            打开引擎配置
+          </Button>
+        </div>
+      </section>
     </section>
   );
 }
@@ -209,8 +223,10 @@ export function ConnectedPreferencesPage({
   onQuit,
   quitting,
   openLocalServer,
+  renderEngines,
   ...props
-}: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client"> & {
+}: Omit<import("react").ComponentProps<typeof PreferencesPage>, "client" | "onConfigure" | "onImport"> & {
+  renderEngines(active: boolean): ReactNode;
   theme: WorkbenchTheme;
   setTheme(value: WorkbenchTheme): void;
   openLocalServer?: () => void;
@@ -219,7 +235,9 @@ export function ConnectedPreferencesPage({
   quitting?: boolean;
   setAppearance: ReturnType<typeof useAppearanceSettings>["setAppearance"];
 }) {
-  const { preferencesClient } = useWorkbenchClients();
+  const { preferencesClient, engineConfigurationsClient } = useWorkbenchClients();
+  useSyncExternalStore(engineConfigurationsClient.subscribe, engineConfigurationsClient.getState);
+  const importDisabled = !engineConfigurationsClient.canOpenImport();
   const appearance = useWorkbenchAppearance();
   const settingsId = useId();
   const [native, setNative] = useState<DesktopClientSettings>();
@@ -251,192 +269,231 @@ export function ConnectedPreferencesPage({
       setNativeBusy(false);
     }
   };
-  const [section, setSection] = useState<"general" | "appearance" | "about">("general");
+  const [section, setSection] = useState<"general" | "appearance" | "engines" | "about">("general");
   return (
-    <div className="workbench-settings @container/management">
+    <div className="workbench-settings flex h-full min-h-0 min-w-0 flex-1 @container/management">
       <ManagementLayout>
         <ManagementNavigation asChild>
-          <nav className="workbench-settings-nav" aria-label="设置分类">
-            <Button
+          <nav
+            className="flex flex-col gap-1 @max-management-narrow/management:flex-row @max-management-narrow/management:flex-wrap"
+            aria-label="设置分类"
+          >
+            <ItemButton
+              size="compact"
+              className="@max-management-narrow/management:w-auto"
               type="button"
-              variant="ghost"
+
               aria-current={section === "general" ? "page" : undefined}
               onClick={() => setSection("general")}
             >
-              通用设置
-            </Button>
-            <Button
+              <ItemTitle>通用设置</ItemTitle>
+            </ItemButton>
+            <ItemButton
+              size="compact"
+              className="@max-management-narrow/management:w-auto"
               type="button"
-              variant="ghost"
+
               aria-current={section === "appearance" ? "page" : undefined}
               onClick={() => setSection("appearance")}
             >
-              外观
-            </Button>
-            <Button type="button" variant="ghost" onClick={props.onConfigure}>
-              引擎配置
-            </Button>
-            {openLocalServer && (
-              <Button type="button" variant="ghost" onClick={openLocalServer}>
-                本机服务
-              </Button>
-            )}
-            <Button
+              <ItemTitle>外观</ItemTitle>
+            </ItemButton>
+            <ItemButton
+              size="compact"
+              className="@max-management-narrow/management:w-auto"
               type="button"
-              variant="ghost"
+              aria-current={section === "engines" ? "page" : undefined}
+              onClick={() => setSection("engines")}
+            >
+              <ItemTitle>引擎配置</ItemTitle>
+            </ItemButton>
+            {openLocalServer && (
+              <ItemButton
+                size="compact"
+                className="@max-management-narrow/management:w-auto"
+                type="button"
+                onClick={openLocalServer}
+              >
+                <ItemTitle>本机服务</ItemTitle>
+              </ItemButton>
+            )}
+            <ItemButton
+              size="compact"
+              className="@max-management-narrow/management:w-auto"
+              type="button"
+
               aria-current={section === "about" ? "page" : undefined}
               onClick={() => setSection("about")}
             >
-              关于
-            </Button>
+              <ItemTitle>关于</ItemTitle>
+            </ItemButton>
             {onQuit && (
-              <Button type="button" variant="ghost" disabled={quitting} onClick={onQuit}>
-                {desktopBridge ? "退出" : "退出登录"}
-              </Button>
+              <ItemButton
+                size="compact"
+                className="@max-management-narrow/management:w-auto"
+                type="button"
+                disabled={quitting}
+                onClick={onQuit}
+              >
+                <ItemTitle>{desktopBridge ? "退出" : "退出登录"}</ItemTitle>
+              </ItemButton>
             )}
           </nav>
         </ManagementNavigation>
-        <ManagementContent className="workbench-settings-content">
-          {nativeError && <FormError>{nativeError}</FormError>}
-          <section hidden={section !== "general"}>
-            <PreferencesPage {...props} client={preferencesClient} />
-            <div className="settings-section">
-              <ClientNotificationSettings />
-              {native && (
-                <div className="form-stack">
-                  {native.openAtLogin !== undefined && (
-                    <div className="relative flex items-center gap-2">
-                      <Switch
-                        id={`${settingsId}-login`}
-                        checked={native.openAtLogin}
-                        disabled={nativeBusy}
-                        onCheckedChange={(checked) =>
-                          void changeNative({ kind: "open-at-login", value: checked === true })
-                        }
-                      />
-                      <Label htmlFor={`${settingsId}-login`}>登录时启动工作台</Label>
+        <div className="flex min-w-0 min-h-0 flex-col">
+          {renderEngines(section === "engines")}
+          {section !== "engines" && (
+            <ManagementContent>
+              {nativeError && <FormError>{nativeError}</FormError>}
+              <section hidden={section !== "general"}>
+                <PreferencesPage
+                  {...props}
+                  client={preferencesClient}
+                  onConfigure={() => setSection("engines")}
+                  importDisabled={importDisabled}
+                  onImport={() => {
+                    if (engineConfigurationsClient.openImport()) setSection("engines");
+                  }}
+                />
+                <div className="settings-section">
+                  <ClientNotificationSettings />
+                  {native && (
+                    <div className="form-stack">
+                      {native.openAtLogin !== undefined && (
+                        <div className="relative flex items-center gap-2">
+                          <Switch
+                            id={`${settingsId}-login`}
+                            checked={native.openAtLogin}
+                            disabled={nativeBusy}
+                            onCheckedChange={(checked) =>
+                              void changeNative({ kind: "open-at-login", value: checked === true })
+                            }
+                          />
+                          <Label htmlFor={`${settingsId}-login`}>登录时启动工作台</Label>
+                        </div>
+                      )}
+                      <Field>
+                        <Label htmlFor={`${settingsId}-close`}> 关闭主窗口时</Label>
+                        <NativeSelect
+                          id={`${settingsId}-close`}
+                          disabled={nativeBusy}
+                          value={native.closeBehavior}
+                          onChange={(event) =>
+                            void changeNative({
+                              kind: "close-behavior",
+                              value: event.currentTarget.value === "quit" ? "quit" : "minimize",
+                            })
+                          }
+                        >
+                          <option value="minimize">最小化，保持任务运行</option>
+                          <option value="quit">确认后退出工作台</option>
+                        </NativeSelect>
+                      </Field>
                     </div>
                   )}
+                </div>
+              </section>
+              {section === "appearance" && (
+                <section className="creation-pane settings-section">
+                  <PanelHeader>
+                    <h1>外观</h1>
+                  </PanelHeader>
                   <Field>
-                    <Label htmlFor={`${settingsId}-close`}> 关闭主窗口时</Label>
+                    <Label htmlFor={`${settingsId}-theme`}> 工作台主题</Label>
                     <NativeSelect
-                      id={`${settingsId}-close`}
-                      disabled={nativeBusy}
-                      value={native.closeBehavior}
-                      onChange={(event) =>
-                        void changeNative({
-                          kind: "close-behavior",
-                          value: event.currentTarget.value === "quit" ? "quit" : "minimize",
-                        })
-                      }
+                      id={`${settingsId}-theme`}
+                      value={theme}
+                      onChange={(event) => setTheme(event.target.value as WorkbenchTheme)}
                     >
-                      <option value="minimize">最小化，保持任务运行</option>
-                      <option value="quit">确认后退出工作台</option>
+                      <option value="system">跟随系统</option>
+                      <option value="light">浅色</option>
+                      <option value="dark">深色</option>
                     </NativeSelect>
                   </Field>
-                </div>
+                  <Field>
+                    <Label htmlFor={`${settingsId}-scale`}> 界面缩放</Label>
+                    <NativeSelect
+                      id={`${settingsId}-scale`}
+                      value={appearance.scale}
+                      onChange={(event) => {
+                        const scale = workbenchScales.find((size) => size === Number(event.currentTarget.value));
+                        if (scale) setAppearance((value) => ({ ...value, scale }));
+                      }}
+                    >
+                      {workbenchScales.map((size) => (
+                        <option value={size} key={size}>
+                          {size}%
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  <Field>
+                    <Label htmlFor={`${settingsId}-font`}> 聊天字号</Label>
+                    <NativeSelect
+                      id={`${settingsId}-font`}
+                      value={appearance.font}
+                      onChange={(event) => {
+                        const font = conversationFontSizes.find((size) => size === Number(event.currentTarget.value));
+                        if (font) setAppearance((value) => ({ ...value, font }));
+                      }}
+                    >
+                      {conversationFontSizes.map((size) => (
+                        <option value={size} key={size}>
+                          {size} px
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  <MessageText asChild>
+                    <p aria-label="聊天字号预览">这是一条示例会话消息。</p>
+                  </MessageText>
+                </section>
               )}
-            </div>
-          </section>
-          {section === "appearance" && (
-            <section className="creation-pane settings-section">
-              <PanelHeader>
-                <h1>外观</h1>
-              </PanelHeader>
-              <Field>
-                <Label htmlFor={`${settingsId}-theme`}> 工作台主题</Label>
-                <NativeSelect
-                  id={`${settingsId}-theme`}
-                  value={theme}
-                  onChange={(event) => setTheme(event.target.value as WorkbenchTheme)}
-                >
-                  <option value="system">跟随系统</option>
-                  <option value="light">浅色</option>
-                  <option value="dark">深色</option>
-                </NativeSelect>
-              </Field>
-              <Field>
-                <Label htmlFor={`${settingsId}-scale`}> 界面缩放</Label>
-                <NativeSelect
-                  id={`${settingsId}-scale`}
-                  value={appearance.scale}
-                  onChange={(event) => {
-                    const scale = workbenchScales.find((size) => size === Number(event.currentTarget.value));
-                    if (scale) setAppearance((value) => ({ ...value, scale }));
-                  }}
-                >
-                  {workbenchScales.map((size) => (
-                    <option value={size} key={size}>
-                      {size}%
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field>
-                <Label htmlFor={`${settingsId}-font`}> 聊天字号</Label>
-                <NativeSelect
-                  id={`${settingsId}-font`}
-                  value={appearance.font}
-                  onChange={(event) => {
-                    const font = conversationFontSizes.find((size) => size === Number(event.currentTarget.value));
-                    if (font) setAppearance((value) => ({ ...value, font }));
-                  }}
-                >
-                  {conversationFontSizes.map((size) => (
-                    <option value={size} key={size}>
-                      {size} px
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <MessageText asChild>
-                <p aria-label="聊天字号预览">这是一条示例会话消息。</p>
-              </MessageText>
-            </section>
+              {section === "about" && (
+                <section className="creation-pane settings-section">
+                  <PanelHeader>
+                    <h1>CWB 工作台</h1>
+                  </PanelHeader>
+                  <p>{desktopBridge ? "Electron 桌面客户端" : "Dashboard 网页客户端"}</p>
+                  {native ? (
+                    <>
+                      <p>
+                        版本 {native.version} · Electron {native.electronVersion} · {native.platform}
+                      </p>
+                      <p>
+                        应用数据目录 <code>{native.dataDirectory}</code>
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={nativeBusy}
+                        onClick={() => void changeNative({ kind: "open-data-directory" })}
+                      >
+                        打开应用数据目录
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={nativeBusy}
+                        onClick={() => void changeNative({ kind: "open-project-site" })}
+                      >
+                        GitHub 项目
+                      </Button>
+                    </>
+                  ) : !desktopBridge ? (
+                    <>
+                      <p>版本 {dashboardVersion}</p>
+                      <a href="https://github.com/Mirei124/codex-web-bridge" target="_blank" rel="noreferrer">
+                        GitHub 项目
+                      </a>
+                    </>
+                  ) : null}
+                  <p>CWB Workbench 源代码采用 MIT 许可。</p>
+                </section>
+              )}
+            </ManagementContent>
           )}
-          {section === "about" && (
-            <section className="creation-pane settings-section">
-              <PanelHeader>
-                <h1>CWB 工作台</h1>
-              </PanelHeader>
-              <p>{desktopBridge ? "Electron 桌面客户端" : "Dashboard 网页客户端"}</p>
-              {native ? (
-                <>
-                  <p>
-                    版本 {native.version} · Electron {native.electronVersion} · {native.platform}
-                  </p>
-                  <p>
-                    应用数据目录 <code>{native.dataDirectory}</code>
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={nativeBusy}
-                    onClick={() => void changeNative({ kind: "open-data-directory" })}
-                  >
-                    打开应用数据目录
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={nativeBusy}
-                    onClick={() => void changeNative({ kind: "open-project-site" })}
-                  >
-                    GitHub 项目
-                  </Button>
-                </>
-              ) : !desktopBridge ? (
-                <>
-                  <p>版本 {dashboardVersion}</p>
-                  <a href="https://github.com/Mirei124/codex-web-bridge" target="_blank" rel="noreferrer">
-                    GitHub 项目
-                  </a>
-                </>
-              ) : null}
-              <p>CWB Workbench 源代码采用 MIT 许可。</p>
-            </section>
-          )}
-        </ManagementContent>
+        </div>
       </ManagementLayout>
     </div>
   );

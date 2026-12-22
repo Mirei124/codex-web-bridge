@@ -9,6 +9,11 @@ import type {
 } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { PanelHeader } from "../../components/ui/panel";
+import { FormError } from "../../components/ui/status";
+import { Confirmation, ConfirmationActions } from "../../components/ui/confirmation";
 import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import { randomId } from "../../random-id";
@@ -85,14 +90,19 @@ export function EnginePrograms({
     if (await run({ kind: "program", engine, ...(path ? { path } : {}) })) onChanged?.();
   };
   return (
-    <section className="engine-conflict" aria-label="执行程序检测">
-      <h2>执行程序检测</h2>
-      <p>保存的路径供后续执行使用。重启时，显式启动参数优先。</p>
-      {error && <p role="alert">{error}</p>}
-      {!value && !error && <p role="status">{ready ? "正在读取程序状态…" : "设备尚未连接。"}</p>}
+    <section className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere" aria-label="执行程序检测">
+      <PanelHeader>
+        <h2>执行程序检测</h2>
+      </PanelHeader>
+      <FieldDescription>保存的路径供后续执行使用。重启时，显式启动参数优先。</FieldDescription>
+      {error && <FormError>{error}</FormError>}
+      {!value && !error && (
+        <FieldDescription role="status">{ready ? "正在读取程序状态…" : "设备尚未连接。"}</FieldDescription>
+      )}
       {value?.programs.map((item) => (
         <form
           key={item.engine}
+          className="grid min-w-0 grid-cols-1 gap-2"
           aria-label={`${item.engine === "codex" ? "Codex" : "Claude"} 程序设置`}
           onSubmit={(event) => {
             event.preventDefault();
@@ -100,8 +110,10 @@ export function EnginePrograms({
             if (path?.startsWith("/")) void set(item.engine, path);
           }}
         >
-          <h3>{item.engine === "codex" ? "Codex" : "Claude"}</h3>
-          <dl>
+          <PanelHeader>
+            <h3>{item.engine === "codex" ? "Codex" : "Claude"}</h3>
+          </PanelHeader>
+          <dl className="grid min-w-0 grid-cols-1 gap-1 wrap-anywhere">
             <dt>程序状态</dt>
             <dd>{item.available ? "可用" : "不可用"}</dd>
             <dt>执行设备路径</dt>
@@ -109,7 +121,7 @@ export function EnginePrograms({
             <dt>CLI 版本</dt>
             <dd>{item.version ?? "未确认"}</dd>
           </dl>
-          <div className="field">
+          <Field>
             <Label htmlFor={`${id}-${item.engine}`}>指定绝对可执行路径</Label>
             <Input
               id={`${id}-${item.engine}`}
@@ -118,8 +130,8 @@ export function EnginePrograms({
               disabled={!ready || busy}
               onChange={(event) => setPaths({ ...paths, [item.engine]: event.target.value })}
             />
-          </div>
-          <div className="form-actions">
+          </Field>
+          <ConfirmationActions>
             <Button
               type="button"
               variant="outline"
@@ -132,14 +144,14 @@ export function EnginePrograms({
             <Button type="submit" disabled={!ready || busy || !paths[item.engine]?.trim().startsWith("/")}>
               检测并使用此路径
             </Button>
-          </div>
+          </ConfirmationActions>
         </form>
       ))}
       <DeviceModelStatus bridge={bridge} ready={ready} target={target} checks={value?.modelChecks} />
       {error && (
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
 
           disabled={!ready || busy}
           onClick={() => void run()}
@@ -198,11 +210,13 @@ function DeviceModelStatus({
 
   if (!ready) return null;
   return (
-    <section aria-label="引擎配置与模型测试">
-      <h3>引擎配置与模型测试</h3>
+    <section className="grid min-w-0 grid-cols-1 gap-2 wrap-anywhere" aria-label="引擎配置与模型测试">
+      <PanelHeader>
+        <h3>引擎配置与模型测试</h3>
+      </PanelHeader>
       {error ? (
         <>
-          <p role="alert">{error}</p>
+          <FormError>{error}</FormError>
           <Button type="button" variant="outline" onClick={() => setReload((value) => value + 1)}>
             重新读取配置
           </Button>
@@ -212,7 +226,7 @@ function DeviceModelStatus({
       ) : profiles.length === 0 ? (
         <p>此设备尚未保存引擎配置。</p>
       ) : (
-        <dl>
+        <dl className="grid min-w-0 grid-cols-1 gap-1 wrap-anywhere">
           {profiles.map((profile) => (
             <div key={profile.id}>
               <dt>
@@ -290,56 +304,68 @@ export function EngineModelVerification({
     if (response?.modelChecks.some((check) => check.requestId === requestId)) updatePending();
   };
   return (
-    <section className="engine-conflict" aria-label="真实模型验证">
-      <h3>真实模型验证</h3>
+    <Confirmation aria-label="真实模型验证">
+      <PanelHeader>
+        <h3>真实模型验证</h3>
+      </PanelHeader>
       <p>
         配置已保存 · {profile.model} · 修订 {profile.revision}
       </p>
       <p role="status">{modelCheckStatus(last, profile.revision)}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
       {unconfirmed && <p role="status">本次提交结果未确认。请先核对原测试，避免再次计费。</p>}
-      {confirmationRevision === profile.revision ? (
-        <>
-          <p>使用已保存的模型与认证发送一次固定短消息，供应商可能计费。等待超过 20 秒时记录为结果未确认。</p>
-          <Button type="button" disabled={!ready || busy || hasRunning || !!unconfirmed} onClick={() => void submit()}>
-            确认发起真实测试
-          </Button>
+      {confirmationRevision === profile.revision && (
+        <FieldDescription>
+          使用已保存的模型与认证发送一次固定短消息，供应商可能计费。等待超过 20 秒时记录为结果未确认。
+        </FieldDescription>
+      )}
+      <ConfirmationActions>
+        {confirmationRevision === profile.revision ? (
+          <>
+            <Button
+              type="button"
+              disabled={!ready || busy || hasRunning || !!unconfirmed}
+              onClick={() => void submit()}
+            >
+              确认发起真实测试
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+
+              onClick={() => setConfirmationRevision(undefined)}
+            >
+              取消测试
+            </Button>
+          </>
+        ) : (
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
 
-            onClick={() => setConfirmationRevision(undefined)}
+            disabled={!ready || busy || !value || hasRunning || !!unconfirmed}
+            onClick={() => setConfirmationRevision(profile.revision)}
           >
-            取消测试
+            测试模型
           </Button>
-        </>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
+        )}
+        {(error || unconfirmed || hasRunning) && (
+          <Button
+            type="button"
+            variant="outline"
 
-          disabled={!ready || busy || !value || hasRunning || !!unconfirmed}
-          onClick={() => setConfirmationRevision(profile.revision)}
-        >
-          测试模型
-        </Button>
-      )}
-      {(error || unconfirmed || hasRunning) && (
-        <Button
-          type="button"
-          variant="ghost"
-
-          disabled={!ready || busy}
-          onClick={() => void refresh()}
-        >
-          核对测试状态
-        </Button>
-      )}
-      {!!unconfirmed && readMissing && (
-        <Button type="button" variant="ghost" onClick={() => updatePending()}>
-          结束本次未确认核对
-        </Button>
-      )}
-    </section>
+            disabled={!ready || busy}
+            onClick={() => void refresh()}
+          >
+            核对测试状态
+          </Button>
+        )}
+        {!!unconfirmed && readMissing && (
+          <Button type="button" variant="ghost" onClick={() => updatePending()}>
+            结束本次未确认核对
+          </Button>
+        )}
+      </ConfirmationActions>
+    </Confirmation>
   );
 }

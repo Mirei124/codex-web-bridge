@@ -1,29 +1,4 @@
-.workbench-settings {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-}
-.workbench-settings-nav {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-}
-.workbench-settings-nav button {
-  justify-content: flex-start;
-}
-.workbench-settings-nav button[aria-current="page"] {
-  background: var(--background);
-}
 .workbench-settings .settings-section {
   width: 100%;
   padding: 5px 0 16px;
-}
-
-@container management (max-width: 620px) {
-  .workbench-settings-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
 }

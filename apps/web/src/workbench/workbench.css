@@ -1064,15 +1064,6 @@ p {
   height: auto;
   min-height: 30rem;
 }
-.remote-engine-configurations > .engine-configurations {
-  height: auto;
-  overflow: visible;
-}
-
-.engine-operation-index {
-  overflow-wrap: anywhere;
-  margin-block: 0.75rem;
-}
 .remote-cron > .cron-page {
   height: auto;
   overflow: visible;
