@@ -1,3 +1,4 @@
+import styles from "../../layout/flexlayout.module.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Actions, I18nLabelDefaults, Layout } from "flexlayout-react";
 import { Button } from "../../components/ui/button";
@@ -29,7 +30,6 @@ import type { SafeDockLayout } from "../../layout/safe-layout";
 import { WorkspaceClient } from "./client";
 import { WorkspaceContent } from "./content";
 import "flexlayout-react/style/combined.css";
-import "./dock.css";
 export function workspaceDockTranslation(key: string): string {
   const translations: Record<string, string> = {
     "flexlayout.ui.close.tab": "关闭标签",
@@ -119,7 +119,7 @@ function DockSession(props: WorkspaceDockProps) {
   const empty = !snapshotWorkspaceDock(dock.model, dock.panels).groups.some((group) => group.panels.length);
   return (
     <aside
-      className={`file-workspace workspace-dock flexlayout__theme_${dark ? "dark" : "light"}`}
+      className={`workspace-dock flex min-h-0 min-w-0 w-3/5 shrink-0 flex-col overflow-hidden max-xl:w-1/2 max-md:w-full ${styles.adapter} flexlayout__theme_${dark ? "dark" : "light"}`}
       id={id}
       aria-label="会话工作区"
       data-layout-revision={revision}
@@ -158,9 +158,9 @@ function DockSession(props: WorkspaceDockProps) {
           {error}
         </p>
       )}
-      <div className="workspace-dock-grid">
+      <div className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 ${styles.grid}`}>
         {empty ? (
-          <div className="workspace-dock-empty">
+          <div className="grid gap-2 p-3">
             <p>没有打开的工作区标签</p>
             <p>从上方菜单重新打开。关闭标签后任务继续运行。</p>
           </div>
@@ -216,7 +216,10 @@ function WorkspaceDockPane({
     return client.start(sequence);
   }, [client, panel.kind, ready, cwd, generation]);
   return (
-    <div className="file-workspace-panel workspace-dock-content" data-workspace-kind={panel.kind}>
+    <div
+      className="workspace-dock-content h-full w-full min-h-0 min-w-0 overflow-auto p-3"
+      data-workspace-kind={panel.kind}
+    >
       {!ready ? <p role="status">正在等待读取工作区目标，连接恢复后可继续查看。</p> : null}
       <WorkspaceContent
         client={client}

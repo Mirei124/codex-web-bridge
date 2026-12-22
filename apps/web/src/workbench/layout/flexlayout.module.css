@@ -1,0 +1,74 @@
+/* Reason: adapt the third-party FlexLayout tab chrome and viewport-pixel
+   measurements, including detached layouts and automatic pane visibility. */
+.adapter {
+  --flexlayout-splitter-size: var(--dock-splitter-size);
+  --flexlayout-splitter-active-size: var(--dock-splitter-active-size);
+  --flexlayout-font-size: var(--dock-tab-font-size);
+}
+.grid :global(.flexlayout__layout) {
+  --fl-font-family: inherit;
+  --fl-font-size: var(--dock-tab-font-size);
+}
+.adapter :global(.flexlayout__tab) {
+  overflow: auto;
+}
+.adapter :global(.flexlayout__tab_button) {
+  min-width: 0;
+  padding: var(--dock-tab-padding-block) var(--dock-tab-padding-inline);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.adapter :global(.flexlayout__tab_button--selected) {
+  background: var(--background);
+  box-shadow: inset 0 0 0 var(--dock-tab-border-width) var(--border);
+}
+@media (hover: hover) {
+  .adapter :global(.flexlayout__tab_button:not(.flexlayout__tab_button--selected) .flexlayout__tab_button_trailing) {
+    opacity: 0;
+  }
+  .adapter :global(.flexlayout__tab_button:hover .flexlayout__tab_button_trailing),
+  .adapter :global(.flexlayout__tab_button:focus-within .flexlayout__tab_button_trailing) {
+    opacity: 1;
+  }
+}
+.adapter :global(.flexlayout__tab_button:has([data-cwb-hidden-auto])) {
+  display: none !important;
+}
+:global(.workbench) .grid :global(.flexlayout__layout) {
+  zoom: calc(1 / var(--workbench-scale, 1));
+}
+:global(.workbench) .grid :global(.flexlayout__tab_button),
+:global(.workbench) .grid :global(.flexlayout__tab_toolbar),
+:global(.workbench) .grid :global(.flexlayout__tab_moveable),
+.popout :global(.dock-popout-header),
+.popout :global(.dock-workspace-rail),
+.popout :global(.flexlayout__tab_button),
+.popout :global(.flexlayout__tab_toolbar),
+.popout :global(.flexlayout__tab_moveable) {
+  zoom: var(--workbench-scale, 1);
+}
+
+:global(.workbench-popout) body:has(.popout) > :global([role="dialog"]),
+:global(.workbench-popout) body:has(.popout) > :global([data-radix-popper-content-wrapper]) > * {
+  zoom: var(--workbench-scale, 1);
+}
+
+/* Scale menu contents without moving the viewport-positioned popup container. */
+:global(.workbench) .grid :global(.flexlayout__popup_menu),
+.popout :global(.flexlayout__popup_menu) {
+  zoom: var(--workbench-scale, 1);
+}
+.adapter :global(.flexlayout__popup_menu_container) {
+  max-inline-size: min(50%, var(--floating-panel-width));
+}
+.adapter :global(.flexlayout__popup_menu_item),
+.adapter :global(.flexlayout__tab_button_stamp) {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.adapter :global(.flexlayout__tab_button_stamp) > * {
+  min-inline-size: 0;
+}
+:global(.workbench-popout) body:has(.popout) > dialog {
+  zoom: var(--workbench-scale, 1);
+}

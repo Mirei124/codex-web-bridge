@@ -40,9 +40,11 @@
 | [UI09C 公共表单控件](docs/developer/requirements/UI09C.md)   | 已关闭 | 即时用开关、提交用复选框，已复核       |
 | [UI09D 状态与来源](docs/developer/requirements/UI09D.md)     | 已关闭 | 已修复设备搜索重复提示并通过双端复验   |
 | [UI09E 内嵌详情](docs/developer/requirements/UI09E.md)       | 已关闭 | 双端明暗、内嵌详情与长名称已复核       |
-| [UI10 导航与搜索](docs/developer/requirements/UI10.md)       | 待确认 | 功能栏、检索和独立窗口回焦已复核       |
+| [UI10 导航与搜索](docs/developer/requirements/UI10.md)       | 已关闭 | 功能栏、检索和独立窗口回焦已复核       |
+| [UI11 标签与工作区](docs/developer/requirements/UI11.md)     | 待确认 | 分栏恢复、独立窗口与慢速双击已复核     |
 | [UI14 引擎配置](docs/developer/requirements/UI14.md)         | 待开发 | 保留设置导航、直接导入入口与同级按钮   |
 | [UI15 资源库](docs/developer/requirements/UI15.md)           | 待开发 | 重排导航、登记、资料详情与辅助操作     |
+| [UI22 客户端入口](docs/developer/requirements/UI22.md)       | 待开发 | 登录页外观、短窗与只读请求失败提示     |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

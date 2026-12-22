@@ -8,7 +8,6 @@ import {
   AttachmentActions,
 } from "../../components/ui/attachment";
 import { IconButton } from "../../components/ui/icon-button";
-import "./references.css";
 import { Button } from "../../components/ui/button";
 import type { PathReference } from "./paths";
 import { FloatingPanelBody } from "../../components/ui/floating-panel";

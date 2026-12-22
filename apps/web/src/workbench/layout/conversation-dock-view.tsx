@@ -1,4 +1,5 @@
-import { Activity, FolderTree, GitBranch, History } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowUpRight, FolderTree, GitBranch, History } from "lucide-react";
+import { Empty, EmptyDescription, EmptyHeader } from "../components/ui/empty";
 import { IconButton } from "../components/ui/icon-button";
 import { PortalContainer } from "../components/ui/portal-container";
 import { PopoutDesignProvider } from "../components/design-provider";
@@ -22,6 +23,7 @@ import type { ConversationDockModel, DockPanel, OpenDockPanel, WorkbenchSurface 
 import { workspaceDockTranslation } from "../features/workspace/dock";
 import { ConversationStatusLabels, conversationStatus } from "../navigation/conversation-status";
 import "./conversation-dock.css";
+import styles from "./flexlayout.module.css";
 interface Props {
   dock: ConversationDockModel;
   visible: boolean;
@@ -267,7 +269,11 @@ export function ConversationDockView(props: Props) {
     const panel = active && dock.panels.get(active.getId());
     if (!panel) return;
     return (
-      <div className="dock-workspace-rail" role="group" aria-label="打开此会话工作区">
+      <div
+        className="dock-workspace-rail flex shrink-0 flex-col items-center gap-1 overflow-y-auto px-1 py-1"
+        role="group"
+        aria-label="打开此会话工作区"
+      >
         {tools.map(({ kind, icon: Icon }) => {
           const selected = panel.kind === kind;
           return (
@@ -276,6 +282,7 @@ export function ConversationDockView(props: Props) {
               label={labels[kind]}
               icon={<Icon />}
               aria-pressed={selected}
+              tooltip
               onClick={() => {
                 if (selected && panel.automatic) dock.model.doAction(Actions.deleteTab(panel.id));
                 else open(panel.conversationId, kind);
@@ -290,7 +297,7 @@ export function ConversationDockView(props: Props) {
   return (
     <section
       hidden={!visible}
-      className={`conversation-dock workspace-dock ${dockGroups(dock.model).length > 1 ? "is-split" : ""} flexlayout__theme_${dark ? "dark" : "light"}`}
+      className={`conversation-dock workspace-dock ${styles.adapter} ${dockGroups(dock.model).length > 1 ? "is-split" : ""} flexlayout__theme_${dark ? "dark" : "light"}`}
       aria-label={props.sourceLabel ? `会话与工作区标签 · ${props.sourceLabel}` : "会话与工作区标签"}
       data-layout-revision={revision}
       onDragStartCapture={(event) => {
@@ -323,14 +330,16 @@ export function ConversationDockView(props: Props) {
         </div>
       )}
       {dockGroups(dock.model).every((group) => group.getChildren().length === 0) && (
-        <div className="conversation-dock-empty">
-          <p role="status">没有打开的标签。从导航选择会话，或重新打开当前会话。</p>
+        <Empty className="flex-none">
+          <EmptyHeader>
+            <EmptyDescription role="status">没有打开的标签。从导航选择会话，或重新打开当前会话。</EmptyDescription>
+          </EmptyHeader>
           {selectedConversationId && (
             <Button type="button" variant="outline" onClick={() => open(selectedConversationId, "conversation")}>
               重新打开当前会话
             </Button>
           )}
-        </div>
+        </Empty>
       )}
       <PresentationContext.Provider
         value={{
@@ -359,34 +368,41 @@ export function ConversationDockView(props: Props) {
       >
         <div className="dock-with-rail">
           <div className="dock-grid-scroll">
-            <div className="workspace-dock-grid">
+            <div className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 ${styles.grid}`}>
               <Layout
                 model={dock.model}
                 supportsPopout={dock.nativeWindows}
                 popoutURL="cwb://workbench/dock-window.html"
                 popoutWindowName="CWB Workbench"
-                popoutClassName="conversation-dock workspace-dock"
+                popoutClassName={`conversation-dock workspace-dock ${styles.adapter}`}
                 renderPopoutContent={
                   dock.nativeWindows
                     ? ({ children, popoutDocument, layout }) => (
                         <PopoutDesignProvider target={popoutDocument} dark={dark}>
-                          <div className="dock-popout-shell">
+                          <div className={`dock-popout-shell ${styles.popout}`}>
                             <div className="dock-popout-header">
-                              <details className="dock-popout-navigation">
-                                <summary>标签导航</summary>
-                                <nav aria-label="独立窗口标签">
+                              <details className="dock-popout-navigation min-w-0 flex-1">
+                                <Button asChild size="sm" variant="ghost">
+                                  <summary>标签导航</summary>
+                                </Button>
+                                <nav aria-label="独立窗口标签" className="max-h-48 min-w-0 overflow-auto">
                                   {windowTabs(layout).map((tab) => (
                                     <Button
                                       key={tab.getId()}
                                       type="button"
                                       size="sm"
                                       variant="ghost"
+                                      className="min-w-0 max-w-full justify-start"
+                                      title={tab.getName()}
+                                      aria-pressed={
+                                        dock.model.getActiveTabset(layout.getLayoutId())?.getSelectedNode() === tab
+                                      }
                                       onClick={(event) => {
                                         dock.model.doAction(Actions.selectTab(tab.getId()));
                                         event.currentTarget.closest("details")?.removeAttribute("open");
                                       }}
                                     >
-                                      {tab.getName()}
+                                      <span className="min-w-0 truncate">{tab.getName()}</span>
                                     </Button>
                                   ))}
                                 </nav>
@@ -394,14 +410,16 @@ export function ConversationDockView(props: Props) {
                               <Button
                                 type="button"
                                 variant="ghost"
-
+                                className="shrink-0"
                                 onClick={() => window.cwbDockWindows?.close(layout.getLayoutId())}
                               >
                                 关闭独立窗口
                               </Button>
                             </div>
                             <div className="dock-popout-with-rail">
-                              <div className="workspace-dock-grid">{children}</div>
+                              <div className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 ${styles.grid}`}>
+                                {children}
+                              </div>
                               {workspaceRail(layout.getLayoutId())}
                             </div>
                           </div>
@@ -418,6 +436,7 @@ export function ConversationDockView(props: Props) {
                   values.content = (
                     <span
                       className="dock-tab-label"
+                      title={node.getName()}
                       data-cwb-tab={node.getId()}
                       data-cwb-hidden-auto={followsConversation(node) || undefined}
                     >
@@ -431,19 +450,18 @@ export function ConversationDockView(props: Props) {
                   );
                   if (dock.nativeWindows)
                     values.buttons.push(
-                      <button
-                        type="button"
+                      <IconButton
                         key="detach"
-                        className="dock-window-action"
+                        size="icon-sm"
+                        tooltip
+                        label={transferLabel(node)}
+                        icon={node.getLayoutId() === Model.MAIN_LAYOUT_ID ? <ArrowUpRight /> : <ArrowDownLeft />}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation();
                           transfer(node);
                         }}
-                        aria-label={transferLabel(node)}
-                      >
-                        {node.getLayoutId() === Model.MAIN_LAYOUT_ID ? "↗" : "↙"}
-                      </button>,
+                      />,
                     );
                 }}
                 onContextMenu={(node, event) => {
@@ -585,7 +603,11 @@ function DockPane({ node, panel, hiddenAuto }: { node: TabNode; panel: DockPanel
   return (
     <PortalContainer.Provider value={() => node.getDocument()?.body}>
       <DockWindowContext.Provider value={node.getLayoutId()}>
-        <div className="dock-pane-presentation" hidden={hiddenAuto} data-cwb-hidden-auto-pane={hiddenAuto || undefined}>
+        <div
+          className={hiddenAuto ? "hidden" : "contents"}
+          hidden={hiddenAuto}
+          data-cwb-hidden-auto-pane={hiddenAuto || undefined}
+        >
           {presentation.render(
             panel,
             !hiddenAuto &&

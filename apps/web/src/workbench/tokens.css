@@ -170,6 +170,12 @@
   --workbench-mark-shadow: color-mix(in srgb, var(--shadow-color) 25.1%, transparent);
   --shadow-floating: 0 6px 22px color-mix(in srgb, var(--shadow-color) 13.333%, transparent);
   --shadow-menu: 0 8px 22px color-mix(in srgb, var(--shadow-color) 15%, transparent);
+  --dock-splitter-size: 4px;
+  --dock-splitter-active-size: 8px;
+  --dock-tab-font-size: 12px;
+  --dock-tab-padding-block: 4px;
+  --dock-tab-padding-inline: 7px;
+  --dock-tab-border-width: 1px;
   --flexlayout-color-background: var(--background);
   --flexlayout-color-base: var(--background);
   --flexlayout-color-text: var(--foreground);

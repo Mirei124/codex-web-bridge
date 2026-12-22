@@ -1,8 +1,8 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-21
+> 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
+> 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/web/src/workbench/features/workspace`, `apps/web/src/workbench/features/devices/workspace-pane.tsx`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
 > 历史记录：[project-workspace.md](../archive/implementation/project-workspace.md)
 
@@ -25,6 +25,16 @@
 项目可预选同设备的 Agent。创建或更新项目时，`defaultAgentId` 只接受本设备未归档的 Agent。更新时省略表示保留，传 `null` 清除默认值。旧项目不需要迁移，未传此字段的请求沿用原来的回执校验方式。新会话仍提交明确的 `agentId`，修改项目不会重新绑定已有会话。项目关联文档按[知识库固定范围](knowledge-base.md)查询，不按目录猜测。
 
 会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。自动创建的文件树、Git、历史以及活动与审批面板记录所属会话。切换时将自动标签移出布局，避免空栏占位，返回后恢复工具及选中项。手动移动或移出窗口解除自动跟随，不共享跨任务固定状态。
+
+## 标签和读取范围
+
+[标签视图](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)根据当前窗口活动分栏的选中标签决定右侧工具的目标。已经打开的同一工具优先选回原标签。当前选中的是自动工具时，再次点击对应图标关闭该标签。固定文件按会话与路径识别，拥有独立预览，不跟着文件列表的下一次选择改变。
+
+[主服务](../../../apps/web/src/workbench/features/workspace/primary-dock-pane.tsx)和 [Worker](../../../apps/web/src/workbench/features/devices/workspace-pane.tsx)各自提供设备和会话来源，再交给同一份[工作区内容](../../../apps/web/src/workbench/features/workspace/content.tsx)。活动记录按会话的 Agent 筛选，审批按会话筛选。生产入口使用上面的标签视图。仅通过 `WorkspaceSidebar` 或 `WorkspaceDock` 的组件测试无法验证真实工具栏、分栏恢复和独立窗口。
+
+[读取客户端](../../../apps/web/src/workbench/features/workspace/client.ts)在读取时携带当前工作区范围。文件名筛选只检查当前目录已加载的条目，点号文件按用户选择显示。文件预览与 Git 差异按原文渲染，避免文件里的 HTML 在工作台执行。Git 和历史的「仅会话目录」选项决定当前视图按会话目录还是整个仓库读取。
+
+单击读取文件，双击固定文件标签。目录内容仍可用时，读取提示放在列表下方，避免两次点击之间条目移动。文件名、提交标题和[引用目标](../../../apps/web/src/workbench/features/path-references/tree-choice.tsx)受面板宽度约束，原文与差异各自滚动。选择目标仍使用完整标识，显示名称可能重复。
 
 ## 边界与故障处理
 

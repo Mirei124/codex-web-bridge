@@ -25,9 +25,6 @@
   flex-direction: column;
   overflow: auto;
 }
-.conversation-dock .flexlayout__tab {
-  overflow: auto;
-}
 .conversation-dock .conversation-pane-content {
   min-height: 0;
   overflow: hidden;
@@ -69,13 +66,6 @@
   flex-shrink: 0;
 }
 
-.dock-window-action {
-  border: 0;
-  background: transparent;
-  padding: 0 4px;
-  color: inherit;
-}
-
 .dock-detach-target {
   border: 1px dashed currentColor;
   padding: 4px 8px;
@@ -104,39 +94,6 @@
   inset: 0;
 }
 
-.conversation-dock {
-  --flexlayout-splitter-size: 4px;
-  --flexlayout-splitter-active-size: 8px;
-  font-size: 12px;
-}
-.conversation-dock .flexlayout__tab_button {
-  min-width: 0;
-  padding: 4px 7px;
-  border-radius: 6px 6px 0 0;
-}
-.conversation-dock .flexlayout__tab_button--selected {
-  background: var(--background);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-@media (hover: hover) {
-  .conversation-dock .flexlayout__tab_button:not(.flexlayout__tab_button--selected) .flexlayout__tab_button_trailing {
-    opacity: 0;
-  }
-  .conversation-dock .flexlayout__tab_button:hover .flexlayout__tab_button_trailing,
-  .conversation-dock .flexlayout__tab_button:focus-within .flexlayout__tab_button_trailing {
-    opacity: 1;
-  }
-}
-
-.conversation-dock-empty {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
-  color: var(--muted-foreground);
-}
 .conversation-dock .conversation-pane-content {
   container: conversation-pane / size;
 }
@@ -171,33 +128,6 @@
   cursor: pointer;
 }
 
-/* FlexLayout positions its panes using viewport pixels. Cancel the main shell's
-   inherited zoom at each measured layout, then scale the controls and contents. */
-.workbench .workspace-dock-grid .flexlayout__layout {
-  zoom: calc(1 / var(--workbench-scale, 1));
-}
-.workbench .workspace-dock-grid .flexlayout__tab_button,
-.workbench .workspace-dock-grid .flexlayout__tab_toolbar,
-.workbench .workspace-dock-grid .flexlayout__tab_moveable,
-.workbench-popout .dock-popout-header,
-.workbench-popout .dock-workspace-rail,
-.workbench-popout .flexlayout__tab_button,
-.workbench-popout .flexlayout__tab_toolbar,
-.workbench-popout .flexlayout__tab_moveable,
-.workbench-popout body > [role="dialog"],
-.workbench-popout body > [data-radix-popper-content-wrapper] > * {
-  zoom: var(--workbench-scale, 1);
-}
-
-.dock-pane-presentation {
-  display: contents;
-}
-
-.dock-pane-presentation[hidden],
-.flexlayout__tab_button:has([data-cwb-hidden-auto]) {
-  display: none !important;
-}
-
 .conversation-header > div:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -216,18 +146,4 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-}
-.dock-workspace-rail {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 3px;
-  overflow-y: auto;
-  border-inline-start: 1px solid var(--border);
-  background: var(--nav);
-}
-.dock-workspace-rail > button[aria-pressed="true"] {
-  background: var(--background);
 }

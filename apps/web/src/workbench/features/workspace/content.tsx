@@ -1,5 +1,10 @@
-import { colorClasses } from "../../components/ui/color-classes";
-import { RefreshCw } from "lucide-react";
+import { Checkbox } from "../../components/ui/checkbox";
+import { Label } from "../../components/ui/label";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
+import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../../components/ui/item";
+import { TextPreview } from "../../components/ui/text-preview";
+import { File, Folder, Link, RefreshCw } from "lucide-react";
 import { PanelHeader } from "../../components/ui/panel";
 import { IconButton } from "../../components/ui/icon-button";
 import type { DraftImage } from "../conversation-images/draft";
@@ -83,16 +88,16 @@ export function WorkspaceContent({
   );
   const live = ready && !!state.scope;
   return (
-    <>
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       {((tab === "files" && !fixedPath) || (tab === "activity" && idle)) && (
-        <div className={`workspace-discovery ${tab === "activity" ? "is-idle" : ""}`}>
+        <div className={`grid min-w-0 grid-cols-1 gap-2 ${tab === "activity" ? "mx-auto w-full max-w-lg" : ""}`}>
           {tab === "activity" && (
             <>
               <h3>在工作区继续</h3>
-              <p>浏览当前会话的文件、Git 和执行记录。</p>
+              <FieldDescription>浏览当前会话的文件、Git 和执行记录。</FieldDescription>
             </>
           )}
-          <label htmlFor={`${prefix}-file-filter`}>筛选当前目录文件</label>
+          <Label htmlFor={`${prefix}-file-filter`}>筛选当前目录文件</Label>
           <Input
             id={`${prefix}-file-filter`}
             type="search"
@@ -104,21 +109,33 @@ export function WorkspaceContent({
             }}
             aria-describedby={`${prefix}-file-filter-hint`}
           />
-          <small id={`${prefix}-file-filter-hint`}>仅筛选当前目录已加载的条目</small>
+          <FieldDescription id={`${prefix}-file-filter-hint`}>仅筛选当前目录已加载的条目</FieldDescription>
           {tab === "activity" && (
-            <div className={`workspace-quick-actions ${colorClasses.cardActions}`}>
-              <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("files")}>
-                文件<small>浏览当前目录</small>
-              </Button>
-              <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("git")}>
-                Git<small>查看工作区变更</small>
-              </Button>
-              <Button type="button" variant="ghost" disabled={!live} onClick={() => onSelectTab("history")}>
-                历史<small>查看提交记录</small>
-              </Button>
-              <Button type="button" variant="ghost" disabled={!ready} onClick={() => void client.open()}>
-                刷新工作区<small>重新读取状态</small>
-              </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <ItemButton disabled={!live} onClick={() => onSelectTab("files")}>
+                <ItemContent>
+                  <ItemTitle>文件</ItemTitle>
+                  <ItemDescription>浏览当前目录</ItemDescription>
+                </ItemContent>
+              </ItemButton>
+              <ItemButton disabled={!live} onClick={() => onSelectTab("git")}>
+                <ItemContent>
+                  <ItemTitle>Git</ItemTitle>
+                  <ItemDescription>查看工作区变更</ItemDescription>
+                </ItemContent>
+              </ItemButton>
+              <ItemButton disabled={!live} onClick={() => onSelectTab("history")}>
+                <ItemContent>
+                  <ItemTitle>历史</ItemTitle>
+                  <ItemDescription>查看提交记录</ItemDescription>
+                </ItemContent>
+              </ItemButton>
+              <ItemButton disabled={!ready} onClick={() => void client.open()}>
+                <ItemContent>
+                  <ItemTitle>刷新工作区</ItemTitle>
+                  <ItemDescription>重新读取状态</ItemDescription>
+                </ItemContent>
+              </ItemButton>
             </div>
           )}
         </div>
@@ -129,19 +146,14 @@ export function WorkspaceContent({
         )
       ) : (
         <>
-          {!ready && <p role="status">连接不可用。重新连接后可读取此工作区。</p>}
-          {state.error && (
-            <p role="alert" className="form-error">
-              {state.error}
-            </p>
-          )}
+          {!ready && <FieldDescription role="status">连接不可用。重新连接后可读取此工作区。</FieldDescription>}
           {showRefresh && (
             <PanelHeader
-              className="workspace-content-header"
               actions={
                 <IconButton
                   icon={<RefreshCw />}
                   label="刷新工作区"
+                  tooltip
                   disabled={!ready || state.loading.has("scope")}
                   onClick={() => void client.open()}
                 />
@@ -152,47 +164,42 @@ export function WorkspaceContent({
               </h2>
             </PanelHeader>
           )}
-          <div className="workspace-reading-controls">
-            {state.loading.size > 0 && (
-              <span className="muted" role="status">
-                正在读取…
-              </span>
-            )}
-          </div>
+          {!live && state.loading.size > 0 && <FieldDescription role="status">正在读取…</FieldDescription>}
+          {!live && state.error && <FormError>{state.error}</FormError>}
           {live && (
-            <p className="workspace-root" title={cwd}>
+            <FieldDescription title={cwd}>
               {device && `${device} · `}工作目录 · {state.scope?.cwd ?? cwd}
-            </p>
+            </FieldDescription>
           )}
           {live && (tab === "git" || tab === "history") && (
             <>
-              <label className="workspace-git-scope">
-                <input
-                  type="checkbox"
+              <div className="relative flex items-center gap-2">
+                <Checkbox
+                  id={`${prefix}-git-scope`}
                   checked={state.gitScope === "conversation"}
-                  onChange={(event) => client.selectGitScope(event.target.checked ? "conversation" : "repository")}
+                  onCheckedChange={(checked) => client.selectGitScope(checked ? "conversation" : "repository")}
                 />
-                仅会话目录
-              </label>
-              <p className="workspace-root">
+                <Label htmlFor={`${prefix}-git-scope`}>仅会话目录</Label>
+              </div>
+              <FieldDescription>
                 Git 仓库根 · {(tab === "git" ? state.git : state.history)?.repositoryRoot ?? "尚未提供"}
-              </p>
+              </FieldDescription>
             </>
           )}
           {live && tab === "files" && (
             <>
               {!fixedPath && (
                 <>
-                  <label>
-                    <input
-                      type="checkbox"
+                  <div className="relative flex items-center gap-2">
+                    <Checkbox
+                      id={`${prefix}-hidden-files`}
                       checked={showHidden}
-                      onChange={(event) => setShowHidden(event.target.checked)}
+                      onCheckedChange={(checked) => setShowHidden(checked === true)}
                     />
-                    显示点号文件
-                  </label>
-                  <div className="file-directory-heading">
-                    <span>{state.directory || "根目录"}</span>
+                    <Label htmlFor={`${prefix}-hidden-files`}>显示点号文件</Label>
+                  </div>
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 wrap-anywhere">{state.directory || "根目录"}</span>
                     {state.tree?.parent !== null && state.tree?.parent !== undefined && (
                       <Button
                         type="button"
@@ -206,7 +213,7 @@ export function WorkspaceContent({
                   </div>
                   {state.tree && (
                     <>
-                      <ul className="workspace-file-list">
+                      <ul className="space-y-1">
                         {matchingEntries?.map((entry) => {
                           const scope = state.scope!;
                           const reference =
@@ -217,12 +224,12 @@ export function WorkspaceContent({
                             selectedReference.reference.path === reference.path;
                           return (
                             <li key={entry.path}>
-                              <div className="workspace-reference-row">
-                                <Button
-                                  type="button"
-
-                                  variant="ghost"
-                                  size="sm"
+                              <div className="flex min-w-0 items-center gap-1">
+                                <ItemButton
+                                  size="compact"
+                                  className="flex-1"
+                                  title={entry.name}
+                                  data-selected={state.preview?.kind === "file" && state.preview.path === entry.path}
                                   onClick={() =>
                                     void (entry.kind === "directory"
                                       ? client.directory(entry.path)
@@ -233,17 +240,28 @@ export function WorkspaceContent({
                                   }
                                   aria-pressed={state.preview?.kind === "file" && state.preview.path === entry.path}
                                 >
-                                  <span>{entry.name}</span>
-                                  <small>
-                                    {entry.kind === "directory"
-                                      ? "目录"
-                                      : entry.kind === "symlink"
-                                        ? "链接"
-                                        : entry.kind === "other"
-                                          ? "特殊文件"
-                                          : ""}
-                                  </small>
-                                </Button>
+                                  {entry.kind === "directory" ? (
+                                    <Folder aria-hidden className="size-4 shrink-0" />
+                                  ) : entry.kind === "symlink" ? (
+                                    <Link aria-hidden className="size-4 shrink-0" />
+                                  ) : (
+                                    <File aria-hidden className="size-4 shrink-0" />
+                                  )}
+                                  <ItemContent>
+                                    <ItemTitle>{entry.name}</ItemTitle>
+                                    {entry.kind !== "file" && (
+                                      <ItemDescription>
+                                        {entry.kind === "directory"
+                                          ? "目录"
+                                          : entry.kind === "symlink"
+                                            ? "链接"
+                                            : entry.kind === "other"
+                                              ? "特殊文件"
+                                              : ""}
+                                      </ItemDescription>
+                                    )}
+                                  </ItemContent>
+                                </ItemButton>
                                 {reference && (
                                   <Button
                                     type="button"
@@ -291,14 +309,16 @@ export function WorkspaceContent({
                                   }}
                                 />
                               )}
-                              {referenceNotice?.path === entry.path && <p role="status">{referenceNotice.message}</p>}
+                              {referenceNotice?.path === entry.path && (
+                                <FieldDescription role="status">{referenceNotice.message}</FieldDescription>
+                              )}
                             </li>
                           );
                         })}
                       </ul>
-                      {state.tree.entries.length === 0 && <p className="muted">此目录为空。</p>}
+                      {state.tree.entries.length === 0 && <FieldDescription>此目录为空。</FieldDescription>}
                       {state.tree.entries.length > 0 && !matchingEntries?.length && (
-                        <p className="muted">已加载条目中没有匹配文件。</p>
+                        <FieldDescription>已加载条目中没有匹配文件。</FieldDescription>
                       )}
                       {state.tree.cursor && (
                         <Button
@@ -316,8 +336,8 @@ export function WorkspaceContent({
                 </>
               )}
               {(fixedPath || state.preview?.kind === "file") && (
-                <div className="workspace-preview-heading">
-                  <h3 className="workspace-preview-title">{fixedPath ?? state.preview?.path}</h3>
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <h3 className="min-w-0 wrap-anywhere">{fixedPath ?? state.preview?.path}</h3>
                   {!fixedPath && onPinFile && state.preview && (
                     <Button type="button" size="sm" variant="outline" onClick={() => onPinFile(state.preview!.path)}>
                       固定文件
@@ -325,25 +345,23 @@ export function WorkspaceContent({
                   )}
                 </div>
               )}
+              {state.loading.size > 0 && <FieldDescription role="status">正在读取…</FieldDescription>}
+              {state.error && <FormError>{state.error}</FormError>}
               {state.fileMissing ? (
-                <p role="status">此文件已删除或移走。</p>
+                <FieldDescription role="status">此文件已删除或移走。</FieldDescription>
               ) : (
-                state.fileError && <p role="alert">{state.fileError}</p>
+                state.fileError && <FormError>{state.fileError}</FormError>
               )}
               {state.file?.kind === "text" && (
-                <pre
-                  key={state.file.path}
-                  className="workspace-text-preview"
-                  role="region"
-                  aria-label="文件内容"
-                  tabIndex={0}
-                >
-                  <code>{state.file.text || "（空文件）"}</code>
-                </pre>
+                <TextPreview key={state.file.path} label="文件内容" text={state.file.text || "（空文件）"} />
               )}
               {state.file?.kind === "image" && (
-                <figure className="workspace-image-preview">
-                  <img src={`data:${state.file.mimeType};base64,${state.file.data}`} alt={`${state.file.path} 预览`} />
+                <figure className="grid min-w-0 grid-cols-1 gap-2">
+                  <img
+                    className="block h-auto max-w-full"
+                    src={`data:${state.file.mimeType};base64,${state.file.data}`}
+                    alt={`${state.file.path} 预览`}
+                  />
                   {attachImage && (
                     <Button
                       type="button"
@@ -369,29 +387,31 @@ export function WorkspaceContent({
                       作为图片加入本会话
                     </Button>
                   )}
-                  {imageNotice && <p role="status">{imageNotice}</p>}
-                  <figcaption>{state.file.bytes.toLocaleString()} 字节</figcaption>
+                  {imageNotice && <FieldDescription role="status">{imageNotice}</FieldDescription>}
+                  <figcaption>
+                    <FieldDescription>{state.file.bytes.toLocaleString()} 字节</FieldDescription>
+                  </figcaption>
                 </figure>
               )}
             </>
           )}
           {live && tab === "git" && (
             <>
-              <p className="muted">按文件原文比较，不应用仓库的过滤或换行转换。</p>
+              <FieldDescription>按文件原文比较，不应用仓库的过滤或换行转换。</FieldDescription>
               {state.git &&
                 (!state.git.available ? (
                   <p>当前目录不是 Git 仓库。</p>
                 ) : (
                   <>
-                    <p className="workspace-branch">
+                    <p className="wrap-anywhere">
                       {state.git.branch ?? "未命名分支"}
                       {state.git.head ? ` · ${state.git.head.slice(0, 8)}` : " · 尚无提交"}
                     </p>
-                    {state.git.partial && <p role="status">仅显示部分结果；未核对项不表示没有修改。</p>}
+                    {state.git.partial && (
+                      <FieldDescription role="status">仅显示部分结果；未核对项不表示没有修改。</FieldDescription>
+                    )}
                     {state.git.diagnostics.map((text, index) => (
-                      <p key={index} className="field-hint">
-                        {text}
-                      </p>
+                      <FieldDescription key={index}>{text}</FieldDescription>
                     ))}
                     {state.git.changes.length === 0 && (
                       <p>{state.git.partial ? "当前未列出可核对的变更。" : "没有发现原文变更。"}</p>
@@ -406,20 +426,22 @@ export function WorkspaceContent({
                         changes.length > 0 && (
                           <section key={label}>
                             <h3>{label}</h3>
-                            <ul className="workspace-change-list">
+                            <ul className="space-y-1">
                               {changes.map((change) => (
                                 <li key={change.path}>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
+                                  <ItemButton
+                                    size="compact"
+                                    title={change.path}
+                                    data-selected={state.diff?.path === change.path && state.diff.kind === kind}
                                     onClick={() => void client.diff(change.path, kind)}
                                   >
-                                    <span>{change.path}</span>
-                                    <small>{changeLabels[change[kind]!]}</small>
-                                  </Button>
+                                    <ItemContent>
+                                      <ItemTitle>{change.path}</ItemTitle>
+                                      <ItemDescription>{changeLabels[change[kind]!]}</ItemDescription>
+                                    </ItemContent>
+                                  </ItemButton>
                                   {kind === "working" && change.warning && (
-                                    <p className="field-hint">{change.warning}</p>
+                                    <FieldDescription>{change.warning}</FieldDescription>
                                   )}
                                 </li>
                               ))}
@@ -434,25 +456,27 @@ export function WorkspaceContent({
           )}
           {live && tab === "history" && (
             <>
-              <p className="muted">按当前分支显示提交，变更与首个父提交比较。</p>
+              <FieldDescription>按当前分支显示提交，变更与首个父提交比较。</FieldDescription>
               {state.history && (
                 <>
-                  <ul className="workspace-history-list">
+                  <ul className="space-y-1">
                     {state.history.commits.map((commit) => (
                       <li key={commit.id}>
-                        <Button
-                          type="button"
-                          variant="ghost"
-
+                        <ItemButton
+                          size="compact"
+                          title={commit.subject || "（无标题）"}
                           onClick={() => void client.commit(commit.id)}
                           aria-pressed={state.commit?.commit === commit.id}
+                          data-selected={state.commit?.commit === commit.id}
                         >
-                          <span>{commit.subject || "（无标题）"}</span>
-                          <small>
-                            {commit.id.slice(0, 8)} · {commit.author} ·{" "}
-                            {new Date(commit.timestamp * 1000).toLocaleString()}
-                          </small>
-                        </Button>
+                          <ItemContent>
+                            <ItemTitle>{commit.subject || "（无标题）"}</ItemTitle>
+                            <ItemDescription>
+                              {commit.id.slice(0, 8)} · {commit.author} ·{" "}
+                              {new Date(commit.timestamp * 1000).toLocaleString()}
+                            </ItemDescription>
+                          </ItemContent>
+                        </ItemButton>
                       </li>
                     ))}
                   </ul>
@@ -475,18 +499,24 @@ export function WorkspaceContent({
               {state.commit && (
                 <section>
                   <h3>提交 {state.commit.commit.slice(0, 8)}</h3>
-                  <ul className="workspace-file-list">
+                  <ul className="space-y-1">
                     {state.commit.changes.map((change) => (
                       <li key={change.path}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
+                        <ItemButton
+                          size="compact"
+                          title={change.path}
+                          data-selected={
+                            state.diff?.path === change.path &&
+                            state.diff.kind === "commit" &&
+                            state.diff.commit === state.commit?.commit
+                          }
                           onClick={() => void client.diff(change.path, "commit", state.commit!.commit)}
                         >
-                          <span>{change.path}</span>
-                          <small>{changeLabels[change.kind]}</small>
-                        </Button>
+                          <ItemContent>
+                            <ItemTitle>{change.path}</ItemTitle>
+                            <ItemDescription>{changeLabels[change.kind]}</ItemDescription>
+                          </ItemContent>
+                        </ItemButton>
                       </li>
                     ))}
                   </ul>
@@ -495,25 +525,25 @@ export function WorkspaceContent({
               )}
             </>
           )}
+          {live && tab !== "files" && state.loading.size > 0 && (
+            <FieldDescription role="status">正在读取…</FieldDescription>
+          )}
+          {live && tab !== "files" && state.error && <FormError>{state.error}</FormError>}
           {live && tab !== "files" && state.diff && (
             <section>
-              <h3 className="workspace-preview-title">{state.diff.path}</h3>
-              {state.diff.diagnostic && <p className="field-hint">{state.diff.diagnostic}</p>}
+              <h3 className="min-w-0 wrap-anywhere">{state.diff.path}</h3>
+              {state.diff.diagnostic && <FieldDescription>{state.diff.diagnostic}</FieldDescription>}
               {!state.diff.binary && (
-                <pre
+                <TextPreview
                   key={JSON.stringify([state.diff.kind, state.diff.commit, state.diff.path])}
-                  className="workspace-text-preview"
-                  role="region"
-                  aria-label="Git 差异"
-                  tabIndex={0}
-                >
-                  <code>{state.diff.text || "没有文本差异。"}</code>
-                </pre>
+                  label="Git 差异"
+                  text={state.diff.text || "没有文本差异。"}
+                />
               )}
             </section>
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

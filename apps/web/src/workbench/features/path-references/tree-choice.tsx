@@ -1,5 +1,9 @@
 import { useId, useState } from "react";
 import type { Conversation } from "@cwb/runtime-core";
+import { NativeSelect } from "../../components/ui/native-select";
+import { Label } from "../../components/ui/label";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
 import { Button } from "../../components/ui/button";
 import type { PathReference } from "./paths";
 
@@ -52,26 +56,26 @@ export function ConversationReferenceChoice({
   const candidates = conversations.filter((value) => !value.purpose);
   const chosen = candidates.length === 1 ? candidates[0] : candidates.find((value) => value.id === chosenId);
   return (
-    <div className="path-reference-choice" role="group" aria-label={`${label}到会话`}>
-      <p>{detail}</p>
+    <div className="grid min-w-0 grid-cols-1 gap-2 py-2 wrap-anywhere" role="group" aria-label={`${label}到会话`}>
+      <FieldDescription>{detail}</FieldDescription>
       {candidates.length > 1 ? (
         <>
-          <label htmlFor={id}>同设备目标会话</label>
-          <select id={id} value={chosenId} onChange={(event) => setChosenId(event.target.value)}>
+          <Label htmlFor={id}>同设备目标会话</Label>
+          <NativeSelect id={id} value={chosenId} onChange={(event) => setChosenId(event.target.value)}>
             <option value="">请选择会话</option>
             {candidates.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
                 {candidate.title ?? candidate.id} · {candidate.cwd}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </>
       ) : chosen ? (
-        <p>目标会话 · {chosen.title ?? chosen.id}</p>
+        <FieldDescription>目标会话 · {chosen.title ?? chosen.id}</FieldDescription>
       ) : (
         <p>此设备没有可用的普通会话。</p>
       )}
-      {failed && <p role="alert">未能添加引用，请核对目标会话和草稿可用空间。</p>}
+      {failed && <FormError>未能添加引用，请核对目标会话和草稿可用空间。</FormError>}
       <Button
         type="button"
         size="sm"

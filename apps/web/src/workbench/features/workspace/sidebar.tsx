@@ -1,7 +1,6 @@
 import { RefreshCw, X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
 import { PanelHeader } from "../../components/ui/panel";
-import "./dock.css";
 import { useEffect, useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
@@ -53,7 +52,11 @@ export function WorkspaceSidebar({
     client.stop();
   }, [client, ready, cwd, generation]);
   return (
-    <aside className="file-workspace" id={id} aria-label="会话工作区">
+    <aside
+      className="flex min-h-0 min-w-0 w-3/5 shrink-0 flex-col overflow-hidden max-xl:w-1/2 max-md:w-full"
+      id={id}
+      aria-label="会话工作区"
+    >
       <PanelHeader
         actions={
           <>
@@ -76,7 +79,7 @@ export function WorkspaceSidebar({
       >
         <h2>工作区</h2>
       </PanelHeader>
-      <div role="tablist" aria-label="工作区内容" className="file-workspace-tabs segmented-control">
+      <div role="tablist" aria-label="工作区内容" className="flex shrink-0 items-center gap-1 overflow-x-auto px-2">
         {tabs.map(([tab, label], index) => (
           <Button
             key={tab}
@@ -116,7 +119,7 @@ export function WorkspaceSidebar({
         role="tabpanel"
         id={`${prefix}-panel`}
         aria-labelledby={`${prefix}-${state.tab}`}
-        className="file-workspace-panel"
+        className="min-h-0 min-w-0 flex-1 overflow-auto p-3"
         tabIndex={state.tab === "activity" ? undefined : 0}
       >
         <WorkspaceContent

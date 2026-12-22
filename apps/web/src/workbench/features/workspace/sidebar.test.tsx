@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConversationReferenceChoice } from "../path-references/tree-choice";
 import { WorkspaceSidebar } from "./sidebar";
-import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
+import { deferred, makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 import { RemoteWorkspace } from "../devices/workspace";
 const scope = { conversationId: "c", cwd: "/work", root: "/work", scopeId: "a".repeat(64) };
 afterEach(() => {
@@ -239,4 +240,138 @@ it("opens real file content from the idle workspace search and preserves the loc
   fireEvent.click(screen.getByRole("tab", { name: "文件" }));
   expect(screen.getByRole("searchbox", { name: "筛选当前目录文件" })).toHaveValue("missing");
   expect(screen.queryByRole("button", { name: "hello.html" })).not.toBeInTheDocument();
+});
+
+it("keeps long filenames accessible, raw preview scrollable, and shared checkbox scope explicit", async () => {
+  const f = fixture();
+  const name = `超长文件${"名称".repeat(80)}.txt`;
+  const longText = "raw-text ".repeat(200);
+  f.bridge.workspaceTree.mockResolvedValue({
+    scope,
+    path: "",
+    parent: null,
+    entries: [
+      { name, path: name, kind: "file" },
+      { name: ".hidden", path: ".hidden", kind: "file" },
+    ],
+  });
+  f.bridge.workspaceFile.mockResolvedValue({
+    scope,
+    path: name,
+    kind: "text",
+    text: longText,
+    bytes: longText.length,
+    hash: "b".repeat(64),
+  });
+  render(
+    <WorkspaceSidebar
+      bridge={f.bridge}
+      target={{ conversationId: "c" }}
+      cwd="/work"
+      sequence={0}
+      ready
+      pendingCount={0}
+      id="panel"
+      controlId="control"
+      onClose={() => {}}
+      activity={<p>活动</p>}
+    />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "文件" }));
+  const file = await screen.findByRole("button", { name });
+  expect(file).toHaveAttribute("title", name);
+  expect(screen.queryByRole("button", { name: ".hidden" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "显示点号文件" }));
+  expect(screen.getByRole("button", { name: ".hidden" })).toBeVisible();
+  fireEvent.click(file);
+  const preview = await screen.findByRole("region", { name: "文件内容" });
+  expect(preview).toHaveAttribute("tabindex", "0");
+  expect(preview.textContent).toBe(longText);
+  expect(file).toHaveAttribute("data-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "Git" }));
+  const gitScope = await screen.findByRole("checkbox", { name: "仅会话目录" });
+  expect(gitScope).not.toBeChecked();
+  fireEvent.click(gitScope);
+  expect(gitScope).toBeChecked();
+  await waitFor(() =>
+    expect(f.bridge.workspaceGitStatus).toHaveBeenLastCalledWith(expect.objectContaining({ gitScope: "conversation" })),
+  );
+});
+
+it("keeps loading feedback after the file and Git rows while detailed reads are pending", async () => {
+  const f = fixture();
+  const fileRead = deferred<Awaited<ReturnType<typeof f.bridge.workspaceFile>>>();
+  const diffRead = deferred<Awaited<ReturnType<typeof f.bridge.workspaceGitDiff>>>();
+  const commitRead = deferred<Awaited<ReturnType<typeof f.bridge.workspaceGitCommit>>>();
+  f.bridge.workspaceFile.mockReturnValueOnce(fileRead.promise);
+  f.bridge.workspaceGitDiff.mockReturnValueOnce(diffRead.promise);
+  f.bridge.workspaceGitCommit.mockReturnValueOnce(commitRead.promise);
+  render(
+    <WorkspaceSidebar
+      bridge={f.bridge}
+      target={{ conversationId: "c" }}
+      cwd="/work"
+      sequence={0}
+      ready
+      pendingCount={0}
+      id="panel"
+      controlId="control"
+      onClose={() => {}}
+      activity={<p>活动</p>}
+    />,
+  );
+  async function expectFeedbackAfter(row: HTMLElement) {
+    fireEvent.click(row);
+    const status = await screen.findByText("正在读取…");
+    expect(status).toHaveAttribute("role", "status");
+    expect(row.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  fireEvent.click(screen.getByRole("tab", { name: "文件" }));
+  const file = await screen.findByRole("button", { name: "hello.html" });
+  await expectFeedbackAfter(file);
+  await act(async () =>
+    fileRead.resolve({ scope, path: "hello.html", kind: "text", text: "hello", bytes: 5, hash: "b".repeat(64) }),
+  );
+  expect(screen.getByRole("button", { name: "hello.html" })).toBe(file);
+  expect(screen.queryByText("正在读取…")).toBeNull();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Git" }));
+  const change = await screen.findByRole("button", { name: "hello.html 未核对" });
+  await expectFeedbackAfter(change);
+  await act(async () => diffRead.resolve({ scope, path: "hello.html", kind: "working", text: "+new", binary: false }));
+  expect(screen.getByRole("button", { name: "hello.html 未核对" })).toBe(change);
+
+  fireEvent.click(screen.getByRole("tab", { name: "历史" }));
+  const commit = await screen.findByRole("button", { name: /First commit/ });
+  await expectFeedbackAfter(commit);
+  await act(async () =>
+    commitRead.resolve({ scope, commit: "1".repeat(40), changes: [{ path: "hello.html", kind: "added" }] }),
+  );
+  expect(screen.getByRole("button", { name: /First commit/ })).toBe(commit);
+  expect(screen.queryByText("正在读取…")).toBeNull();
+});
+
+it("keeps a long same-device target intact in the shared native selector", () => {
+  const title = "完整会话名称".repeat(80);
+  const target = { id: "target", title, cwd: "/long/path", agentId: "a" };
+  const add = vi.fn(() => true);
+  const added = vi.fn();
+  render(
+    <ConversationReferenceChoice
+      label="添加路径引用"
+      detail="文件 · /work/notes.md"
+      candidates={[target, { ...target, id: "other", title: "其他会话" }]}
+      add={add}
+      added={added}
+      close={() => {}}
+    />,
+  );
+  const select = screen.getByRole("combobox", { name: "同设备目标会话" });
+  expect(select).toHaveAttribute("data-slot", "native-select");
+  expect(screen.getByRole("option", { name: `${title} · /long/path` })).toBeVisible();
+  fireEvent.change(select, { target: { value: target.id } });
+  fireEvent.click(screen.getByRole("button", { name: "添加路径引用" }));
+  expect(add).toHaveBeenCalledOnce();
+  expect(add).toHaveBeenCalledWith(target.id);
+  expect(added).toHaveBeenCalledWith(target);
 });

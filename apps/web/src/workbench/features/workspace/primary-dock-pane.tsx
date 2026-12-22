@@ -60,7 +60,7 @@ export function PrimaryWorkspacePane({
   }, [client, ready, kind, conversation?.cwd]);
   if (!conversation) return <p role="status">原执行来源或会话尚不可用。</p>;
   return (
-    <div className="file-workspace-panel workspace-dock-content">
+    <div className="workspace-dock-content h-full w-full min-h-0 min-w-0 overflow-auto p-3">
       <WorkspaceContent
         client={client}
         tab={kind}
@@ -95,6 +95,7 @@ export function PrimaryWorkspacePane({
         onSelectTab={open}
         activity={
           <ActivityPanel
+            embedded
             bridge={activityBridge}
             source={primaryPendingSource(instanceId)}
             responseOwner={bridge}

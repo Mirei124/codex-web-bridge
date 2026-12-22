@@ -1,3 +1,4 @@
+import { FieldDescription } from "../../components/ui/field-description";
 import { workerPendingSource } from "../pending/target";
 import { respondToRemoteRequest } from "../pending/remote-response";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -67,11 +68,11 @@ export function RemoteWorkspacePane({
   );
   if (!conversation) return <p role="status">此设备的工作区目标尚未读取或已不可用。</p>;
   return (
-    <div className="file-workspace-panel workspace-dock-content">
-      <p className="remote-pane-source">
+    <div className="workspace-dock-content h-full w-full min-h-0 min-w-0 overflow-auto p-3">
+      <FieldDescription className="mb-3 wrap-anywhere">
         {source.label} · {conversation.title ?? "会话"}
-      </p>
-      {!availability.ready && <p role="status">原执行设备未连接，等待读取最新工作区。</p>}
+      </FieldDescription>
+      {!availability.ready && <FieldDescription role="status">原执行设备未连接，等待读取最新工作区。</FieldDescription>}
       <RemoteActionStatus
         registry={registry}
         origin={origin}
@@ -123,6 +124,7 @@ export function RemoteWorkspacePane({
         onSelectTab={open}
         activity={
           <ActivityPanel
+            embedded
             key={source.epoch}
             source={workerPendingSource(origin.primaryInstanceId, origin.hostId, origin.instanceId)}
             responseOwner={client}

@@ -20,6 +20,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 同页展示列表与详情时用 [DetailSplit 和 DetailPane](apps/web/src/workbench/components/ui/detail-split.tsx)。详情打开后给列表留出空间，按当前容器宽度切换左右或上下排列。嵌入远端工作区的列表也按自身空间排列。页面只负责选中项、编辑内容和关闭条件。
 
+[文件与 Git 工作区](apps/web/src/workbench/features/workspace/content.tsx)的条目用紧凑 `ItemButton`，行内「引用」是同级按钮，避免在可点击条目内部嵌套按钮。文件原文和差异用 [TextPreview](apps/web/src/workbench/components/ui/text-preview.tsx)，为可聚焦的滚动区域提供可读名称。消息中的代码块仍用 `CodeBlock`。
+
 管理表单用 [Field](apps/web/src/workbench/components/ui/field.tsx) 组合 [Label](apps/web/src/workbench/components/ui/label.tsx) 和控件。一个字段有多项操作时用 FieldContent。需要保留原生选项、空值和键盘行为时用 [NativeSelect](apps/web/src/workbench/components/ui/native-select.tsx)。帮助文字用 [FieldDescription](apps/web/src/workbench/components/ui/field-description.tsx)，明确属于字段的错误用 FieldError。通过 `aria-describedby` 关联说明和当前错误，错误消失时移除对应引用。
 
 二态设置按生效时机选择控件。点击即生效用 [Switch](apps/web/src/workbench/components/ui/switch.tsx)，见[客户端通知](apps/web/src/workbench/features/notifications/preferences.tsx)。随创建、保存或批量操作一起提交用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)，见[新建 Agent](apps/web/src/workbench/features/create-forms.tsx)。两者都要关联可点击的标签，切换控件不改变写入范围或权限。

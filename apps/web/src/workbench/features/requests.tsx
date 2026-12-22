@@ -572,6 +572,7 @@ export function ActivityPanel({
   focusRequests = false,
   offline = false,
   onContinueConfiguration,
+  embedded = false,
 }: {
   bridge: Pick<DesktopBridge, "respond" | "cancelExecution" | "reconcileExecution">;
   canReconcile?: boolean;
@@ -588,6 +589,7 @@ export function ActivityPanel({
   focusRequests?: boolean;
   offline?: boolean;
   onContinueConfiguration?: (id: string) => Promise<void>;
+  embedded?: boolean;
 }) {
   const { run, busy, error } = useAction();
   const [notice, setNotice] = useState<string>();
@@ -604,14 +606,14 @@ export function ActivityPanel({
     ["queued", "running", "retrying", "unknown", "paused", "configuration-blocked"].includes(value.status),
   );
   return (
-    <aside className="activity-panel" aria-label={label}>
+    <aside className={embedded ? "flex min-w-0 flex-col gap-3" : "activity-panel"} aria-label={label}>
       <header>
         <ConfirmationTitle asChild>
           <h2>工作区动态</h2>
         </ConfirmationTitle>
         <ConfirmationText>{requests.length ? `${requests.length} 个请求` : "暂无待处理请求"}</ConfirmationText>
       </header>
-      <div className="activity-scroll flex flex-col gap-2">
+      <div className={`${embedded ? "min-w-0" : "activity-scroll"} flex flex-col gap-2`}>
         {requests
           .filter((request) => request.state !== "resolved")
           .map((request) => {

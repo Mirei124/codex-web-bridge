@@ -223,3 +223,12 @@ belong to the detached document. Quick navigation shares the same Input,
 NativeSelect and ItemButton for device selection and grouped results. The
 workbench owns shortcuts, focus restoration and device routing. No external
 dependency was added.
+
+## UI11 Workspace previews (2026-12-22)
+
+[TextPreview](ui/text-preview.tsx) presents raw file contents and Git diffs
+in a named, keyboard-scrollable preformatted region. It keeps whitespace
+and uses plain text children. The existing message CodeBlock includes a
+copy action and language header that do not belong in these previews.
+Workspace rows reuse the compact ItemButton. The surrounding workbench
+keeps FlexLayout responsible for tab selection, resizing and transfers.
