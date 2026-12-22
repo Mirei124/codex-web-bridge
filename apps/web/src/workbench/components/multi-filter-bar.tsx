@@ -30,6 +30,8 @@ export function MultiFilterBar({
   className,
   label = "筛选列表",
   children,
+  renderHeader,
+  collapsedContent,
   preparePresentation,
 }: {
   dimensions: readonly FilterDimension[];
@@ -39,6 +41,8 @@ export function MultiFilterBar({
   className?: string;
   label?: string;
   children?: React.ReactNode;
+  renderHeader?: (trigger: React.ReactNode) => React.ReactNode;
+  collapsedContent?: React.ReactNode;
   preparePresentation?: () => Promise<() => void>;
 }) {
   const id = useId();
@@ -52,27 +56,34 @@ export function MultiFilterBar({
       <X aria-hidden />
     </Button>
   );
+  const filterTrigger = (
+    <Button
+      type="button"
+      variant={open ? "secondary" : "outline"}
+      size={compact ? "icon-sm" : "sm"}
+      className="multi-filter-trigger"
+      ref={trigger}
+      aria-label={label}
+      aria-expanded={open}
+      aria-controls={id}
+      title={label}
+      onClick={() => void changeOpen(!open && !opening)}
+    >
+      <Filter aria-hidden />
+      {!compact && label}
+    </Button>
+  );
   return (
     <div className={`multi-filter ${className ?? ""}`}>
-      <div className="multi-filter-trigger-row">
-        {children}
-        <Button
-          type="button"
-          variant={open ? "secondary" : "outline"}
-          size={compact ? "icon-sm" : "sm"}
-          className="multi-filter-trigger"
-          ref={trigger}
-          aria-label={label}
-          aria-expanded={open}
-          aria-controls={id}
-          title={label}
-          onClick={() => void changeOpen(!open && !opening)}
-        >
-          <Filter aria-hidden />
-          {!compact && label}
-        </Button>
-        {clearInHeader && reset}
-      </div>
+      {renderHeader ? (
+        renderHeader(filterTrigger)
+      ) : (
+        <div className="multi-filter-trigger-row">
+          {children}
+          {filterTrigger}
+          {clearInHeader && reset}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <div
         id={id}
@@ -136,8 +147,9 @@ export function MultiFilterBar({
               </DropdownMenuContent>
             </DropdownMenu>
           ))}
-        {!clearInHeader && reset}
+        {(!clearInHeader || renderHeader) && reset}
       </div>
+      {!open && collapsedContent}
     </div>
   );
 }

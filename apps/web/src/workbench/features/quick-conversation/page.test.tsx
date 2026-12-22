@@ -774,3 +774,98 @@ it("applies Agent defaults from the first-message menu and clears its prior conv
   await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
   expect(bridge.startConversation.mock.calls[0][0].initialExecutionPreferences).toBeUndefined();
 });
+
+it("changes the selected Agent immediately while the binding is pending without showing configuration failure or enabling stale send", async () => {
+  const { bridge, snapshot } = setup();
+  snapshot.agents = [
+    ...snapshot.agents,
+    { id: "b", name: "测试第二助理", engine: "codex" },
+    { id: "c", name: "第三助理", engine: "codex" },
+  ];
+  const second = deferred<{ agentId: string; configurationId: string | null }>();
+  const third = deferred<{ agentId: string; configurationId: string | null }>();
+  bridge.agentEngineConfiguration.mockImplementation(async (id) =>
+    id === "b" ? second.promise : id === "c" ? third.promise : { agentId: id, configurationId: "profile" },
+  );
+  const client = new QuickConversationClient(bridge);
+  client.connect({ status: "ready", instanceId: "runtime" });
+  client.begin("draft", "a", { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true });
+  render(
+    <QuickConversation
+      client={client}
+      draftKey="draft"
+      snapshot={snapshot}
+      ready
+      onCreated={vi.fn()}
+      onConfigure={vi.fn()}
+      onReloadDefaults={async () => undefined}
+    />,
+  );
+  const text = screen.getByLabelText("第一条消息");
+  fireEvent.change(text, { target: { value: "保留草稿" } });
+  const send = screen.getByRole("button", { name: "发送并开始会话" });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(screen.getByRole("radio", { name: /测试第二助理/ }));
+  expect(screen.getByRole("radio", { name: /测试第二助理/ })).toHaveAttribute("aria-checked", "true");
+  expect(send).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "配置此 Agent" })).not.toBeInTheDocument();
+  fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("radio", { name: /第三助理/ }));
+  await act(async () => second.resolve({ agentId: "b", configurationId: null }));
+  expect(send).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "配置此 Agent" })).not.toBeInTheDocument();
+  await act(async () => third.resolve({ agentId: "c", configurationId: null }));
+  expect(await screen.findByText("请先为此 Agent 选择引擎配置。")).toBeVisible();
+  expect(text).toHaveValue("保留草稿");
+});
+
+it("rechecks the same Agent after selection round-trip and reconnect instead of reusing old confirmation", async () => {
+  const { bridge, snapshot } = setup();
+  snapshot.agents = [...snapshot.agents, { id: "b", name: "B 助理", engine: "codex" }];
+  const pendingB = deferred<{ agentId: string; configurationId: string | null }>();
+  const pendingA = deferred<{ agentId: string; configurationId: string | null }>();
+  const reconnectedA = deferred<{ agentId: string; configurationId: string | null }>();
+  bridge.agentEngineConfiguration
+    .mockResolvedValueOnce({ agentId: "a", configurationId: "first-profile" })
+    .mockReturnValueOnce(pendingB.promise)
+    .mockReturnValueOnce(pendingA.promise)
+    .mockReturnValueOnce(reconnectedA.promise);
+  const client = new QuickConversationClient(bridge);
+  client.connect({ status: "ready", instanceId: "runtime" });
+  client.begin("draft", "a", { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true });
+  const props = {
+    client,
+    draftKey: "draft",
+    snapshot,
+    onCreated: vi.fn(),
+    onConfigure: vi.fn(),
+    onReloadDefaults: async () => undefined,
+  };
+  const view = render(<QuickConversation {...props} ready />);
+  const text = screen.getByLabelText("第一条消息");
+  fireEvent.change(text, { target: { value: "原草稿" } });
+  const send = screen.getByRole("button", { name: "发送并开始会话" });
+  await waitFor(() => expect(send).toBeEnabled());
+  const original = screen.getByRole("radio", { name: /默认助理/ });
+  const card = original.closest('[data-slot="card-content"]');
+  expect(card).toHaveAttribute("aria-busy", "false");
+  fireEvent.click(screen.getByRole("radio", { name: /B 助理/ }));
+  fireEvent.click(original);
+  expect(send).toBeDisabled();
+  expect(card).toHaveAttribute("aria-busy", "true");
+  expect(bridge.agentEngineConfiguration.mock.calls.map(([id]) => id)).toEqual(["a", "b", "a"]);
+  fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  await act(async () => pendingB.resolve({ agentId: "b", configurationId: "wrong-profile" }));
+  expect(send).toBeDisabled();
+  view.rerender(<QuickConversation {...props} ready={false} />);
+  view.rerender(<QuickConversation {...props} ready />);
+  await act(async () => pendingA.resolve({ agentId: "a", configurationId: "stale-profile" }));
+  expect(send).toBeDisabled();
+  expect(card).toHaveAttribute("aria-busy", "true");
+  await act(async () => reconnectedA.resolve({ agentId: "a", configurationId: "current-profile" }));
+  expect(send).toBeEnabled();
+  expect(card).toHaveAttribute("aria-busy", "false");
+  expect(text).toHaveValue("原草稿");
+});

@@ -46,7 +46,7 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 欢迎页的消息框只编辑草稿。完成 Agent 和默认目录设置后，由用户在新会话中主动发送。切换到配置页或从配置页返回都不能提交首条消息。
 
-普通和项目首发的 [Agent 网格](../../../apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)直接列出可用身份，选中仅改变草稿。由现有会话另选目录时，仍按原规则保留身份。已有会话不可通过模型设置更换 Agent、连接或引擎。
+普通和项目首发的 [Agent 网格](../../../apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)直接列出可用身份，选中仅改变草稿。[首发页](../../../apps/web/src/workbench/features/quick-conversation/page.tsx)只接受当前设备和本次选择的引擎配置读取结果。切换后立即禁止发送，等待期间不向居中的表单插入配置提示，避免网格位移。确认未配置或读取失败时才显示相应操作，迟到的旧结果不能恢复发送。由现有会话另选目录时，仍按原规则保留身份。已有会话不可通过模型设置更换 Agent、连接或引擎。
 
 首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。已建会话标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
 
@@ -94,7 +94,7 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 [预设模型](../../../apps/web/src/workbench/features/execution-preferences/agent-options.ts)按当前执行设备和引擎过滤，优先列出 Agent 的默认模型与绑定配置的模型，合并其他同引擎配置中的模型 ID 并去重。此列表不代表供应商实时目录，手动输入仍按目标引擎校验。继承时输入框用占位文字显示当前默认值。应用于 Agent 时，保留仍选择继承的字段原有的 Agent 默认值，避免只改推理时清空模型。Codex 滑条包含继承、引擎默认及六个显式档位。Claude 只提交模型。
 
-「重置修改」只撤销编辑。首发的「应用于会话」保存在草稿的 `initialExecutionPreferences` 中，随首条消息创建会话。已有会话则向所属执行服务写入一对设置。选择「应用于 Agent」时直接保存到该 Agent，不必先发送消息。新会话的当前草稿同步改为跟随 Agent，避免首发时重新写回旧选择。其他尚未发送的草稿没有会话身份，已在这些草稿中单独应用的值仍保留。
+[应用按钮组](../../../apps/web/src/workbench/components/ui/button-group.tsx)共用一个外轮廓。左侧提交会话设置，右侧只打开菜单，明确选择「应用于 Agent」后才批量更新。「重置修改」只撤销编辑。首发的「应用于会话」保存在草稿的 `initialExecutionPreferences` 中，随首条消息创建会话。已有会话则向所属执行服务写入一对设置。选择「应用于 Agent」时直接保存到该 Agent，不必先发送消息。新会话的当前草稿同步改为跟随 Agent，避免首发时重新写回旧选择。其他尚未发送的草稿没有会话身份，已在这些草稿中单独应用的值仍保留。
 
 [设置服务](../../../apps/server/src/runtime/execution-preferences/service.ts)复用 `POST /conversation-execution-preferences`。请求携带 `id`、`expectedRevision`、`model` 和 `reasoningEffort`，目标在 `conversationId` 和 `agentId` 中二选一。修订号属于各自的目标。群成员专用会话跟随 Agent，但仍不接受普通会话单独写入。通过 `GET /conversation-execution-preferences/:id` 读取原请求回执。重用同一请求 ID 必须匹配原目标和内容，不能把历史回执当成当前值。
 

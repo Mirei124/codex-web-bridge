@@ -353,69 +353,22 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
       </header>
       <Tabs value={section} onValueChange={(value) => setView(value as typeof section)} asChild>
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="navigation-search @container min-h-0 max-h-1/3 overflow-y-auto">
-            <NavigationFilterBar
-              compact
-              key={JSON.stringify([desktop.instanceId, section])}
-              active={shell.workspaceMode && !sidebarCollapsed}
-              scope={section === "projects" ? "projects" : "conversations"}
-              filters={filters}
-              updateFilters={updateFilters}
-              resetFilters={resetFilters}
-              agents={snapshot?.agents ?? []}
-              projects={navigationSourceProjects}
-              preparePresentation={() => browserClient.coverPresentation()}
-              projectDevice={
-                section === "projects"
-                  ? {
-                      label: "项目设备",
-                      shortLabel: "设备",
-                      single: true,
-                      hideCount: true,
-                      selected: [""],
-                      options: [
-                        { value: "", label: scopeLabel },
-                        ...hosts.map((host) => ({
-                          value: host.id,
-                          label: host.apiOrigin ? `${host.name} · ${host.apiOrigin}` : host.name,
-                        })),
-                      ],
-                      onChange: ([id]) => {
-                        const host = hosts.find((value) => value.id === id);
-                        if (host) navigate({ kind: "devices", hostId: host.id, remoteView: "projects" });
-                      },
-                    }
-                  : undefined
-              }
+          <div className="navigation-search @container">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full min-w-0 justify-start"
+              aria-label="快速导航"
+              aria-keyshortcuts="Control+K Meta+K"
+              onClick={openQuickNavigation}
             >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="min-w-0 flex-1 justify-start"
-                aria-label="快速导航"
-                aria-keyshortcuts="Control+K Meta+K"
-                onClick={openQuickNavigation}
-              >
-                <Search size={15} aria-hidden />
-                <span className="min-w-0 truncate">搜索工作区</span>
-                <kbd className="ml-auto shrink-0 text-xs @max-navigation-compact:hidden">
-                  {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}
-                </kbd>
-              </Button>
-            </NavigationFilterBar>
-            {
-              <NavigationFilterSummary
-                filters={filters}
-                updateFilters={updateFilters}
-                resetFilters={resetFilters}
-                agents={snapshot?.agents ?? []}
-                projects={navigationSourceProjects}
-                compact
-                scopeLabel={scopeLabel}
-                scope={section === "projects" ? "projects" : "conversations"}
-              />
-            }
+              <Search size={15} aria-hidden />
+              <span className="min-w-0 truncate">搜索工作区</span>
+              <kbd className="ml-auto shrink-0 text-xs @max-navigation-compact:hidden">
+                {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}
+              </kbd>
+            </Button>
           </div>
           <TabsList aria-label="会话导航分类" className="mx-2 shrink-0">
             {sections.map(([target, label]) => (
@@ -438,28 +391,79 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             <TabsContent key={target} value={target} className="flex flex-1 flex-col data-[state=inactive]:hidden">
               {section === target && (
                 <>
-                  <div className="flex shrink-0 items-center justify-between gap-1 px-2">
-                    <h2 className="min-w-0 truncate text-sm font-medium">
-                      {label} <span className="text-muted-foreground">({count})</span>
-                    </h2>
-                    <div className="flex shrink-0 items-center">
-                      {section === "projects" && (
-                        <IconButton
-                          label="刷新项目"
-                          tooltip
-                          icon={<RefreshCw aria-hidden />}
-                          disabled={!ready || projectState.loading}
-                          onClick={() => void Promise.all([projectClient.refresh(), shell.refresh()])}
-                        />
+                  <div className="shrink-0 px-2">
+                    <NavigationFilterBar
+                      compact
+                      key={JSON.stringify([desktop.instanceId, section])}
+                      active={shell.workspaceMode && !sidebarCollapsed}
+                      scope={section === "projects" ? "projects" : "conversations"}
+                      filters={filters}
+                      updateFilters={updateFilters}
+                      resetFilters={resetFilters}
+                      agents={snapshot?.agents ?? []}
+                      projects={navigationSourceProjects}
+                      preparePresentation={() => browserClient.coverPresentation()}
+                      projectDevice={
+                        section === "projects"
+                          ? {
+                              label: "项目设备",
+                              shortLabel: "设备",
+                              single: true,
+                              hideCount: true,
+                              selected: [""],
+                              options: [
+                                { value: "", label: scopeLabel },
+                                ...hosts.map((host) => ({
+                                  value: host.id,
+                                  label: host.apiOrigin ? `${host.name} · ${host.apiOrigin}` : host.name,
+                                })),
+                              ],
+                              onChange: ([id]) => {
+                                const host = hosts.find((value) => value.id === id);
+                                if (host) navigate({ kind: "devices", hostId: host.id, remoteView: "projects" });
+                              },
+                            }
+                          : undefined
+                      }
+                      renderHeader={(trigger) => (
+                        <div className="flex shrink-0 items-center justify-between gap-1">
+                          <h2 className="min-w-0 truncate text-sm font-medium">
+                            {label} <span className="text-muted-foreground">({count})</span>
+                          </h2>
+                          <div className="flex shrink-0 items-center">
+                            {section === "projects" && (
+                              <IconButton
+                                label="刷新项目"
+                                tooltip
+                                icon={<RefreshCw aria-hidden />}
+                                disabled={!ready || projectState.loading}
+                                onClick={() => void Promise.all([projectClient.refresh(), shell.refresh()])}
+                              />
+                            )}
+                            {trigger}
+                            <IconButton
+                              label={createLabel}
+                              tooltip
+                              icon={<Plus aria-hidden />}
+                              disabled={!ready || (section === "conversations" && !agent)}
+                              onClick={create}
+                            />
+                          </div>
+                        </div>
                       )}
-                      <IconButton
-                        label={createLabel}
-                        tooltip
-                        icon={<Plus aria-hidden />}
-                        disabled={!ready || (section === "conversations" && !agent)}
-                        onClick={create}
-                      />
-                    </div>
+                      collapsedContent={
+                        <NavigationFilterSummary
+                          filters={filters}
+                          updateFilters={updateFilters}
+                          resetFilters={resetFilters}
+                          agents={snapshot?.agents ?? []}
+                          projects={navigationSourceProjects}
+                          compact
+                          scopeLabel={scopeLabel}
+                          scope={section === "projects" ? "projects" : "conversations"}
+                        />
+                      }
+                    />
                   </div>
                   <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2">
                     {renderResults()}

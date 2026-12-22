@@ -52,12 +52,30 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   fireEvent.click(sidebar.getByRole("button", { name: "Conversation A" }));
   await screen.findByRole("heading", { name: "Conversation A", level: 1 });
   const route = window.location.hash;
-  fireEvent.click(sidebar.getByRole("button", { name: "筛选列表" }));
+  const header = sidebar.getByRole("heading", { name: /^对话/ }).parentElement!;
+  const funnel = sidebar.getByRole("button", { name: "筛选列表" });
+  const add = sidebar.getByRole("button", { name: "新建会话" });
+  expect(header).toContainElement(funnel);
+  expect(header).toContainElement(add);
+  expect(funnel.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(header).not.toContainElement(sidebar.getByRole("button", { name: "快速导航" }));
+  fireEvent.click(funnel);
   const agents = await screen.findByRole("button", { name: "会话 Agent" });
+  expect(header.compareDocumentPosition(agents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    agents.compareDocumentPosition(sidebar.getByRole("navigation", { name: "对话" })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   fireEvent.keyDown(agents, { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Beta" }));
   fireEvent.click(sidebar.getByRole("button", { name: "筛选列表" }));
   await waitFor(() => expect(sidebar.queryByRole("button", { name: "Conversation A" })).not.toBeInTheDocument());
+  const chips = sidebar.getByRole("group", { name: "当前列表筛选" });
+  expect(header.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    chips.compareDocumentPosition(sidebar.getByRole("navigation", { name: "对话" })) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(sidebar.getAllByRole("button", { name: "重置筛选" })).toHaveLength(1);
   expect(screen.getByRole("heading", { name: "Conversation A", level: 1 })).toBeInTheDocument();
   expect(window.location.hash).toBe(route);
   expect(sidebar.getByText("当前会话已被列表筛选隐藏，仍保持打开。")).toBeInTheDocument();

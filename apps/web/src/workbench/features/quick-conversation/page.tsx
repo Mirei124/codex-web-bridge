@@ -30,7 +30,7 @@ import type { ExecutionPreferencesClient } from "../execution-preferences/client
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
 import { useWorkbenchClients } from "../../clients-context";
 import { errorMessage } from "../../client";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -69,9 +69,7 @@ export function QuickConversation({
   const state = useSyncExternalStore(client.subscribe, client.getState),
     draft = state.drafts.get(draftKey),
     prefix = useId();
-  const [binding, setBinding] = useState<{ agentId: string; configurationId: string | null }>();
   const [imageError, setImageError] = useState<string>();
-  const [bindingError, setBindingError] = useState<string>();
   const [bindingRead, setBindingRead] = useState(0);
   const discardMenu = usePresentationMenu({
     preparePresentation,
@@ -89,29 +87,47 @@ export function QuickConversation({
     else if (!bulk.draft.pending && !bulk.draft.busy) client.finishAgentOptions(draftKey, agentRequest, false);
   }, [client, optionsClient, draftKey, agentRequest, bulk.draft]);
 
+  // A response is usable only for the exact selection/connection/read that requested it.
+  // This also makes switching A → B → A a fresh read before the effect runs.
+  const bindingRequest = useMemo(
+    () => ({ bridge, agentId: targetAgentId, ready }),
+    [bridge, targetAgentId, ready, bindingRead, client.instanceId],
+  );
+  const [bindingResult, setBindingResult] = useState<
+    | { request: typeof bindingRequest; binding: { agentId: string; configurationId: string | null } }
+    | { request: typeof bindingRequest; error: string }
+  >();
+  const currentBinding = bindingResult?.request === bindingRequest ? bindingResult : undefined;
+  const binding = currentBinding && "binding" in currentBinding ? currentBinding.binding : undefined;
+  const bindingError = currentBinding && "error" in currentBinding ? currentBinding.error : undefined;
   useEffect(() => {
     let current = true;
-    setBinding(undefined);
-    setBindingError(undefined);
-    if (ready && targetAgentId)
-      void bridge.agentEngineConfiguration(targetAgentId).then(
+    if (bindingRequest.ready && bindingRequest.agentId)
+      void bindingRequest.bridge.agentEngineConfiguration(bindingRequest.agentId).then(
         (value) => {
-          if (current) setBinding(value);
+          if (!current) return;
+          if (value.agentId !== bindingRequest.agentId) {
+            setBindingResult({ request: bindingRequest, error: "Agent 配置核对结果不匹配，请重新核对。" });
+          } else setBindingResult({ request: bindingRequest, binding: value });
         },
         (error) => {
-          if (current) setBindingError(errorMessage(error, "无法核对 Agent 的引擎配置，请重新核对。"));
+          if (current)
+            setBindingResult({
+              request: bindingRequest,
+              error: errorMessage(error, "无法核对 Agent 的引擎配置，请重新核对。"),
+            });
         },
       );
     return () => {
       current = false;
     };
-  }, [bridge, ready, targetAgentId, bindingRead]);
+  }, [bindingRequest]);
   useEffect(() => {
     if (active && draft?.receipt) onCreated(draft.receipt.conversation);
   }, [active, draft?.receipt]);
   if (!draft) return null;
   const agent = targetAgent,
-    configured = binding?.agentId === agent?.id && !!binding?.configurationId;
+    configured = ready && binding?.agentId === agent?.id && !!binding?.configurationId;
   const available = snapshot?.engines.some((engine) => engine.id === agent?.engine && engine.available);
   const archived = agent?.archived === true;
   const locked = draft.busy || !!draft.pending || bulk.blocked || !!draft.agentOptionsRequestId;
@@ -155,7 +171,7 @@ export function QuickConversation({
       {discardMenu.error && <p role="alert">{discardMenu.error}</p>}
       <ConversationTranscript active={active} agent={agent} shown label="聊天记录" executions={[]} steering={[]}>
         <Card className="w-full">
-          <CardContent className="flex flex-col gap-3">
+          <CardContent className="flex flex-col gap-3" aria-busy={!!(ready && agent && !archived && !currentBinding)}>
             {draft.sourceConversationId && (
               <p>
                 沿用原会话项目 · {project?.name ?? (draft.projectId || "未归项目")}
@@ -231,14 +247,10 @@ export function QuickConversation({
               </Confirmation>
             )}
             {!agent && draft.agentId && <p role="status">原 Agent 在此设备不可用，请重新选择。</p>}
-            {agent && !archived && !configured && (
+            {agent && !archived && !configured && currentBinding && (
               <Confirmation>
                 <ConfirmationText role="status">
-                  {bindingError
-                    ? "Agent 配置核对失败，暂时不能发送。"
-                    : binding
-                      ? "请先为此 Agent 选择引擎配置。"
-                      : "正在核对 Agent 配置。"}
+                  {bindingError ? "Agent 配置核对失败，暂时不能发送。" : "请先为此 Agent 选择引擎配置。"}
                 </ConfirmationText>
                 {agent && (
                   <Button type="button" variant="outline" onClick={() => onConfigure(agent.id)}>

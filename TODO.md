@@ -34,6 +34,7 @@
 | [UI08 会话入口与头部](docs/developer/requirements/UI08.md)   | 待确认 | 双端已复核，用户确认后进入 UI09        |
 | [UI10A 会话左侧导航](docs/developer/requirements/UI10A.md)   | 已关闭 | 用户确认三视图、列表与筛选视觉         |
 | [UI08B 首发与模型设置](docs/developer/requirements/UI08B.md) | 待确认 | 双端、主服务与 Worker 已独立复核       |
+| [UI08C 首发与侧栏修正](docs/developer/requirements/UI08C.md) | 待确认 | 双端已复核切换、组合按钮和标题筛选     |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

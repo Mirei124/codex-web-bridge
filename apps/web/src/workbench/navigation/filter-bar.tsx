@@ -13,6 +13,8 @@ export function NavigationFilterBar({
   projects,
   preparePresentation,
   children,
+  renderHeader,
+  collapsedContent,
   projectDevice,
 }: {
   active?: boolean;
@@ -25,9 +27,11 @@ export function NavigationFilterBar({
   projects: readonly Project[];
   preparePresentation(): Promise<() => void>;
   children?: React.ReactNode;
+  renderHeader?: (trigger: React.ReactNode) => React.ReactNode;
+  collapsedContent?: React.ReactNode;
   projectDevice?: FilterDimension;
 }) {
-  if (!active) return children ?? null;
+  if (!active) return renderHeader ? renderHeader(null) : (children ?? null);
   const dimensions: FilterDimension[] = [];
   if (scope !== "projects") {
     dimensions.push(
@@ -93,6 +97,8 @@ export function NavigationFilterBar({
           : resetFilters
       }
       compact={compact}
+      renderHeader={renderHeader}
+      collapsedContent={collapsedContent}
       preparePresentation={preparePresentation}
     >
       {children}

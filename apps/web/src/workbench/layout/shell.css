@@ -47,9 +47,6 @@
   display: none;
 }
 
-.navigation-search:has(.multi-filter-fields:not([hidden])) .navigation-filter-summary {
-  display: none;
-}
 .workbench-rail-content {
   display: flex;
   flex: 1 1 auto;

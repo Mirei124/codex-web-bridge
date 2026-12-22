@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExecutionOptionsPopover } from "./popover";
 import { deferred } from "../../test-bridge";
 afterEach(cleanup);
@@ -99,6 +99,9 @@ it("supports slider keyboard selection, model preset and the distinct Agent acti
   render(<ExecutionOptionsPopover {...f.props} models={["preset"]} onApplyAgent={onApplyAgent} />);
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   const slider = await screen.findByRole("slider", { name: "推理等级" });
+  const group = within(screen.getByRole("group", { name: "应用设置" }));
+  expect(group.getByRole("button", { name: "应用于会话" })).toHaveAttribute("type", "submit");
+  expect(group.getByRole("button", { name: "更多应用方式" })).toHaveAttribute("type", "button");
   expect(slider).toHaveAttribute("aria-valuetext", "继承 Agent");
   fireEvent.keyDown(slider, { key: "End" });
   expect(f.props.onChange).toHaveBeenCalledWith({ reasoningEffort: "xhigh" });

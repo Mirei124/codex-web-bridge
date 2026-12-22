@@ -14,6 +14,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。
 
+主操作与范围菜单并排时，用 [ButtonGroup](apps/web/src/workbench/components/ui/button-group.tsx) 组合相同外观的 Button 和 IconButton。保持外侧圆角、内部直角和一条分隔线，两个操作各自聚焦和禁用。参见[模型设置](apps/web/src/workbench/features/execution-preferences/popover.tsx)。
+
 带工具栏的多行消息输入沿用 [Prompt Input 样板](apps/web/src/workbench/components/message-composer.tsx)，由 [InputGroup、InputGroupTextarea 和 InputGroupAddon](apps/web/src/workbench/components/ui/input-group.tsx) 组合。输入组负责外框与焦点，表单只保留一个提交入口。独立多行字段继续用 Textarea。
 
 消息输入区的圆形图标用 `IconButton` 的 `size="icon-sm"`，传 `label` 和 `tooltip`。普通工具用 `ghost`，发送用 `default`。首发、已建会话和欢迎页共用 `ComposerSendButton`。需要明确说明动作的追加、重试保留文字。其他页面的默认尺寸不变。

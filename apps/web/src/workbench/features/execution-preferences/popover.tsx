@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ButtonGroup } from "../../components/ui/button-group";
 import { Button } from "../../components/ui/button";
 import { IconButton } from "../../components/ui/icon-button";
 import { ComposerFloating } from "../../components/composer-floating";
@@ -243,7 +244,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
               重新应用我的选择
             </Button>
           ) : (
-            <div className="flex items-center">
+            <ButtonGroup aria-label="应用设置">
               <Button type="submit" variant="outline" disabled={!props.canApply || props.disabled}>
                 应用于会话
               </Button>
@@ -262,7 +263,7 @@ function ActiveExecutionOptionsPopover(props: ExecutionOptionsPopoverProps) {
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-            </div>
+            </ButtonGroup>
           )}
         </div>
       </form>
