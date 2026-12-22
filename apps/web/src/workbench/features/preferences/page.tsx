@@ -1,4 +1,4 @@
-import { Checkbox } from "../../components/ui/checkbox";
+import { Switch } from "../../components/ui/switch";
 import { FieldDescription } from "../../components/ui/field-description";
 import { NativeSelect } from "../../components/ui/native-select";
 import { Field, FieldContent } from "../../components/ui/field";
@@ -311,13 +311,13 @@ export function ConnectedPreferencesPage({
           )}
           <section hidden={section !== "general"}>
             <PreferencesPage {...props} client={preferencesClient} />
-            <div className="creation-pane settings-section">
+            <div className="settings-section">
               <ClientNotificationSettings />
               {native && (
                 <div className="form-stack">
                   {native.openAtLogin !== undefined && (
                     <div className="relative flex items-center gap-2">
-                      <Checkbox
+                      <Switch
                         id={`${settingsId}-login`}
                         checked={native.openAtLogin}
                         disabled={nativeBusy}

@@ -1,4 +1,4 @@
-import { Checkbox } from "../../components/ui/checkbox";
+import { Switch } from "../../components/ui/switch";
 import { Label } from "../../components/ui/label";
 import { FieldDescription } from "../../components/ui/field-description";
 import { createContext, useContext, useEffect, useId, useState } from "react";
@@ -87,7 +87,7 @@ export function ClientNotificationSettings() {
     <section aria-label="客户端通知" className="flex flex-col gap-2">
       <h2>客户端通知</h2>
       <div className="relative flex items-center gap-2">
-        <Checkbox
+        <Switch
           id={`${id}-enabled`}
           aria-describedby={`${id}-description`}
           checked={settings.value.enabled}
@@ -101,7 +101,7 @@ export function ClientNotificationSettings() {
           (denied ? "浏览器已禁止通知，请到站点权限中允许。" : "收到审批或提问时提醒。偏好只保存在当前客户端。")}
       </FieldDescription>
       <div className="relative flex items-center gap-2">
-        <Checkbox
+        <Switch
           id={`${id}-completed`}
           checked={settings.value.completed}
           disabled={!settings.active}

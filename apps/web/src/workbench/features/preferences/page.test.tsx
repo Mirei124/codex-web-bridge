@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { DesktopClientSettings } from "@cwb/desktop-contracts";
 import { Workbench } from "../../Workbench";
 import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
 import { EngineConfigurationsClient } from "../engine-configurations/client";
@@ -378,14 +379,51 @@ it("uses desktop client capabilities and keeps the local system notification tog
   await waitFor(() => expect(close).toHaveValue("quit"));
   expect(changes).toEqual([{ kind: "close-behavior", value: "quit" }]);
   expect(screen.queryByText("登录时启动工作台")).not.toBeInTheDocument();
-  const notifications = screen.getByRole("checkbox", { name: "系统通知" });
+  const notifications = screen.getByRole("switch", { name: "系统通知" });
   expect(notifications).toBeChecked();
   fireEvent.click(notifications);
   expect(notifications).not.toBeChecked();
-  expect(screen.getByRole("checkbox", { name: "执行完成时也提醒" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "执行完成时也提醒" })).toBeDisabled();
   expect(JSON.parse(localStorage.getItem(notificationKey)!)).toEqual({ enabled: false, completed: false });
   fireEvent.click(screen.getByRole("button", { name: "关于" }));
   expect(screen.getByText("版本 9.8.7 · Electron 45.2.3 · linux")).toBeVisible();
   expect(screen.getByText("/isolated/data")).toBeVisible();
   localStorage.removeItem(notificationKey);
+});
+
+it("applies a supported login switch once and waits for the native result", async () => {
+  const { bridge } = makeBridge();
+  const settings: DesktopClientSettings = {
+    version: "9.8.7",
+    electronVersion: "45.2.3",
+    platform: "darwin",
+    dataDirectory: "/isolated/data",
+    openAtLogin: false,
+    closeBehavior: "minimize",
+  };
+  const result = deferred<DesktopClientSettings>();
+  const changes: unknown[] = [];
+  render(
+    <Workbench
+      bridge={{
+        ...bridge,
+        desktopClientSettings: async () => settings,
+        changeDesktopClientSettings: (change) => {
+          changes.push(change);
+          return result.promise;
+        },
+      }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  const login = await screen.findByRole("switch", { name: "登录时启动工作台" });
+  expect(login).not.toBeChecked();
+  fireEvent.click(screen.getByText("登录时启动工作台"));
+  expect(login).toBeDisabled();
+  expect(login).not.toBeChecked();
+  fireEvent.click(login);
+  expect(changes).toEqual([{ kind: "open-at-login", value: true }]);
+  await act(async () => result.resolve({ ...settings, openAtLogin: true }));
+  expect(login).toBeEnabled();
+  expect(login).toBeChecked();
 });

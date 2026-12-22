@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { ClientNotification, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { StoredPendingRequest } from "@cwb/runtime-core";
 import { Workbench } from "../../Workbench";
-import { emptySnapshot, makeBridge } from "../../test-bridge";
+import { emptySnapshot, makeBridge, deferred } from "../../test-bridge";
 import { BrowserNotificationGate, notificationCardVisible } from "./browser";
 
 const request: StoredPendingRequest = {
@@ -56,8 +56,8 @@ afterEach(() => {
 it("Electron defaults on, sends only source/type, opens the original request using a fresh snapshot and never answers it", async () => {
   window.history.replaceState(null, "", "#/preferences");
   const { bridge, emit, native, click } = await show("electron");
-  expect(screen.getByRole("checkbox", { name: "系统通知" })).toBeChecked();
-  expect(screen.getByRole("checkbox", { name: "执行完成时也提醒" })).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "系统通知" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "执行完成时也提醒" })).not.toBeChecked();
   act(() => emit({ sequence: 1, event: { type: "request.pending", conversationId: request.conversationId, request } }));
   expect(native).toHaveBeenCalledExactlyOnceWith({
     id: expect.any(String),
@@ -87,7 +87,7 @@ it("Electron opts in to execution completion only and handles a request already 
     emit({ sequence: 1, event: { type: "execution.stored", conversationId: execution.conversationId, execution } }),
   );
   expect(native).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("checkbox", { name: "执行完成时也提醒" }));
+  fireEvent.click(screen.getByRole("switch", { name: "执行完成时也提醒" }));
   act(() =>
     emit({
       sequence: 2,
@@ -114,19 +114,27 @@ it("Electron opts in to execution completion only and handles a request already 
 it("Dashboard never requests permission on mount, and a user denial leaves it off", async () => {
   window.history.replaceState(null, "", "#/preferences");
   const notice = vi.fn();
-  const requestPermission = vi.fn(async () => "denied");
+  const permission = deferred<NotificationPermission>();
+  const requestPermission = vi.fn(() => permission.promise);
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("Notification", Object.assign(notice, { permission: "default", requestPermission }));
   Object.defineProperty(navigator, "locks", { value: { request: vi.fn() }, configurable: true });
   const { emit, native } = await show("dashboard");
-  const toggle = screen.getByRole("checkbox", { name: "系统通知" });
+  const toggle = screen.getByRole("switch", { name: "系统通知" });
   expect(toggle).not.toBeChecked();
   expect(requestPermission).not.toHaveBeenCalled();
   act(() => emit({ sequence: 1, event: { type: "request.pending", conversationId: request.conversationId, request } }));
   expect(notice).not.toHaveBeenCalled();
   expect(native).not.toHaveBeenCalled();
-  fireEvent.click(toggle);
+  expect(toggle).toHaveAccessibleDescription(/收到审批或提问时提醒/);
+  fireEvent.click(screen.getByText("系统通知"));
+  expect(toggle).toBeDisabled();
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(screen.getByText("系统通知"));
+  expect(requestPermission).toHaveBeenCalledOnce();
+  await act(async () => permission.resolve("denied"));
   expect(await screen.findByText(/浏览器已禁止通知/)).toBeVisible();
+  expect(toggle).toBeDisabled();
   expect(requestPermission).toHaveBeenCalledOnce();
   expect(toggle).not.toBeChecked();
   Reflect.deleteProperty(navigator, "locks");
@@ -254,7 +262,7 @@ it("explains why plain HTTP Dashboard cannot enable browser notifications", asyn
   window.history.replaceState(null, "", "#/preferences");
   vi.stubGlobal("isSecureContext", false);
   await show("dashboard");
-  expect(screen.getByRole("checkbox", { name: "系统通知" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "系统通知" })).toBeDisabled();
   expect(screen.getByText(/需要 HTTPS/)).toBeVisible();
 });
 
@@ -282,7 +290,7 @@ it("Dashboard asks on enable, sends approved native questions via the browser, a
     value: { request: async (_key: string, operation: () => void) => operation() },
   });
   const { bridge, emit, native } = await show("dashboard");
-  const toggle = screen.getByRole("checkbox", { name: "系统通知" });
+  const toggle = screen.getByRole("switch", { name: "系统通知" });
   fireEvent.click(toggle);
   await waitFor(() => expect(toggle).toBeChecked());
   const question: StoredPendingRequest = {

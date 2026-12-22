@@ -186,3 +186,9 @@ to preserve fieldsets and legends. The grid responds to the available panel
 width, with descriptions and errors under their associated controls. Forms
 reuse the existing Label, Input, Textarea, Native Select and Checkbox components.
 Field values, validation and submission remain with the calling forms.
+
+[Switch](ui/switch.tsx) adapts the default size of the MIT-licensed
+[shadcn/ui New York v4 Switch](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/switch.tsx)
+with the direct MIT-licensed [Radix Switch](https://www.radix-ui.com/primitives/docs/components/switch)
+dependency. It shares the workbench theme and exposes the switch role for
+immediate settings. Options submitted with a form still use Checkbox.
