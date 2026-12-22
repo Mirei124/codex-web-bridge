@@ -211,3 +211,15 @@ table semantics and gives keyboard users a named scrolling region. The
 navigation hook uses the owning window's ResizeObserver and native scrolling
 to reveal the current control. The plan list reuses the existing compact
 ItemButton. This work introduces no external dependency.
+
+## UI10 Navigation (2026-12-22)
+
+[NavigationAction](ui/navigation-action.tsx) composes the existing IconButton
+with the shared sidebar action colors. The rail supplies the expanded state,
+accessible name and optional short caption. WindowScrollableDialog applies
+viewport limits to the existing Dialog. DetachedScrollableDialog reuses its
+visual classes with the browser's modal dialog so that focus and tab order
+belong to the detached document. Quick navigation shares the same Input,
+NativeSelect and ItemButton for device selection and grouped results. The
+workbench owns shortcuts, focus restoration and device routing. No external
+dependency was added.

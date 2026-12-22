@@ -69,6 +69,7 @@ function ConnectedWorkbench({
   const layout = useSyncExternalStore(chromeClient.subscribe, chromeClient.getSnapshot);
   useChromeViewport(chromeClient);
   const effective = layout.display.effective;
+  const railExpanded = effective.railWidth >= 160;
   return (
     <WorkbenchAppearance.Provider value={appearance}>
       <div
@@ -78,7 +79,7 @@ function ConnectedWorkbench({
         data-native-browser-layout={
           (shell.mode === "browser" && shell.desktop.browserControl === "native") || undefined
         }
-        data-rail-expanded={effective.railWidth >= 160}
+        data-rail-expanded={railExpanded}
         data-navigation-only={effective.workspaceHidden}
         style={
           {
@@ -90,7 +91,7 @@ function ConnectedWorkbench({
       >
         <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
           <ResizableNavigation client={chromeClient} kind="rail" browserMode={shell.mode === "browser"}>
-            <WorkbenchRail shell={shell} bridge={bridge} clientKind={clientKind} />
+            <WorkbenchRail shell={shell} bridge={bridge} clientKind={clientKind} expanded={railExpanded} />
           </ResizableNavigation>
           <ResizableNavigation client={chromeClient} kind="sidebar" browserMode={shell.mode === "browser"}>
             <WorkbenchSidebar shell={shell} />

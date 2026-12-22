@@ -45,32 +45,6 @@
 .chrome-resizable[data-rail-expanded="true"] .workbench-rail {
   align-items: stretch;
 }
-.chrome-resizable[data-rail-expanded="true"] .workbench-rail button {
-  width: calc(100% - 16px);
-  margin-inline: 8px;
-  justify-content: flex-start;
-}
-.chrome-resizable[data-rail-expanded="true"] .rail-label {
-  position: static;
-  width: auto;
-  height: auto;
-  margin: 0;
-  overflow: hidden;
-  clip-path: none;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.chrome-layout-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.chrome-layout-controls p {
-  font-size: 11px;
-  overflow-wrap: anywhere;
-  padding: 4px;
-}
 .chrome-resizable .browser-header {
   flex: 0 0 var(--browser-minimum-top);
   block-size: var(--browser-minimum-top);
@@ -79,13 +53,6 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding-block: min(20px, calc(var(--browser-minimum-top) / 4)) min(14px, calc(var(--browser-minimum-top) / 4));
-}
-
-.chrome-resizable .chrome-layout-controls button {
-  width: calc(100% - 8px);
-  margin-inline: 4px;
-  padding-inline: 2px;
-  font-size: 11px;
 }
 
 .chrome-navigation-frame {

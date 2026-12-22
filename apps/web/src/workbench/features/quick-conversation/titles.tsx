@@ -193,7 +193,7 @@ export function RenameConversation({
         onClick={() => client.open(conversation)}
       >
         <WorkbenchIcon name="rename" />
-        <span className="rail-label">修改名称</span>
+        <span className="sr-only">修改名称</span>
       </Button>
     );
   return (

@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
@@ -32,9 +32,17 @@
 
 主工作区复用同一套标签模型呈现会话、项目、群聊、知识库和浏览器状态。项目、会话、群聊和文档行支持中键及右键菜单打开标签。管理页仍可独立打开。面板所属服务实例发生变化时重建主工作区。标签节点使用不含资料路径的独立标识，避免把业务标识当成 DOM 选择器。
 
-侧栏「搜索工作区」与 ⌘K（其他平台 Ctrl+K）打开同一个快速导航。普通搜索按项目、会话、Agent、知识库文档和功能页面分组。输入 `>` 切换到操作模式，方向键移动，回车打开，Esc 取消。工作区搜索单独占一行。各分类的筛选按钮紧挨标题行加号左侧，项目刷新按钮位于筛选左侧。筛选与加号共用无框图标按钮，展开筛选后也不保留背景色。筛选项和已选条件在标题与结果列表之间展示，仅作用于当前设备的列表。同一栏多选取并集，多栏同时设置取交集。项目设备、项目分组、归档状态都由 `MultiFilterBar` 呈现。设备维度单选，选择远端会打开对应设备的项目工作区。其余维度保留多选。
+[快速导航](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)由侧栏「搜索工作区」、功能栏「快速导航」或 ⌘K（其他平台 Ctrl+K）打开。普通检索按项目、会话、Agent、知识库文档和功能页面分组。范围默认是当前设备，选「全部设备」时仍按来源路由同名结果。文档按页查询，离线设备不自动重连。输入 `>` 切换到操作模式。焦点从输入框进入结果后可用上下方向键跨组移动，回车打开，Esc 取消。输入法选词时不触发回车跳转。
 
-工作台导航开关固定在最左侧图标栏底部，收起后仍在原位。上方功能列表独立滚动。左侧独立的「Agent 设置」提供 Agent 管理和引擎配置入口。图标栏底部提供主题切换，Electron 另有沿用退出确认的退出操作。普通页面直接拖动分隔线，呈现原生网页时仍需先进入调整模式。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
+[快捷键处理](../../../apps/web/src/workbench/navigation/quick-navigation-shortcut.ts)在主窗口和[独立窗口](../../../apps/web/src/workbench/components/design-provider.tsx)分别监听键盘事件。Electron 应用菜单经 `workbench:quick-navigation` 通知主渲染进程，工作台按最近获得焦点的窗口挂载弹层。菜单和键盘同时命中只打开一次。弹窗显示前先遮挡原生网页，若来源窗口在等待期间关闭，迟到的遮挡回执仍须释放。
+
+快速导航的主窗口使用 Radix，独立窗口通过[共享弹窗组件](../../../apps/web/src/workbench/components/ui/dialog.tsx)的原生 `showModal()` 打开。两者共用搜索内容和外观。这里的窗口区别影响键盘操作。当前 Radix FocusScope 检查结果节点删除和 Tab 时读取主文档的焦点，跨窗口检索会让输入框丢失焦点。升级后应在独立窗口逐字输入、切换范围、按方向键和 Tab，再检查 Esc 后草稿与光标。
+
+工作区搜索单独占一行。各分类的筛选按钮紧挨标题行加号左侧，项目刷新按钮位于筛选左侧。筛选与加号共用无框图标按钮，展开筛选后也不保留背景色。筛选项和已选条件在标题与结果列表之间展示，仅作用于当前设备的列表。同一栏多选取并集，多栏同时设置取交集。项目设备、项目分组、归档状态都由 `MultiFilterBar` 呈现。设备维度单选，选择远端会打开对应设备的项目工作区。其余维度保留多选。
+
+[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。上方入口独立滚动，底部保留主题切换、Electron 退出确认和会话页导航开关。导航开关只控制相邻列表，「Agent 设置」提供 Agent 管理和引擎配置入口。
+
+[分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。普通页面直接调整，原生网页可能覆盖分隔线，因此显示原生网页时先进入「调整布局」临时隐藏网页。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
 「项目」「对话」「Agent」切换同一侧栏的结果列表。各视图共用标题、数量、右侧操作与[双行条目](../../../apps/web/src/workbench/navigation/row.tsx)。标题数量依次代表筛选后的项目数、普通会话数、Agent 组数。项目数不包含「未指定项目」里的会话。加号分别进入项目创建、新会话和 Agent 创建流程。
 

@@ -98,14 +98,6 @@
 [data-native-browser-layout] .workbench-rail {
   background: var(--rail);
 }
-.workbench-rail button {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  min-height: 34px;
-  padding: 8px;
-  flex-shrink: 0;
-}
 .workbench-rail .workbench-tools {
   display: flex;
   flex-direction: column;

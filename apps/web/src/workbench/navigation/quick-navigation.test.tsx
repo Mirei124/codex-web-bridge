@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { RemoteHost, RemoteState } from "@cwb/runtime-core";
 import { afterEach, expect, it, vi } from "vitest";
 import { Workbench } from "../Workbench";
+import { registerQuickNavigationDocument } from "./quick-navigation-shortcut";
 import { BrowserClient } from "../features/browser/client";
 import { deferred, emptySnapshot, makeBridge } from "../test-bridge";
 
@@ -297,4 +298,112 @@ it("switches project device from the shared single-selection filter without impl
   await waitFor(() => expect(window.location.hash).toContain("hostId=other-device"));
   expect(window.location.hash).toContain("remoteView=projects");
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
+it("restores the search entry after closing and keeps expanded navigation controls named", async () => {
+  const { bridge } = makeBridge(primary);
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  await screen.findByRole("button", { name: "主端会话" });
+  const sidebarSearch = screen.getByRole("button", { name: "快速导航" });
+  sidebarSearch.focus();
+  fireEvent.click(sidebarSearch);
+  const dialog = await screen.findByRole("dialog", { name: "快速导航" });
+  expect(within(dialog).getByRole("textbox", { name: /搜索会话/ })).toHaveFocus();
+  fireEvent.keyDown(dialog, { key: "Escape", keyCode: 27 });
+  await waitFor(() => expect(sidebarSearch).toHaveFocus());
+  fireEvent.keyDown(screen.getByRole("separator", { name: "功能栏宽度" }), { key: "ArrowRight" });
+  const rail = document.getElementById("workbench-functions")!;
+  expect(within(rail).getByRole("button", { name: "浏览器" })).toHaveTextContent("浏览器");
+  fireEvent.keyDown(screen.getByRole("separator", { name: "功能栏宽度" }), { key: "ArrowLeft" });
+  expect(within(rail).getByRole("button", { name: "浏览器" })).not.toHaveTextContent("浏览器");
+});
+
+it("releases a late native cover when the source window closes", async () => {
+  const { bridge } = makeBridge(primary);
+  const pendingCover = deferred<() => void>();
+  const release = vi.fn();
+  const cover = vi.spyOn(BrowserClient.prototype, "coverPresentation").mockReturnValue(pendingCover.promise);
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  await screen.findByRole("button", { name: "主端会话" });
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  expect(cover).toHaveBeenCalledOnce();
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  await act(async () => pendingCover.resolve(release));
+  expect(release).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog", { name: "快速导航" })).not.toBeInTheDocument();
+});
+
+it("opens a single palette in the last focused detached document and releases it on window disposal", async () => {
+  const { bridge } = makeBridge(primary);
+  let invoke!: () => void;
+  const release = vi.fn();
+  const cover = vi.spyOn(BrowserClient.prototype, "coverPresentation").mockResolvedValue(release);
+  render(
+    <Workbench
+      bridge={{
+        ...bridge,
+        onQuickNavigation: (listener) => {
+          invoke = listener;
+          return () => {};
+        },
+      }}
+    />,
+  );
+  await screen.findByRole("button", { name: "主端会话" });
+  const iframe = document.createElement("iframe");
+  document.body.append(iframe);
+  const owner = iframe.contentDocument!;
+  // jsdom has no native top layer. Real focus containment is verified in Electron.
+  const prototype = owner.defaultView!.HTMLDialogElement.prototype;
+  Object.assign(prototype, {
+    showModal(this: HTMLDialogElement) {
+      this.open = true;
+    },
+    close(this: HTMLDialogElement) {
+      this.open = false;
+    },
+  });
+  // FlexLayout adopts elements that were originally constructed in the main realm.
+  const input = document.createElement("textarea");
+  owner.body.append(input);
+  expect(input.ownerDocument).toBe(owner);
+  expect(input).not.toBeInstanceOf(owner.defaultView!.HTMLElement);
+  const unregister = registerQuickNavigationDocument(owner);
+  try {
+    input.focus();
+    fireEvent.focusIn(input);
+    act(() => invoke());
+    fireEvent.keyDown(owner.defaultView!, { key: "k", ctrlKey: true });
+    await waitFor(() => expect(within(owner.body).getByRole("dialog", { name: "快速导航" })).toBeVisible());
+    expect(cover).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog", { name: "快速导航" })).not.toBeInTheDocument();
+    expect(owner.activeElement).toBe(within(owner.body).getByRole("textbox", { name: /搜索会话/ }));
+    const dialog = within(owner.body).getByRole("dialog", { name: "快速导航" });
+    expect(dialog).toHaveAttribute("open");
+    const searchBox = within(dialog).getByRole("textbox", { name: /搜索会话/ });
+    fireEvent.change(searchBox, { target: { value: ">计划任务" } });
+    fireEvent.keyDown(searchBox, { key: "ArrowDown" });
+    const result = within(dialog).getByRole("button", { name: /打开计划任务/ });
+    expect(owner.activeElement).toBe(result);
+    fireEvent.keyDown(result, { key: "ArrowUp" });
+    expect(owner.activeElement).toBe(searchBox);
+    fireEvent(dialog, new owner.defaultView!.Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(owner.activeElement).toBe(input));
+    expect(release).toHaveBeenCalledOnce();
+
+    const pendingCover = deferred<() => void>();
+    const lateRelease = vi.fn();
+    cover.mockReturnValueOnce(pendingCover.promise);
+    fireEvent.keyDown(owner.defaultView!, { key: "k", ctrlKey: true });
+    act(unregister);
+    await act(async () => pendingCover.resolve(lateRelease));
+    expect(lateRelease).toHaveBeenCalledOnce();
+    expect(within(owner.body).queryByRole("dialog")).not.toBeInTheDocument();
+
+    act(() => invoke());
+    expect(await screen.findByRole("dialog", { name: "快速导航" })).toBeVisible();
+  } finally {
+    unregister();
+    iframe.remove();
+  }
 });

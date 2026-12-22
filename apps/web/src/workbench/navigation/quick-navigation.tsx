@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
+import { WindowScrollableDialog } from "../components/ui/dialog";
 import { Search } from "lucide-react";
 import type { KnowledgeList } from "@cwb/runtime-core";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -10,9 +10,16 @@ import { errorMessage } from "../client";
 import type { DevicesClient } from "../features/devices/client";
 import type { WorkbenchShell } from "../use-workbench-shell";
 import { routeToHash, type WorkbenchRoute } from "./routes";
-import "./quick-navigation.css";
+import { NavigationAction } from "../components/ui/navigation-action";
+import { NativeSelect } from "../components/ui/native-select";
+import { Label } from "../components/ui/label";
+import { FieldDescription } from "../components/ui/field-description";
+import { FormError } from "../components/ui/status";
+import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../components/ui/item";
+import { restoreSourceFocus } from "../components/ui/source-picker";
 
-export const openQuickNavigation = () => window.dispatchEvent(new Event("cwb-quick-navigation"));
+import { quickNavigationDocument, registerQuickNavigationDocument } from "./quick-navigation-shortcut";
+export { openQuickNavigation } from "./quick-navigation-shortcut";
 export const workbenchPages = [
   ["browser", "浏览器"],
   ["cron", "计划任务"],
@@ -73,11 +80,13 @@ export function QuickNavigation({
   clientKind,
   shell,
   devices,
+  expanded = false,
 }: {
   bridge: DesktopBridge;
   clientKind: "electron" | "dashboard";
   shell: WorkbenchShell;
   devices: ReturnType<DevicesClient["getSnapshot"]>;
+  expanded?: boolean;
 }) {
   const { browserClient, devicesClient, conversationPanes } = useWorkbenchClients();
   const inputId = useId();
@@ -85,15 +94,15 @@ export function QuickNavigation({
   const [query, setQuery] = useState("");
   const [allDevices, setAllDevices] = useState(false);
   const [visible, setVisible] = useState(false);
-  const [prepared, setPrepared] = useState(false);
+  const [prepared, setPrepared] = useState<{ ticket: symbol; owner: Document; invoker?: HTMLElement }>();
   const [pending, setPending] = useState(false);
   const [openingError, setOpeningError] = useState<string>();
   const [readingDevices, setReadingDevices] = useState(false);
   const activation = useRef<symbol | undefined>(undefined);
   const presentation = useRef<(() => void) | undefined>(undefined);
-  const invoker = useRef<HTMLElement | undefined>(undefined);
   const resultList = useRef<HTMLUListElement>(null);
   const navigating = useRef(false);
+  const detach = useRef<(() => void) | undefined>(undefined);
   const releasePresentation = () => {
     const release = presentation.current;
     presentation.current = undefined;
@@ -103,57 +112,73 @@ export function QuickNavigation({
     () => () => {
       activation.current = undefined;
       releasePresentation();
+      detach.current?.();
     },
     [],
   );
-  const open = useCallback(async () => {
-    if (activation.current) return;
-    const ticket = Symbol();
-    activation.current = ticket;
-    invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    setOpeningError(undefined);
-    setPending(true);
-    try {
-      const release = await browserClient.coverPresentation();
-      if (activation.current !== ticket) {
-        release();
-        return;
-      }
-      presentation.current = release;
-      setAllDevices(false);
-      setQuery("");
-      setPrepared(true);
-      setVisible(true);
-      setPending(false);
-    } catch (error) {
-      if (activation.current === ticket) {
+  const open = useCallback(
+    async (owner: Document, source = owner.activeElement) => {
+      if (activation.current) return;
+      const ticket = Symbol();
+      activation.current = ticket;
+      const candidate = source?.isConnected ? source : owner.activeElement;
+      const invoker =
+        candidate instanceof HTMLElement || candidate instanceof (owner.defaultView?.HTMLElement ?? HTMLElement)
+          ? candidate
+          : undefined;
+      const sourceWindow = owner.defaultView;
+      const cancel = () => {
+        if (activation.current !== ticket) return;
         activation.current = undefined;
-        setOpeningError(errorMessage(error, "无法打开快速导航，请重试。"));
+        releasePresentation();
+        setPrepared(undefined);
+        setVisible(false);
         setPending(false);
+        detach.current?.();
+      };
+      const onWindowClosed = (event: Event) => {
+        if ((event as CustomEvent<Document>).detail === owner) cancel();
+      };
+      sourceWindow?.addEventListener("pagehide", cancel, { once: true });
+      window.addEventListener("cwb-quick-navigation-window-closed", onWindowClosed);
+      detach.current = () => {
+        sourceWindow?.removeEventListener("pagehide", cancel);
+        window.removeEventListener("cwb-quick-navigation-window-closed", onWindowClosed);
+        detach.current = undefined;
+      };
+      setOpeningError(undefined);
+      setPending(true);
+      try {
+        const release = await browserClient.coverPresentation();
+        if (activation.current !== ticket) {
+          release();
+          return;
+        }
+        presentation.current = release;
+        setAllDevices(false);
+        setQuery("");
+        setPrepared({ ticket, owner, invoker });
+        setVisible(true);
+        setPending(false);
+      } catch (error) {
+        if (activation.current === ticket) {
+          activation.current = undefined;
+          detach.current?.();
+          setOpeningError(errorMessage(error, "无法打开快速导航，请重试。"));
+          setPending(false);
+        }
       }
-    }
-  }, [browserClient]);
+    },
+    [browserClient],
+  );
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        !event.altKey &&
-        !event.shiftKey &&
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === "k"
-      ) {
-        event.preventDefault();
-        if (!event.repeat) void open();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    const onShortcut = () => void open();
+    const unregister = registerQuickNavigationDocument(document);
+    const onShortcut = (event: Event) => void open((event as CustomEvent<Document>).detail ?? document);
     window.addEventListener("cwb-quick-navigation", onShortcut);
-    const unsubscribe = bridge.onQuickNavigation?.(() => void open());
+    const unsubscribe = bridge.onQuickNavigation?.(() => void open(quickNavigationDocument()));
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("cwb-quick-navigation", onShortcut);
+      unregister();
       unsubscribe?.();
     };
   }, [bridge, open]);
@@ -335,123 +360,125 @@ export function QuickNavigation({
     const buttons = [...(resultList.current?.querySelectorAll("button") ?? [])];
     const current = buttons.findIndex((button) => button === source);
     buttons[current < 0 ? (direction < 0 ? buttons.length - 1 : 0) : current + direction]?.focus();
-    if (current === 0 && direction < 0) document.getElementById(inputId)?.focus();
+    if (current === 0 && direction < 0) resultList.current?.ownerDocument.getElementById(inputId)?.focus();
   };
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-
+      <NavigationAction
+        expanded={expanded}
         hidden={shell.workspaceMode && !shell.sidebarCollapsed}
         className="quick-navigation-rail-button"
         title="快速导航（Ctrl+K / ⌘K）"
-        aria-label="快速导航"
+        label="快速导航"
+        icon={<Search />}
         aria-keyshortcuts="Control+K Meta+K"
         disabled={pending}
-        onClick={() => void open()}
-      >
-        <Search aria-hidden />
-        <span className="rail-label">快速导航</span>
-      </Button>
-      {openingError && <p role="alert">{openingError}</p>}
+        onClick={(event) => void open(event.currentTarget.ownerDocument, event.currentTarget)}
+      />
+      {openingError && <FormError>{openingError}</FormError>}
       {prepared && (
-        <Dialog
+        <WindowScrollableDialog
+          owner={prepared.owner}
           open={visible}
-          onOpenChange={(open) => {
-            if (!open && !navigating.current) setVisible(false);
+          title="快速导航"
+          closeLabel="关闭快速导航"
+          onRequestClose={() => {
+            if (!navigating.current) setVisible(false);
+          }}
+          onOpen={() => prepared.owner.getElementById(inputId)?.focus()}
+          onClosed={() => {
+            if (activation.current !== prepared.ticket) return;
+            activation.current = undefined;
+            detach.current?.();
+            releasePresentation();
+            setPrepared(undefined);
+            restoreSourceFocus(prepared.invoker);
           }}
         >
-          <DialogContent
-            className="max-w-[560px]"
-            aria-describedby={undefined}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              activation.current = undefined;
-              releasePresentation();
-              setPrepared(false);
-              if (document.activeElement === document.body && invoker.current?.isConnected) invoker.current.focus();
-            }}
-          >
-            <DialogTitle>快速导航</DialogTitle>
-            <div className="quick-navigation">
-              <Input
-                id={inputId}
-                aria-label="搜索会话、项目、Agent、文档或功能页面"
-                placeholder="搜索会话、项目、Agent、文档。输入 > 查找操作"
-                autoFocus
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                  if (event.key === "Enter" && groups[0]?.entries[0]) {
-                    event.preventDefault();
-                    void choose(groups[0].entries[0]);
-                  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    focusResult(event.key === "ArrowDown" ? 1 : -1);
-                  }
-                }}
-              />
-              {!isCommand && (
-                <div className="quick-navigation-scope">
-                  <label htmlFor={scopeId}>搜索设备</label>
-                  <select
-                    id={scopeId}
-                    value={allDevices ? "all" : "current"}
-                    onChange={(event) => setAllDevices(event.target.value === "all")}
-                  >
-                    <option value="current">当前设备 · {currentDevice.label}</option>
-                    <option value="all">全部设备</option>
-                  </select>
-                </div>
-              )}
-              {shell.navigationError && <p role="alert">{shell.navigationError}</p>}
-              {readingDevices && <p role="status">正在读取已连接设备…</p>}
-              {readingKnowledge && <p role="status">正在检索知识库…</p>}
-              {!!currentKnowledge?.failures && <p role="status">部分设备的知识库查询失败。</p>}
-              {!isCommand && !!input && searchDevices.some((device) => device.offline) && (
-                <p role="status">离线设备暂无法检索知识库文档。</p>
-              )}
-              {!matches.length && !readingDevices && !readingKnowledge && (
-                <p role="status">{isCommand ? "没有匹配的操作。" : "没有匹配的已知条目。"}</p>
-              )}
-              <ul
-                ref={resultList}
-                className="quick-navigation-results"
-                aria-label={isCommand ? "操作结果" : "搜索结果"}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          <div className="flex shrink-0 flex-col gap-3">
+            <Input
+              id={inputId}
+              aria-label="搜索会话、项目、Agent、文档或功能页面"
+              placeholder="搜索会话、项目、Agent、文档。输入 > 查找操作"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Enter" && groups[0]?.entries[0]) {
                   event.preventDefault();
-                  focusResult(event.key === "ArrowDown" ? 1 : -1, event.target);
-                }}
-              >
-                {groups.map(({ group, entries }) => (
-                  <li key={group}>
-                    <h3 className="quick-navigation-group">{group}</h3>
-                    <ul className="quick-navigation-entries">
-                      {entries.map((result) => (
-                        <li key={result.key}>
-                          <Button type="button" variant="ghost" onClick={() => void choose(result)}>
-                            <span>{result.title}</span>
-                            <small>{result.detail}</small>
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-                {!!morePages.length && (
-                  <li>
-                    <Button variant="ghost" disabled={readingKnowledge} onClick={() => void moreDocuments()}>
-                      加载更多匹配文档
-                    </Button>
-                  </li>
-                )}
-              </ul>
-            </div>
-          </DialogContent>
-        </Dialog>
+                  void choose(groups[0].entries[0]);
+                } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  focusResult(event.key === "ArrowDown" ? 1 : -1);
+                }
+              }}
+            />
+            {!isCommand && (
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
+                <Label htmlFor={scopeId}>搜索设备</Label>
+                <NativeSelect
+                  id={scopeId}
+                  value={allDevices ? "all" : "current"}
+                  onChange={(event) => setAllDevices(event.target.value === "all")}
+                >
+                  <option value="current">当前设备 · {currentDevice.label}</option>
+                  <option value="all">全部设备</option>
+                </NativeSelect>
+              </div>
+            )}
+            {shell.navigationError && <FormError>{shell.navigationError}</FormError>}
+            {readingDevices && <FieldDescription role="status">正在读取已连接设备…</FieldDescription>}
+            {readingKnowledge && <FieldDescription role="status">正在检索知识库…</FieldDescription>}
+            {!!currentKnowledge?.failures && (
+              <FieldDescription role="status">部分设备的知识库查询失败。</FieldDescription>
+            )}
+            {!isCommand && !!input && searchDevices.some((device) => device.offline) && (
+              <FieldDescription role="status">离线设备暂无法检索知识库文档。</FieldDescription>
+            )}
+            {!matches.length && !readingDevices && !readingKnowledge && (
+              <FieldDescription role="status">
+                {isCommand ? "没有匹配的操作。" : "没有匹配的已知条目。"}
+              </FieldDescription>
+            )}
+            <ul
+              ref={resultList}
+              className="max-h-[50dvh] overflow-y-auto overscroll-contain p-1"
+              aria-label={isCommand ? "操作结果" : "搜索结果"}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                focusResult(event.key === "ArrowDown" ? 1 : -1, event.target);
+              }}
+            >
+              {groups.map(({ group, entries }) => (
+                <li key={group}>
+                  <FieldDescription role="heading" aria-level={3}>
+                    {group}
+                  </FieldDescription>
+                  <ul>
+                    {entries.map((result) => (
+                      <li key={result.key}>
+                        <ItemButton onClick={() => void choose(result)}>
+                          <ItemContent>
+                            <ItemTitle>{result.title}</ItemTitle>
+                            <ItemDescription>{result.detail}</ItemDescription>
+                          </ItemContent>
+                        </ItemButton>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+              {!!morePages.length && (
+                <li>
+                  <Button variant="ghost" disabled={readingKnowledge} onClick={() => void moreDocuments()}>
+                    加载更多匹配文档
+                  </Button>
+                </li>
+              )}
+            </ul>
+          </div>
+        </WindowScrollableDialog>
       )}
     </>
   );

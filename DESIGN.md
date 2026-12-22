@@ -14,6 +14,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。
 
+[功能栏](apps/web/src/workbench/workbench-rail.tsx)用 [NavigationAction](apps/web/src/workbench/components/ui/navigation-action.tsx) 组合已有的 `IconButton` 和侧栏选中态。图标模式保留操作全名，展开后可传入简短文字。当前页用 `aria-current`，显隐开关用 `aria-expanded`。搜索结果用 [ItemButton](apps/web/src/workbench/components/ui/item.tsx) 分行显示名称与来源，参见[快速导航](apps/web/src/workbench/navigation/quick-navigation.tsx)。
+
 用 [PanelHeader](apps/web/src/workbench/components/ui/panel.tsx) 组合标题、说明和右侧操作区。用语义标题保留文档层级，传入 `back` 在左上方返回。独立返回入口沿用 [BackButton](apps/web/src/workbench/components/ui/back-button.tsx)。[管理页](apps/web/src/workbench/components/ui/management.tsx)用 ManagementLayout、ManagementNavigation 和 ManagementContent 组织导航与正文，独立表单可用 ManagementBody。由容器可用宽度决定分栏，页面不再覆盖标题或按钮外观。
 
 同页展示列表与详情时用 [DetailSplit 和 DetailPane](apps/web/src/workbench/components/ui/detail-split.tsx)。详情打开后给列表留出空间，按当前容器宽度切换左右或上下排列。嵌入远端工作区的列表也按自身空间排列。页面只负责选中项、编辑内容和关闭条件。

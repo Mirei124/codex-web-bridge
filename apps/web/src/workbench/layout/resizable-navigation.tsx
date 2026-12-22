@@ -1,7 +1,8 @@
 import { colorClasses } from "../components/ui/color-classes";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { Maximize2, Check, Undo2, RefreshCw } from "lucide-react";
-import { Button } from "../components/ui/button";
+import { NavigationAction } from "../components/ui/navigation-action";
+import { FieldDescription } from "../components/ui/field-description";
 import { browserChromePolicy } from "@cwb/desktop-contracts";
 import type { ChromeLayoutClient } from "./chrome-client";
 import "./resizable-navigation.css";
@@ -92,23 +93,32 @@ export function ResizableNavigation({
     </aside>
   );
 }
-export function ChromeLayoutControls({ client, browserMode }: { client: ChromeLayoutClient; browserMode: boolean }) {
+export function ChromeLayoutControls({
+  client,
+  browserMode,
+  expanded = false,
+}: {
+  client: ChromeLayoutClient;
+  browserMode: boolean;
+  expanded?: boolean;
+}) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const busy = state.phase === "preparing" || state.phase === "saving";
   if (!browserMode && state.phase === "idle") return null;
   return (
-    <div className="chrome-layout-controls">
+    <div className={`flex min-w-0 flex-col gap-1 ${expanded ? "" : "items-center"}`}>
       {state.phase === "idle" ? (
-        <Button
+        <NavigationAction
           type="button"
 
           variant="ghost"
-          aria-label="调整布局"
+          expanded={expanded}
+          label="调整布局"
+          icon={<Maximize2 />}
           onClick={() => void client.begin()}
         >
-          <Maximize2 aria-hidden />
-          <span className="rail-label">调整布局</span>
-        </Button>
+          调整布局
+        </NavigationAction>
       ) : (
         <>
           <p role="status" className="sr-only">
@@ -120,49 +130,52 @@ export function ChromeLayoutControls({ client, browserMode }: { client: ChromeLa
                   ? "网页已隐藏，可拖动边界。"
                   : "调整导航宽度"}
           </p>
-          <Button
+          <NavigationAction
             type="button"
 
             variant="outline"
             disabled={busy}
-            aria-label="完成布局调整"
+            expanded={expanded}
+            label="完成布局调整"
+            icon={<Check />}
             title="完成布局调整"
             onClick={() => void client.finish()}
           >
-            <Check aria-hidden />
-            <span className="rail-label">完成</span>
-          </Button>
-          <Button
+            完成
+          </NavigationAction>
+          <NavigationAction
             type="button"
 
             variant="ghost"
             disabled={busy}
-            aria-label="恢复原布局"
+            expanded={expanded}
+            label="恢复原布局"
+            icon={<Undo2 />}
             title="恢复原布局"
             onClick={() => void client.finish(true)}
           >
-            <Undo2 aria-hidden />
-            <span className="rail-label">恢复</span>
-          </Button>
+            恢复
+          </NavigationAction>
           {state.phase === "error" && (
-            <Button
+            <NavigationAction
               type="button"
 
               variant="ghost"
-              aria-label="读取当前布局"
+              expanded={expanded}
+              label="读取当前布局"
+              icon={<RefreshCw />}
               title="读取当前布局"
               onClick={() => void client.refresh()}
             >
-              <RefreshCw aria-hidden />
-              <span className="rail-label">读取布局</span>
-            </Button>
+              读取布局
+            </NavigationAction>
           )}
         </>
       )}
       {state.error && (
-        <p role="alert" className="rail-label">
+        <FieldDescription role="alert" className={expanded ? "wrap-anywhere" : "sr-only"}>
           {state.error}
-        </p>
+        </FieldDescription>
       )}
     </div>
   );

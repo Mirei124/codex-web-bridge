@@ -1,5 +1,6 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { applyAppearance, useWorkbenchAppearance } from "./appearance";
+import { registerQuickNavigationDocument } from "../navigation/quick-navigation-shortcut";
 import { PortalContainer } from "./ui/portal-container";
 
 export type WorkbenchTheme = "light" | "dark" | "system";
@@ -25,6 +26,7 @@ export function PopoutDesignProvider({
   children: ReactNode;
 }) {
   const appearance = useWorkbenchAppearance();
+  useLayoutEffect(() => registerQuickNavigationDocument(target), [target]);
   useLayoutEffect(() => {
     target.documentElement.classList.add("workbench-popout");
     return () => target.documentElement.classList.remove("workbench-popout");
