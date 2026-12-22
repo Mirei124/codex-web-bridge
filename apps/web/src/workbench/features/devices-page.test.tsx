@@ -305,20 +305,12 @@ describe("remote device workbench", () => {
       expiresAt: "future",
     });
     const select = vi.fn();
-    const show = HTMLDialogElement.prototype.showModal;
-    HTMLDialogElement.prototype.showModal = vi.fn();
-    try {
-      render(<DirectoryPicker client={client} target={target} onSelect={select} onClose={() => {}} />);
-      await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录", hidden: true })).not.toBeDisabled());
-      fireEvent.click(screen.getByRole("button", { name: "选择此目录", hidden: true }));
-      await waitFor(() =>
-        expect(select).toHaveBeenCalledWith(expect.objectContaining({ selectionId: "remote-grant" })),
-      );
-      expect(bridge.selectRemoteDirectory).toHaveBeenCalledWith({ ...target, path: "/remote/a" });
-      expect(bridge.chooseDirectory).not.toHaveBeenCalled();
-    } finally {
-      HTMLDialogElement.prototype.showModal = show;
-    }
+    render(<DirectoryPicker client={client} target={target} onSelect={select} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "选择此目录" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "选择此目录" }));
+    await waitFor(() => expect(select).toHaveBeenCalledWith(expect.objectContaining({ selectionId: "remote-grant" })));
+    expect(bridge.selectRemoteDirectory).toHaveBeenCalledWith({ ...target, path: "/remote/a" });
+    expect(bridge.chooseDirectory).not.toHaveBeenCalled();
   });
   it("preserves an unknown message and clears its obsolete warning only after explicit acknowledgement", async () => {
     const { bridge, client } = fixture();

@@ -1,11 +1,8 @@
-import { colorClasses } from "../../components/ui/color-classes";
+import { SourcePickerDialog } from "../../components/ui/source-picker";
 import { type RemoteSourceScope } from "./source-scope";
-import { useEffect, useRef, useState, useId } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RemoteDirectoryListing, RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
-import { Label } from "../../components/ui/label";
 import { errorMessage } from "../../client";
 import type { DevicesClient } from "./client";
 export function DirectoryPicker({
@@ -15,18 +12,18 @@ export function DirectoryPicker({
   onClose,
   purpose = "cwd",
   scope,
+  sourceInvoker,
 }: {
   purpose?: "cwd" | "skill";
   scope?: RemoteSourceScope;
+  sourceInvoker?: HTMLElement;
   client: DevicesClient;
   target: RemoteTarget;
   onSelect: (value: RemoteDirectorySelection) => void;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const ticket = useRef(0);
   const [listing, setListing] = useState<RemoteDirectoryListing>();
-  const prefix = useId();
   const [captured] = useState(() => {
     try {
       return scope ?? client.sources.capture(target, false);
@@ -50,7 +47,7 @@ export function DirectoryPicker({
       return result;
     });
   const [path, setPath] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string>();
   const load = async (next?: string, cursor?: string) => {
     const current = ++ticket.current;
@@ -75,120 +72,64 @@ export function DirectoryPicker({
     }
   };
   useEffect(() => {
-    dialog.current?.showModal();
     void load();
     return () => {
       ticket.current++;
     };
   }, []);
   return (
-    <dialog
-      ref={dialog}
-      className={`remote-directory-dialog ${colorClasses.backdrop}`}
-      aria-labelledby={`${prefix}-title`}
-      onCancel={onClose}
-    >
-      <h2 id={`${prefix}-title`}>{purpose === "skill" ? "选择远端Skill来源目录" : "选择远端工作目录"}</h2>
-      <p className="muted">
-        {purpose === "skill"
+    <SourcePickerDialog
+      sourceInvoker={sourceInvoker}
+      title={purpose === "skill" ? "选择远端Skill来源目录" : "选择远端工作目录"}
+      description={
+        purpose === "skill"
           ? "持续引用此设备的原目录；外部修改在下一执行轮读取。"
-          : "在当前设备与连接中选择，不使用本机目录。"}
-      </p>
-      <form
-        aria-label="打开远端目录"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void load(path);
-        }}
-      >
-        <Label htmlFor={`${prefix}-path`}>目录路径</Label>
-        <div className="device-inline">
-          <Input
-            id={`${prefix}-path`}
-            value={path}
-            onChange={(event) => setPath(event.target.value)}
-            placeholder="留空打开远端主目录"
-          />
-          <Button type="submit" variant="outline" disabled={busy}>
-            打开
-          </Button>
-        </div>
-      </form>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      <div className="remote-directory-list" aria-label="远端子目录" role="region" tabIndex={0}>
-        {listing?.parent && (
-          <Button
-            type="button"
-            variant="ghost"
-
-            disabled={busy}
-            onClick={() => void load(listing.parent!)}
-          >
-            上一级目录
-          </Button>
-        )}
-        {listing?.entries.map((entry) => (
-          <Button
-            key={entry.path}
-            type="button"
-            variant="ghost"
-
-            disabled={busy}
-            onClick={() => void load(entry.path)}
-          >
-            {entry.name}
-            {entry.symlink ? " · 链接" : ""}
-          </Button>
-        ))}
-        {listing && !listing.entries.length && <p className="muted">此目录没有可浏览的子目录。</p>}
-        {listing?.cursor && (
-          <Button
-            type="button"
-            variant="outline"
-
-            disabled={busy}
-            onClick={() => void load(listing.path, listing.cursor)}
-          >
-            下一页目录
-          </Button>
-        )}
-      </div>
-      <div className="device-actions">
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-          取消
-        </Button>
-        <Button
-          type="button"
-          disabled={busy || !listing || path !== listing.path}
-          onClick={() => {
-            const current = ++ticket.current;
-            setBusy(true);
-            void run(() =>
-              (purpose === "skill" ? client.bridge.selectRemoteSkillDirectory : client.bridge.selectRemoteDirectory)({
-                ...target,
-                path: listing!.path,
-              }),
-            )
-              .then(
-                (value) => {
-                  if (current === ticket.current) onSelect(value);
-                },
-                (failure) => {
-                  if (current === ticket.current) setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
-                },
-              )
-              .finally(() => {
-                if (current === ticket.current) setBusy(false);
-              });
-          }}
-        >
-          {busy ? "正在读取…" : "选择此目录"}
-        </Button>
-      </div>
-    </dialog>
+          : "在当前设备与连接中选择，不使用本机目录。"
+      }
+      pathLabel="目录路径"
+      path={path}
+      onPath={setPath}
+      onLoad={(next, cursor) => void load(next, cursor)}
+      placeholder="留空打开远端主目录"
+      pathEditableWhileBusy
+      allowEmptyPath
+      openLabel="打开"
+      listing={listing}
+      busy={busy}
+      error={error}
+      formLabel="打开远端目录"
+      listLabel="远端子目录"
+      pageLabel="下一页目录"
+      emptyLabel="此目录没有可浏览的子目录。"
+      hideClose
+      cancelDisabled={busy}
+      onCancel={() => {
+        ticket.current++;
+        onClose();
+      }}
+      confirmLabel="选择此目录"
+      onConfirm={() => {
+        const current = ++ticket.current;
+        setBusy(true);
+        setError(undefined);
+        void run(() =>
+          (purpose === "skill" ? client.bridge.selectRemoteSkillDirectory : client.bridge.selectRemoteDirectory)({
+            ...target,
+            path: listing!.path,
+          }),
+        )
+          .then(
+            (value) => {
+              if (current === ticket.current) onSelect(value);
+            },
+            (failure) => {
+              if (current === ticket.current) setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
+            },
+          )
+          .finally(() => {
+            if (current === ticket.current) setBusy(false);
+          });
+      }}
+    />
   );
 }

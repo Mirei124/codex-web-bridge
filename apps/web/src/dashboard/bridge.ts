@@ -6,6 +6,25 @@ import {
   type RuntimeSnapshot,
 } from "@cwb/desktop-contracts";
 import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
+const sourceReadOperations = new Set<string>([
+  workbenchOperations.primarySourceList,
+  workbenchOperations.remoteDirectoryList,
+  workbenchOperations.remoteEngineSources,
+  workbenchOperations.engineConfigurations,
+  workbenchOperations.remoteEngineConfigurations,
+  workbenchOperations.skillResources,
+  workbenchOperations.mcpResources,
+  workbenchOperations.nativeResourceDiscovery,
+  workbenchOperations.remoteSkills,
+  workbenchOperations.remoteMcp,
+  workbenchOperations.remoteNativeResourceDiscovery,
+  workbenchOperations.cronSnapshot,
+  workbenchOperations.remoteCronSnapshot,
+  workbenchOperations.remoteHosts,
+  workbenchOperations.workbenchPreferences,
+  workbenchOperations.remoteWorkbenchPreferences,
+]);
+
 /** Browser credentials are a session cookie and ephemeral CSRF only, never Server credentials. */
 export class DashboardTransport {
   private csrfToken: string;
@@ -109,14 +128,21 @@ export class DashboardTransport {
         return {
           ok: false,
           ...(response.status < 500 ? { statusCode: response.status } : {}),
-          message: "Dashboard 请求未完成，请核对状态。",
+          message: sourceReadOperations.has(operation)
+            ? "无法完成读取，请检查连接并重试。"
+            : "Dashboard 请求未完成，请核对状态。",
         };
       const value: unknown = await response.json();
       if (!value || typeof value !== "object" || !("ok" in value) || typeof value.ok !== "boolean")
         throw Error("Invalid operation response");
       return value as DesktopResult<unknown>;
     } catch {
-      return { ok: false, message: "原操作结果未知，请只读核对；不会自动重发。" };
+      return {
+        ok: false,
+        message: sourceReadOperations.has(operation)
+          ? "无法完成读取，请检查连接并重试。"
+          : "原操作结果未知，请只读核对；不会自动重发。",
+      };
     }
   }
   private async snapshot(): Promise<DesktopResult<RuntimeSnapshot>> {

@@ -1,4 +1,4 @@
-import { colorClasses } from "../components/ui/color-classes";
+import { ConnectionNotice, FormError, ListStatus } from "../components/ui/status";
 import { DetailPane, DetailSplit } from "../components/detail-split";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
@@ -400,9 +400,9 @@ export function DevicesPage({
         <p className="field-hint">工作记录保存在各执行设备，业务地址直接连接。</p>
       </PanelHeader>
       {desktop.remoteRecoveryOnly && (
-        <div role="alert" className={`connection-banner ${colorClasses.muted}`}>
+        <ConnectionNotice role="alert">
           本机执行已停止，仍需核对远端。可重新连接或明确停止已管理的远端；新工作暂不可用。再次退出可选择仅断开并保留待核对记录。
-        </div>
+        </ConnectionNotice>
       )}
       <DetailSplit className="devices-layout">
         <aside className="device-list" aria-label="执行设备">
@@ -558,6 +558,15 @@ export function DevicesPage({
                 })}
               </tbody>
             </table>
+            {!visibleHosts.length && (
+              <ListStatus
+                loading={state.inventoryReadState === "loading"}
+                failed={state.inventoryReadState === "failed"}
+                loaded={state.inventoryReadState === "ready"}
+                ready={online}
+                empty={state.hosts.length ? "没有匹配的远端设备。" : "尚无远端设备。"}
+              />
+            )}
           </div>
           {!!needle && !visibleHosts.length && <p className="field-hint">没有匹配的远端设备。</p>}
           {sources.map((source) => (
@@ -581,16 +590,8 @@ export function DevicesPage({
               <span>{host || archived ? "设备详情" : "主 Server"}</span>
             </PanelHeader>
           )}
-          {state.error && (
-            <p role="alert" className="form-error">
-              {state.error}
-            </p>
-          )}
-          {error && !decision && (
-            <p role="alert" className="form-error">
-              {error}
-            </p>
-          )}
+          {state.error && <FormError>{state.error}</FormError>}
+          {error && !decision && <FormError>{error}</FormError>}
           {notice && (
             <p role="status" className="device-notice">
               {notice}
@@ -769,9 +770,9 @@ export function DevicesPage({
                     </dd>
                   </dl>
                   {remote?.review?.needsReview && (
-                    <div className={`connection-banner ${colorClasses.muted}`} role="status">
+                    <ConnectionNotice role="status">
                       上次仅断开退出，远端服务及计划任务可能仍在运行。请重新连接核对，再明确停止。
-                    </div>
+                    </ConnectionNotice>
                   )}
                   {remote?.error && <p className="form-error">{remote.error}</p>}
                   <div className="field">
@@ -937,9 +938,9 @@ export function DevicesPage({
                 workspaceOpen && (
                   <>
                     {!connected && (
-                      <div role="status" className={`connection-banner ${colorClasses.muted}`}>
+                      <ConnectionNotice role="status">
                         连接尚未确认或已断开。保留的记录仅供浏览，请返回“设备连接与记录”显式重新连接。不会自动重发消息。
-                      </div>
+                      </ConnectionNotice>
                     )}
                     {workspace ? null : (
                       <div className="remote-empty">

@@ -2,13 +2,15 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
+> 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
 > 历史记录：[engine-configuration.md](../archive/implementation/engine-configuration.md)
 
 ## 职责与行为
 
 编辑配置时，内容区左上角只显示「返回详情」。从已有配置进入新建或导入时先回到上一层，再回原来的 Agent 或设置页。首次引导无配置时保留返回创建页的入口。
+
+[配置列表](../../../apps/web/src/workbench/features/engine-configurations/client.ts)单独记录读取进度和失败原因。只有当前设备的列表成功返回且没有条目时才提示可以创建或导入。刷新失败不清除旧配置，切换实例后旧读取不能覆盖新列表。
 
 Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览、确认导入，之后由应用管理。Codex 的 ChatGPT 登录失效后重新通过原生客户端登录并显式导入；Claude 直连供应商，环境变量优先于 settings.json 的相应设置。
 

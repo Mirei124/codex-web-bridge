@@ -1,3 +1,4 @@
+import { FormError, ListStatus, EmptyState } from "../components/ui/status";
 import { NativeSelect } from "../components/ui/native-select";
 import { BackButton, type BackAction } from "../components/ui/back-button";
 import { DetailPane, DetailSplit } from "../components/detail-split";
@@ -308,7 +309,7 @@ export function CronPage({
         <Heading id={prefix + "-cron-title"}>计划任务</Heading>
       </PanelHeader>
       <p className="muted">
-        设备时区：<strong>{data?.timezone ?? "正在读取"}</strong> ·{" "}
+        设备时区：<strong>{data?.timezone ?? (state.loading ? "正在读取" : "未读取")}</strong> ·{" "}
         {remote && !connected ? "连接已断开，远端可能继续调度，重连核对" : data?.ready ? "调度已就绪" : "调度未就绪"}
       </p>
       {remote && connected && (
@@ -317,14 +318,14 @@ export function CronPage({
         </p>
       )}
       {(state.error || state.readError || data?.error) && (
-        <p role="alert" className="form-error">
+        <FormError>
           {[...new Set([state.error, state.readError, data?.error].filter(Boolean))].map((message, index) => (
             <span key={message}>
               {index > 0 && <br />}
               {message}
             </span>
           ))}
-        </p>
+        </FormError>
       )}
       {state.notice && <p role="status">{state.notice}</p>}
       {state.pending && (
@@ -375,12 +376,20 @@ export function CronPage({
               <CronRunDetails focused run={focused} client={client} format={format} onConversation={onConversation} />
             </article>
           )}
-          {!data?.plans.length && (
-            <div className="empty-state">
-              <SectionHeading>还没有计划</SectionHeading>
-              <p>选择已有会话，设置下一次自动发送的消息。</p>
-            </div>
-          )}
+          {!data?.plans.length &&
+            (data && !state.loading && !state.readError && !data.error ? (
+              <EmptyState title={<SectionHeading>还没有计划</SectionHeading>}>
+                选择已有会话，设置下一次自动发送的消息。
+              </EmptyState>
+            ) : (
+              <ListStatus
+                loading={state.loading}
+                failed={!!(state.readError || data?.error)}
+                loaded={!!data}
+                ready={ready}
+                empty="还没有计划"
+              />
+            ))}
           {!!data?.plans.length && (
             <>
               <div className="cron-filter">
@@ -447,7 +456,15 @@ export function CronPage({
                   </tbody>
                 </table>
               </div>
-              {!rows.length && <p className="cron-list-empty">没有匹配的计划。</p>}
+              {!rows.length && (
+                <ListStatus
+                  loading={state.loading}
+                  failed={!!state.readError}
+                  loaded={!!data}
+                  ready={ready}
+                  empty="没有匹配的计划。"
+                />
+              )}
             </>
           )}
         </div>
@@ -547,11 +564,7 @@ export function CronPage({
                   ) : (
                     <p className="cron-message">{String(plan.action.payload.input ?? "")}</p>
                   )}
-                  {data.planErrors?.[plan.id] && (
-                    <p role="alert" className="form-error">
-                      {data.planErrors[plan.id]}
-                    </p>
-                  )}
+                  {data.planErrors?.[plan.id] && <FormError>{data.planErrors[plan.id]}</FormError>}
                   {runs.some((run) => run.state === "unknown") && (
                     <p className="form-error">存在结果未确认的执行，请回到会话核对。不会自动重发。</p>
                   )}

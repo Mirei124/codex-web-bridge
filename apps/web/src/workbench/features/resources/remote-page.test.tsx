@@ -7,12 +7,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 it("selects a remote Skill source through its dedicated chooser and keeps its draft when leaving", async () => {
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value: function (this: HTMLDialogElement) {
-      this.open = true;
-    },
-  });
   const { bridge } = makeBridge(),
     devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" };
@@ -53,18 +47,6 @@ it("selects a remote Skill source through its dedicated chooser and keeps its dr
   expect(screen.getByLabelText("名称")).toHaveValue("设备技能");
 });
 it.each(["claude", "json"] as const)("imports MCP from %s through the real remote resource entry", async (source) => {
-  Object.defineProperty(HTMLDialogElement.prototype, "close", {
-    configurable: true,
-    value: function (this: HTMLDialogElement) {
-      this.open = false;
-    },
-  });
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value: function (this: HTMLDialogElement) {
-      this.open = true;
-    },
-  });
   const { bridge } = makeBridge(),
     devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),
     target = { hostId: "host", instanceId: "instance" },

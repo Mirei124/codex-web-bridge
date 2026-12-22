@@ -211,3 +211,24 @@ it("runs MCP connection tests only on click and differentiates an incomplete too
   expect(screen.queryByText("连接成功，服务未提供工具。")).not.toBeInTheDocument();
   expect(bridge.testMcp).toHaveBeenCalledExactlyOnceWith({ id, expectedRevision: 2 });
 });
+
+it("distinguishes a pending and failed catalog read from a successful empty catalog", async () => {
+  const { bridge } = makeBridge();
+  let reject!: (error: Error) => void;
+  bridge.skillResources.mockReturnValueOnce(
+    new Promise((_resolve, deny) => {
+      reject = deny;
+    }),
+  );
+  const client = new ResourceClient(bridge);
+  render(<ResourcesPage client={client} ready />);
+  expect(await screen.findByText("正在读取…")).toBeVisible();
+  expect(screen.queryByText("尚无登记")).not.toBeInTheDocument();
+  reject(Error("catalog offline"));
+  expect(await screen.findByText(/catalog offline|无法读取资源库/)).toBeVisible();
+  expect(screen.queryByText("尚无登记")).not.toBeInTheDocument();
+  expect(screen.getByText("读取失败，请重新读取。")).toBeVisible();
+  bridge.skillResources.mockResolvedValue([]);
+  fireEvent.click(screen.getByRole("button", { name: "重新读取资源库" }));
+  expect(await screen.findByText("尚无登记")).toBeVisible();
+});

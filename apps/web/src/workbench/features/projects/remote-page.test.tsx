@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Conversation, Project, ProjectMutation, RemoteMutationResult } from "@cwb/runtime-core";
 import { RemoteProjects } from "./remote-page";
@@ -8,20 +8,7 @@ const target = { hostId: "host", instanceId: "instance" },
     { id: "a", engine: "codex", name: "Alpha" },
     { id: "b", engine: "claude", name: "Beta" },
   ];
-const originalDialog = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
-beforeEach(() =>
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value(this: HTMLDialogElement) {
-      this.open = true;
-    },
-  }),
-);
-afterEach(() => {
-  cleanup();
-  if (originalDialog) Object.defineProperty(HTMLDialogElement.prototype, "showModal", originalDialog);
-  else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
-});
+afterEach(cleanup);
 function envelope<T>(
   requestId: string,
   result?: T,

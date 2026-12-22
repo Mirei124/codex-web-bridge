@@ -90,6 +90,7 @@
   --panel-padding-inline: 13px;
   --panel-padding-block: 10px;
   --panel-title-size: 15px;
+  --source-picker-width: 680px;
   --switch-height: 1.15rem;
   --switch-thumb-offset: calc(100% - 2px);
   --field-columns: minmax(125px, 0.75fr) minmax(0, 1.25fr);

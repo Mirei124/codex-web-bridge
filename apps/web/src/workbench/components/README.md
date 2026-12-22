@@ -192,3 +192,13 @@ Field values, validation and submission remain with the calling forms.
 with the direct MIT-licensed [Radix Switch](https://www.radix-ui.com/primitives/docs/components/switch)
 dependency. It shares the workbench theme and exposes the switch role for
 immediate settings. Options submitted with a form still use Checkbox.
+
+## UI09D Shared status and source selection (2026-12-22)
+
+[Status messages](ui/status.tsx) compose the existing Empty components and
+distinguish connection notices, form errors and list read states.
+[SourcePickerDialog](ui/source-picker.tsx) composes the existing Dialog,
+ItemButton, Input, Label, FieldDescription and Button. It renders in the
+invoking window and returns focus to the originating control. Callers own
+the selected device, directory reads, authorization and response validation.
+These compositions add no external component dependency.

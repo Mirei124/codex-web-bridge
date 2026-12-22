@@ -1,5 +1,5 @@
+import { FormError, ConnectionNotice } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
-import { colorClasses } from "../../components/ui/color-classes";
 import { CronSourceNavigation } from "../cron/source";
 import { continueRemoteConfiguration } from "../pending/remote-continue";
 import { workerPendingSource } from "../pending/target";
@@ -385,13 +385,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           )}
         </div>
       </div>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       {unknownForm && (
-        <div className={`connection-banner ${colorClasses.muted}`} role="alert">
+        <ConnectionNotice role="alert">
           <p>此操作结果未确认。请先在设备页重新连接并核对远端记录，不会自动重发。</p>
           <Button
             type="button"
@@ -437,7 +433,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               不再提交此草稿，保留未知记录
             </Button>
           )}
-        </div>
+        </ConnectionNotice>
       )}
       <CronSourceNavigation.Provider
         value={(runId) => {
@@ -940,6 +936,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           client={client}
           target={target}
           scope={directoryFor.scope}
+          sourceInvoker={directoryFor.sourceInvoker}
           onClose={() => cancelDirectory()}
           onSelect={(selection) => selectDirectory(directoryFor, selection)}
         />

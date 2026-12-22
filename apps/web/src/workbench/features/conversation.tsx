@@ -133,7 +133,7 @@ export function ConversationView({
   sendErrorResetKey?: number;
   onContinueConfiguration?: (id: string) => Promise<void>;
   onCancelExecution?(execution: StoredExecution): Promise<unknown>;
-  onStartInOtherDirectory?: () => Promise<void>;
+  onStartInOtherDirectory?: (invoker?: HTMLElement) => Promise<void>;
   headingLevel?: 1 | 2;
   renderTitleMenu?: (directoryItem: ReactNode) => ReactNode;
   traceSource?: TraceSource;
@@ -163,6 +163,7 @@ export function ConversationView({
   const [traceFocus, setTraceFocus] = useState<string>();
   const [tab, setTab] = useState<"messages" | "traces">("messages");
   const composer = useRef<HTMLTextAreaElement>(null);
+  const titleActions = useRef<HTMLDivElement>(null);
   const { state: traceState, client: traceClient } = useConversationTraces(traceSource, conversation.id, traceReady);
   const quote = (text: string) => {
     setMessage(
@@ -230,12 +231,16 @@ export function ConversationView({
       <PanelHeader
         className="conversation-header"
         actions={
-          <div className="conversation-header-actions">
+          <div ref={titleActions} className="conversation-header-actions">
             {viewTabs}
             {renderTitleMenu?.(
               <DropdownMenuItem
                 disabled={!canStartInOtherDirectory || !onStartInOtherDirectory || directoryAction.busy}
-                onSelect={() => onStartInOtherDirectory && void directoryAction.run(onStartInOtherDirectory)}
+                onSelect={() => {
+                  const invoker =
+                    titleActions.current?.querySelector<HTMLElement>("[data-source-invoker]") ?? undefined;
+                  if (onStartInOtherDirectory) void directoryAction.run(() => onStartInOtherDirectory(invoker));
+                }}
               >
                 <FolderPlus aria-hidden />
                 在其他目录新建会话

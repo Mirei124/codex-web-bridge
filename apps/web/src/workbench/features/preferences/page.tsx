@@ -1,3 +1,4 @@
+import { FormError } from "../../components/ui/status";
 import { Switch } from "../../components/ui/switch";
 import { FieldDescription } from "../../components/ui/field-description";
 import { NativeSelect } from "../../components/ui/native-select";
@@ -56,16 +57,8 @@ export function PreferencesPage({
         <h1>工作台默认设置</h1>
       </PanelHeader>
       <p className="muted">保存在{deviceLabel}，供新会话使用。已有会话的 Agent 和工作目录不会改变。</p>
-      {state.error && (
-        <p role="alert" className="form-error">
-          {state.error}
-        </p>
-      )}
-      {state.readError && (
-        <p role="alert" className="form-error">
-          {state.readError}
-        </p>
-      )}
+      {state.error && <FormError>{state.error}</FormError>}
+      {state.readError && <FormError>{state.readError}</FormError>}
 
       {draft && (
         <form
@@ -304,11 +297,7 @@ export function ConnectedPreferencesPage({
           </nav>
         </ManagementNavigation>
         <ManagementContent className="workbench-settings-content">
-          {nativeError && (
-            <p className="form-error" role="alert">
-              {nativeError}
-            </p>
-          )}
+          {nativeError && <FormError>{nativeError}</FormError>}
           <section hidden={section !== "general"}>
             <PreferencesPage {...props} client={preferencesClient} />
             <div className="settings-section">

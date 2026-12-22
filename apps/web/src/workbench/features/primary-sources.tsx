@@ -1,12 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge, PrimarySourceListing, PrimarySourcePurpose } from "@cwb/desktop-contracts";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Dialog, DialogContent, DialogTitle, DialogFooter } from "../components/ui/dialog";
-import { File, Folder, ArrowUp } from "lucide-react";
+import { SourcePickerDialog, restoreSourceFocus } from "../components/ui/source-picker";
+import { PortalContainer } from "../components/ui/portal-container";
 import { errorMessage } from "../client";
 import { useWorkbenchClients } from "../clients-context";
-import "./primary-sources.css";
 const titles: Record<PrimarySourcePurpose, string> = {
   "server-package": "选择主 Server 正式包目录",
   cwd: "选择工作目录",
@@ -18,11 +15,25 @@ const titles: Record<PrimarySourcePurpose, string> = {
   "codex-mcp": "选择 Codex MCP 配置文件",
   "claude-mcp": "选择 Claude MCP JSON 文件（通常为 ~/.claude.json）",
 };
+export const PrimarySourceChooserContext = createContext<PrimarySourceChooser | undefined>(undefined);
 export class PrimarySourceChooser {
   private generation = 0;
   private serial = 0;
   private active = true;
   private lastFocused: HTMLElement | null = null;
+  rememberInvoker = (target: EventTarget | null) => {
+    const node = target as Element | null;
+    const element = node?.closest?.("button,input,textarea,select,a,[tabindex]");
+    const owner = element?.ownerDocument;
+    if (
+      owner &&
+      element instanceof (owner.defaultView?.HTMLElement ?? HTMLElement) &&
+      element !== owner.body &&
+      !element.closest('[role="dialog"],[role="menu"]')
+    )
+      this.lastFocused = element as HTMLElement;
+  };
+  getInvoker = () => this.lastFocused;
   private preparePresentation?: () => Promise<() => void>;
   presentationGuard(prepare: () => Promise<() => void>) {
     this.preparePresentation = prepare;
@@ -34,11 +45,7 @@ export class PrimarySourceChooser {
     this.active = true;
     // External-store callers may disable their invoker synchronously before choose().
     // Remember focus even if the asynchronous caller temporarily disables its invoker.
-    const remember = (event: FocusEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLElement && target !== document.body && !target.closest('[role="dialog"]'))
-        this.lastFocused = target;
-    };
+    const remember = (event: FocusEvent) => this.rememberInvoker(event.target);
     document.addEventListener("focusin", remember);
     return () => {
       document.removeEventListener("focusin", remember);
@@ -79,19 +86,39 @@ export class PrimarySourceChooser {
     };
   };
   getState = () => this.pending;
-  private async choose(purpose: PrimarySourcePurpose, native: () => Promise<string | undefined>) {
+  chooseDirectoryFrom(invoker: HTMLElement) {
+    return this.choose("cwd", () => this.original.chooseDirectory(), invoker);
+  }
+  private async choose(
+    purpose: PrimarySourcePurpose,
+    native: () => Promise<string | undefined>,
+    requestedInvoker?: HTMLElement,
+  ) {
     const generation = this.generation;
-    const focused = document.activeElement;
+    const owner = this.lastFocused?.ownerDocument.hasFocus() ? this.lastFocused.ownerDocument : document;
+    const focused = owner.activeElement;
     const invoker =
-      focused instanceof HTMLElement && focused !== document.body && focused !== document.documentElement
-        ? focused
-        : this.lastFocused;
+      requestedInvoker ??
+      (focused instanceof (owner.defaultView?.HTMLElement ?? HTMLElement) &&
+      focused !== owner.body &&
+      focused !== owner.documentElement
+        ? (focused as HTMLElement)
+        : this.lastFocused);
     const state = await this.original.state();
-    if (!this.active || generation !== this.generation) return undefined;
+    if (
+      !this.active ||
+      generation !== this.generation ||
+      (requestedInvoker && (!requestedInvoker.isConnected || requestedInvoker.ownerDocument.defaultView?.closed))
+    )
+      return undefined;
     if (state.ownership !== "attached") return native();
     if (this.pending) throw Error("请先完成当前来源选择。");
     const releasePresentation = await this.preparePresentation?.();
-    if (!this.active || generation !== this.generation) {
+    if (
+      !this.active ||
+      generation !== this.generation ||
+      (requestedInvoker && (!requestedInvoker.isConnected || requestedInvoker.ownerDocument.defaultView?.closed))
+    ) {
       releasePresentation?.();
       return undefined;
     }
@@ -111,21 +138,8 @@ export class PrimarySourceChooser {
     pending?.releasePresentation?.();
     pending?.resolve(value);
     for (const fn of this.listeners) fn();
-    // A caller can disable its fieldset before our asynchronous dialog opens.
-    // Let Semi restore focus first, then wait briefly for that invoker to re-enable.
-    const invoker = pending?.invoker,
-      generation = this.generation;
-    let frames = 0;
-    const restore = () => {
-      if (!this.active || this.pending || generation !== this.generation || !invoker?.isConnected) return;
-      if (invoker.matches(":disabled")) {
-        if (++frames < 30) requestAnimationFrame(restore);
-        return;
-      }
-      if (document.activeElement === document.body || document.activeElement === document.documentElement)
-        invoker.focus();
-    };
-    if (invoker) requestAnimationFrame(restore);
+    const generation = this.generation;
+    restoreSourceFocus(pending?.invoker, () => this.active && !this.pending && generation === this.generation);
   }
 }
 export function ConnectedPrimarySourceDialog({ chooser }: { chooser: PrimarySourceChooser }) {
@@ -137,20 +151,29 @@ export function PrimarySourceDialog({ chooser }: { chooser: PrimarySourceChooser
   const pending = useSyncExternalStore(chooser.subscribe, chooser.getState);
   useEffect(() => chooser.mount(), [chooser]);
   return pending ? (
-    <Picker key={pending.id} chooser={chooser} purpose={pending.purpose} requestId={pending.id} />
+    <PortalContainer.Provider value={pending.invoker?.ownerDocument.body}>
+      <Picker
+        key={pending.id}
+        chooser={chooser}
+        purpose={pending.purpose}
+        requestId={pending.id}
+        sourceInvoker={pending.invoker ?? undefined}
+      />
+    </PortalContainer.Provider>
   ) : null;
 }
 function Picker({
   chooser,
   purpose,
   requestId,
+  sourceInvoker,
 }: {
   chooser: PrimarySourceChooser;
   purpose: PrimarySourcePurpose;
   requestId: number;
+  sourceInvoker?: HTMLElement;
 }) {
-  const prefix = useId(),
-    ticket = useRef(0);
+  const ticket = useRef(0);
   const [listing, setListing] = useState<PrimarySourceListing>(),
     [path, setPath] = useState(""),
     [selected, setSelected] = useState<string>(),
@@ -206,89 +229,27 @@ function Picker({
     }
   };
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <DialogContent
-        className="primary-source-picker max-w-[680px]"
-        aria-describedby={undefined}
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <DialogTitle>{titles[purpose]}</DialogTitle>
-        <p className="muted">
-          浏览主 Server 执行设备，文件内容不会下载到当前工作台。
-          {purpose === "skill" ? "持续引用原目录，外部修改在下一轮读取。" : ""}
-        </p>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void load(path);
-          }}
-        >
-          <label htmlFor={`${prefix}-path`}>主 Server 来源目录</label>
-          <Input id={`${prefix}-path`} value={path} disabled={busy} onChange={(event) => setPath(event.target.value)} />
-          <Button type="submit" variant="ghost" disabled={busy || !path}>
-            打开目录
-          </Button>
-        </form>
-        {error && (
-          <p role="alert" className="form-error">
-            {error}
-          </p>
-        )}
-        <div
-          className="primary-source-picker-list"
-          role="region"
-          aria-label="主 Server 目录与文件"
-          aria-busy={busy}
-          tabIndex={0}
-        >
-          {listing?.parent && (
-            <Button variant="ghost" disabled={busy} onClick={() => void load(listing.parent!)}>
-              <ArrowUp aria-hidden />
-              上一级目录
-            </Button>
-          )}
-          {listing?.entries.map((entry) => (
-            <Button
-              key={entry.path}
-              variant={selected === entry.path ? "secondary" : "ghost"}
-              disabled={busy}
-              aria-pressed={entry.kind === "file" ? selected === entry.path : undefined}
-              onClick={() => (entry.kind === "directory" ? void load(entry.path) : setSelected(entry.path))}
-            >
-              {entry.kind === "directory" ? <Folder aria-hidden /> : <File aria-hidden />}
-              {entry.name} · {entry.kind === "directory" ? "目录" : "文件"}
-            </Button>
-          ))}
-          {listing?.cursor && (
-            <Button variant="ghost" disabled={busy} onClick={() => void load(listing.path, listing.cursor)}>
-              下一页
-            </Button>
-          )}
-        </div>
-        {!directory && (
-          <>
-            <label htmlFor={`${prefix}-selected`}>已选文件</label>
-            <Input id={`${prefix}-selected`} readOnly value={selected ?? ""} />
-          </>
-        )}
-        <DialogFooter className="primary-source-picker-actions">
-          <Button variant="ghost" onClick={close}>
-            取消
-          </Button>
-          <Button
-            variant="default"
-            disabled={busy || !listing || path !== listing.path || (!directory && !selected)}
-            onClick={() => void select()}
-          >
-            {busy ? "正在读取…" : directory ? "选择此目录" : "选择此文件"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SourcePickerDialog
+      title={titles[purpose]}
+      description={`浏览主 Server 执行设备，文件内容不会下载到当前工作台。${purpose === "skill" ? "持续引用原目录，外部修改在下一轮读取。" : ""}`}
+      pathLabel="主 Server 来源目录"
+      path={path}
+      onPath={setPath}
+      onLoad={(next, cursor) => void load(next, cursor)}
+      listing={listing}
+      busy={busy}
+      error={error}
+      selected={selected}
+      onSelectFile={setSelected}
+      selectedLabel={directory ? undefined : "已选文件"}
+      listLabel="主 Server 目录与文件"
+      pageLabel="下一页"
+      emptyLabel="此目录没有可浏览的目录或文件。"
+      onCancel={close}
+      confirmLabel={directory ? "选择此目录" : "选择此文件"}
+      onConfirm={() => void select()}
+      restoreInvoker={false}
+      sourceInvoker={sourceInvoker}
+    />
   );
 }

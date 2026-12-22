@@ -1,3 +1,4 @@
+import { PrimarySourceChooserContext } from "./features/primary-sources";
 import { Confirmation, ConfirmationText, ConfirmationActions } from "./components/ui/confirmation";
 import type { ReadPinnedKnowledge } from "./features/knowledge/pinned-picker";
 import { sourceImageControls } from "./features/conversation-images/source";
@@ -7,7 +8,7 @@ import { primaryPendingSource } from "./features/pending/target";
 import { AgentPauseNotice } from "./features/agent-pause";
 import { knownIntentRejection } from "./store/intent-store";
 import { ConversationExecutionOptions, useExecutionOptions } from "./features/execution-preferences/control";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAgentBinding } from "./use-workbench-session";
 import { hasLocalPrimaryServer, type DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "./components/ui/button";
@@ -31,6 +32,7 @@ export function PrimaryConversationPane({
   conversationId: string;
   active: boolean;
 }) {
+  const sourceChooser = useContext(PrimarySourceChooserContext);
   const { quickClient, conversationPanes, executionPreferencesSources, browserClient } = useWorkbenchClients();
   useSyncExternalStore(quickClient.subscribe, quickClient.getSnapshot);
   const paneBridge = useMemo(
@@ -260,9 +262,11 @@ export function PrimaryConversationPane({
               : undefined
           }
           canStartInOtherDirectory={active && ready}
-          onStartInOtherDirectory={async () => {
+          onStartInOtherDirectory={async (invoker) => {
             const current = shell.capture();
-            const cwd = await conversationPanes.runPrimary(instanceId, () => bridge.chooseDirectory());
+            const cwd = await conversationPanes.runPrimary(instanceId, () =>
+              invoker && sourceChooser ? sourceChooser.chooseDirectoryFrom(invoker) : bridge.chooseDirectory(),
+            );
             if (cwd && current()) shell.beginDirectoryConversation(conversation, cwd);
           }}
           canSteer={!!agentEngine?.nativeSteering && !agent.manuallyPaused}

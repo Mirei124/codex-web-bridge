@@ -256,7 +256,7 @@ export function RemoteConversationPane({
           agentBlocked={workspace.snapshot.executions.some(
             (value) => value.agentId === agent.id && value.status === "unknown",
           )}
-          onStartInOtherDirectory={() => source.chooseDirectory(conversation.id)}
+          onStartInOtherDirectory={(invoker) => source.chooseDirectory(conversation.id, invoker)}
           renderTitleMenu={(directoryItem) => (
             <ConversationProjectMenu
               conversation={conversation}

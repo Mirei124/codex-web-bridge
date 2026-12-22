@@ -2,13 +2,18 @@ import { ResizableNavigation, useChromeViewport } from "./layout/resizable-navig
 import { useWorkbenchClients } from "./clients-context";
 import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { type DesktopBridge } from "@cwb/desktop-contracts";
-import { PrimarySourceChooser, ConnectedPrimarySourceDialog } from "./features/primary-sources";
+import {
+  PrimarySourceChooser,
+  ConnectedPrimarySourceDialog,
+  PrimarySourceChooserContext,
+} from "./features/primary-sources";
 import { WorkbenchClientsProvider } from "./clients-context";
 import { useWorkbenchShell } from "./use-workbench-shell";
 import { WorkbenchRail } from "./workbench-rail";
 import { WorkbenchSidebar } from "./workbench-sidebar";
 import { WorkbenchContent } from "./workbench-content";
 import { applyAppearance, useAppearanceSettings, WorkbenchAppearance } from "./components/appearance";
+import { SourceInvokerContext } from "./components/ui/source-picker";
 import { PendingCenter } from "./features/pending/center";
 
 export function Workbench({
@@ -32,13 +37,29 @@ function ExecutionWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
   return (
     <>
       <WorkbenchClientsProvider bridge={chooser.bridge}>
-        <ConnectedWorkbench bridge={chooser.bridge} clientKind={clientKind} />
-        <ConnectedPrimarySourceDialog chooser={chooser} />
+        <PrimarySourceChooserContext.Provider value={chooser}>
+          <SourceInvokerContext.Provider value={chooser.getInvoker}>
+            <ConnectedWorkbench
+              bridge={chooser.bridge}
+              clientKind={clientKind}
+              rememberInvoker={chooser.rememberInvoker}
+            />
+            <ConnectedPrimarySourceDialog chooser={chooser} />
+          </SourceInvokerContext.Provider>
+        </PrimarySourceChooserContext.Provider>
       </WorkbenchClientsProvider>
     </>
   );
 }
-function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; clientKind: "electron" | "dashboard" }) {
+function ConnectedWorkbench({
+  bridge,
+  clientKind,
+  rememberInvoker,
+}: {
+  bridge: DesktopBridge;
+  clientKind: "electron" | "dashboard";
+  rememberInvoker(target: EventTarget | null): void;
+}) {
   const shell = useWorkbenchShell(bridge, clientKind);
   const { appearance, setAppearance } = useAppearanceSettings();
   useLayoutEffect(() => {
@@ -52,6 +73,8 @@ function ConnectedWorkbench({ bridge, clientKind }: { bridge: DesktopBridge; cli
     <WorkbenchAppearance.Provider value={appearance}>
       <div
         className={`workbench chrome-resizable ${shell.mode === "browser" ? "browser-workbench" : ""} ${shell.sidebarCollapsed ? "navigation-collapsed" : ""}`}
+        onFocusCapture={(event) => rememberInvoker(event.target)}
+        onPointerDownCapture={(event) => rememberInvoker(event.target)}
         data-native-browser-layout={
           (shell.mode === "browser" && shell.desktop.browserControl === "native") || undefined
         }

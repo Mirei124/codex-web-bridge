@@ -1,8 +1,8 @@
 # 浏览器工作台网关
 
-> 状态：现行 | 最后核对：2026-12-21
+> 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/dashboard/app.tsx`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`
+> 对应代码：`apps/web/src/dashboard/app.tsx`, `apps/web/src/dashboard/bridge.ts`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`
 >
 > 历史记录：[zero-argument-startup.md](../archive/implementation/zero-argument-startup.md)
 
@@ -17,6 +17,8 @@
 ## 边界与故障处理
 
 本机默认发现使用私有连接文件。开放网络访问需显式配置对外 origin；反代负责 HTTPS。浏览器里的目录选择、任务和资料属于执行设备；网页人工接管需要同机 Electron。
+
+[浏览器通信层](../../../apps/web/src/dashboard/bridge.ts)将来源目录、设备、引擎配置、资源、计划和默认设置的读取失败与写入结果未知分开提示。读取请求遇到网络错误时可重新读取。写入失去回执时仍需只读核对，不自动重发。登录过期继续走重新登录流程。
 
 ## 接口与验证
 

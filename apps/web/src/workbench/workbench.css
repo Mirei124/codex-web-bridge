@@ -797,15 +797,6 @@ p {
   margin-left: 12px;
   color: var(--muted-foreground);
 }
-.resource-empty {
-  padding: 40px 0;
-  max-width: 560px;
-  margin: auto;
-}
-.resource-empty p {
-  margin-top: 16px;
-  line-height: 1.8;
-}
 .agent-resource-selection fieldset {
   border: 0;
   padding: 0;
@@ -830,9 +821,6 @@ p {
 .agent-resource-option small {
   color: var(--muted-foreground);
   margin-top: 4px;
-}
-.resource-page-error {
-  margin: 0 32px 12px;
 }
 .resource-transport {
   margin-bottom: 24px;
@@ -1049,53 +1037,6 @@ p {
   line-height: 1.8;
   font-size: 14px;
   margin: 12px 0;
-}
-.remote-directory-dialog {
-  margin: auto;
-  width: min(640px, 90vw);
-  max-height: 85vh;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 24px;
-  color: var(--foreground);
-  background: var(--background);
-  overflow: auto;
-}
-.remote-directory-dialog:modal {
-  overscroll-behavior: contain;
-}
-.remote-directory-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-.remote-directory-dialog h2 {
-  font-size: 20px;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-.remote-directory-dialog form {
-  margin: 16px 0;
-}
-.remote-directory-dialog label {
-  display: block;
-  margin-bottom: 8px;
-}
-.remote-directory-list {
-  display: flex;
-  flex-direction: column;
-  min-height: 80px;
-  max-height: 35vh;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px;
-}
-.remote-directory-list button {
-  justify-content: flex-start;
-  flex-shrink: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
 }
 .browser-page {
   display: flex;
@@ -1498,12 +1439,6 @@ p {
 .remote-engine-configurations > .engine-configurations {
   height: auto;
   overflow: visible;
-}
-.remote-source-entry {
-  justify-content: flex-start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  max-width: 100%;
 }
 
 .engine-operation-index {

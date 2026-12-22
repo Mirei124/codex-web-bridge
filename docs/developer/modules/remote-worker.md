@@ -2,13 +2,15 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+> 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
 > 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
 
 ## 职责与行为
 
-设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。
+设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。设备清单的读取状态与连接状态分别维护。成功读取后，列表为空与搜索无匹配显示不同提示。
+
+远端来源选择始终使用当前 Worker 的目标信息。[目录选择](../../../apps/web/src/workbench/features/devices/directory-picker.tsx)在请求前后核对设备、实例与连接状态，工作目录和 Skill 目录分别确认。[配置文件选择](../../../apps/web/src/workbench/features/engine-configurations/source-picker.tsx)按引擎与文件用途列举和确认文件。选择结果交回发起操作的页面，预览、导入与保存仍由该页面触发。主服务自身的选择入口见[工作台](desktop.md)。
 
 从群投递进入「到设备处理执行/授权」时，工作区定位到「群成员执行与授权」。从[待处理中心](conversations.md)进入具体请求时，如果当前窗口已聚焦同一来源、同一会话和同一请求的卡片，工作区保留该焦点和滚动位置，避免再跳回面板顶部。
 

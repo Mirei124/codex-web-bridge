@@ -169,7 +169,7 @@ export function RenameConversation({
       <>
         <DropdownMenu modal={false} open={menu.open} onOpenChange={(open) => void menu.changeOpen(open)}>
           <DropdownMenuTrigger asChild>
-            <IconButton label="会话更多操作" icon={<Ellipsis />} disabled={menu.opening} />
+            <IconButton data-source-invoker label="会话更多操作" icon={<Ellipsis />} disabled={menu.opening} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem disabled={!ready} onSelect={() => client.open(conversation)}>

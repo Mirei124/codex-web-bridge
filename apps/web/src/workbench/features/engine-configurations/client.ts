@@ -76,6 +76,8 @@ interface PreviewSource {
 }
 interface State {
   profiles: EngineConfigurationSummary[];
+  profileRead: "unread" | "loading" | "ready" | "failed";
+  profileReadError?: string;
   drafts: Record<string, Draft>;
   draft: Draft;
   copyAgentId?: string;
@@ -103,6 +105,7 @@ interface State {
 export class EngineConfigurationsClient extends IntentStore<State> {
   protected state: State = {
     profiles: [],
+    profileRead: "unread",
     drafts: {},
     draft: fresh(),
     tab: "manual",
@@ -130,6 +133,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
       this.reads++;
       this.update({
         unknownChecked: false,
+        ...(this.state.profileRead === "loading" ? { profileRead: "unread" } : {}),
         importPaths: {},
         authPath: undefined,
         ...(!this.state.importUnknown
@@ -145,6 +149,8 @@ export class EngineConfigurationsClient extends IntentStore<State> {
         ...(changed
           ? {
               profiles: [],
+              profileRead: "unread",
+              profileReadError: undefined,
               copyAgentId: undefined,
               latest: undefined,
               ...(!this.locked() ? { draft: fresh(this.state.draft.engine), drafts: {} } : {}),
@@ -254,24 +260,34 @@ export class EngineConfigurationsClient extends IntentStore<State> {
   async refresh() {
     const ticket = ++this.reads,
       generation = this.sourceGeneration;
-    const incoming = await this.bridge.engineConfigurations();
-    this.assertSourceGeneration(generation);
-    const values = incoming
-      .filter((value) => !this.deletedIds.has(value.id))
-      .map((value) => {
-        const previous = this.state.profiles.find((item) => item.id === value.id);
-        return previous && previous.revision > value.revision ? previous : value;
-      });
-    if (ticket === this.reads) {
-      const current = this.state.draft,
-        latest = values.find((v) => v.id === current.id);
-      this.update({
-        profiles: values,
-        ...(current.revision !== undefined && latest && latest.revision > current.revision ? { latest } : {}),
-      });
+    this.update({ profileRead: "loading", profileReadError: undefined });
+    try {
+      const incoming = await this.bridge.engineConfigurations();
+      this.assertSourceGeneration(generation);
+      const values = incoming
+        .filter((value) => !this.deletedIds.has(value.id))
+        .map((value) => {
+          const previous = this.state.profiles.find((item) => item.id === value.id);
+          return previous && previous.revision > value.revision ? previous : value;
+        });
+      if (ticket === this.reads) {
+        const current = this.state.draft,
+          latest = values.find((v) => v.id === current.id);
+        this.update({
+          profiles: values,
+          profileRead: "ready",
+          profileReadError: undefined,
+          ...(current.revision !== undefined && latest && latest.revision > current.revision ? { latest } : {}),
+        });
+      }
+      return values;
+    } catch (failure) {
+      if (ticket === this.reads && generation === this.sourceGeneration)
+        this.update({ profileRead: "failed", profileReadError: errorMessage(failure, "无法读取引擎配置") });
+      throw failure;
     }
-    return values;
   }
+
   async operation(action: () => Promise<void>) {
     if (this.state.busy) return;
     this.update({ busy: true, error: undefined, notice: undefined });

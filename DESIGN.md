@@ -20,6 +20,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 二态设置按生效时机选择控件。点击即生效用 [Switch](apps/web/src/workbench/components/ui/switch.tsx)，见[客户端通知](apps/web/src/workbench/features/notifications/preferences.tsx)。随创建、保存或批量操作一起提交用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)，见[新建 Agent](apps/web/src/workbench/features/create-forms.tsx)。两者都要关联可点击的标签，切换控件不改变写入范围或权限。
 
+[状态提示](apps/web/src/workbench/components/ui/status.tsx)中，连接或只读提醒用 ConnectionNotice，整表错误用 FormError，列表读取状态用 ListStatus，整块空内容用 EmptyState。首次读取没有结论时不能显示「暂无」。选择执行设备上的目录或文件统一用 [SourcePickerDialog](apps/web/src/workbench/components/ui/source-picker.tsx)，复用 Dialog 与 ItemButton。业务层保留设备身份、授权、路径与回执校验。
+
 主操作与范围菜单并排时，用 [ButtonGroup](apps/web/src/workbench/components/ui/button-group.tsx) 组合相同外观的 Button 和 IconButton。保持外侧圆角、内部直角和一条分隔线，两个操作各自聚焦和禁用。参见[模型设置](apps/web/src/workbench/features/execution-preferences/popover.tsx)。
 
 带工具栏的多行消息输入沿用 [Prompt Input 样板](apps/web/src/workbench/components/message-composer.tsx)，由 [InputGroup、InputGroupTextarea 和 InputGroupAddon](apps/web/src/workbench/components/ui/input-group.tsx) 组合。输入组负责外框与焦点，表单只保留一个提交入口。独立多行字段继续用 Textarea。

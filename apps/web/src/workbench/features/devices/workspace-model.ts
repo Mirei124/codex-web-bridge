@@ -359,6 +359,7 @@ export function useRemoteWorkspaceModel({
     conversationId: string;
     nonce: number;
     scope: RemoteSourceScope;
+    sourceInvoker?: HTMLElement;
     resolve(): void;
     reject(error: unknown): void;
   };
@@ -372,13 +373,13 @@ export function useRemoteWorkspaceModel({
     setDirectoryFor(undefined);
     intent?.resolve();
   };
-  const chooseDirectory = (conversationId: string) =>
+  const chooseDirectory = (conversationId: string, sourceInvoker?: HTMLElement) =>
     new Promise<void>((resolve, reject) => {
       try {
         if (origin.primaryInstanceId !== client.sources.owner) throw beforeRemoteDispatch("目录选择来源已经变化。");
         const scope = client.sources.capture(target, true);
         cancelDirectory();
-        const intent = { conversationId, nonce: ++directorySerial.current, scope, resolve, reject };
+        const intent = { conversationId, nonce: ++directorySerial.current, scope, sourceInvoker, resolve, reject };
         directoryIntent.current = intent;
         setDirectoryFor(intent);
       } catch (error) {

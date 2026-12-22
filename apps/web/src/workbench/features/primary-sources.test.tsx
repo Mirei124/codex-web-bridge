@@ -1,6 +1,6 @@
 import { flushSync } from "react-dom";
 import { useState } from "react";
-import { afterEach, it, expect } from "vitest";
+import { afterEach, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PrimarySourceChooser, PrimarySourceDialog } from "./primary-sources";
 import { makeBridge, deferred } from "../test-bridge";
@@ -152,4 +152,31 @@ it("waits for native presentation confirmation and rejects a failed cover withou
   await rejected;
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(bridge.primarySourceList).not.toHaveBeenCalled();
+});
+
+it("cancels the pending selection and releases presentation when the source window closes", async () => {
+  const { bridge } = makeBridge();
+  bridge.state.mockResolvedValue({ status: "ready", ownership: "attached" });
+  const release = vi.fn();
+  const initial = deferred<PrimarySourceListing>();
+  bridge.primarySourceList.mockReturnValue(initial.promise);
+  const chooser = new PrimarySourceChooser(bridge);
+  chooser.presentationGuard(async () => release);
+  render(
+    <>
+      <button>来源</button>
+      <PrimarySourceDialog chooser={chooser} />
+    </>,
+  );
+  let pending: Promise<string | undefined>;
+  await act(async () => {
+    pending = chooser.chooseDirectoryFrom(screen.getByRole("button", { name: "来源" }));
+  });
+  expect(screen.getByRole("dialog", { name: "选择工作目录" })).toBeVisible();
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await pending!).toBeUndefined();
+  expect(release).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await act(async () => initial.resolve({ instanceId: "a", purpose: "cwd", path: "/late", parent: null, entries: [] }));
+  expect(bridge.selectPrimarySource).not.toHaveBeenCalled();
 });

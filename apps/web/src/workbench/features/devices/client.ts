@@ -36,6 +36,7 @@ export interface DeviceWorkspace {
 }
 export interface DevicesState {
   hosts: RemoteHost[];
+  inventoryReadState?: "loading" | "ready" | "failed";
   states: Record<string, RemoteState>;
   workspaces: Record<string, DeviceWorkspace>;
   operations: Record<string, RemoteOperation[]>;
@@ -63,6 +64,7 @@ export class DevicesClient {
       for (const hostId of this.reads.keys()) this.reads.set(hostId, (this.reads.get(hostId) ?? 0) + 1);
       this.update({
         hosts: [],
+        inventoryReadState: undefined,
         states: {},
         workspaces: {},
         operations: {},
@@ -219,14 +221,15 @@ export class DevicesClient {
   async inventory() {
     const owner = this.sources.captureOwner();
     const ticket = ++this.inventoryRead;
+    this.update({ inventoryReadState: "loading" });
     try {
       const hosts = await this.bridge.remoteHosts();
       if (!this.sources.ownerCurrent(owner) || ticket !== this.inventoryRead) return false;
-      this.update({ hosts, error: undefined });
+      this.update({ hosts, inventoryReadState: "ready", error: undefined });
       return true;
     } catch (error) {
       if (this.sources.ownerCurrent(owner) && ticket === this.inventoryRead)
-        this.update({ error: errorMessage(error, "设备操作未完成，请核对连接与记录。") });
+        this.update({ inventoryReadState: "failed", error: errorMessage(error, "无法读取设备列表，请检查连接。") });
       return false;
     }
   }

@@ -1,3 +1,4 @@
+import { ConnectionNotice, FormError, ListStatus, EmptyState } from "../components/ui/status";
 import { colorClasses } from "../components/ui/color-classes";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
@@ -143,7 +144,15 @@ export function ResourcesPage({
                 </li>
               ))}
             </ul>
-            {!matching.length && <p className="muted">{registered.length ? "没有匹配的登记" : "尚无登记"}</p>}
+            {!matching.length && (
+              <ListStatus
+                loading={state.loading}
+                failed={state.catalogRead[kind] === "failed"}
+                loaded={state.catalogRead[kind] === "ready"}
+                ready={ready}
+                empty={registered.length ? "没有匹配的登记" : "尚无登记"}
+              />
+            )}
           </section>
           {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
             <section>
@@ -170,15 +179,11 @@ export function ResourcesPage({
         </ManagementNavigation>
         <ManagementContent className="resource-detail">
           {!ready && (
-            <p role="status" className={`connection-banner ${colorClasses.muted}`}>
+            <ConnectionNotice role="status">
               {deviceLabel ? "此设备当前不可写，仅查看已读取的内容。" : "本机服务尚未就绪，当前仅查看已读取的内容。"}
-            </p>
+            </ConnectionNotice>
           )}
-          {state.error && (
-            <p role="alert" className="form-error resource-page-error">
-              {state.error}
-            </p>
-          )}
+          {state.error && <FormError>{state.error}</FormError>}
           {state.discovery && (
             <details className="resource-discovery">
               <summary>原生资源发现与首次登记</summary>
@@ -298,9 +303,7 @@ export function ResourcesPage({
                   {state.loadingSources.has(draft.id) ? (
                     <p role="status">正在读取来源…</p>
                   ) : state.sourceErrors.get(draft.id) ? (
-                    <p role="alert" className="form-error">
-                      {state.sourceErrors.get(draft.id)}
-                    </p>
+                    <FormError>{state.sourceErrors.get(draft.id)}</FormError>
                   ) : state.sources.get(draft.id) ? (
                     (() => {
                       const source = state.sources.get(draft.id)!;
@@ -341,11 +344,11 @@ export function ResourcesPage({
               )}
             </>
           ) : (
-            <div className="resource-empty">
-              <Subheading>登记可复用的能力</Subheading>
-              <p>Skill 引用执行设备的原目录；MCP 登记运行配置。登记后，到 Agent 配置中选择启用。</p>
-              <p className="muted">资源不会自动加入所有 Agent，也不会创建项目或会话级覆盖。</p>
-            </div>
+            <EmptyState title={<Subheading>登记可复用的能力</Subheading>}>
+              Skill 引用执行设备的原目录；MCP 登记运行配置。登记后，到 Agent 配置中选择启用。
+              <br />
+              资源不会自动加入所有 Agent，也不会创建项目或会话级覆盖。
+            </EmptyState>
           )}
         </ManagementContent>
       </ManagementLayout>

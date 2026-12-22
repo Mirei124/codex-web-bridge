@@ -1,6 +1,5 @@
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
-import { errorMessage } from "../client";
 
 import {
   EngineConfigurationsClient,
@@ -46,6 +45,8 @@ export function useEngineConfigurationsModel({
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const {
     profiles,
+    profileRead,
+    profileReadError,
     copyAgentId,
     draft,
     tab,
@@ -110,7 +111,7 @@ export function useEngineConfigurationsModel({
   const save = (copyTo?: string, reviewedAgentIds?: readonly string[]) =>
     uncertain ? client.checkUnknown() : client.save(copyTo, reviewedAgentIds);
   useEffect(() => {
-    if (active && ready) void refresh().catch((failure) => setError(errorMessage(failure, "无法读取引擎配置")));
+    if (active && ready) void refresh().catch(() => {});
   }, [active, ready, client]);
   const current = profiles.find((value) => value.id === draft.id);
   const chatgpt = current?.authentication === "chatgpt";
@@ -129,6 +130,8 @@ export function useEngineConfigurationsModel({
     PreviewHeading,
     ExclusionsHeading,
     profiles,
+    profileRead,
+    profileReadError,
     copyAgentId,
     draft,
     tab,

@@ -1,3 +1,4 @@
+import { ListStatus } from "../components/ui/status";
 import { useId } from "react";
 import { Field } from "../components/ui/field";
 import { Label } from "../components/ui/label";
@@ -99,7 +100,7 @@ export function AgentSettingsDirectory({
           ))}
         </ul>
       ) : (
-        <p className="muted">{agents ? "还没有 Agent" : "尚未读取 Agent"}</p>
+        <ListStatus loaded={!!agents} empty="还没有 Agent" />
       )}
     </ManagementContent>
   );

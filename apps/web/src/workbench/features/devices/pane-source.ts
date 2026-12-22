@@ -17,7 +17,7 @@ export interface RemotePaneSource {
   manageResources(): void;
   configure(agentId: string): void;
   project(projectId: string): void;
-  chooseDirectory(conversationId: string): Promise<void>;
+  chooseDirectory(conversationId: string, sourceInvoker?: HTMLElement): Promise<void>;
   cancelDirectory(conversationId: string): void;
 }
 export function remotePaneAvailability(source: RemotePaneSource) {

@@ -1,3 +1,4 @@
+import { FormError, ListStatus } from "../components/ui/status";
 import { FieldDescription } from "../components/ui/field-description";
 import { NativeSelect } from "../components/ui/native-select";
 import { Field } from "../components/ui/field";
@@ -46,6 +47,8 @@ function EngineConfigurationsView({
     PreviewHeading,
     ExclusionsHeading,
     profiles,
+    profileRead,
+    profileReadError,
     copyAgentId,
     draft,
     tab,
@@ -198,13 +201,29 @@ function EngineConfigurationsView({
             <Heading>{deviceLabel ? `${deviceLabel}的引擎配置` : "引擎配置"}</Heading>
           </PanelHeader>
 
-          {profiles.length === 0 && <p className="muted">还没有连接配置。可以手动创建，或一次性导入。</p>}
+          {profiles.length === 0 && (
+            <ListStatus
+              loading={profileRead === "loading"}
+              failed={profileRead === "failed"}
+              loaded={profileRead === "ready"}
+              ready={ready}
+              empty="还没有连接配置。可以手动创建，或一次性导入。"
+            />
+          )}
           {(["codex", "claude"] as const).map((engine) => {
             const group = profiles.filter((profile) => profile.engine === engine);
             return (
               <section className="engine-profile-group" key={engine} aria-label={`${engineLabel(engine)} 配置`}>
                 <h3>{engineLabel(engine)}</h3>
-                {!group.length && <p className="muted">暂无配置</p>}
+                {!group.length && profiles.length > 0 && (
+                  <ListStatus
+                    loading={profileRead === "loading"}
+                    failed={profileRead === "failed"}
+                    loaded={profileRead === "ready"}
+                    ready={ready}
+                    empty="暂无配置"
+                  />
+                )}
                 {group.map((value) => (
                   <button
                     type="button"
@@ -273,11 +292,8 @@ function EngineConfigurationsView({
           {originInstanceId && (
             <p role="status">原未确认操作所属实例：{originInstanceId}。仅核对原记录，不会在当前实例重发。</p>
           )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
+          {profileReadError && profileReadError !== error && <FormError>{profileReadError}</FormError>}
+          {error && <FormError>{error}</FormError>}
           {notice && <p role="status">{notice}</p>}
           {summary ? (
             <section className="engine-profile-form" aria-label="引擎配置详情">

@@ -120,3 +120,26 @@ it("uses the scoped creation RPC for initial Agent documents and the ordinary re
     transport.close();
   }
 });
+
+it("reports catalog transport failures as read failures and preserves unknown write semantics", async () => {
+  const { transport, expired } = setup();
+  try {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error("connection lost"));
+    expect(await transport.wire.engineConfigurations()).toEqual({
+      ok: false,
+      message: "无法完成读取，请检查连接并重试。",
+    });
+    expect(await transport.wire.workbenchPreferences()).toEqual({
+      ok: false,
+      message: "无法完成读取，请检查连接并重试。",
+    });
+    expect(await transport.wire.sendMessage({ id: "e", conversationId: "c", input: "once" })).toEqual({
+      ok: false,
+      message: "原操作结果未知，请只读核对；不会自动重发。",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(expired).not.toHaveBeenCalled();
+  } finally {
+    transport.close();
+  }
+});

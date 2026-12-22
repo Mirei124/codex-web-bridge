@@ -1,6 +1,6 @@
 # 计划与定时任务
 
-> 状态：现行 | 最后核对：2026-12-21
+> 状态：现行 | 最后核对：2026-12-22
 >
 > 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/web/src/workbench/features/requests.tsx`, `apps/server/src/runtime/cron/proposals.ts`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
 >
@@ -9,6 +9,8 @@
 ## 职责与行为
 
 内嵌计划表单在所属面板左上角显示直接上级。新建返回列表，编辑返回原计划详情。远端表单不同时展示返回会话的按钮。
+
+列表区分尚未读取、读取中、读取失败、没有计划和筛选无匹配。只有成功取得空列表才显示「还没有计划」。重读期间保留已有计划，读取失败不改变调度状态。
 
 Agent 提议的 Bash 计划通过 `cron.bash-proposal` 回到原会话。审批卡显示命令、工作目录和时间、重试、通知等设置。只有显式激活批准或拒绝按钮才提交决定。在拒绝原因里按回车不能批准。请求携带原执行、尝试、原生回合和请求标识，使用 `answers.choice` 发送单个 `approve` 或 `decline`，非空的拒绝原因放在 `answers.reason`。服务端再次核对提案与执行尝试的对应关系。
 

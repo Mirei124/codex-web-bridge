@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
@@ -17,6 +17,14 @@
 [管理表单](../../../apps/web/src/workbench/components/ui/field.tsx)按面板可用宽度排列标签与控件。双列时，说明和字段错误跟随控件列；窄面板改用单列。原生选择框保留空值、不可选项、键盘操作和表单提交语义。头像上传失败时，上传按钮关联错误提示，改选有效头像后清除提示。服务读取或保存失败仍由表单单独报告。
 
 「保存默认设置」提交主服务上的会话默认值。「系统通知」和「执行完成时也提醒」由[当前客户端](../../../apps/web/src/workbench/features/notifications/preferences.tsx)即时处理，Dashboard 还要核对浏览器通知权限。修改通知偏好不会提交未保存的默认值。 这两项及受支持的「登录时启动工作台」使用 Switch，点击文字或按空格均可切换。需要随表单提交的选项保留 Checkbox。
+
+### 选择执行设备上的来源
+
+[主服务选择器](../../../apps/web/src/workbench/features/primary-sources.tsx)先检查服务归属。Electron 自有服务走系统选择窗口。附加主服务与 Dashboard 经 [来源协议](../../../packages/desktop-contracts/src/primary-sources.ts)浏览服务端目录。工作目录、Skill 和安装包选择当前目录，配置、认证、MCP 与 SSH 身份文件需要明确选中文件。[宿主校验](../../../packages/workbench-host/src/primary-sources.ts)将授权按用途隔离，连接失效时清空。原生网页正在呈现时，先等待遮挡确认，失败则不显示选择窗口。Worker 有[独立的设备与连接检查](remote-worker.md)。
+
+[共享选择窗口](../../../apps/web/src/workbench/components/ui/source-picker.tsx)负责路径、目录列表、分页和确认操作。输入路径与已读取目录不一致时不能确认。确认后由原调用方消费选择结果，关闭后到达的旧回复不能改写新选择。从独立会话窗口的「在其他目录新建会话」进入时，选择器使用发起按钮所属的文档。按 Esc 取消后焦点回到「会话更多操作」，直接关闭独立窗口也会结束本次选择。
+
+### 工作区与窗口
 
 主工作区复用同一套标签模型呈现会话、项目、群聊、知识库和浏览器状态。项目、会话、群聊和文档行支持中键及右键菜单打开标签。管理页仍可独立打开。面板所属服务实例发生变化时重建主工作区。标签节点使用不含资料路径的独立标识，避免把业务标识当成 DOM 选择器。
 

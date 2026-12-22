@@ -1,4 +1,4 @@
-import { colorClasses } from "../../components/ui/color-classes";
+import { ConnectionNotice } from "../../components/ui/status";
 import {
   createContext,
   useCallback,
@@ -245,11 +245,7 @@ export function PendingCenter({
           >
             {children}
           </BrowserTakeoverContext.Provider>
-          {notificationStatus && (
-            <p role="status" className={`connection-banner ${colorClasses.muted}`}>
-              {notificationStatus}
-            </p>
-          )}
+          {notificationStatus && <ConnectionNotice role="status">{notificationStatus}</ConnectionNotice>}
           {error && <p role="alert">{error}</p>}
           {prepared && (
             <Dialog

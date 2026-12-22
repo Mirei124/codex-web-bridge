@@ -86,6 +86,7 @@ interface State {
   skills: SkillResourceSummary[];
   mcp: McpResourceSummary[];
   loading: boolean;
+  catalogRead: Record<"skill" | "mcp", "unread" | "ready" | "failed">;
   error?: string;
   selected?: string;
   drafts: ReadonlyMap<string, ResourceDraft>;
@@ -162,6 +163,7 @@ export class ResourceClient extends IntentStore<State> {
     skills: [],
     mcp: [],
     loading: false,
+    catalogRead: { skill: "unread", mcp: "unread" },
     drafts: new Map(),
     sources: new Map(),
     sourceErrors: new Map(),
@@ -215,18 +217,24 @@ export class ResourceClient extends IntentStore<State> {
       mcp,
       discovery: results[2].status === "fulfilled" ? results[2].value : this.state.discovery,
       loading: false,
+      catalogRead: {
+        skill: results[0].status === "fulfilled" ? "ready" : "failed",
+        mcp: results[1].status === "fulfilled" ? "ready" : "failed",
+      },
       error:
-        results
-          .flatMap((result) =>
-            result.status === "rejected"
-              ? [
-                  knownResourceRejection(result.reason)
-                    ? errorMessage(result.reason, "无法读取资源库")
-                    : "无法读取资源库，请检查服务连接与资源目录。",
-                ]
-              : [],
-          )
-          .join("；") || undefined,
+        [
+          ...new Set(
+            results.flatMap((result) =>
+              result.status === "rejected"
+                ? [
+                    knownResourceRejection(result.reason)
+                      ? errorMessage(result.reason, "无法读取资源库")
+                      : "无法读取资源库，请检查服务连接与资源目录。",
+                  ]
+                : [],
+            ),
+          ),
+        ].join("；") || undefined,
     });
     for (const summary of this.summaries()) {
       const draft = this.state.drafts.get(summary.id);
