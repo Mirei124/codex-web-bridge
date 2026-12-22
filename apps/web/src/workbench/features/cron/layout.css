@@ -33,9 +33,6 @@
   background: var(--background);
   color: var(--foreground);
 }
-.cron-table-scroll {
-  overflow: auto;
-}
 .cron-table {
   width: 100%;
   border-collapse: collapse;
@@ -55,14 +52,6 @@
 }
 .cron-table td:first-child {
   min-width: 100px;
-}
-.cron-table td:first-child button {
-  text-align: start;
-  font-weight: 600;
-  white-space: normal;
-}
-.cron-table td:first-child button:hover {
-  text-decoration: underline;
 }
 .cron-table tr[data-selected] {
   background: var(--subtle);

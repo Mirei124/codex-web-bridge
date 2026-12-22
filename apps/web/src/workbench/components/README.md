@@ -202,3 +202,12 @@ ItemButton, Input, Label, FieldDescription and Button. It renders in the
 invoking window and returns focus to the originating control. Callers own
 the selected device, directory reads, authorization and response validation.
 These compositions add no external component dependency.
+
+## UI09E Inline details (2026-12-22)
+
+[DetailSplit](ui/detail-split.tsx) adapts the existing workbench list and detail
+layout using Tailwind container queries. DetailTableRegion preserves native
+table semantics and gives keyboard users a named scrolling region. The
+navigation hook uses the owning window's ResizeObserver and native scrolling
+to reveal the current control. The plan list reuses the existing compact
+ItemButton. This work introduces no external dependency.

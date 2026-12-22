@@ -2,13 +2,15 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+> 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
 > 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
 
 ## 职责与行为
 
 设备登记保存业务 API 地址与实例身份。已有 Worker 可直连，SSH 用于核对主机指纹、部署、启停和读取服务凭据。业务请求走登记的 HTTP(S) origin，SSH 不承载业务端口转发。设备清单的读取状态与连接状态分别维护。成功读取后，列表为空与搜索无匹配显示不同提示。
+
+[设备页](../../../apps/web/src/workbench/features/devices-page.tsx)通过[共享详情布局](desktop.md)显示设备详情与工作区。打开完整工作区时，宽容器使用紧凑的设备列表，为远端页面留出空间。窄容器内工作区排在列表下方。设备名称列单行显示，完整名称保留在按钮文本、悬停提示和详情中。搜索仍按全名与地址匹配。内嵌计划也按自己的宽度排列。只调整布局不会切换设备实例或重建连接。
 
 远端来源选择始终使用当前 Worker 的目标信息。[目录选择](../../../apps/web/src/workbench/features/devices/directory-picker.tsx)在请求前后核对设备、实例与连接状态，工作目录和 Skill 目录分别确认。[配置文件选择](../../../apps/web/src/workbench/features/engine-configurations/source-picker.tsx)按引擎与文件用途列举和确认文件。选择结果交回发起操作的页面，预览、导入与保存仍由该页面触发。主服务自身的选择入口见[工作台](desktop.md)。
 

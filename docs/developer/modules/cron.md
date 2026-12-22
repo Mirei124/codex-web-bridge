@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/web/src/workbench/features/requests.tsx`, `apps/server/src/runtime/cron/proposals.ts`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
+> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/features/requests.tsx`, `apps/server/src/runtime/cron/proposals.ts`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
 >
 > 历史记录：[cron-runtime.md](../archive/implementation/cron-runtime.md)
 
@@ -18,7 +18,7 @@ Agent 提议的 Bash 计划通过 `cron.bash-proposal` 回到原会话。审批�
 
 每天、每周在表单中生成原有五段 Cron 表达式，指定日期走一次性提醒。无法无损转换的已有表达式使用高级模式。消息与 Bash 的「立即触发」都要求确认会话、目录、动作和执行设备时间，计划版本变化后应重新核对。
 
-计划表格在客户端按计划名、Agent 名、绑定会话标题或标识搜索，并按状态筛选。最近结果取该计划最后一条运行记录，已触发的一次性计划与执行成功分开呈现。计划列表与所选计划的详情、运行记录和编辑操作共享页面。宽屏时详情占用右侧空间，窄屏时排列在列表下方。选择计划不触发调度。
+计划表格在客户端按计划名、Agent 名、绑定会话标题或标识搜索，并按状态筛选。最近结果取该计划最后一条运行记录，已触发的一次性计划与执行成功分开呈现。计划列表与所选计划的详情、运行记录和编辑操作共享页面。[详情布局](desktop.md)按计划面板自身宽度决定是否在右侧显示详情。远端设备详情中的计划可独立切换到上下排列。关闭详情后列表占满面板，选中同一计划可重新打开。选择计划不触发调度。
 
 ## 边界与故障处理
 

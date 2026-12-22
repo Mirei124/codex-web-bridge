@@ -2,13 +2,9 @@
   height: 100%;
   container: devices / inline-size;
 }
-.devices-page .devices-layout {
-  flex: 1;
-}
 .devices-page .device-list {
   min-width: 0;
   padding: 8px 12px;
-  border-inline-end: 0;
 }
 .device-list-actions {
   display: flex;
@@ -17,9 +13,6 @@
 }
 .device-list-actions > button {
   min-height: 30px;
-}
-.device-table-scroll {
-  overflow: auto;
 }
 .device-table {
   width: 100%;
@@ -47,18 +40,6 @@
 .devices-page .device-detail {
   padding: 8px 12px;
 }
-.devices-layout:has(.remote-workspace-shell:not([hidden])) {
-  grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
-}
-@container devices (max-width: 950px) {
-  .devices-layout:has(.remote-workspace-shell:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .devices-layout:has(.remote-workspace-shell:not([hidden])) > .device-list {
-    max-height: 155px;
-  }
-}
-
 /* The compact list keeps each address under its device name when a workspace
    occupies the rest of the page. The full table remains available below 950px. */
 @container devices (width > 950px) {

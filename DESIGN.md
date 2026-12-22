@@ -16,6 +16,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 用 [PanelHeader](apps/web/src/workbench/components/ui/panel.tsx) 组合标题、说明和右侧操作区。用语义标题保留文档层级，传入 `back` 在左上方返回。独立返回入口沿用 [BackButton](apps/web/src/workbench/components/ui/back-button.tsx)。[管理页](apps/web/src/workbench/components/ui/management.tsx)用 ManagementLayout、ManagementNavigation 和 ManagementContent 组织导航与正文，独立表单可用 ManagementBody。由容器可用宽度决定分栏，页面不再覆盖标题或按钮外观。
 
+同页展示列表与详情时用 [DetailSplit 和 DetailPane](apps/web/src/workbench/components/ui/detail-split.tsx)。详情打开后给列表留出空间，按当前容器宽度切换左右或上下排列。嵌入远端工作区的列表也按自身空间排列。页面只负责选中项、编辑内容和关闭条件。
+
 管理表单用 [Field](apps/web/src/workbench/components/ui/field.tsx) 组合 [Label](apps/web/src/workbench/components/ui/label.tsx) 和控件。一个字段有多项操作时用 FieldContent。需要保留原生选项、空值和键盘行为时用 [NativeSelect](apps/web/src/workbench/components/ui/native-select.tsx)。帮助文字用 [FieldDescription](apps/web/src/workbench/components/ui/field-description.tsx)，明确属于字段的错误用 FieldError。通过 `aria-describedby` 关联说明和当前错误，错误消失时移除对应引用。
 
 二态设置按生效时机选择控件。点击即生效用 [Switch](apps/web/src/workbench/components/ui/switch.tsx)，见[客户端通知](apps/web/src/workbench/features/notifications/preferences.tsx)。随创建、保存或批量操作一起提交用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)，见[新建 Agent](apps/web/src/workbench/features/create-forms.tsx)。两者都要关联可点击的标签，切换控件不改变写入范围或权限。

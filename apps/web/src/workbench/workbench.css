@@ -635,9 +635,6 @@ p {
   gap: 8px;
   margin-top: 18px;
 }
-.cron-editor {
-  align-self: start;
-}
 .cron-editor .field input,
 .cron-editor .field select,
 .cron-editor .field textarea {
@@ -874,7 +871,6 @@ p {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
 }
 .devices-page[hidden] {
   display: none;
@@ -883,10 +879,6 @@ p {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 20px 14px;
-  border-right: 1px solid var(--border);
-  overflow: auto;
-  min-height: 0;
 }
 .device-list button {
   justify-content: flex-start;
@@ -903,10 +895,6 @@ p {
   margin-top: 4px;
 }
 .device-detail {
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;

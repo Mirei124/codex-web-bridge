@@ -75,6 +75,7 @@ it("filters by the business address and restores detail without changing the tab
     />,
   );
   const table = screen.getByRole("table", { name: "设备列表" });
+  expect(screen.getByRole("region", { name: "设备表格可横向滚动" })).toHaveAttribute("tabindex", "0");
   const rows = await within(table).findAllByRole("button", { name: "工作设备" });
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveAttribute("title", host.name);
@@ -84,14 +85,20 @@ it("filters by the business address and restores detail without changing the tab
   fireEvent.change(search, { target: { value: "missing" } });
   expect(within(table).queryByRole("button", { name: "工作设备" })).not.toBeInTheDocument();
   expect(within(table).getByRole("button", { name: "本机" })).toBeVisible();
+  expect(screen.getAllByText("没有匹配的远端设备。")).toHaveLength(1);
   fireEvent.change(search, { target: { value: "8443" } });
-  fireEvent.click(within(table).getByRole("button", { name: host.name }));
+  const original = within(table).getByRole("button", { name: host.name });
+  fireEvent.click(original);
+  await waitFor(() => expect(screen.getByRole("complementary", { name: "设备详情" })).toHaveFocus());
   expect(
     within(screen.getByRole("complementary", { name: "设备详情" })).getByRole("heading", { name: host.name }),
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "关闭设备详情" }));
   expect(screen.queryByRole("complementary", { name: "设备详情" })).not.toBeInTheDocument();
   expect(search).toHaveValue("8443");
+  await waitFor(() => expect(original).toHaveFocus());
+  fireEvent.click(original);
+  expect(screen.getByRole("complementary", { name: "设备详情" })).toBeVisible();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });
 
@@ -707,4 +714,30 @@ it("opens current Worker Agent settings from the function rail without exposing 
   expect(await screen.findByRole("button", { name: /主 Agent/ })).toBeVisible();
   expect(screen.queryByRole("button", { name: /远端 Agent B/ })).toBeNull();
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
+it("keeps the complete long device name and address available through selection and close", async () => {
+  const { bridge, client } = fixture();
+  const longName = "engineering-linux-arm64-worker-05";
+  const longAddress = "http://engineering-linux-arm64-worker-05.workspace.example.invalid:16789";
+  bridge.remoteHosts.mockResolvedValue([{ ...host, name: longName, apiOrigin: longAddress }]);
+  render(
+    <DevicesPage
+      client={client}
+      desktop={{ status: "ready", ownership: "owned", instanceId: "test-runtime" }}
+      active
+      onLocal={() => {}}
+    />,
+  );
+  const table = screen.getByRole("table", { name: "设备列表" });
+  const row = await within(table).findByRole("button", { name: longName });
+  expect(row).toHaveAttribute("title", longName);
+  expect(within(table).getByText(longAddress)).toHaveAttribute("title", longAddress);
+  fireEvent.click(row);
+  expect(
+    within(screen.getByRole("complementary", { name: "设备详情" })).getByRole("heading", { name: longName }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "关闭设备详情" }));
+  await waitFor(() => expect(row).toHaveFocus());
+  expect(within(table).getByRole("button", { name: longName })).toBeVisible();
 });

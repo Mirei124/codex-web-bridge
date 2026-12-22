@@ -143,7 +143,7 @@ export function ResourceEditor({
           </dl>
         )}
         {editing && (
-          <fieldset disabled={locked} className="resource-fields">
+          <fieldset disabled={locked} className="resource-fields relative">
             {draft.kind === "mcp" && (
               <div className="resource-field">
                 <Label htmlFor="mcp-description">简介</Label>

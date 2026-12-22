@@ -1,14 +1,15 @@
+import { ItemButton, ItemContent } from "../components/ui/item";
 import { FormError, ListStatus, EmptyState } from "../components/ui/status";
 import { NativeSelect } from "../components/ui/native-select";
 import { BackButton, type BackAction } from "../components/ui/back-button";
-import { DetailPane, DetailSplit } from "../components/detail-split";
+import { DetailPane, DetailSplit, DetailTableRegion, useDetailNavigation } from "../components/ui/detail-split";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, X } from "lucide-react";
 import "./cron/layout.css";
 import { AgentPauseNotice } from "./agent-pause";
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { CronPlan, CronRun } from "@cwb/runtime-core";
 import { CronClient } from "./cron/client";
@@ -212,11 +213,16 @@ export function CronPage({
   useEffect(() => {
     if (active && ready) return client.start();
   }, [active, ready, client]);
+  const detailNavigation = useDetailNavigation();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const newPlanRef = useRef<HTMLButtonElement>(null);
   const data = state.snapshot;
   const focused = data?.runs.find((run) => run.id === focusedRun);
   useEffect(() => {
     if (active && focused)
-      document.getElementById(prefix + "-run-" + focused.id)?.scrollIntoView?.({ block: "nearest" });
+      detailNavigation.pane.current?.ownerDocument
+        .getElementById(prefix + "-run-" + focused.id)
+        ?.scrollIntoView?.({ block: "nearest" });
   }, [active, focused?.id, prefix]);
   const [runPreview, setRunPreview] = useState<{ plan: CronPlan; openedAt: string }>();
   const confirmRun = runPreview?.plan;
@@ -288,7 +294,7 @@ export function CronPage({
         )
       : "—";
   return (
-    <section className="cron-page" hidden={!active} aria-labelledby={prefix + "-cron-title"}>
+    <section className="cron-page flex min-h-0 flex-col" hidden={!active} aria-labelledby={prefix + "-cron-title"}>
       <PanelHeader
         back={!creating && !editing ? back : undefined}
         className="cron-header"
@@ -300,7 +306,16 @@ export function CronPage({
               disabled={!ready || state.loading}
               onClick={() => void client.refresh()}
             />
-            <Button type="button" size="sm" disabled={!ready || !!editing || locked} onClick={() => setCreating(true)}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!ready || !!editing || locked}
+              ref={newPlanRef}
+              onClick={(event) => {
+                detailNavigation.open(event.currentTarget);
+                setCreating(true);
+              }}
+            >
               新建计划
             </Button>
           </>
@@ -368,7 +383,7 @@ export function CronPage({
           </Button>
         </div>
       )}
-      <DetailSplit className="cron-layout">
+      <DetailSplit className="cron-layout" embedded={remote}>
         <div className="cron-plans">
           {focused && !data?.plans.some((plan) => plan.id === focused.planId) && (
             <article id={prefix + "-run-" + focused.id} className="cron-plan">
@@ -395,6 +410,7 @@ export function CronPage({
               <div className="cron-filter">
                 <Input
                   type="search"
+                  ref={searchRef}
                   aria-label="搜索计划"
                   placeholder="计划、Agent 或会话"
                   value={query}
@@ -407,7 +423,7 @@ export function CronPage({
                   <option value="completed">已触发</option>
                 </select>
               </div>
-              <div className="cron-table-scroll">
+              <DetailTableRegion aria-label="计划表格可横向滚动">
                 <table className="cron-table" aria-label="计划列表">
                   <thead>
                     <tr>
@@ -429,18 +445,22 @@ export function CronPage({
                       return (
                         <tr key={plan.id} data-selected={selected || undefined}>
                           <td>
-                            <button
+                            <ItemButton
+                              size="compact"
+                              data-selected={selected || undefined}
                               type="button"
                               aria-current={selected || undefined}
                               disabled={!!editing}
-                              onClick={() => {
+                              className="max-w-48"
+                              onClick={(event) => {
+                                detailNavigation.open(event.currentTarget);
                                 setSelectedPlanId(plan.id);
                                 setDetailsOpen(true);
                                 setCreating(false);
                               }}
                             >
-                              {plan.name}
-                            </button>
+                              <ItemContent className="whitespace-normal">{plan.name}</ItemContent>
+                            </ItemButton>
                           </td>
                           <td>{agent?.name ?? conversation?.agentId ?? "—"}</td>
                           <td>{conversation?.title ?? conversation?.id ?? "—"}</td>
@@ -455,7 +475,7 @@ export function CronPage({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </DetailTableRegion>
               {!rows.length && (
                 <ListStatus
                   loading={state.loading}
@@ -469,6 +489,7 @@ export function CronPage({
           )}
         </div>
         <DetailPane
+          ref={detailNavigation.pane}
           className="cron-editor"
           aria-label="计划详情或编辑"
           hidden={!(creating || editing || (detailsOpen && selectedPlan))}
@@ -476,7 +497,14 @@ export function CronPage({
           <PanelHeader
             actions={
               !creating && !editing ? (
-                <IconButton icon={<X />} label="关闭计划详情" onClick={() => setDetailsOpen(false)} />
+                <IconButton
+                  icon={<X />}
+                  label="关闭计划详情"
+                  onClick={() => {
+                    setDetailsOpen(false);
+                    detailNavigation.close(searchRef.current ?? newPlanRef.current);
+                  }}
+                />
               ) : undefined
             }
           >
@@ -487,6 +515,7 @@ export function CronPage({
                 onBack={() => {
                   setCreating(false);
                   setDetailsOpen(false);
+                  detailNavigation.close(searchRef.current ?? newPlanRef.current);
                 }}
               />
             ) : editing ? (
@@ -496,6 +525,7 @@ export function CronPage({
                 onBack={() => {
                   client.endEdit();
                   setDetailsOpen(true);
+                  detailNavigation.open();
                 }}
               />
             ) : (
@@ -522,8 +552,10 @@ export function CronPage({
               return (
                 <article key={plan.id} className="cron-plan" aria-labelledby={`${prefix}-cron-plan-${plan.id}`}>
                   <div className="cron-plan-heading">
-                    <SectionHeading id={`${prefix}-cron-plan-${plan.id}`}>{plan.name}</SectionHeading>
-                    <Badge variant="secondary">
+                    <SectionHeading className="min-w-0" id={`${prefix}-cron-plan-${plan.id}`}>
+                      {plan.name}
+                    </SectionHeading>
+                    <Badge variant="secondary" className="shrink-0">
                       {plan.once?.triggeredAt && plan.enabled
                         ? automatic
                           ? states[automatic.state]
@@ -594,7 +626,10 @@ export function CronPage({
                       size="sm"
                       variant="ghost"
                       disabled={!ready || locked || !!busy || blocked}
-                      onClick={() => client.beginEdit(plan)}
+                      onClick={() => {
+                        client.beginEdit(plan);
+                        detailNavigation.open();
+                      }}
                     >
                       编辑
                     </Button>

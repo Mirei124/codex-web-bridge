@@ -334,6 +334,7 @@ it("filters the plan table and keeps the list state while opening and closing a 
   });
   render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
   await screen.findByRole("table", { name: "计划列表" });
+  expect(screen.getByRole("region", { name: "计划表格可横向滚动" })).toHaveAttribute("tabindex", "0");
   const query = screen.getByRole("searchbox", { name: "搜索计划" });
   fireEvent.change(query, { target: { value: "提醒" } });
   expect(screen.queryByRole("button", { name: "每日检查" })).not.toBeInTheDocument();
@@ -344,10 +345,12 @@ it("filters the plan table and keeps the list state while opening and closing a 
   const row = screen.getByRole("button", { name: paused.name });
   fireEvent.click(row);
   expect(screen.getByRole("heading", { name: paused.name })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("complementary", { name: "计划详情或编辑" })).toHaveFocus());
   fireEvent.click(screen.getByRole("button", { name: "关闭计划详情" }));
   expect(screen.queryByRole("heading", { name: paused.name })).not.toBeInTheDocument();
   expect(query).toHaveValue("提醒");
   expect(status).toHaveValue("paused");
+  await waitFor(() => expect(row).toHaveFocus());
   fireEvent.click(row);
   expect(screen.getByRole("heading", { name: paused.name })).toBeVisible();
   expect(bridge.editCronPlan).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 import { ConnectionNotice, FormError, ListStatus } from "../components/ui/status";
-import { DetailPane, DetailSplit } from "../components/detail-split";
+import { DetailPane, DetailSplit, DetailTableRegion, useDetailNavigation } from "../components/ui/detail-split";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, X } from "lucide-react";
@@ -102,6 +102,8 @@ export function DevicesPage({
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [selected, setSelected] = useState<string>();
   const [detailClosed, setDetailClosed] = useState(false);
+  const detailNavigation = useDetailNavigation();
+  const deviceSearchRef = useRef<HTMLInputElement>(null);
   const [deviceSearch, setDeviceSearch] = useState("");
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState<ServerInstallReceipt>();
@@ -259,8 +261,9 @@ export function DevicesPage({
     setHistory(undefined);
   }, [desktop.instanceId]);
   const allowLeave = () => !workspaceOpen || (leaveRegistration?.current?.() ?? true);
-  const choose = (id: string) => {
+  const choose = (id: string, trigger?: HTMLElement) => {
     if (!allowLeave()) return;
+    detailNavigation.open(trigger);
     viewGeneration.current++;
     closeDecision();
     setSelected(id);
@@ -380,7 +383,7 @@ export function DevicesPage({
       .includes(needle),
   );
   return (
-    <section className="devices-page" hidden={!active} aria-labelledby="devices-heading">
+    <section className="devices-page overflow-y-auto" hidden={!active} aria-labelledby="devices-heading">
       <PanelHeader
         actions={
           <IconButton
@@ -404,7 +407,7 @@ export function DevicesPage({
           本机执行已停止，仍需核对远端。可重新连接或明确停止已管理的远端；新工作暂不可用。再次退出可选择仅断开并保留待核对记录。
         </ConnectionNotice>
       )}
-      <DetailSplit className="devices-layout">
+      <DetailSplit className="devices-layout" workspace={workspaceOpen && !!workspace && !register && !installing}>
         <aside className="device-list" aria-label="执行设备">
           <div className="device-list-actions">
             <Button
@@ -412,8 +415,9 @@ export function DevicesPage({
               variant="outline"
 
               disabled={!writable || !!register}
-              onClick={() => {
+              onClick={(event) => {
                 if (!allowLeave()) return;
+                detailNavigation.open(event.currentTarget);
                 viewGeneration.current++;
                 setDetailClosed(false);
                 setRegister("direct");
@@ -429,8 +433,9 @@ export function DevicesPage({
               variant="outline"
 
               disabled={!writable || !!register}
-              onClick={() => {
+              onClick={(event) => {
                 if (!allowLeave()) return;
+                detailNavigation.open(event.currentTarget);
                 viewGeneration.current++;
                 setInstalled(undefined);
                 setAttaching(undefined);
@@ -448,8 +453,9 @@ export function DevicesPage({
               variant={installing ? "secondary" : "ghost"}
 
               disabled={!writable}
-              onClick={() => {
+              onClick={(event) => {
                 if (!allowLeave()) return;
+                detailNavigation.open(event.currentTarget);
                 setDetailClosed(false);
                 setInstalling(true);
                 setRegister(false);
@@ -461,12 +467,13 @@ export function DevicesPage({
           </div>
           <Input
             type="search"
+            ref={deviceSearchRef}
             aria-label="搜索执行设备"
             placeholder="搜索名称或地址"
             value={deviceSearch}
             onChange={(event) => setDeviceSearch(event.target.value)}
           />
-          <div className="device-table-scroll">
+          <DetailTableRegion aria-label="设备表格可横向滚动">
             <table role="table" className="device-table" aria-label="设备列表">
               <thead role="rowgroup">
                 <tr role="row">
@@ -495,8 +502,9 @@ export function DevicesPage({
                       size="sm"
                       variant="ghost"
                       title={desktop.ownership === "owned" ? "本机" : "主 Server"}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (!allowLeave()) return;
+                        detailNavigation.open(event.currentTarget);
                         viewGeneration.current++;
                         setSelected(undefined);
                         setWorkspaceOpen(false);
@@ -538,9 +546,9 @@ export function DevicesPage({
                           className="device-record"
                           title={value.name}
                           aria-current={chosen ? "page" : undefined}
-                          onClick={() => choose(value.id)}
+                          onClick={(event) => choose(value.id, event.currentTarget)}
                         >
-                          {value.name}
+                          <span className="block min-w-24 max-w-48 truncate">{value.name}</span>
                         </Button>
                       </td>
                       <td role="cell" title={address}>
@@ -567,25 +575,33 @@ export function DevicesPage({
                 empty={state.hosts.length ? "没有匹配的远端设备。" : "尚无远端设备。"}
               />
             )}
-          </div>
-          {!!needle && !visibleHosts.length && <p className="field-hint">没有匹配的远端设备。</p>}
+          </DetailTableRegion>
           {sources.map((source) => (
             <Button
               type="button"
               key={source.hostId}
               variant="ghost"
 
-              onClick={() => choose(source.hostId)}
+              onClick={(event) => choose(source.hostId, event.currentTarget)}
             >
               {source.name} · 已解除登记
             </Button>
           ))}
         </aside>
-        <DetailPane className="device-detail" aria-label="设备详情" hidden={detailClosed}>
+        <DetailPane ref={detailNavigation.pane} className="device-detail" aria-label="设备详情" hidden={detailClosed}>
           {!workspaceOpen && !register && !installing && (
             <PanelHeader
               className="device-detail-header"
-              actions={<IconButton icon={<X />} label="关闭设备详情" onClick={() => setDetailClosed(true)} />}
+              actions={
+                <IconButton
+                  icon={<X />}
+                  label="关闭设备详情"
+                  onClick={() => {
+                    setDetailClosed(true);
+                    detailNavigation.close(deviceSearchRef.current);
+                  }}
+                />
+              }
             >
               <span>{host || archived ? "设备详情" : "主 Server"}</span>
             </PanelHeader>

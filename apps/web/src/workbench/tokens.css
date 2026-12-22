@@ -1,5 +1,7 @@
 @theme inline {
   --container-field-horizontal: 470px;
+  --container-detail-standard: 761px;
+  --container-detail-workspace: 951px;
   --container-management-narrow: 621px;
   --container-navigation-compact: 200px;
   --container-input-group-compact: 400px;
@@ -94,6 +96,8 @@
   --switch-height: 1.15rem;
   --switch-thumb-offset: calc(100% - 2px);
   --field-columns: minmax(125px, 0.75fr) minmax(0, 1.25fr);
+  --detail-standard-columns: minmax(0, 1fr) minmax(290px, 38%);
+  --detail-workspace-columns: minmax(150px, 230px) minmax(0, 1fr);
   --management-columns: minmax(135px, 210px) minmax(0, 1fr);
   --management-nav-max-height: min(30vh, 180px);
   --management-body-width: 850px;
