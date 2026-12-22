@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { agentAvatarAnimals, type AgentProfileUpdate } from "@cwb/runtime-core";
-import { AgentAvatar, AgentProfileForm } from "./agent-profile";
+import { AgentAvatar, AgentAvatarPicker, AgentProfileForm } from "./agent-profile";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("writes the real profile update with the observed revision, then restores initials", async () => {
@@ -18,15 +19,24 @@ it("writes the real profile update with the observed revision, then restores ini
   }));
   render(<AgentProfileForm agent={agent} save={save} ready onDirty={() => {}} />);
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "部署搭档" } });
+  const initials = screen.getByRole("button", { name: "选择头像 名称首字" });
+  expect(initials).toHaveTextContent("部");
+  expect(initials).toHaveAttribute("aria-pressed", "true");
+  const preview = screen.getByRole("img", { name: "当前头像" });
+  expect(preview).toHaveTextContent("部");
+  expect(screen.queryByText("恢复名称首字")).not.toBeInTheDocument();
   const catButton = screen.getByRole("button", { name: "选择头像 🐱" });
   const source = catButton.querySelector("img")?.getAttribute("src");
   expect(source).toBeTruthy();
   expect(screen.getByRole("link", { name: "OpenMoji" })).toHaveAttribute("href", "https://openmoji.org/");
   fireEvent.click(catButton);
-  expect(document.querySelector(".agent-avatar img")).toHaveAttribute("src", source);
+  expect(preview.querySelector("img")).toHaveAttribute("src", source);
+  expect(catButton).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ expectedRevision: 0, name: "部署搭档", avatar: "🐱" }));
-  fireEvent.click(screen.getByRole("button", { name: "恢复名称首字" }));
+  fireEvent.click(initials);
+  expect(preview).toHaveTextContent("部");
+  expect(initials).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
   await waitFor(() => expect(save).toHaveBeenLastCalledWith({ expectedRevision: 1, name: "部署搭档", avatar: null }));
 });
@@ -56,6 +66,7 @@ it("renders all stored animal values as distinct SVG images and keeps initials f
   );
   const images = Array.from(view.container.querySelectorAll("img"));
   expect(images).toHaveLength(8);
+  expect(images.every((image) => image.classList.contains("object-contain"))).toBe(true);
   expect(new Set(images.map((image) => image.getAttribute("src"))).size).toBe(8);
   expect(
     images.every(
@@ -70,6 +81,7 @@ it("renders all stored animal values as distinct SVG images and keeps initials f
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=";
   view.rerender(<AgentAvatar agent={{ name: "助手", avatar: png }} />);
   expect(view.container.querySelector("img")).toHaveAttribute("src", png);
+  expect(view.container.querySelector("img")).toHaveClass("object-cover");
 });
 
 it("opens only the clicked attribution link via the existing desktop bridge", async () => {
@@ -85,4 +97,54 @@ it("opens only the clicked attribution link via the existing desktop bridge", as
       address: "https://creativecommons.org/licenses/by-sa/4.0/",
     }),
   );
+});
+
+it("keeps first-character and preview in sync for whitespace, non-BMP names and uploaded PNG across remount", async () => {
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=";
+  const bitmap = { width: 128, height: 96, close: vi.fn() };
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(async () => bitmap),
+  );
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage,
+  } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(png);
+  const onBusy = vi.fn(),
+    onChange = vi.fn();
+  const props = { name: "   ", onBusy, onChange };
+  const view = render(<AgentAvatarPicker {...props} />);
+  const preview = screen.getByRole("img", { name: "当前头像" });
+  const choices = within(screen.getByRole("group", { name: "候选头像" }));
+  expect(preview).toHaveTextContent("A");
+  expect(choices.getAllByRole("button")).toHaveLength(10);
+  expect(choices.getByRole("button", { name: "选择头像 名称首字" })).toHaveTextContent("A");
+  view.rerender(<AgentAvatarPicker {...props} name="🐱 助手" />);
+  expect(preview).toHaveTextContent("🐱");
+  expect(choices.getByRole("button", { name: "选择头像 名称首字" })).toHaveTextContent("🐱");
+  const upload = choices.getByRole("button", { name: "上传本地图片" });
+  const input = screen.getByLabelText("选择头像图片") as HTMLInputElement;
+  const click = vi.spyOn(input, "click");
+  fireEvent.click(upload);
+  expect(click).toHaveBeenCalledOnce();
+  const file = new File(["sample"], "avatar.png", { type: "image/png" });
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(upload).toBeDisabled();
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith(png));
+  await waitFor(() => expect(upload).toBeEnabled());
+  expect(onBusy.mock.calls).toEqual([[true], [false]]);
+  expect(bitmap.close).toHaveBeenCalledOnce();
+  expect(drawImage).toHaveBeenCalledOnce();
+  expect(input.value).toBe("");
+  view.unmount();
+  const restored = render(<AgentAvatarPicker {...props} name="🐱 助手" avatar={png} />);
+  expect(screen.getByRole("img", { name: "当前头像" }).querySelector("img")).toHaveAttribute("src", png);
+  expect(screen.getByRole("button", { name: "上传本地图片" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "选择头像 名称首字" }));
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  restored.rerender(<AgentAvatarPicker {...props} name="🐱 助手" disabled />);
+  expect(screen.getByRole("button", { name: "选择头像 名称首字" })).toBeDisabled();
+  expect(screen.getByRole("img", { name: "当前头像" })).toHaveTextContent("🐱");
 });

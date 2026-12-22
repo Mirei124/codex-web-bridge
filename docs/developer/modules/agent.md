@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-22
 >
-> 对应代码：`packages/runtime-core/src/execution-preferences.ts`, `apps/server/src/runtime/execution-preferences/service.ts`, `packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
+> 对应代码：`apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/create-forms.tsx`, `packages/runtime-core/src/execution-preferences.ts`, `apps/server/src/runtime/execution-preferences/service.ts`, `packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
 >
 > 历史记录：[agent-configuration.md](../archive/implementation/agent-configuration.md)
 
@@ -10,7 +10,7 @@
 
 内置头像沿用 `agentAvatarAnimals` 中的字符作为存储和传输标识。工作台按标识显示随应用打包的 [OpenMoji](https://openmoji.org/) SVG（[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)），无须迁移已有资料。自定义图片仍走原有 PNG 校验，内置图标不开放用户 SVG 上传。
 
-创建 Agent 时，`AgentSetupInput.avatar` 可选，与详情编辑共用 `isAgentAvatar` 校验。主服务和 Worker 在创建时保存头像。未选头像时保留名称首字显示。
+新建和详情共用 [AgentAvatarPicker](../../../apps/web/src/workbench/features/agent-profile.tsx)。上方预览当前选择，下方首项按名称生成首字头像，其后是八张动物图。署名和许可链接保留在详情的「基本设置」。首字随名称变化，无需保存图片。在[创建表单](../../../apps/web/src/workbench/features/create-forms.tsx)中选择首字会清除可选的 `AgentSetupInput.avatar`，在详情保存时则用 `avatar: null` 清除原头像。主服务与 Worker 采用同一套 `isAgentAvatar` 校验。
 
 Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称头像、引擎连接和文档仍分别保存。
 

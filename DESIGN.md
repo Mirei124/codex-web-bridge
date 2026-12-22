@@ -30,6 +30,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [切换同一视图的内容](apps/web/src/workbench/features/conversation.tsx)用 [Tabs](apps/web/src/workbench/components/ui/tabs.tsx)，更多操作放在标签组外。纯文字选择框沿用默认规格。
 
+头像选择沿用 [Agent 资料表单](apps/web/src/workbench/features/agent-profile.tsx)。用 [AvatarPreview](apps/web/src/workbench/components/ui/avatar-preview.tsx) 单独预览当前图片或首字，下方用紧凑 IconButton 表示候选，通过 `aria-pressed` 标记选择。预览尺寸独立于会话列表和消息头像。
+
 需要平铺候选时，按[首发选择器](apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)用 [RadioGroup](apps/web/src/workbench/components/ui/radio-group.tsx) 管理单选和键盘焦点，紧凑 Item 展示头像与名称。离散等级用 [Slider](apps/web/src/workbench/components/ui/slider.tsx)，显示当前档位并提供可读名称。
 
 [侧栏条目](apps/web/src/workbench/navigation/row.tsx)用 [ItemButton](apps/web/src/workbench/components/ui/item.tsx) 的 `size="compact"`，图标、两行文字和状态分别占位。名称过长时优先保留操作和状态。分组的新建、刷新等操作放在标题右侧，使用带提示的 IconButton。待处理中心仍用可换行的默认 Item。

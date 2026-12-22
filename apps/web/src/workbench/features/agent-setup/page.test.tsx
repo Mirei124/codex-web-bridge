@@ -78,7 +78,13 @@ it("setup draft survives an import detour and unknown result remains locked afte
   };
   const page = render(<CreateAgent {...props} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("名称"), { target: { value: "" } });
+  expect(screen.getByRole("img", { name: "当前头像" })).toHaveTextContent("A");
+  expect(screen.getByRole("button", { name: "选择头像 名称首字" })).toHaveTextContent("A");
+  expect(screen.queryByRole("link", { name: "OpenMoji" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留名字" } });
+  expect(screen.getByRole("img", { name: "当前头像" })).toHaveTextContent("保");
+  expect(screen.getByRole("button", { name: "选择头像 名称首字" })).toHaveTextContent("保");
   expect(screen.queryByRole("combobox", { name: "引擎配置" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "选择头像 🐱" }));
   fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));

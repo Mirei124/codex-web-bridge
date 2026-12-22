@@ -1,6 +1,9 @@
 import "./agent-profile.css";
 import { useEffect, useId, useRef, useState } from "react";
 import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate } from "@cwb/runtime-core";
+import { ImageUp } from "lucide-react";
+import { AvatarPreview } from "../components/ui/avatar-preview";
+import { IconButton } from "../components/ui/icon-button";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { errorMessage } from "../client";
@@ -31,13 +34,25 @@ function animalImage(avatar: string | undefined) {
   return animal === undefined ? undefined : animalImages[animal];
 }
 
-export function AgentAvatar({ agent, className }: { agent: Pick<Agent, "name" | "avatar">; className?: string }) {
-  const avatar = isAgentAvatar(agent.avatar) ? agent.avatar : undefined;
+function avatarInitial(name: string | undefined) {
+  return Array.from(name?.trim() ?? "")[0] ?? "A";
+}
+
+function avatarImage(value: string | null | undefined) {
+  const avatar = isAgentAvatar(value) ? value : undefined;
   const animal = animalImage(avatar);
-  const image = animal ?? (avatar?.startsWith("data:image/png;") ? avatar : undefined);
+  return { animal, image: animal ?? (avatar?.startsWith("data:image/png;") ? avatar : undefined) };
+}
+
+export function AgentAvatar({ agent, className }: { agent: Pick<Agent, "name" | "avatar">; className?: string }) {
+  const { animal, image } = avatarImage(agent.avatar);
   return (
     <span className={`agent-avatar ${className ?? ""}`} aria-hidden data-animal={!!animal || undefined}>
-      {image ? <img src={image} alt="" /> : (agent.name ?? "A").slice(0, 1)}
+      {image ? (
+        <img src={image} alt="" className={animal ? "object-contain" : "object-cover"} />
+      ) : (
+        avatarInitial(agent.name)
+      )}
     </span>
   );
 }
@@ -78,38 +93,43 @@ export function AgentAvatarPicker({
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [licenseError, setLicenseError] = useState(false);
-  const openLicense = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const bridge = window.workbench;
-    if (!bridge?.openPreviewAddress) return;
-    event.preventDefault();
-    setLicenseError(false);
-    void unwrap(bridge.openPreviewAddress({ address: event.currentTarget.href })).catch(() => setLicenseError(true));
-  };
+  const { animal, image } = avatarImage(avatar);
+  const initial = avatarInitial(name);
   return (
     <fieldset disabled={disabled || busy} className="agent-profile-avatar management-field">
       <legend className="sr-only">头像</legend>
       <span aria-hidden>头像</span>
-      <div className="agent-avatar-fields">
-        <AgentAvatar agent={{ name, avatar: avatar ?? undefined }} />
-        <div className="agent-avatar-options">
-          {agentAvatarAnimals.map((animal) => (
-            <Button
-              type="button"
-              size="icon"
-              key={animal}
-              variant={avatar === animal ? "secondary" : "ghost"}
-              aria-label={"选择头像 " + animal}
-              aria-pressed={avatar === animal}
-              onClick={() => onChange(animal)}
-            >
-              <img src={animalImages[animal]} alt="" />
-            </Button>
+      <div className="flex min-w-0 flex-col gap-2">
+        <AvatarPreview label="当前头像" image={image} fallback={initial} />
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="候选头像">
+          <IconButton
+            size="icon-sm"
+            label="选择头像 名称首字"
+            icon={<span>{initial}</span>}
+            variant={!image ? "secondary" : "outline"}
+            aria-pressed={!image}
+            onClick={() => onChange(null)}
+          />
+          {agentAvatarAnimals.map((candidate) => (
+            <IconButton
+              key={candidate}
+              size="icon-sm"
+              label={"选择头像 " + candidate}
+              icon={<img src={animalImages[candidate]} alt="" className="size-6 object-contain" />}
+              variant={avatar === candidate ? "secondary" : "outline"}
+              aria-pressed={avatar === candidate}
+              onClick={() => onChange(candidate)}
+            />
           ))}
+          <IconButton
+            size="icon-sm"
+            label="上传本地图片"
+            icon={<ImageUp aria-hidden />}
+            variant={image && !animal ? "secondary" : "outline"}
+            aria-pressed={!!image && !animal}
+            onClick={() => fileInput.current?.click()}
+          />
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-          上传本地图片
-        </Button>
         <input
           ref={fileInput}
           type="file"
@@ -132,25 +152,6 @@ export function AgentAvatarPicker({
               });
           }}
         />
-        <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
-          恢复名称首字
-        </Button>
-        <small className="agent-avatar-credit">
-          内置头像由{" "}
-          <a href="https://openmoji.org/" target="_blank" rel="noopener noreferrer" onClick={openLicense}>
-            OpenMoji
-          </a>{" "}
-          提供 ·{" "}
-          <a
-            href="https://creativecommons.org/licenses/by-sa/4.0/"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={openLicense}
-          >
-            CC BY-SA 4.0
-          </a>
-          {licenseError && <span role="status">无法打开链接，请复制地址。</span>}
-        </small>
       </div>
       {error && (
         <p role="alert" className="form-error">
@@ -158,6 +159,35 @@ export function AgentAvatarPicker({
         </p>
       )}
     </fieldset>
+  );
+}
+
+function AgentAvatarAttribution() {
+  const [licenseError, setLicenseError] = useState(false);
+  const openLicense = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const bridge = window.workbench;
+    if (!bridge?.openPreviewAddress) return;
+    event.preventDefault();
+    setLicenseError(false);
+    void unwrap(bridge.openPreviewAddress({ address: event.currentTarget.href })).catch(() => setLicenseError(true));
+  };
+  return (
+    <small className="agent-avatar-credit">
+      内置头像由{" "}
+      <a href="https://openmoji.org/" target="_blank" rel="noopener noreferrer" onClick={openLicense}>
+        OpenMoji
+      </a>{" "}
+      提供 ·{" "}
+      <a
+        href="https://creativecommons.org/licenses/by-sa/4.0/"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={openLicense}
+      >
+        CC BY-SA 4.0
+      </a>
+      {licenseError && <span role="status">无法打开链接，请复制地址。</span>}
+    </small>
   );
 }
 
@@ -231,6 +261,7 @@ export function AgentProfileForm({
         onBusy={setBusy}
         onChange={(avatar) => setDraft((current) => ({ ...current, avatar }))}
       />
+      <AgentAvatarAttribution />
       {conflict && (
         <div role="status">
           Agent 资料已更新。当前草稿仍保留。
