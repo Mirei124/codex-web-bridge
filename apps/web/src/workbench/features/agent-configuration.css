@@ -92,9 +92,6 @@
   width: min(100%, 700px);
   padding: 18px clamp(10px, 3vw, 20px);
 }
-.creation-pane.agent-creation > .muted {
-  margin-block-end: 12px;
-}
 .agent-creation .form-actions {
   margin-block-start: 12px;
 }

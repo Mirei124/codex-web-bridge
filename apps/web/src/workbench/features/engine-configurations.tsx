@@ -1,7 +1,7 @@
 import { colorClasses } from "../components/ui/color-classes";
-import { BackButton, type BackAction } from "../components/back-button";
-import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
-import { PanelHeader } from "../components/panel";
+import { BackButton, type BackAction } from "../components/ui/back-button";
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
+import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw } from "lucide-react";
 import "./engine-configurations/styles.css";
@@ -175,7 +175,7 @@ function EngineConfigurationsView({
   };
   if (!active) return null;
   return (
-    <section className="engine-configurations management-container" hidden={!active} aria-label="引擎配置">
+    <section className="engine-configurations @container/management" hidden={!active} aria-label="引擎配置">
       <ManagementLayout className="engine-settings-layout">
         <ManagementNavigation className="engine-profile-list" aria-label="已保存的引擎配置">
           <PanelHeader

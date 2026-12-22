@@ -4,6 +4,8 @@
 
 共享界面从[基础组件](../../apps/web/src/workbench/components/ui)、[主题](../../apps/web/src/workbench/tokens.css)和[布局](../../apps/web/src/workbench/layout)进入。分栏恢复检查见[布局回归](../../apps/web/src/workbench/layout/persisted-conversation-dock.test.ts)，登录检查见[Dashboard 回归](../../apps/web/src/dashboard/app.test.tsx)。
 
+修改[管理页与面板标题](modules/desktop.md)时，先看[导航和正文容器](../../apps/web/src/workbench/components/ui/management.tsx)、[标题和操作区](../../apps/web/src/workbench/components/ui/panel.tsx)与[返回按钮](../../apps/web/src/workbench/components/ui/back-button.tsx)。跨页返回检查[新建 Agent](../../apps/web/src/workbench/features/agent-setup/page.test.tsx)，跨设备入口检查[设备工作区](../../apps/web/src/workbench/features/devices-page.test.tsx)。
+
 修改[会话左侧导航](modules/desktop.md)时，从[视图与标题操作](../../apps/web/src/workbench/workbench-sidebar.tsx)、[双行条目](../../apps/web/src/workbench/navigation/row.tsx)、[筛选维度](../../apps/web/src/workbench/navigation/filter-bar.tsx)和[列表计算](../../apps/web/src/workbench/navigation/filters.ts)进入。核对[分组与打开方式](../../apps/web/src/workbench/navigation/workbench.test.tsx)、[跨视图筛选](../../apps/web/src/workbench/navigation/filter-integration.test.tsx)与[菜单和原生网页遮挡](../../apps/web/src/workbench/navigation/filter-dialog.test.tsx)。项目归属规则另见[工作区](modules/workspace.md)。
 
 修改 [Agent 头像](modules/agent.md)先看[创建表单](../../apps/web/src/workbench/features/create-forms.tsx)和[资料与头像选择器](../../apps/web/src/workbench/features/agent-profile.tsx)。[内置图片](../../apps/web/src/workbench/features/avatar-assets)与[存储标识](../../packages/runtime-core/src/agent-profile.ts)一一对应。回归覆盖[创建](../../apps/web/src/workbench/features/agent-setup/page.test.tsx)和[资料编辑](../../apps/web/src/workbench/features/agent-profile.test.tsx)。

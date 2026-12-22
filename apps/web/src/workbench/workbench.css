@@ -171,14 +171,6 @@ p {
   padding: 65px 32px 36px;
   overflow: auto;
 }
-.creation-pane h1 {
-  font-size: 25px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-}
-.creation-pane > .muted {
-  margin: 9px 0 30px;
-}
 .field {
   display: grid;
   gap: 8px;
@@ -223,30 +215,6 @@ p {
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-.workspace-header {
-  padding: 17px 24px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-}
-.workspace-header > div {
-  min-width: 0;
-}
-.workspace-header h1,
-.agent-configuration > .workspace-header h2 {
-  font-size: 17px;
-  font-weight: 600;
-}
-.workspace-header p {
-  font-size: 11px;
-  color: var(--muted-foreground);
-  margin-top: 4px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .engine-label {
   font-size: 11px;
@@ -373,9 +341,6 @@ p {
   .message-scroll {
     padding: 20px 16px;
   }
-  .workspace-header {
-    padding: 18px 16px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -444,18 +409,6 @@ p {
 }
 .knowledge-search input {
   min-width: 0;
-}
-.knowledge-list-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-}
-.knowledge-list-heading h2 {
-  font-size: 0.9rem;
-  font-weight: 600;
 }
 .knowledge-documents {
   list-style: none;
@@ -535,14 +488,6 @@ p {
   flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 1rem;
-}
-.knowledge-editor-header > div {
-  min-width: 0;
-}
-.knowledge-editor-header h2 {
-  font-size: 1.15rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 .knowledge-view-actions {
   display: flex;
@@ -663,15 +608,6 @@ p {
 .cron-page[hidden] {
   display: none;
 }
-.cron-page h1 {
-  font-size: 25px;
-  font-weight: 600;
-}
-.cron-page h2,
-.cron-page h3 {
-  font-size: 16px;
-  font-weight: 600;
-}
 .cron-plan + .cron-plan {
   margin-top: 18px;
 }
@@ -701,9 +637,6 @@ p {
 }
 .cron-editor {
   align-self: start;
-}
-.cron-editor h2 {
-  margin-bottom: 20px;
 }
 .cron-editor .field input,
 .cron-editor .field select,
@@ -825,18 +758,6 @@ p {
   max-width: 860px;
   margin: 0 auto;
 }
-.resource-editor h2,
-.resource-source h2,
-.resource-empty h2 {
-  font-size: 20px;
-  font-weight: 600;
-}
-.resource-editor > header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 24px;
-}
 .resource-editor .field {
   margin-bottom: 20px;
 }
@@ -871,13 +792,6 @@ p {
   border-top: 1px solid var(--border);
   padding-top: 28px;
   margin-top: 32px;
-}
-.resource-source > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  gap: 12px;
-  margin-bottom: 20px;
 }
 .resource-source-meta {
   display: flex;
@@ -943,16 +857,6 @@ p {
 }
 .resource-page-error {
   margin: 0 32px 12px;
-}
-.resource-editor-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-.resource-editor-heading h2 {
-  margin-top: 8px;
 }
 .resource-transport {
   margin-bottom: 24px;
@@ -1251,15 +1155,6 @@ p {
   gap: 16px;
   margin-bottom: 12px;
 }
-.browser-heading h1 {
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.3;
-}
-.browser-heading p {
-  margin-top: 4px;
-  font-size: 12px;
-}
 .browser-context {
   display: flex;
   flex-wrap: wrap;
@@ -1376,9 +1271,6 @@ p {
 .browser-workbench .workspace-nav {
   width: calc(var(--workspace-nav-width, var(--native-browser-boundary)) - var(--workbench-rail-width));
 }
-.browser-heading p {
-  overflow-wrap: anywhere;
-}
 
 .project-archive-filter {
   display: flex;
@@ -1434,26 +1326,6 @@ p {
 .project-conflict button {
   margin-block-start: 8px;
 }
-.project-context-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 22px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-/* Project names may fill the 100-character limit without introducing horizontal scrolling. */
-.project-page > .workspace-header > div,
-.project-context-bar > span {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-.project-page > .workspace-header > button,
-.project-context-bar > button {
-  flex-shrink: 0;
-}
 
 /* Conversation remains central; files, Git and activity share one right workspace. */
 .conversation-layout.has-file-workspace {
@@ -1465,11 +1337,6 @@ p {
   min-height: 0;
   min-width: 0;
 }
-.has-file-workspace .workspace-header {
-  padding-inline: 16px;
-  gap: 8px;
-  align-items: flex-start;
-}
 .file-workspace {
   display: flex;
   flex-direction: column;
@@ -1480,23 +1347,6 @@ p {
   overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--background);
-}
-.file-workspace-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 12px;
-}
-.file-workspace-heading h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-.file-workspace-heading > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
 }
 .file-workspace-tabs {
   display: flex;
@@ -1637,19 +1487,6 @@ p {
 .remote-projects[hidden] {
   display: none;
 }
-.remote-projects-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.remote-projects-heading h2 {
-  font-size: 20px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
 .remote-project-navigation {
   border-block: 1px solid var(--border);
   padding-block: 12px;
@@ -1678,19 +1515,6 @@ p {
   margin: 0;
   max-width: 650px;
 }
-.remote-projects .creation-pane h2 {
-  font-size: 20px;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.remote-projects .project-page .workspace-header {
-  padding-inline: 0;
-}
-.remote-projects .project-page .workspace-header h2 {
-  overflow-wrap: anywhere;
-  font-size: 22px;
-  font-weight: 600;
-}
 .remote-projects .project-overview {
   padding-inline: 0;
 }
@@ -1713,10 +1537,6 @@ p {
   height: auto;
   overflow: visible;
 }
-.remote-engine-configurations .workspace-header h2 {
-  font-size: 17px;
-  font-weight: 600;
-}
 .remote-source-entry {
   justify-content: flex-start;
   white-space: normal;
@@ -1732,11 +1552,6 @@ p {
   height: auto;
   overflow: visible;
   padding: 16px 0;
-}
-
-.remote-cron .feature-page-header h2 {
-  font-size: 17px;
-  font-weight: 600;
 }
 
 .browser-readonly {

@@ -20,9 +20,6 @@
   width: 100%;
   padding: 5px 0 16px;
 }
-.settings-section > .panel-header {
-  padding-inline: 0;
-}
 .settings-section .management-field {
   margin-block: 0;
 }

@@ -1,5 +1,5 @@
 import { colorClasses } from "./components/ui/color-classes";
-import type { BackAction } from "./components/back-button";
+import type { BackAction } from "./components/ui/back-button";
 import { AgentSettingsDirectory } from "./features/agent-settings-directory";
 import type { useAppearanceSettings } from "./components/appearance";
 import { ConnectedKnowledgePage as KnowledgePage } from "./features/knowledge-page";

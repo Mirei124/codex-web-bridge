@@ -1,6 +1,6 @@
 import { MessageText } from "../../components/ui/message";
-import { ManagementContent, ManagementLayout, ManagementNavigation } from "../../components/management";
-import { PanelHeader } from "../../components/panel";
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../../components/ui/management";
+import { PanelHeader } from "../../components/ui/panel";
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type {
@@ -250,7 +250,7 @@ export function ConnectedPreferencesPage({
   };
   const [section, setSection] = useState<"general" | "appearance" | "about">("general");
   return (
-    <div className="workbench-settings management-container">
+    <div className="workbench-settings @container/management">
       <ManagementLayout>
         <ManagementNavigation asChild>
           <nav className="workbench-settings-nav" aria-label="设置分类">

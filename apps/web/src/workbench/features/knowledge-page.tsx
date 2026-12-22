@@ -2,8 +2,8 @@ import { colorClasses } from "../components/ui/color-classes";
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2 } from "lucide-react";
 import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
 import { IconButton } from "../components/ui/icon-button";
-import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
-import { PanelHeader } from "../components/panel";
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
+import { PanelHeader } from "../components/ui/panel";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -103,7 +103,7 @@ export function KnowledgePage({
       : []),
   ];
   return (
-    <section className={`knowledge-page management-container${expanded ? " knowledge-page-expanded" : ""}`}>
+    <section className={`knowledge-page @container/management${expanded ? " knowledge-page-expanded" : ""}`}>
       <ManagementLayout className="knowledge-layout">
         <ManagementNavigation className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
           <div className="knowledge-library-scroll">
@@ -169,7 +169,20 @@ export function KnowledgePage({
               }}
               ready={ready}
             />
-            <div className="knowledge-list-heading">
+            <PanelHeader
+              actions={
+                <Button
+                  type="button"
+                  variant="ghost"
+
+                  size="sm"
+                  disabled={!ready}
+                  onClick={() => void client.refresh()}
+                >
+                  重新读取
+                </Button>
+              }
+            >
               <h2>
                 {state.query
                   ? "搜索结果"
@@ -179,17 +192,7 @@ export function KnowledgePage({
                       ? state.folder.split("/").at(-1)
                       : "文档"}
               </h2>
-              <Button
-                type="button"
-                variant="ghost"
-
-                size="sm"
-                disabled={!ready}
-                onClick={() => void client.refresh()}
-              >
-                重新读取
-              </Button>
-            </div>
+            </PanelHeader>
             <p role="status" className="field-hint">
               {state.loadingList
                 ? "正在读取文档…"

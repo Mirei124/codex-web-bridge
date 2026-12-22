@@ -287,14 +287,6 @@
   gap: 0.25rem;
 }
 
-.group-directory .panel-header {
-  padding: 2px 0 6px;
-}
-.group-directory .panel-header button {
-  width: 28px;
-  height: 28px;
-  justify-content: center;
-}
 .group-create-action {
   margin-block: 6px;
 }

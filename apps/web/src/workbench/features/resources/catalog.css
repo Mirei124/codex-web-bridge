@@ -1,31 +1,9 @@
-.resource-catalog-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.resource-catalog-heading > button {
-  flex-shrink: 0;
-}
-
 .resource-kind-nav {
   display: flex;
   gap: 6px;
   margin-block-end: 12px;
 }
 
-.resource-catalog .panel-header {
-  padding: 2px 0 6px;
-}
-.resource-catalog .panel-header button {
-  width: 28px;
-  height: 28px;
-}
-.resource-catalog .resource-catalog-heading > :is(h2, h3) {
-  margin: 0;
-  font-weight: 650;
-  font-size: 12px;
-}
 .resource-catalog li button {
   min-height: 32px;
 }
@@ -35,14 +13,6 @@
 .resource-detail .agent-prompt-library,
 .resource-detail .resource-discovery {
   margin: 0 0 8px;
-}
-.resource-detail .resource-editor-heading {
-  margin-bottom: 10px;
-  padding-block-end: 8px;
-  border-block-end: 1px solid var(--border);
-}
-.resource-detail .resource-editor-heading :is(h2, h3) {
-  font-size: 17px;
 }
 
 .resource-catalog input[type="search"] {

@@ -1,8 +1,8 @@
 import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
 import { ReferenceAttachment } from "./path-references/mention";
 import "../components/message-composer.css";
-import { ManagementLayout, ManagementNavigation } from "../components/management";
-import { PanelHeader } from "../components/panel";
+import { ManagementLayout, ManagementNavigation } from "../components/ui/management";
+import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, Users } from "lucide-react";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
@@ -237,7 +237,7 @@ function GroupsPageView({
     lastSeen.current[selected] = lastMessage;
   }, [active, selected, lastMessage]);
   return (
-    <section className="groups-page management-container" hidden={!active} aria-label="群聊工作区">
+    <section className="groups-page @container/management" hidden={!active} aria-label="群聊工作区">
       {(error || state.error) && (
         <p role="alert" className="form-error">
           {error ?? state.error}

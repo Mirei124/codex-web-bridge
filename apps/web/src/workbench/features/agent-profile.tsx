@@ -96,7 +96,7 @@ export function AgentAvatarPicker({
   const { animal, image } = avatarImage(avatar);
   const initial = avatarInitial(name);
   return (
-    <fieldset disabled={disabled || busy} className="agent-profile-avatar management-field">
+    <fieldset disabled={disabled || busy} className="agent-profile-avatar management-field relative">
       <legend className="sr-only">头像</legend>
       <span aria-hidden>头像</span>
       <div className="flex min-w-0 flex-col gap-2">

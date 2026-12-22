@@ -1,6 +1,6 @@
 import { colorClasses } from "../components/ui/color-classes";
-import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/management";
-import { PanelHeader } from "../components/panel";
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
+import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw } from "lucide-react";
 import "./resources/catalog.css";
@@ -71,7 +71,7 @@ export function ResourcesPage({
     return () => window.removeEventListener("focus", reload);
   }, [client, ready]);
   return (
-    <section className="resources-page management-container">
+    <section className="resources-page @container/management">
       <ManagementLayout className="resources-layout">
         <ManagementNavigation className="resource-catalog" aria-label="登记资源">
           <PanelHeader
@@ -107,12 +107,15 @@ export function ResourcesPage({
             </Button>
           </nav>
           <section>
-            <div className="resource-catalog-heading">
+            <PanelHeader
+              actions={
+                <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={() => client.create(kind)}>
+                  {kind === "skill" ? "登记 Skill" : "登记 MCP"}
+                </Button>
+              }
+            >
               <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
-              <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={() => client.create(kind)}>
-                {kind === "skill" ? "登记 Skill" : "登记 MCP"}
-              </Button>
-            </div>
+            </PanelHeader>
             <Input
               type="search"
               aria-label="筛选登记资源"
@@ -269,21 +272,22 @@ export function ResourcesPage({
               )}
               {draft.kind === "skill" && draft.revision && (
                 <section className="resource-source">
-                  <header>
-                    <div>
-                      <Subheading>已登记来源的当前正文</Subheading>
-                      <p className="muted">只读浏览；编辑请在原目录完成，下一轮会重新读取。</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
+                  <PanelHeader
+                    actions={
+                      <Button
+                        type="button"
+                        variant="outline"
 
-                      disabled={!ready || state.loadingSources.has(draft.id)}
-                      onClick={() => void client.loadSource(draft.id)}
-                    >
-                      读取最新来源
-                    </Button>
-                  </header>
+                        disabled={!ready || state.loadingSources.has(draft.id)}
+                        onClick={() => void client.loadSource(draft.id)}
+                      >
+                        读取最新来源
+                      </Button>
+                    }
+                  >
+                    <Subheading>已登记来源的当前正文</Subheading>
+                    <p className="muted">只读浏览；编辑请在原目录完成，下一轮会重新读取。</p>
+                  </PanelHeader>
                   {summary?.kind === "skill" && (
                     <SkillFolderAction
                       key={summary.id}

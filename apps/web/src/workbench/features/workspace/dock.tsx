@@ -9,7 +9,7 @@ import {
 } from "../../components/ui/dropdown-menu";
 import { Plus, X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";
 import { randomId } from "../../random-id";
 import {

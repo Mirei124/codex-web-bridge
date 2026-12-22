@@ -1,4 +1,5 @@
-import { BackButton } from "../components/back-button";
+import { managementBodyClassName } from "../components/ui/management";
+import { PanelHeader } from "../components/ui/panel";
 import { AgentAvatarPicker } from "./agent-profile";
 import "../components/management.css";
 import { useWorkbenchClients } from "../clients-context";
@@ -53,11 +54,12 @@ export function CreateAgent({
   const profiles = state.profiles.filter((value) => value.engine === state.engine),
     selected = profiles.find((value) => value.id === state.configurationId);
   return (
-    <section className="creation-pane management-body agent-creation">
-      <BackButton label={more ? "返回简表" : backLabel} onBack={more ? () => setMore(false) : onCancel} />
-      <h1 id={`${prefix}-title`}>{deviceLabel ? "创建远端 Agent" : "新建 Agent"}</h1>
-      {deviceLabel && <p>执行设备 {deviceLabel}</p>}
-      <p className="muted">选择引擎配置后即可开始聊天。Agent 的引擎创建后固定。</p>
+    <section className={`${managementBodyClassName} creation-pane agent-creation`}>
+      <PanelHeader back={{ label: more ? "返回简表" : backLabel, onBack: more ? () => setMore(false) : onCancel }}>
+        <h1 id={`${prefix}-title`}>{deviceLabel ? "创建远端 Agent" : "新建 Agent"}</h1>
+        {deviceLabel && <p>执行设备 {deviceLabel}</p>}
+        <p className="muted">选择引擎配置后即可开始聊天。Agent 的引擎创建后固定。</p>
+      </PanelHeader>
       <form
         aria-labelledby={`${prefix}-title`}
         onSubmit={(event) => {

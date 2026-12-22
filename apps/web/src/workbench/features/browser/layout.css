@@ -3,13 +3,6 @@
   padding: 3px 0 7px;
   margin-block-end: 7px;
 }
-.browser-heading .panel-heading h1 {
-  font-size: 17px;
-}
-.browser-heading .panel-heading p {
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
 .browser-primary-actions {
   display: flex;
   align-items: center;

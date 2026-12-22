@@ -1,4 +1,4 @@
-import { BackButton } from "../../components/back-button";
+import { PanelHeader } from "../../components/ui/panel";
 import { BootstrapProbe } from "./bootstrap-probe";
 import type { RemoteBootstrapResult } from "@cwb/runtime-core";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
@@ -139,14 +139,13 @@ export function ServerInstallPage({
   );
   return (
     <section className="agent-configuration server-install-page" aria-labelledby={`${prefix}-title`}>
-      <BackButton label="返回设备管理" onBack={onClose} />
-      <header>
+      <PanelHeader back={{ label: "返回设备管理", onBack: onClose }}>
         <h2 id={`${prefix}-title`}>上传安装 Linux Server</h2>
         <p>
           来源是主 Server 执行设备上的正式包目录，不是浏览器所在电脑或下载目录。只复制到 SSH
           目标的新目录，不执行或启动程序。
         </p>
-      </header>
+      </PanelHeader>
       <form
         aria-labelledby={`${prefix}-form-title`}
         onSubmit={(event) => {

@@ -1,6 +1,6 @@
 import { RefreshCw, X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import "./dock.css";
 import { useEffect, useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { DesktopBridge, WorkspaceTarget } from "@cwb/desktop-contracts";

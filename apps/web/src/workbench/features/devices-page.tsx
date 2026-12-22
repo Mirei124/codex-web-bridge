@@ -1,6 +1,6 @@
 import { colorClasses } from "../components/ui/color-classes";
 import { DetailPane, DetailSplit } from "../components/detail-split";
-import { PanelHeader } from "../components/panel";
+import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, X } from "lucide-react";
 import "./devices/layout.css";

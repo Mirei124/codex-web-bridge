@@ -1,3 +1,4 @@
+import { PanelHeader } from "../../components/ui/panel";
 import { colorClasses } from "../../components/ui/color-classes";
 import { randomId } from "../../random-id";
 import { useEffect, useRef, useState } from "react";
@@ -75,7 +76,33 @@ export function ResourceEditor({
           if (editing) void client.save(draft.id);
         }}
       >
-        <header className="resource-editor-heading">
+        <PanelHeader
+          actions={
+            draft.revision && (
+              <div className="form-actions resource-editor-actions">
+                {summary && !editing && (
+                  <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setEditOpen(true)}>
+                    编辑登记
+                  </Button>
+                )}
+                {summary && editOpen && !draft.dirty && !draft.latest && !draft.unknown && (
+                  <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => setEditOpen(false)}>
+                    查看详情
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+
+                  disabled={locked}
+                  onClick={() => void openRemoval()}
+                >
+                  删除登记
+                </Button>
+              </div>
+            )
+          }
+        >
           <div>
             <Badge variant="outline">
               {draft.kind === "skill" ? "Skill" : draft.transport === "stdio" ? "MCP · stdio" : "MCP · HTTP"}
@@ -86,30 +113,7 @@ export function ResourceEditor({
                 : summary?.name}
             </Heading>
           </div>
-          {draft.revision && (
-            <div className="form-actions resource-editor-actions">
-              {summary && !editing && (
-                <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setEditOpen(true)}>
-                  编辑登记
-                </Button>
-              )}
-              {summary && editOpen && !draft.dirty && !draft.latest && !draft.unknown && (
-                <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => setEditOpen(false)}>
-                  查看详情
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-
-                disabled={locked}
-                onClick={() => void openRemoval()}
-              >
-                删除登记
-              </Button>
-            </div>
-          )}
-        </header>
+        </PanelHeader>
         {!editing && summary && (
           <dl className="resource-readonly-fields">
             {summary.kind === "mcp" && (

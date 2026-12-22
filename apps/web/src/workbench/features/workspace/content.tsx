@@ -1,6 +1,6 @@
 import { colorClasses } from "../../components/ui/color-classes";
 import { RefreshCw } from "lucide-react";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import { IconButton } from "../../components/ui/icon-button";
 import type { DraftImage } from "../conversation-images/draft";
 import { absoluteReference, type PathReference } from "../path-references/paths";

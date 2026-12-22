@@ -1,11 +1,11 @@
-import { BackButton, type BackAction } from "../components/back-button";
+import { type BackAction } from "../components/ui/back-button";
 import { AgentAvatar, AgentProfileForm } from "./agent-profile";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
 import { IconButton } from "../components/ui/icon-button";
-import { PanelHeader } from "../components/panel";
-import { ManagementContent, ManagementNavigation } from "../components/management";
+import { PanelHeader } from "../components/ui/panel";
+import { ManagementBody, ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
 import { Ellipsis } from "lucide-react";
 import {
   DropdownMenu,
@@ -134,8 +134,8 @@ export function AgentConfiguration({
   );
   const identity = (
     <>
-      {back && <BackButton {...back} />}
       <PanelHeader
+        back={back}
         actions={
           (onSetArchived || onSetPaused) && (
             <DropdownMenu>
@@ -191,40 +191,37 @@ export function AgentConfiguration({
     </>
   );
   return (
-    <section className="agent-configuration management-container">
+    <section className="agent-configuration @container/management">
       {resources && onManageResources ? (
-        <Tabs
-          orientation="vertical"
-          className="agent-settings-layout management-layout"
-          value={tab}
-          onValueChange={setTab}
-        >
-          <ManagementNavigation asChild>
-            <TabsList className="agent-settings-nav" aria-label="Agent 设置">
-              <TabsTrigger value="basic">基本设置</TabsTrigger>
-              <TabsTrigger value="documents">提示词与记忆</TabsTrigger>
-              <TabsTrigger value="resources">Skills 与 MCP</TabsTrigger>
-            </TabsList>
-          </ManagementNavigation>
-          <ManagementContent className="agent-settings-main">
-            {identity}
-            <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
-              {basic}
-            </TabsContent>
-            <TabsContent value="documents" forceMount hidden={tab !== "documents"}>
-              {documentEditor}
-            </TabsContent>
-            <TabsContent value="resources" forceMount hidden={tab !== "resources"}>
-              <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
-            </TabsContent>
-          </ManagementContent>
-        </Tabs>
+        <ManagementLayout asChild>
+          <Tabs orientation="vertical" className="agent-settings-layout" value={tab} onValueChange={setTab}>
+            <ManagementNavigation asChild>
+              <TabsList className="agent-settings-nav" aria-label="Agent 设置">
+                <TabsTrigger value="basic">基本设置</TabsTrigger>
+                <TabsTrigger value="documents">提示词与记忆</TabsTrigger>
+                <TabsTrigger value="resources">Skills 与 MCP</TabsTrigger>
+              </TabsList>
+            </ManagementNavigation>
+            <ManagementContent className="agent-settings-main">
+              {identity}
+              <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
+                {basic}
+              </TabsContent>
+              <TabsContent value="documents" forceMount hidden={tab !== "documents"}>
+                {documentEditor}
+              </TabsContent>
+              <TabsContent value="resources" forceMount hidden={tab !== "resources"}>
+                <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
+              </TabsContent>
+            </ManagementContent>
+          </Tabs>
+        </ManagementLayout>
       ) : (
-        <div className="management-body">
+        <ManagementBody>
           {identity}
           {basic}
           {documentEditor}
-        </div>
+        </ManagementBody>
       )}
     </section>
   );

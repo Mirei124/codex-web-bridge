@@ -1,4 +1,4 @@
-import { BackButton } from "../../components/back-button";
+import { BackButton } from "../../components/ui/back-button";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { NativeMcpSource } from "@cwb/runtime-core";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";

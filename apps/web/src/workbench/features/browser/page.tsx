@@ -1,5 +1,5 @@
 import "./layout.css";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { browserPanelInsets, type CanonicalBrowserChrome, type RuntimeSnapshot } from "@cwb/desktop-contracts";

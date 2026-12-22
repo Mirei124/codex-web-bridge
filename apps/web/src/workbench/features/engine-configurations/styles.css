@@ -11,13 +11,6 @@
   flex-direction: column;
   gap: 5px;
 }
-.engine-profile-list .panel-header {
-  padding: 2px 0 6px;
-}
-.engine-profile-list .panel-header button {
-  width: 28px;
-  height: 28px;
-}
 .engine-profile {
   display: grid;
   gap: 2px;

@@ -1,6 +1,6 @@
-import { BackButton, type BackAction } from "../components/back-button";
+import { BackButton, type BackAction } from "../components/ui/back-button";
 import { DetailPane, DetailSplit } from "../components/detail-split";
-import { PanelHeader } from "../components/panel";
+import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, X } from "lucide-react";
 import "./cron/layout.css";
@@ -287,8 +287,8 @@ export function CronPage({
       : "—";
   return (
     <section className="cron-page" hidden={!active} aria-labelledby={prefix + "-cron-title"}>
-      {back && !creating && !editing && <BackButton {...back} />}
       <PanelHeader
+        back={!creating && !editing ? back : undefined}
         className="cron-header"
         actions={
           <>

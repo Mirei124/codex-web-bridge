@@ -1,5 +1,4 @@
 import { AgentAvatar } from "../agent-profile";
-import { BackButton } from "../../components/back-button";
 import {
   ConversationStatusLabels,
   conversationStatus,
@@ -11,7 +10,7 @@ import { useWorkbenchClients } from "../../clients-context";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, KnowledgeList, Project } from "@cwb/runtime-core";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import "./project-page.css";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -85,12 +84,13 @@ export function ProjectEditor({
   };
   return (
     <section className="creation-pane project-editor">
-      <BackButton label={backLabel} onBack={onCancel} />
-      <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
-      <p className="muted">
-        {deviceLabel}项目
-        {draft.base ? "，Agent 可在不同项目中复用。" : "：选择目录即可创建，名称默认使用目录名，也可自行修改。"}
-      </p>
+      <PanelHeader back={{ label: backLabel, onBack: onCancel }}>
+        <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
+        <p className="muted">
+          {deviceLabel}项目
+          {draft.base ? "，Agent 可在不同项目中复用。" : "：选择目录即可创建，名称默认使用目录名，也可自行修改。"}
+        </p>
+      </PanelHeader>
       <form
         aria-labelledby={fieldId("form-title")}
         onSubmit={(event) => {
@@ -429,9 +429,10 @@ export function ProjectConversationForm({
   };
   return (
     <section className="creation-pane">
-      <BackButton label="返回项目" onBack={onCancel} />
-      <Heading id={fieldId("title")}>新建项目会话</Heading>
-      <p className="muted">{project.name} · 创建后固定使用所选 Agent。</p>
+      <PanelHeader back={{ label: "返回项目", onBack: onCancel }}>
+        <Heading id={fieldId("title")}>新建项目会话</Heading>
+        <p className="muted">{project.name} · 创建后固定使用所选 Agent。</p>
+      </PanelHeader>
       <form
         aria-labelledby={fieldId("title")}
         onSubmit={(event) => {

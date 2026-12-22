@@ -19,7 +19,7 @@ import {
   MessageComposer,
 } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import { usePresentationMenu } from "../../components/use-presentation-menu";
 import "../conversation.css";
 import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";

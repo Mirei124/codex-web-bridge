@@ -7,7 +7,7 @@ import type {
   StoredSteering,
 } from "@cwb/runtime-core";
 import { TraceClient, type TraceSource, type TraceState } from "./client";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import { IconButton } from "../../components/ui/icon-button";
 import { TraceSurface, TraceStickyHeader, TraceDescription } from "../../components/ui/trace";
 import { MessageNotice } from "../../components/ui/message";

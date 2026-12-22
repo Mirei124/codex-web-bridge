@@ -23,7 +23,7 @@ import {
 } from "../components/message-composer";
 import { FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
-import { PanelHeader } from "../components/panel";
+import { PanelHeader } from "../components/ui/panel";
 import "./conversation.css";
 import type { PreviewAddressSource } from "./messages/preview-addresses";
 import {

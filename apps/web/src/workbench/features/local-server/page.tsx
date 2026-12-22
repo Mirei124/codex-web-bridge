@@ -1,4 +1,4 @@
-import { BackButton } from "../../components/back-button";
+import { PanelHeader } from "../../components/ui/panel";
 import { useWorkbenchClients } from "../../clients-context";
 import { IndependentServerPanel } from "./independent-page";
 import { useEffect, useId, useSyncExternalStore } from "react";
@@ -107,13 +107,12 @@ export function LocalServerPage({
     status?.status === "stopping";
   return (
     <section className="agent-configuration" aria-labelledby={`${prefix}-title`}>
-      {onBack && <BackButton label="返回设置" onBack={onBack} />}
-      <header className="workspace-header">
+      <PanelHeader back={onBack ? { label: "返回设置", onBack } : undefined}>
         <div>
           <h1 id={`${prefix}-title`}>本机 Server 管理</h1>
           <p>当前 Electron 执行设备</p>
         </div>
-      </header>
+      </PanelHeader>
       <div className="agent-configuration-content">
         <p className="muted">
           此入口由当前 Electron 直接管理本机资源，不需要主 Server 在线。其它工作台操作仍要求主 Server 就绪。

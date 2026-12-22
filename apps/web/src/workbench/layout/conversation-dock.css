@@ -41,16 +41,6 @@
   min-height: 0;
   flex: 1 1 0;
 }
-.conversation-dock .composer,
-.conversation-dock .workspace-header,
-.conversation-dock .conversation-tabs {
-  flex-shrink: 0;
-}
-.conversation-dock .workspace-header {
-  padding: 10px 12px;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .dock-grid-scroll {
   display: flex;
   flex: 1;

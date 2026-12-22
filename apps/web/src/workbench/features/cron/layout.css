@@ -82,7 +82,3 @@
   min-width: 0;
   max-width: 100%;
 }
-.cron-editor > .panel-header span {
-  color: var(--muted-foreground);
-  font-size: 12px;
-}

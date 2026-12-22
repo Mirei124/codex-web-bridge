@@ -1,4 +1,4 @@
-import { BackButton } from "../../components/back-button";
+import { BackButton } from "../../components/ui/back-button";
 import { useEffect, useMemo, useRef } from "react";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { KnowledgePage, type KnowledgeReferenceTargets } from "../knowledge-page";

@@ -1,9 +1,8 @@
 import type { Agent, RemoteHost } from "@cwb/runtime-core";
-import { ManagementContent } from "../components/management";
-import { PanelHeader } from "../components/panel";
+import { ManagementContent } from "../components/ui/management";
+import { PanelHeader } from "../components/ui/panel";
 import { Button } from "../components/ui/button";
 import { AgentAvatar } from "./agent-profile";
-import { BackButton } from "../components/back-button";
 import { engineName } from "./engine-label";
 
 export function agentSettingsDeviceLabel(host: RemoteHost) {
@@ -38,8 +37,8 @@ export function AgentSettingsDirectory({
 }) {
   return (
     <ManagementContent>
-      {onBack && <BackButton label="返回远端会话" onBack={onBack} />}
       <PanelHeader
+        back={onBack ? { label: "返回远端会话", onBack } : undefined}
         actions={
           <>
             <Button type="button" size="sm" variant="outline" disabled={managementDisabled} onClick={onEngines}>

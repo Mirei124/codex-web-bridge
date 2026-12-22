@@ -24,7 +24,7 @@ import type {
 } from "@cwb/runtime-core";
 import { X } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
-import { PanelHeader } from "../../components/panel";
+import { PanelHeader } from "../../components/ui/panel";
 import type { TraceClient } from "./client";
 import { ExecutionTraceDetails } from "./execution-details";
 import { executionLabels } from "../execution-labels";

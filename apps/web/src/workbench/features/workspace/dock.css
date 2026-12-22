@@ -36,16 +36,6 @@
   background: var(--background);
 }
 
-.file-workspace .panel-header {
-  padding: 7px 9px;
-}
-.file-workspace .panel-header h2 {
-  font-size: 13px;
-}
-.file-workspace .panel-header button {
-  width: 28px;
-  height: 28px;
-}
 .file-workspace .file-workspace-tabs.segmented-control {
   margin: 6px 8px;
 }

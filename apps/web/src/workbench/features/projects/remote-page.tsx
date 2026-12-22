@@ -1,4 +1,4 @@
-import { BackButton } from "../../components/back-button";
+import { PanelHeader } from "../../components/ui/panel";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Conversation, RemoteDirectorySelection } from "@cwb/runtime-core";
 import { Input } from "../../components/ui/input";
@@ -172,36 +172,37 @@ export function RemoteProjects({
     <section className="remote-projects" hidden={!active} aria-label="远端项目">
       {active && (
         <>
-          {mode !== "editor" && mode !== "conversation" && <BackButton label="返回远端会话" onBack={onClose} />}
-          <header className="remote-projects-heading">
-            <div>
-              <h2>{deviceLabel}的项目</h2>
-              <p className="muted">项目和工作目录保存在此执行设备。</p>
-            </div>
-            <div className="device-actions">
-              <Button
-                type="button"
-                variant="outline"
+          <PanelHeader
+            back={mode !== "editor" && mode !== "conversation" ? { label: "返回远端会话", onBack: onClose } : undefined}
+            actions={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
 
-                disabled={!ready}
-                onClick={() => {
-                  setDraftKey(client.createDraft());
-                  setMode("editor");
-                }}
-              >
-                新建远端项目
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
+                  disabled={!ready}
+                  onClick={() => {
+                    setDraftKey(client.createDraft());
+                    setMode("editor");
+                  }}
+                >
+                  新建远端项目
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
 
-                disabled={!connected || busy}
-                onClick={() => void refreshCatalog()}
-              >
-                刷新项目
-              </Button>
-            </div>
-          </header>
+                  disabled={!connected || busy}
+                  onClick={() => void refreshCatalog()}
+                >
+                  刷新项目
+                </Button>
+              </>
+            }
+          >
+            <h2>{deviceLabel}的项目</h2>
+            <p className="muted">项目和工作目录保存在此执行设备。</p>
+          </PanelHeader>
           {state.error && (
             <p role="alert" className="form-error">
               {state.error}

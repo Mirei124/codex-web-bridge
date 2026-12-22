@@ -1,6 +1,3 @@
-.project-page .project-panel-header p {
-  font-size: 11px;
-}
 .project-page .project-overview {
   box-sizing: border-box;
   width: min(100%, 720px);
