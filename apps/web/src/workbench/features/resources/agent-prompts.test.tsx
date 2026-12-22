@@ -188,7 +188,8 @@ it("guards real Agent detail navigation and keeps each tab draft while comparing
   fireEvent.click(screen.getByRole("button", { name: "保存Memory" }));
   const latest = await screen.findByRole("textbox", { name: "文件中的最新Memory" });
   expect(latest).toHaveValue("outside memory");
-  expect(latest.closest(".agent-document-comparison")).toBe(memory.closest(".agent-document-comparison"));
+  expect(latest.closest("[data-comparison=true]")).not.toBeNull();
+  expect(latest.closest("[data-comparison=true]")).toBe(memory.closest("[data-comparison=true]"));
   fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
   expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("离开并保留草稿"));
   expect(memory).toBeVisible();

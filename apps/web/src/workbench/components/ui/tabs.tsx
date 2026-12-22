@@ -7,8 +7,8 @@ const Tabs = TabsPrimitive.Root;
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, onKeyDownCapture, loop = true, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> & { variant?: "default" | "navigation" }
+>(({ className, onKeyDownCapture, loop = true, variant = "default", ...props }, ref) => (
   <TabsPrimitive.List
     loop={loop}
     onKeyDownCapture={(event) => {
@@ -42,7 +42,9 @@ const TabsList = React.forwardRef<
     }}
     ref={ref}
     className={cn(
-      "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+      variant === "navigation"
+        ? "flex h-auto min-w-0 items-stretch gap-1 bg-transparent text-muted-foreground data-[orientation=vertical]:flex-col data-[orientation=horizontal]:flex-row data-[orientation=horizontal]:flex-wrap"
+        : "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
       className,
     )}
     {...props}
@@ -52,12 +54,14 @@ TabsList.displayName = TabsPrimitive.List.displayName;
 
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger> & { variant?: "default" | "navigation" }
+>(({ className, variant = "default", ...props }, ref) => (
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
       "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow forced-colors:data-[state=active]:outline",
+      variant === "navigation" &&
+        "min-w-0 justify-start whitespace-normal wrap-anywhere hover:bg-accent hover:text-accent-foreground",
       className,
     )}
     {...props}

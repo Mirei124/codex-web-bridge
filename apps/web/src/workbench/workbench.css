@@ -54,49 +54,6 @@ p {
   display: none;
 }
 
-.agent-list {
-  display: grid;
-  gap: 4px;
-}
-.agent-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px;
-  border-radius: 7px;
-  text-align: left;
-  min-width: 0;
-}
-.agent-nav-item.selected {
-  background: var(--background);
-  box-shadow: 0 1px 3px var(--shadow-card);
-}
-.agent-avatar {
-  height: 30px;
-  width: 30px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  font-weight: 600;
-  border: 1px solid var(--border);
-  background: var(--subtle);
-  border-radius: 8px;
-  color: var(--primary);
-}
-.agent-nav-item strong {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
-  font-weight: 550;
-}
-.agent-nav-item small {
-  font-size: 10px;
-  color: var(--muted-foreground);
-}
-
 .nav-empty {
   padding: 12px 10px;
   font-size: 12px;
@@ -306,10 +263,6 @@ p {
     font-size: 20px;
   }
 
-  .agent-avatar {
-    display: none;
-  }
-
   .nav-footer {
     padding: 12px 8px;
   }
@@ -340,41 +293,11 @@ p {
   }
 }
 
-.agent-configuration {
-  min-width: 0;
-  height: 100%;
-  overflow: auto;
-}
 .agent-document-editor {
   display: grid;
   gap: 0.75rem;
   margin-block: 2rem;
 }
-.agent-document-editor textarea {
-  min-height: 8rem;
-  resize: vertical;
-  font-family: var(--font-mono, monospace);
-}
-.agent-document-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-.agent-document-actions > span {
-  margin-inline-end: auto;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
-}
-.agent-file-conflict {
-  display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-}
-
 .agent-document-path {
   overflow-wrap: anywhere;
   font-size: 0.75rem;
@@ -782,31 +705,6 @@ p {
 .resource-files span {
   margin-left: 12px;
   color: var(--muted-foreground);
-}
-.agent-resource-selection fieldset {
-  border: 0;
-  padding: 0;
-  margin: 20px 0;
-}
-.agent-resource-option {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-.agent-resource-option input {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-.agent-resource-option strong,
-.agent-resource-option small {
-  display: block;
-}
-.agent-resource-option small {
-  color: var(--muted-foreground);
-  margin-top: 4px;
 }
 .resource-transport {
   margin-bottom: 24px;

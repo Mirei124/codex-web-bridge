@@ -232,3 +232,14 @@ and uses plain text children. The existing message CodeBlock includes a
 copy action and language header that do not belong in these previews.
 Workspace rows reuse the compact ItemButton. The surrounding workbench
 keeps FlexLayout responsible for tab selection, resizing and transfers.
+
+## UI13 Agent management (2026-12-22)
+
+[ManagementTabs](ui/management.tsx) reads the management container's layout
+direction and passes it to Radix. Use the `navigation` variant on both
+[TabsList and TabsTrigger](ui/tabs.tsx) so arrow keys follow the visible
+orientation. Keep actions outside the tab list. Use the `destructive`
+[menu item](ui/dropdown-menu.tsx) for archiving and the default item for
+restoring. [AvatarDisplay](ui/avatar-preview.tsx) owns the small, default
+and title sizes. AvatarPreview uses the large size. Agent-specific image
+lookup and upload validation stay in the profile feature.

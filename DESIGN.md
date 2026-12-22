@@ -12,7 +12,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 | 工具按钮 | [IconButton](apps/web/src/workbench/components/ui/icon-button.tsx) 默认 `ghost` 和 `size="icon"`，传入可读的 `label`。有切换状态时保留对应的 ARIA 属性                                                                             | [会话更多操作](apps/web/src/workbench/features/quick-conversation/titles.tsx)                                                                      |
 | 输入框   | 单行 [Input](apps/web/src/workbench/components/ui/input.tsx)、多行 [Textarea](apps/web/src/workbench/components/ui/textarea.tsx) 用默认外观，现无 `variant` 参数。枚举用 [Select](apps/web/src/workbench/components/ui/select.tsx) | [消息输入](apps/web/src/workbench/components/message-composer.tsx) · [模型输入](apps/web/src/workbench/features/execution-preferences/popover.tsx) |
 
-样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。
+样板展示调用方式。旧页面里的样式覆盖不作为范例。菜单用 [DropdownMenu](apps/web/src/workbench/components/ui/dropdown-menu.tsx)，操作项和表单选值分开处理。「归档 Agent」这样需要突出风险的菜单项使用 `DropdownMenuItem` 的 `destructive`，恢复操作仍用默认项。
 
 [功能栏](apps/web/src/workbench/workbench-rail.tsx)用 [NavigationAction](apps/web/src/workbench/components/ui/navigation-action.tsx) 组合已有的 `IconButton` 和侧栏选中态。图标模式保留操作全名，展开后可传入简短文字。当前页用 `aria-current`，显隐开关用 `aria-expanded`。搜索结果用 [ItemButton](apps/web/src/workbench/components/ui/item.tsx) 分行显示名称与来源，参见[快速导航](apps/web/src/workbench/navigation/quick-navigation.tsx)。
 
@@ -42,9 +42,9 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [轨迹样板](apps/web/src/workbench/features/traces/waterfall.tsx)用[共享 Trace 组件](apps/web/src/workbench/components/ui/trace.tsx)排列事件和整轮详情。时间图用 TimelineMarker 区分时点、时长和观察窗口。顺序标记和列表行沿用 Button 的 `ghost` 选中态。长命令、参数和结果通过 TraceTextBlock 显示原文。
 
-[切换同一视图的内容](apps/web/src/workbench/features/conversation.tsx)用 [Tabs](apps/web/src/workbench/components/ui/tabs.tsx)，更多操作放在标签组外。纯文字选择框沿用默认规格。
+[切换同一视图的内容](apps/web/src/workbench/features/conversation.tsx)用 [Tabs](apps/web/src/workbench/components/ui/tabs.tsx)，更多操作放在标签组外。纯文字选择框沿用默认规格。管理页需要按容器宽度改变导航方向时，组合 [ManagementTabs](apps/web/src/workbench/components/ui/management.tsx) 与 `TabsList`、`TabsTrigger` 的 `navigation` 规格。键盘方向和排列必须一致。
 
-头像选择沿用 [Agent 资料表单](apps/web/src/workbench/features/agent-profile.tsx)。用 [AvatarPreview](apps/web/src/workbench/components/ui/avatar-preview.tsx) 单独预览当前图片或首字，下方用紧凑 IconButton 表示候选，通过 `aria-pressed` 标记选择。预览尺寸独立于会话列表和消息头像。
+头像选择沿用 [Agent 资料表单](apps/web/src/workbench/features/agent-profile.tsx)。用 [AvatarPreview](apps/web/src/workbench/components/ui/avatar-preview.tsx) 单独预览当前图片或首字，下方用紧凑 IconButton 表示候选，通过 `aria-pressed` 标记选择。预览尺寸独立于会话列表和消息头像。列表与标题使用 [AvatarDisplay](apps/web/src/workbench/components/ui/avatar-preview.tsx)，通过 `size` 指定场景。
 
 需要平铺候选时，按[首发选择器](apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)用 [RadioGroup](apps/web/src/workbench/components/ui/radio-group.tsx) 管理单选和键盘焦点，紧凑 Item 展示头像与名称。离散等级用 [Slider](apps/web/src/workbench/components/ui/slider.tsx)，显示当前档位并提供可读名称。
 

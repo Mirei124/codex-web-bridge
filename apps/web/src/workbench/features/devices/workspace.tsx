@@ -1,3 +1,7 @@
+import { remoteSourceKey } from "./source-scope";
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { PanelHeader } from "../../components/ui/panel";
 import { FormError, ConnectionNotice } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
 import { CronSourceNavigation } from "../cron/source";
@@ -131,6 +135,10 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     if (requestedGroup?.documentId) setKnowledgeDocumentId(requestedGroup.documentId);
   }, [requestedGroup?.documentId, requestedGroup?.nonce]);
   const workspaceId = useId();
+  const bindingProfiles = workspace.profiles.filter((profile) => profile.engine === agent?.engine);
+  const bindingSelected = agent ? (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") : "";
+  const needsBindingConfiguration =
+    !!agent && bindingProfiles.length === 0 && !workspace.bindings[agent.id] && !bindingSelected;
   const deviceLabel =
     client.sources.owner === origin.primaryInstanceId
       ? (client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? quickAdapter.deviceLabel)
@@ -650,6 +658,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         <AgentConfiguration
           key={agent.id}
           client={agentDocumentsAdapter.documents}
+          profileDrafts={client.agentProfiles}
+          profileScope={remoteSourceKey(origin)}
           back={{
             label: agentBack === "agent-settings" ? "返回 Agent 设置" : "返回远端会话",
             onBack: () => setPanel(agentBack),
@@ -695,7 +705,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           onManageResources={() => setPanel("resources")}
           connection={
             <form
-              className="device-form"
+              className="grid min-w-0 grid-cols-1 gap-3 py-3"
               aria-label="配置远端 Agent"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -720,53 +730,80 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                 );
               }}
             >
-              <h2>{agent.name ?? "Agent"} 的连接配置</h2>
-              <p className="muted">{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</p>
-              <div className="field">
-                <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
-                <NativeSelect
-                  id={`${workspaceId}-remote-binding`}
-                  disabled={!canWrite || formBusy || unknownForm}
-                  value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
-                  onChange={(event) => setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))}
-                >
-                  <option value="">未选择</option>
-                  {workspace.profiles
-                    .filter((value) => value.engine === agent.engine)
-                    .map((value) => (
-                      <option key={value.id} value={value.id}>
-                        {value.name} · {value.model}
-                      </option>
-                    ))}
-                </NativeSelect>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canWrite || formBusy || unknownForm}
-                onClick={() => {
-                  if (setPanel("engine-configurations")) setEngineBack("agent");
-                }}
-              >
-                管理引擎配置
-              </Button>
-              <p className="field-hint">
-                当前保存：
-                {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
-              </p>
-              <Button
-                type="submit"
-                disabled={
-                  !canWrite ||
-                  formBusy ||
-                  unknownForm ||
-                  (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") ===
-                    (workspace.bindings[agent.id] ?? "")
-                }
-              >
-                保存 Agent 连接
-              </Button>
+              <PanelHeader>
+                <h2>{agent.name ?? "Agent"} 的连接配置</h2>
+              </PanelHeader>
+              <FieldDescription>{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</FieldDescription>
+              {needsBindingConfiguration ? (
+                <Field>
+                  <span>连接配置</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canWrite || formBusy || unknownForm}
+                    onClick={() => {
+                      if (setPanel("engine-configurations")) setEngineBack("agent");
+                    }}
+                  >
+                    导入或新建引擎配置
+                  </Button>
+                </Field>
+              ) : (
+                <>
+                  <Field>
+                    <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
+                    <NativeSelect
+                      id={`${workspaceId}-remote-binding`}
+                      disabled={!canWrite || formBusy || unknownForm}
+                      value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
+                      onChange={(event) =>
+                        setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))
+                      }
+                    >
+                      <option value="">未选择</option>
+                      {bindingSelected && !bindingProfiles.some((profile) => profile.id === bindingSelected) && (
+                        <option value={bindingSelected}>原配置不可用，请重新选择</option>
+                      )}
+                      {bindingProfiles.map((value) => (
+                        <option key={value.id} value={value.id}>
+                          {value.name} · {value.model}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!canWrite || formBusy || unknownForm}
+                      onClick={() => {
+                        if (setPanel("engine-configurations")) setEngineBack("agent");
+                      }}
+                    >
+                      管理引擎配置
+                    </Button>
+                  </div>
+                  <FieldDescription>
+                    当前保存：
+                    {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ??
+                      "未选择配置"}
+                  </FieldDescription>
+                  <Button
+                    className="justify-self-start"
+                    type="submit"
+                    disabled={
+                      !canWrite ||
+                      formBusy ||
+                      unknownForm ||
+                      (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") ===
+                        (workspace.bindings[agent.id] ?? "")
+                    }
+                  >
+                    保存 Agent 连接
+                  </Button>
+                </>
+              )}
             </form>
           }
         />

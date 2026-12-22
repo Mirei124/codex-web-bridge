@@ -521,6 +521,7 @@ export function WorkbenchContent({
       ) : mode === "agent-configuration" && agent ? (
         <AgentConfiguration
           key={agent.id}
+          profileScope={shell.desktop.instanceId}
           back={{ label: "返回 Agent 设置", onBack: () => page("agent-settings") }}
           agent={agent}
           ready={ready}

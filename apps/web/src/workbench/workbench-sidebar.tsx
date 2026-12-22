@@ -124,7 +124,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           aria-describedby={description}
           aria-current={selectedConversation === value.id && mode === "conversation" ? "page" : undefined}
           data-navigation-row="conversation"
-          icon={<AgentAvatar agent={owner ?? { name: value.agentId }} />}
+          icon={<AgentAvatar size="small" agent={owner ?? { name: value.agentId }} />}
           primary={value.title ?? "会话"}
           descriptionId={description}
           secondary={`${owner?.name ?? value.agentId} · ${value.projectId ? (projectsById.get(value.projectId)?.name ?? "项目未读取") : "无项目"}`}
@@ -264,7 +264,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                   aria-pressed={selectedAgent === value.id}
                   data-navigation-row="agent"
                   data-selected={selectedAgent === value.id && !selectedConversation ? true : undefined}
-                  icon={<AgentAvatar agent={value} />}
+                  icon={<AgentAvatar size="small" agent={value} />}
                   primary={value.name ?? value.id}
                   secondary={engineName(value.engine)}
                   onClick={() => {

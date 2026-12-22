@@ -374,7 +374,7 @@ export function ProjectPage({
                 return (
                   <li key={conversation.id}>
                     <NavigationRow
-                      icon={<AgentAvatar agent={agent ?? { name: conversation.agentId }} />}
+                      icon={<AgentAvatar size="small" agent={agent ?? { name: conversation.agentId }} />}
                       primary={conversation.title ?? "会话"}
                       secondary={`${agent?.name ?? conversation.agentId} · ${conversation.cwd}`}
                       badges={

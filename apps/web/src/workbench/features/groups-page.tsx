@@ -496,6 +496,7 @@ function GroupsPageView({
                         <div className="group-author-byline">
                           {message.author === "member" && (
                             <AgentAvatar
+                              size="small"
                               agent={
                                 authorAgent ?? {
                                   name: message.authorName ?? authorMember?.alias ?? authorMember?.agentId,

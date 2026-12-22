@@ -1,4 +1,6 @@
 import { ListStatus } from "../components/ui/status";
+import { NavigationRow } from "../navigation/row";
+import { FieldDescription } from "../components/ui/field-description";
 import { useId } from "react";
 import { Field } from "../components/ui/field";
 import { Label } from "../components/ui/label";
@@ -57,7 +59,7 @@ export function AgentSettingsDirectory({
         }
       >
         <h1>Agent 设置</h1>
-        <p className="muted">{deviceLabel}</p>
+        <FieldDescription>{deviceLabel}</FieldDescription>
       </PanelHeader>
       {onDevice && (
         <Field>
@@ -77,25 +79,19 @@ export function AgentSettingsDirectory({
         </Field>
       )}
       {agents?.length ? (
-        <ul className="agent-list management-section" aria-label="Agent 配置列表">
+        <ul className="grid min-w-0 grid-cols-1 gap-1 py-2" aria-label="Agent 配置列表">
           {agents.map((agent) => (
             <li key={agent.id}>
-              <Button
-                type="button"
-                variant="ghost"
-                className={"agent-nav-item" + (agent.id === selectedAgent ? " selected" : "")}
+              <NavigationRow
+                icon={<AgentAvatar size="small" agent={agent} />}
+                primary={agent.name ?? agent.id}
+                secondary={
+                  engineName(agent.engine) + (agent.archived ? " · 已归档" : agent.manuallyPaused ? " · 已暂停" : "")
+                }
+                data-selected={agent.id === selectedAgent}
                 disabled={managementDisabled}
                 onClick={() => onAgent(agent.id)}
-              >
-                <AgentAvatar agent={agent} />
-                <span>
-                  <strong>{agent.name ?? agent.id}</strong>
-                  <small>
-                    {engineName(agent.engine)}
-                    {agent.archived ? " · 已归档" : agent.manuallyPaused ? " · 已暂停" : ""}
-                  </small>
-                </span>
-              </Button>
+              />
             </li>
           ))}
         </ul>

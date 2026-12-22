@@ -1,6 +1,7 @@
-import type { ComponentPropsWithoutRef } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cn } from "../../lib/utils";
+import { Tabs } from "./tabs";
 import "../management.css";
 
 export function ManagementLayout({
@@ -17,6 +18,38 @@ export function ManagementLayout({
       )}
       {...props}
     />
+  );
+}
+
+/** Uses the management layout's container breakpoint for both visual flow and Radix navigation. */
+export function ManagementTabs({ className, ...props }: Omit<ComponentPropsWithoutRef<typeof Tabs>, "orientation">) {
+  const root = useRef<HTMLDivElement>(null);
+  const [orientation, setOrientation] = useState<"vertical" | "horizontal">("vertical");
+  useLayoutEffect(() => {
+    const node = root.current;
+    const view = node?.ownerDocument.defaultView;
+    if (!node || !view) return;
+    const update = () => {
+      const flow = view.getComputedStyle(node).getPropertyValue("--management-tabs-flow").trim();
+      setOrientation(flow === "horizontal" ? "horizontal" : "vertical");
+    };
+    update();
+    const observer = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(update) : undefined;
+    observer?.observe(node.parentElement ?? node);
+    return () => observer?.disconnect();
+  }, []);
+  return (
+    <ManagementLayout asChild>
+      <Tabs
+        ref={root}
+        orientation={orientation}
+        className={cn(
+          "[--management-tabs-flow:vertical] @max-management-narrow/management:[--management-tabs-flow:horizontal]",
+          className,
+        )}
+        {...props}
+      />
+    </ManagementLayout>
   );
 }
 

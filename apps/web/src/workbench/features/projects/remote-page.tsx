@@ -293,6 +293,7 @@ export function RemoteProjects({
                         key={value.id}
                         icon={
                           <AgentAvatar
+                            size="small"
                             agent={
                               workspace.snapshot.agents.find((agent) => agent.id === value.agentId) ?? {
                                 name: value.agentId,

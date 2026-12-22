@@ -10,6 +10,7 @@ import { PreferencesClient } from "./features/preferences/client";
 import { EngineConfigurationsClient } from "./features/engine-configurations/client";
 import { BrowserClient } from "./features/browser/client";
 import { ProjectClient } from "./features/projects/client";
+import { AgentProfileDrafts } from "./features/agent-profile-drafts";
 import { AgentDocumentsClient } from "./features/agent-documents/client";
 import { KnowledgeClient } from "./features/knowledge/client";
 import { CronClient } from "./features/cron/client";
@@ -34,6 +35,7 @@ export class WorkbenchClients {
   readonly resourceClient: ResourceClient;
   readonly cronClient: CronClient;
   private readonly knowledgeSources = new Map<string | undefined, KnowledgeClient>();
+  readonly agentProfiles = new AgentProfileDrafts();
   readonly agentDocumentsClient: AgentDocumentsClient;
   readonly browserClient: BrowserClient;
   readonly chromeClient: ChromeLayoutClient;

@@ -1,13 +1,22 @@
 import { Label } from "../components/ui/label";
 import { Field, FieldError } from "../components/ui/field";
-import "./agent-profile.css";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate } from "@cwb/runtime-core";
 import { ImageUp } from "lucide-react";
-import { AvatarPreview } from "../components/ui/avatar-preview";
+import { AvatarDisplay, AvatarPreview, type AvatarSize } from "../components/ui/avatar-preview";
 import { IconButton } from "../components/ui/icon-button";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import {
+  AgentProfileDrafts,
+  observedProfile,
+  profileChanged,
+  profileFromAgent,
+  type AgentProfileDraft,
+} from "./agent-profile-drafts";
+import { FieldDescription } from "../components/ui/field-description";
+import { FormError } from "../components/ui/status";
+import { Confirmation, ConfirmationActions } from "../components/ui/confirmation";
 import { errorMessage } from "../client";
 import { unwrap } from "../wire-result";
 import cat from "./avatar-assets/cat.svg?inline";
@@ -46,16 +55,25 @@ function avatarImage(value: string | null | undefined) {
   return { animal, image: animal ?? (avatar?.startsWith("data:image/png;") ? avatar : undefined) };
 }
 
-export function AgentAvatar({ agent, className }: { agent: Pick<Agent, "name" | "avatar">; className?: string }) {
+export function AgentAvatar({
+  agent,
+  size = "default",
+  className,
+}: {
+  agent: Pick<Agent, "name" | "avatar">;
+  size?: AvatarSize;
+  className?: string;
+}) {
   const { animal, image } = avatarImage(agent.avatar);
   return (
-    <span className={`agent-avatar ${className ?? ""}`} aria-hidden data-animal={!!animal || undefined}>
-      {image ? (
-        <img src={image} alt="" className={animal ? "object-contain" : "object-cover"} />
-      ) : (
-        avatarInitial(agent.name)
-      )}
-    </span>
+    <AvatarDisplay
+      className={`agent-avatar ${className ?? ""}`}
+      image={image}
+      fallback={avatarInitial(agent.name)}
+      size={size}
+      contain={!!animal}
+      animal={!!animal}
+    />
   );
 }
 
@@ -179,13 +197,20 @@ function AgentAvatarAttribution() {
     void unwrap(bridge.openPreviewAddress({ address: event.currentTarget.href })).catch(() => setLicenseError(true));
   };
   return (
-    <small className="agent-avatar-credit">
+    <FieldDescription>
       内置头像由{" "}
-      <a href="https://openmoji.org/" target="_blank" rel="noopener noreferrer" onClick={openLicense}>
+      <a
+        className="underline"
+        href="https://openmoji.org/"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={openLicense}
+      >
         OpenMoji
       </a>{" "}
       提供 ·{" "}
       <a
+        className="underline"
         href="https://creativecommons.org/licenses/by-sa/4.0/"
         target="_blank"
         rel="noopener noreferrer"
@@ -194,7 +219,7 @@ function AgentAvatarAttribution() {
         CC BY-SA 4.0
       </a>
       {licenseError && <span role="status">无法打开链接，请复制地址。</span>}
-    </small>
+    </FieldDescription>
   );
 }
 
@@ -203,51 +228,57 @@ export function AgentProfileForm({
   ready,
   save,
   onDirty,
+  drafts: providedDrafts,
+  scope = "local",
 }: {
   agent: Agent;
   ready: boolean;
   save(profile: AgentProfileUpdate): Promise<Agent>;
   onDirty(value: boolean): void;
+  drafts?: AgentProfileDrafts;
+  scope?: string;
 }) {
   const id = useId();
-  const fromAgent = (value: Agent): AgentProfileUpdate => ({
-    name: value.name ?? value.id,
-    avatar: value.avatar ?? null,
-    expectedRevision: value.profileRevision ?? 0,
-  });
-  const [draft, setDraft] = useState(() => fromAgent(agent));
-  const [baseline, setBaseline] = useState(draft);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const changed = draft.name.trim() !== baseline.name || draft.avatar !== baseline.avatar;
-  const latest = agent.profileRevision ?? 0;
-  const conflict = latest > draft.expectedRevision;
+  const [localDrafts] = useState(() => new AgentProfileDrafts());
+  const drafts = providedDrafts ?? localDrafts;
+  const key = JSON.stringify([scope, agent.id]);
+  const retained = useSyncExternalStore(drafts.subscribe, () => drafts.get(key));
+  const record = observedProfile(retained, agent);
+  const { draft, busy, error } = record;
+  const changed = profileChanged(record);
+  const conflict = (agent.profileRevision ?? 0) > draft.expectedRevision;
+  const update = (change: (current: AgentProfileDraft) => AgentProfileDraft) =>
+    drafts.set(key, change(observedProfile(drafts.get(key), agent)));
   useEffect(() => {
     onDirty(changed || busy);
   }, [changed, busy, onDirty]);
-  useEffect(() => {
-    if (!changed && conflict && !busy) {
-      const value = fromAgent(agent);
-      setBaseline(value);
-      setDraft(value);
-    }
-  }, [agent, busy, changed, conflict]);
   return (
     <form
-      className="agent-profile-form"
+      className="grid min-w-0 grid-cols-1 gap-3 py-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !ready || conflict || !changed || !draft.name.trim()) return;
-        setBusy(true);
-        setError(undefined);
-        void save({ ...draft, name: draft.name.trim() })
-          .then((saved) => {
-            const value = fromAgent(saved);
-            setBaseline(value);
-            setDraft(value);
-          })
-          .catch((failure) => setError(errorMessage(failure, "无法确认 Agent 资料保存结果。")))
-          .finally(() => setBusy(false));
+        const current = observedProfile(drafts.get(key), agent);
+        if (
+          current.busy ||
+          !ready ||
+          (agent.profileRevision ?? 0) > current.draft.expectedRevision ||
+          !profileChanged(current) ||
+          !current.draft.name.trim()
+        )
+          return;
+        drafts.set(key, { ...current, busy: true, error: undefined });
+        void save({ ...current.draft, name: current.draft.name.trim() }).then(
+          (saved) => {
+            const baseline = profileFromAgent(saved);
+            drafts.set(key, { baseline, draft: baseline, busy: false });
+          },
+          (failure) =>
+            update((current) => ({
+              ...current,
+              busy: false,
+              error: errorMessage(failure, "无法确认 Agent 资料保存结果。"),
+            })),
+        );
       }}
     >
       <Field>
@@ -258,41 +289,44 @@ export function AgentProfileForm({
           maxLength={100}
           required
           disabled={!ready || busy}
-          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+          onChange={(event) =>
+            update((current) => ({ ...current, draft: { ...current.draft, name: event.target.value } }))
+          }
         />
       </Field>
       <AgentAvatarPicker
         name={draft.name}
         avatar={draft.avatar}
         disabled={!ready || busy}
-        onBusy={setBusy}
-        onChange={(avatar) => setDraft((current) => ({ ...current, avatar }))}
+        onBusy={(busy) => update((current) => ({ ...current, busy }))}
+        onChange={(avatar) => update((current) => ({ ...current, draft: { ...current.draft, avatar } }))}
       />
       <AgentAvatarAttribution />
       {conflict && (
-        <div role="status">
+        <Confirmation role="status">
           Agent 资料已更新。当前草稿仍保留。
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const value = fromAgent(agent);
-              setDraft(value);
-              setBaseline(value);
-              setError(undefined);
-            }}
-          >
-            采用最新资料
-          </Button>
-        </div>
+          <ConfirmationActions>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                const baseline = profileFromAgent(agent);
+                drafts.set(key, { baseline, draft: baseline, busy: false });
+              }}
+            >
+              采用最新资料
+            </Button>
+          </ConfirmationActions>
+        </Confirmation>
       )}
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      <Button type="submit" disabled={!ready || busy || conflict || !changed || !draft.name.trim()}>
+      {error && <FormError>{error}</FormError>}
+      <Button
+        type="submit"
+        className="justify-self-start"
+        disabled={!ready || busy || conflict || !changed || !draft.name.trim()}
+      >
         保存资料
       </Button>
     </form>

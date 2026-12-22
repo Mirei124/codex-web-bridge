@@ -61,7 +61,7 @@ export function QuickAgentSelector({
                 data-selected={agent.id === value || undefined}
                 title={agentLabel(agent)}
               >
-                <AgentAvatar agent={agent} className="grid!" />
+                <AgentAvatar agent={agent} />
                 <ItemContent>
                   <ItemTitle>{agent.name ?? agent.id}</ItemTitle>
                 </ItemContent>

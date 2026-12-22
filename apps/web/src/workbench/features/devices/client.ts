@@ -5,6 +5,7 @@ import {
   remoteSourceKey,
   type RemoteSourceScope,
 } from "./source-scope";
+import { AgentProfileDrafts } from "../agent-profile-drafts";
 import { GroupsClient } from "../groups-client";
 import { RemoteQuickAdapter } from "../quick-conversation/remote";
 import { ServerInstallClient } from "./install-client";
@@ -47,6 +48,7 @@ export interface DevicesState {
 }
 /** Every remote IO is scoped to a captured host/instance. Polling never reconnects or replays mutations. */
 export class DevicesClient {
+  readonly agentProfiles = new AgentProfileDrafts();
   private value: DevicesState = {
     hosts: [],
     states: {},

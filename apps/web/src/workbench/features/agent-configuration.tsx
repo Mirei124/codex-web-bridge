@@ -1,12 +1,13 @@
 import { Checkbox } from "../components/ui/checkbox";
 import { type BackAction } from "../components/ui/back-button";
+import type { AgentProfileDrafts } from "./agent-profile-drafts";
 import { AgentAvatar, AgentProfileForm } from "./agent-profile";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
+import { TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
-import { ManagementBody, ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
+import { ManagementBody, ManagementContent, ManagementTabs, ManagementNavigation } from "../components/ui/management";
 import { Ellipsis } from "lucide-react";
 import {
   DropdownMenu,
@@ -16,10 +17,12 @@ import {
 } from "../components/ui/dropdown-menu";
 import { useAction } from "../use-workbench";
 import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-leave";
-import "./agent-configuration.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
+import { Confirmation, ConfirmationActions } from "../components/ui/confirmation";
+import { FieldDescription } from "../components/ui/field-description";
+import { FormError } from "../components/ui/status";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
@@ -31,6 +34,8 @@ export function AgentConfiguration({
   connection,
   onSetPaused,
   onSaveProfile,
+  profileDrafts,
+  profileScope,
   onSetArchived,
   resources,
   onManageResources,
@@ -46,6 +51,8 @@ export function AgentConfiguration({
   connection?: React.ReactNode;
   onSetArchived?: (archived: boolean) => Promise<unknown>;
   onSetPaused?: (paused: boolean) => Promise<unknown>;
+  profileDrafts?: AgentProfileDrafts;
+  profileScope?: string;
   onSaveProfile?: (profile: import("@cwb/runtime-core").AgentProfileUpdate) => Promise<Agent>;
   resources?: ResourceClient;
   onManageResources?: () => void;
@@ -67,7 +74,16 @@ export function AgentConfiguration({
   const [profileDirty, setProfileDirty] = useState(false);
   const basic = (
     <>
-      {onSaveProfile && <AgentProfileForm agent={agent} ready={ready} save={onSaveProfile} onDirty={setProfileDirty} />}
+      {onSaveProfile && (
+        <AgentProfileForm
+          agent={agent}
+          ready={ready}
+          save={onSaveProfile}
+          onDirty={setProfileDirty}
+          drafts={profileDrafts}
+          scope={profileScope}
+        />
+      )}
       {connection}
     </>
   );
@@ -98,21 +114,24 @@ export function AgentConfiguration({
     return () => window.removeEventListener("focus", focus);
   }, [client, agent.id, ready]);
   const documentEditor = (
-    <>
-      {" "}
-      <Button type="button" variant="outline" disabled={!ready || loading} onClick={() => void client.load(agent.id)}>
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <Button
+        type="button"
+        className="justify-self-start"
+        variant="outline"
+        disabled={!ready || loading}
+        onClick={() => void client.load(agent.id)}
+      >
         读取最新文件
       </Button>
-      <p className="muted">文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。</p>
-      {!ready && <p role="status">当前设备不可写，已读取的内容和草稿仍可查看。</p>}
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {!documents && !error && <p role="status">正在读取配置…</p>}
+      <FieldDescription>
+        文件独立保存在这个 Agent 下，切换工作目录不会搬动。外部修改会在重新读取时显示。
+      </FieldDescription>
+      {!ready && <FieldDescription role="status">当前设备不可写，已读取的内容和草稿仍可查看。</FieldDescription>}
+      {error && <FormError>{error}</FormError>}
+      {!documents && !error && <FieldDescription role="status">正在读取配置…</FieldDescription>}
       {documents?.writes.some((item) => item.state === "pending" || item.state === "conflict") && (
-        <p role="status">有未确认或冲突的保存记录，请比较最新文件内容后继续。</p>
+        <FieldDescription role="status">有未确认或冲突的保存记录，请比较最新文件内容后继续。</FieldDescription>
       )}
       {documents &&
         (["memory-settings", "prompt", "memory"] as const).map((field) => {
@@ -131,7 +150,7 @@ export function AgentConfiguration({
             />
           ) : null;
         })}
-    </>
+    </div>
   );
   const identity = (
     <>
@@ -158,7 +177,7 @@ export function AgentConfiguration({
                 )}
                 {onSetArchived && (
                   <DropdownMenuItem
-                    className={agent.archived ? undefined : "agent-archive-action"}
+                    variant={agent.archived ? "default" : "destructive"}
                     disabled={!ready || lifecycle.busy}
                     onSelect={() =>
                       void lifecycle.run(async () => {
@@ -174,49 +193,68 @@ export function AgentConfiguration({
           )
         }
       >
-        <div className="agent-identity-byline">
-          <AgentAvatar agent={agent} />
-          <div>
+        <div className="flex min-w-0 items-center gap-3">
+          <AgentAvatar agent={agent} size="title" />
+          <div className="min-w-0 wrap-anywhere">
             <Heading>{agent.name ?? "Agent"} 的配置</Heading>
-            <p>
+            <FieldDescription>
               {deviceLabel ? `${deviceLabel} · ` : ""}
               {engineName(agent.engine)} · 引擎固定
-            </p>
+            </FieldDescription>
           </div>
         </div>
       </PanelHeader>
 
-      {agent.archived && <p role="status">此 Agent 已归档。</p>}
-      {agent.manuallyPaused && <p role="status">已手动暂停，新任务排队等待恢复。</p>}
-      {lifecycle.error && <p role="alert">{lifecycle.error}</p>}
+      {agent.archived && <FieldDescription role="status">此 Agent 已归档。</FieldDescription>}
+      {agent.manuallyPaused && <FieldDescription role="status">已手动暂停，新任务排队等待恢复。</FieldDescription>}
+      {lifecycle.error && <FormError>{lifecycle.error}</FormError>}
     </>
   );
   return (
-    <section className="agent-configuration @container/management">
+    <section className="agent-configuration @container/management flex h-full min-h-0 min-w-0 flex-col overflow-auto">
       {resources && onManageResources ? (
-        <ManagementLayout asChild>
-          <Tabs orientation="vertical" className="agent-settings-layout" value={tab} onValueChange={setTab}>
-            <ManagementNavigation asChild>
-              <TabsList className="agent-settings-nav" aria-label="Agent 设置">
-                <TabsTrigger value="basic">基本设置</TabsTrigger>
-                <TabsTrigger value="documents">提示词与记忆</TabsTrigger>
-                <TabsTrigger value="resources">Skills 与 MCP</TabsTrigger>
-              </TabsList>
-            </ManagementNavigation>
-            <ManagementContent className="agent-settings-main">
-              {identity}
-              <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
-                {basic}
-              </TabsContent>
-              <TabsContent value="documents" forceMount hidden={tab !== "documents"}>
-                {documentEditor}
-              </TabsContent>
-              <TabsContent value="resources" forceMount hidden={tab !== "resources"}>
-                <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
-              </TabsContent>
-            </ManagementContent>
-          </Tabs>
-        </ManagementLayout>
+        <ManagementTabs value={tab} onValueChange={setTab}>
+          <ManagementNavigation asChild>
+            <TabsList variant="navigation" aria-label="Agent 设置">
+              <TabsTrigger variant="navigation" value="basic">
+                基本设置
+              </TabsTrigger>
+              <TabsTrigger variant="navigation" value="documents">
+                提示词与记忆
+              </TabsTrigger>
+              <TabsTrigger variant="navigation" value="resources">
+                Skills 与 MCP
+              </TabsTrigger>
+            </TabsList>
+          </ManagementNavigation>
+          <ManagementContent>
+            {identity}
+            <TabsContent
+              value="basic"
+              forceMount
+              hidden={tab !== "basic"}
+              className={tab !== "basic" ? "hidden" : undefined}
+            >
+              {basic}
+            </TabsContent>
+            <TabsContent
+              value="documents"
+              forceMount
+              hidden={tab !== "documents"}
+              className={tab !== "documents" ? "hidden" : undefined}
+            >
+              {documentEditor}
+            </TabsContent>
+            <TabsContent
+              value="resources"
+              forceMount
+              hidden={tab !== "resources"}
+              className={tab !== "resources" ? "hidden" : undefined}
+            >
+              <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
+            </TabsContent>
+          </ManagementContent>
+        </ManagementTabs>
       ) : (
         <ManagementBody>
           {identity}
@@ -250,7 +288,7 @@ export function AgentDocumentEditor({
     id = `${prefix}-agent-${field}`;
   return (
     <form
-      className="agent-document-editor"
+      className="grid min-w-0 grid-cols-1 gap-3 py-3"
       aria-label={`${label}编辑`}
       onSubmit={(event) => {
         event.preventDefault();
@@ -258,15 +296,20 @@ export function AgentDocumentEditor({
       }}
     >
       {field === "memory-settings" ? <h3>{label}</h3> : <Label htmlFor={id}>{label}</Label>}
-      {path && <p className="agent-document-path">{path}</p>}
-      <p id={`${id}-hint`} className="muted">
+      {path && <FieldDescription title={path}>{path}</FieldDescription>}
+      <FieldDescription id={`${id}-hint`}>
         {field === "prompt"
           ? "仅在新建会话时生效；已有会话继续使用创建时的提示词。"
           : field === "memory"
             ? "开启长期记忆后，普通私聊的下一轮会读取已保存内容。"
             : "两项默认关闭，仅用于普通私聊。已有执行的重试沿用原来的背景。"}
-      </p>
-      <div className={draft.latest ? "agent-document-comparison" : undefined}>
+      </FieldDescription>
+      <div
+        data-comparison={draft.latest ? "true" : undefined}
+        className={
+          draft.latest ? "@container grid min-w-0 grid-cols-1 gap-3 @min-field-horizontal:grid-cols-2" : "min-w-0"
+        }
+      >
         {field === "memory-settings" ? (
           <MemoryOptions
             text={draft.draft}
@@ -301,15 +344,11 @@ export function AgentDocumentEditor({
           </div>
         )}
       </div>
-      {draft.draft !== draft.baseline.text && <p className="field-hint">有未保存的修改</p>}
-      {draft.error && (
-        <p role="alert" className="form-error">
-          {draft.error}
-        </p>
-      )}
-      {draft.notice && <p role="status">{draft.notice}</p>}
+      {draft.draft !== draft.baseline.text && <FieldDescription>有未保存的修改</FieldDescription>}
+      {draft.error && <FormError>{draft.error}</FormError>}
+      {draft.notice && <FieldDescription role="status">{draft.notice}</FieldDescription>}
       {draft.submitted && (
-        <div className="agent-file-conflict" role="status">
+        <Confirmation role="status">
           <p>原提交结果未确认，草稿已保留；核对前不会重复提交。</p>
           <Button
             type="button"
@@ -319,12 +358,12 @@ export function AgentDocumentEditor({
           >
             只读核对{label}
           </Button>
-        </div>
+        </Confirmation>
       )}
       {draft.latest && (
-        <div className="agent-file-conflict">
+        <Confirmation>
           <p role="status">文件已变化，草稿已保留。请先比较最新内容。</p>
-          <div className="agent-document-actions">
+          <ConfirmationActions>
             <Button
               type="button"
               variant="outline"
@@ -341,10 +380,10 @@ export function AgentDocumentEditor({
             >
               已比较，保留草稿
             </Button>
-          </div>
-        </div>
+          </ConfirmationActions>
+        </Confirmation>
       )}
-      <div className="agent-document-actions">
+      <ConfirmationActions>
         <Button
           type="submit"
           disabled={
@@ -353,7 +392,7 @@ export function AgentDocumentEditor({
         >
           {draft.saving ? "正在保存…" : `保存${label}`}
         </Button>
-      </div>
+      </ConfirmationActions>
     </form>
   );
 }
@@ -370,7 +409,7 @@ function MemoryOptions({
   const settings = parseAgentMemorySettings(text);
   const memoryId = useId();
   return (
-    <div>
+    <div className="grid gap-2">
       <div className="relative flex items-center gap-2">
         <Checkbox
           id={`${memoryId}-long`}
@@ -401,6 +440,13 @@ function MemoryOptions({
 export function ConnectedAgentConfiguration(
   props: Omit<import("react").ComponentProps<typeof AgentConfiguration>, "client">,
 ) {
-  const { agentDocumentsClient, resourceClient } = useWorkbenchClients();
-  return <AgentConfiguration {...props} client={agentDocumentsClient} resources={resourceClient} />;
+  const { agentDocumentsClient, resourceClient, agentProfiles } = useWorkbenchClients();
+  return (
+    <AgentConfiguration
+      {...props}
+      client={agentDocumentsClient}
+      resources={resourceClient}
+      profileDrafts={agentProfiles}
+    />
+  );
 }

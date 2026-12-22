@@ -127,10 +127,10 @@ it("submits the shared creation draft once with documents and the selected devic
   fireEvent.click(screen.getByRole("button", { name: "选择头像 🐼" }));
   fireEvent.click(screen.getByRole("button", { name: "更多设置" }));
   expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
-  fireEvent.click(screen.getByRole("button", { name: "提示词与记忆" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "提示词与记忆" }), { button: 0 });
   fireEvent.change(screen.getByLabelText("提示词"), { target: { value: "只使用手册" } });
   fireEvent.change(screen.getByLabelText("记忆"), { target: { value: "当前版本 1.2" } });
-  fireEvent.click(screen.getByRole("button", { name: "Skills / MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Skills / MCP" }), { button: 0 });
   fireEvent.click(await screen.findByRole("checkbox", { name: /查阅手册/ }));
   fireEvent.click(screen.getByRole("button", { name: "返回简表" }));
   expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
