@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Conversation, ConversationProjectInput, Project } from "@cwb/runtime-core";
+import { FormError } from "../../components/ui/status";
 import { Button } from "../../components/ui/button";
 import { DropdownMenuItem } from "../../components/ui/dropdown-menu";
 import { errorMessage } from "../../client";
@@ -75,7 +76,9 @@ export function ConversationProjectMenu({
               disabled={!ready || busy || needsRead}
               onSelect={() => void submit(project.id)}
             >
-              移入项目 · {project.name}
+              <span className="min-w-0 max-w-sm wrap-anywhere" title={project.name}>
+                移入项目 · {project.name}
+              </span>
             </DropdownMenuItem>
           ))}
           {conversation.projectId && (
@@ -85,7 +88,7 @@ export function ConversationProjectMenu({
           )}
         </>,
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
       {needsRead && (
         <Button
           type="button"

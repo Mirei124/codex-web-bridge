@@ -143,3 +143,58 @@ it("reports catalog transport failures as read failures and preserves unknown wr
     transport.close();
   }
 });
+
+it("classifies only project reads as retryable reads and retains the original write and login semantics", async () => {
+  const { transport, expired } = setup();
+  const target = { hostId: "worker", instanceId: "instance" };
+  const reads = [
+    () => transport.wire.projects(),
+    () => transport.wire.project("p"),
+    () => transport.wire.projectOperation("request"),
+    () => transport.wire.remoteProjects(target),
+    () => transport.wire.remoteProject({ ...target, projectId: "p" }),
+    () => transport.wire.remoteProjectOperation({ ...target, requestId: "request" }),
+  ];
+  try {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error("connection lost"));
+    for (const read of reads) {
+      expect(await read()).toEqual({ ok: false, message: "无法完成读取，请检查连接并重试。" });
+    }
+    expect(fetcher).toHaveBeenCalledTimes(reads.length);
+    expect(
+      await transport.wire.createProject({ requestId: "request", id: "p", name: "Project", cwd: "/work" }),
+    ).toEqual({
+      ok: false,
+      message: "原操作结果未知，请只读核对；不会自动重发。",
+    });
+    expect(
+      await transport.wire.updateRemoteProject({
+        ...target,
+        requestId: "request",
+        projectId: "p",
+        patch: { expectedRevision: 1, name: "Edited" },
+      }),
+    ).toEqual({
+      ok: false,
+      message: "原操作结果未知，请只读核对；不会自动重发。",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(reads.length + 2);
+    expect(expired).not.toHaveBeenCalled();
+
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, value: [] })));
+    expect(await transport.wire.projects()).toEqual({ ok: true, value: [] });
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, value: [] })));
+    expect(await transport.wire.remoteProjects(target)).toEqual({ ok: true, value: [] });
+    expect(fetcher).toHaveBeenCalledTimes(reads.length + 4);
+
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ message: "expired" }), { status: 401 }));
+    expect(await transport.wire.remoteProjects(target)).toEqual({
+      ok: false,
+      statusCode: 401,
+      message: "登录已过期，请重新登录。",
+    });
+    expect(expired).toHaveBeenCalledOnce();
+  } finally {
+    transport.close();
+  }
+});

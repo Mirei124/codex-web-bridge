@@ -1,5 +1,6 @@
 import { NativeSelect } from "../../components/ui/native-select";
 import { AgentAvatar } from "../agent-profile";
+import { NavigationRow } from "../../navigation/row";
 import {
   ConversationStatusLabels,
   conversationStatus,
@@ -8,11 +9,21 @@ import {
 } from "../../navigation/conversation-status";
 import type { BrowserTakeoverRequest, StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
 import { useWorkbenchClients } from "../../clients-context";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { Agent, Conversation, KnowledgeList, Project } from "@cwb/runtime-core";
 import { PanelHeader } from "../../components/ui/panel";
-import "./project-page.css";
+import { ManagementBody } from "../../components/ui/management";
+import { Field, FieldContent, FieldError } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
+import {
+  Confirmation,
+  ConfirmationActions,
+  ConfirmationDisclosure,
+  ConfirmationSummary,
+} from "../../components/ui/confirmation";
+import { ItemButton, ItemContent, ItemTitle } from "../../components/ui/item";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -26,7 +37,7 @@ export function ProjectEditor({
   onSaved,
   onCancel,
   backLabel = "返回",
-  deviceLabel = "主 Server ",
+  deviceLabel = "主 Server",
   headingLevel = 1,
   idPrefix = "project",
   agents = [],
@@ -61,7 +72,8 @@ export function ProjectEditor({
     };
   }, []);
   const Heading = headingLevel === 1 ? "h1" : "h2";
-  const fieldId = (part: string) => `${idPrefix}-${part}`;
+  const uniqueId = useId();
+  const fieldId = (part: string) => `${idPrefix}-${uniqueId}-${part}`;
   if (!draft) return null;
   const fieldsBlocked = !ready || draft.busy || !!draft.pending;
   const blocked = fieldsBlocked || picking;
@@ -84,149 +96,160 @@ export function ProjectEditor({
       onSaved(project);
   };
   return (
-    <section className="creation-pane project-editor">
-      <PanelHeader back={{ label: backLabel, onBack: onCancel }}>
-        <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
-        <p className="muted">
-          {deviceLabel}项目
-          {draft.base ? "，Agent 可在不同项目中复用。" : "：选择目录即可创建，名称默认使用目录名，也可自行修改。"}
-        </p>
-      </PanelHeader>
-      <form
-        aria-labelledby={fieldId("form-title")}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!blocked) void done();
-        }}
-      >
-        <div className="field">
-          <Label htmlFor={fieldId("cwd")}>默认工作目录</Label>
-          <div className="directory-field">
+    <section className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto">
+      <ManagementBody>
+        <PanelHeader back={{ label: backLabel, onBack: onCancel }}>
+          <Heading id={fieldId("form-title")}>{draft.base ? "项目设置" : "新建项目"}</Heading>
+          <FieldDescription>
+            {deviceLabel} · 项目
+            {draft.base ? "，Agent 可在不同项目中复用。" : "：选择目录即可创建，名称默认使用目录名，也可自行修改。"}
+          </FieldDescription>
+        </PanelHeader>
+        <form
+          className="grid grid-cols-1 gap-2 py-3"
+          aria-labelledby={fieldId("form-title")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!blocked) void done();
+          }}
+        >
+          <Field>
+            <Label htmlFor={fieldId("cwd")}>默认工作目录</Label>
+            <FieldContent>
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+                <Input
+                  id={fieldId("cwd")}
+                  className="min-w-0 flex-1 basis-40"
+                  name="project-cwd"
+                  value={draft.cwd}
+                  readOnly
+                  placeholder={`选择 ${deviceLabel} 文件夹`}
+                  aria-describedby={[fieldId("cwd-hint"), pickerError && fieldId("cwd-error")]
+                    .filter(Boolean)
+                    .join(" ")}
+                  aria-invalid={pickerError ? true : undefined}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  autoFocus={!draft.base}
+                  disabled={blocked}
+                  onClick={() => {
+                    const basis = identity.current;
+                    setPicking(true);
+                    setPickerError(undefined);
+                    void bridge
+                      .chooseDirectory()
+                      .then(
+                        (cwd) => {
+                          if (cwd && alive.current && identity.current === basis) client.edit(draftKey, { cwd });
+                        },
+                        () => {
+                          if (alive.current && identity.current === basis) setPickerError("无法选择目录，请重试。");
+                        },
+                      )
+                      .finally(() => {
+                        if (alive.current && identity.current === basis) setPicking(false);
+                      });
+                  }}
+                >
+                  选择项目目录
+                </Button>
+              </div>
+              <FieldDescription id={fieldId("cwd-hint")}>
+                仅作为新会话的默认目录；修改不会切换已有会话。
+              </FieldDescription>
+              {pickerError && <FieldError id={fieldId("cwd-error")}>{pickerError}</FieldError>}
+            </FieldContent>
+          </Field>
+          <Field>
+            <Label htmlFor={fieldId("name")}>项目名称</Label>
             <Input
-              id={fieldId("cwd")}
-              name="project-cwd"
-              value={draft.cwd}
-              readOnly
-              placeholder={`选择${deviceLabel}文件夹`}
-              aria-describedby={fieldId("cwd-hint")}
+              id={fieldId("name")}
+              name="project-name"
+              value={draft.name}
+              maxLength={100}
+              required
+              disabled={fieldsBlocked}
+              onChange={(event) => client.edit(draftKey, { name: event.target.value })}
             />
-            <Button
-              type="button"
-              variant="outline"
-              autoFocus={!draft.base}
-              disabled={blocked}
-              onClick={() => {
-                const basis = identity.current;
-                setPicking(true);
-                setPickerError(undefined);
-                void bridge
-                  .chooseDirectory()
-                  .then(
-                    (cwd) => {
-                      if (cwd && alive.current && identity.current === basis) client.edit(draftKey, { cwd });
-                    },
-                    () => {
-                      if (alive.current && identity.current === basis) setPickerError("无法选择目录，请重试。");
-                    },
-                  )
-                  .finally(() => {
-                    if (alive.current && identity.current === basis) setPicking(false);
-                  });
-              }}
+          </Field>
+          <Field>
+            <Label htmlFor={fieldId("default-agent")}>默认 Agent（可选）</Label>
+            <NativeSelect
+              id={fieldId("default-agent")}
+              disabled={fieldsBlocked}
+              value={draft.defaultAgentId ?? ""}
+              onChange={(event) => client.edit(draftKey, { defaultAgentId: event.currentTarget.value || undefined })}
             >
-              选择项目目录
-            </Button>
-          </div>
-          <p id={fieldId("cwd-hint")} className="field-hint">
-            仅作为新会话的默认目录；修改不会切换已有会话。
-          </p>
-        </div>
-        <div className="field">
-          <Label htmlFor={fieldId("name")}>项目名称</Label>
-          <Input
-            id={fieldId("name")}
-            name="project-name"
-            value={draft.name}
-            maxLength={100}
-            required
-            disabled={fieldsBlocked}
-            onChange={(event) => client.edit(draftKey, { name: event.target.value })}
-          />
-        </div>
-        <label className="field">
-          默认 Agent（可选）
-          <NativeSelect
-            disabled={fieldsBlocked}
-            value={draft.defaultAgentId ?? ""}
-            onChange={(event) => client.edit(draftKey, { defaultAgentId: event.currentTarget.value || undefined })}
-          >
-            <option value="">不指定</option>
-            {draft.defaultAgentId && !agents.some((agent) => agent.id === draft.defaultAgentId && !agent.archived) && (
-              <option value={draft.defaultAgentId} disabled>
-                原默认 Agent 不可用，请重新选择
-              </option>
-            )}
-            {agents
-              .filter((agent) => !agent.archived)
-              .map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.name ?? agent.id}
-                </option>
-              ))}
-          </NativeSelect>
-        </label>
-        <div className="field">
-          <Label htmlFor={fieldId("group")}>分组（可选）</Label>
-          <Input
-            id={fieldId("group")}
-            name="project-group"
-            value={draft.group}
-            maxLength={100}
-            disabled={fieldsBlocked}
-            onChange={(event) => client.edit(draftKey, { group: event.target.value })}
-          />
-        </div>
-        {draft.latest && (
-          <div className="project-conflict">
-            <p>
-              项目已有更新。当前版本：{draft.latest.name} · {draft.latest.cwd} · 第 {draft.latest.revision} 版
-            </p>
-            <p>草稿已保留，请比较后选择。</p>
-            <Button type="button" variant="outline" disabled={blocked} onClick={() => client.useLatest(draftKey, true)}>
-              保留草稿并采用最新版本
-            </Button>
-            <Button type="button" variant="ghost" disabled={blocked} onClick={() => client.useLatest(draftKey, false)}>
-              放弃草稿，读取最新
-            </Button>
-          </div>
-        )}
-        {(draft.error || pickerError) && (
-          <p role="alert" className="form-error">
-            {draft.error ?? pickerError}
-          </p>
-        )}
-        {draft.notice && (
-          <p role="status" className="field-hint">
-            {draft.notice}
-          </p>
-        )}
-        <div className="form-actions">
-          {draft.pending ? (
-            <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
-              查询原项目操作
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              variant="outline"
-
-              disabled={blocked || !draft.cwd || !!draft.latest}
-            >
-              {draft.busy ? "正在保存…" : draft.base ? "保存项目" : "创建项目"}
-            </Button>
+              <option value="">不指定</option>
+              {draft.defaultAgentId &&
+                !agents.some((agent) => agent.id === draft.defaultAgentId && !agent.archived) && (
+                  <option value={draft.defaultAgentId} disabled>
+                    原默认 Agent 不可用，请重新选择
+                  </option>
+                )}
+              {agents
+                .filter((agent) => !agent.archived)
+                .map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name ?? agent.id}
+                  </option>
+                ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <Label htmlFor={fieldId("group")}>分组（可选）</Label>
+            <Input
+              id={fieldId("group")}
+              name="project-group"
+              value={draft.group}
+              maxLength={100}
+              disabled={fieldsBlocked}
+              onChange={(event) => client.edit(draftKey, { group: event.target.value })}
+            />
+          </Field>
+          {draft.latest && (
+            <Confirmation>
+              <p>
+                项目已有更新。当前版本：{draft.latest.name} · {draft.latest.cwd} · 第 {draft.latest.revision} 版
+              </p>
+              <FieldDescription>草稿已保留，请比较后选择。</FieldDescription>
+              <ConfirmationActions>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={blocked}
+                  onClick={() => client.useLatest(draftKey, true)}
+                >
+                  保留草稿并采用最新版本
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={blocked}
+                  onClick={() => client.useLatest(draftKey, false)}
+                >
+                  放弃草稿，读取最新
+                </Button>
+              </ConfirmationActions>
+            </Confirmation>
           )}
-        </div>
-      </form>
+          {draft.error && <FormError>{draft.error}</FormError>}
+          {draft.notice && <FieldDescription role="status">{draft.notice}</FieldDescription>}
+          <div className="flex flex-wrap items-center gap-2">
+            {draft.pending ? (
+              <Button type="button" variant="outline" disabled={!ready || draft.busy} onClick={() => void done(true)}>
+                查询原项目操作
+              </Button>
+            ) : (
+              <Button type="submit" disabled={blocked || !draft.cwd || !!draft.latest}>
+                {draft.busy ? "正在保存…" : draft.base ? "保存项目" : "创建项目"}
+              </Button>
+            )}
+          </div>
+        </form>
+      </ManagementBody>
     </section>
   );
 }
@@ -251,7 +274,7 @@ export function ProjectPage({
   canResumeDraft = false,
   takeovers = [],
   onConversation,
-  deviceLabel = "本机",
+  deviceLabel = "主 Server",
   knowledge,
   headingLevel = 1,
 }: {
@@ -280,11 +303,12 @@ export function ProjectPage({
     if (status && status.priority > (executionLabels.get(execution.conversationId)?.priority ?? 0))
       executionLabels.set(execution.conversationId, status);
   }
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+  const defaultAgent = project.defaultAgentId ? agentsById.get(project.defaultAgentId) : undefined;
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
-    <section className="project-page">
+    <section className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto">
       <PanelHeader
-        className="project-panel-header"
         actions={
           <Button type="button" size="sm" variant="outline" disabled={!ready} onClick={onEdit}>
             项目设置
@@ -292,25 +316,25 @@ export function ProjectPage({
         }
       >
         <Heading>{project.name}</Heading>
-        <p className="muted">
+        <FieldDescription>
           {project.group ? `${project.group} · ` : ""}
           {deviceLabel}
           {project.archived ? " · 已归档" : ""}
-        </p>
+        </FieldDescription>
       </PanelHeader>
-      <div className="project-overview">
-        <p className="project-directory">{project.cwd}</p>
-        <p>
+      <ManagementBody className="grid grid-cols-1 gap-4">
+        <FieldDescription title={project.cwd}>{project.cwd}</FieldDescription>
+        <p className="wrap-anywhere">
           默认 Agent：
           {project.defaultAgentId
-            ? (agents.find((agent) => agent.id === project.defaultAgentId && !agent.archived)?.name ??
-              agents.find((agent) => agent.id === project.defaultAgentId && !agent.archived)?.id ??
-              "不可用，请重新选择")
+            ? defaultAgent && !defaultAgent.archived
+              ? (defaultAgent.name ?? defaultAgent.id)
+              : "不可用，请重新选择"
             : "未指定"}
         </p>
         {knowledge && ready && <ProjectKnowledge key={project.id} {...knowledge} />}
-        <p className="field-hint">新会话默认使用此目录，已有会话保持各自的工作目录。</p>
-        <div className="form-actions">
+        <FieldDescription>新会话默认使用此目录，已有会话保持各自的工作目录。</FieldDescription>
+        <div className="flex flex-wrap items-center gap-2">
           {(!project.archived || canResumeDraft) && (
             <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
               {project.archived ? "继续已有草稿" : "项目中新建会话"}
@@ -326,12 +350,8 @@ export function ProjectPage({
             {project.archived ? "恢复项目" : "归档项目"}
           </Button>
         </div>
-        {project.archived && <p className="field-hint">归档仅整理列表；已有会话、执行与计划继续运行。</p>}
-        {action?.error && (
-          <p role="alert" className="form-error">
-            {action.error}
-          </p>
-        )}
+        {project.archived && <FieldDescription>归档仅整理列表；已有会话、执行与计划继续运行。</FieldDescription>}
+        {action?.error && <FormError>{action.error}</FormError>}
         {action?.pending && (
           <Button
             type="button"
@@ -343,40 +363,41 @@ export function ProjectPage({
             查询原归档操作
           </Button>
         )}
-        <section className="project-conversation-section" aria-label="项目会话">
-          <h2>项目会话</h2>
+        <section className="grid min-w-0 grid-cols-1 gap-2" aria-label="项目会话">
+          <PanelHeader>
+            <h2>项目会话</h2>
+          </PanelHeader>
           {conversations.length ? (
-            <ul className="project-conversations">
-              {recentConversations(conversations).map((conversation) => (
-                <li key={conversation.id}>
-                  <button type="button" onClick={() => onConversation(conversation)}>
-                    <strong>
-                      {conversation.title ?? "会话"}
-                      {executionLabels.has(conversation.id) && (
-                        <span className="conversation-status-labels">
-                          {executionLabels.get(conversation.id)?.label}
-                        </span>
-                      )}
-                      <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
-                    </strong>
-                    <span className="project-conversation-byline">
-                      <AgentAvatar
-                        agent={agents.find((x) => x.id === conversation.agentId) ?? { name: conversation.agentId }}
-                      />
-                      <span>
-                        {agents.find((x) => x.id === conversation.agentId)?.name ?? conversation.agentId} ·{" "}
-                        {conversation.cwd}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+            <ul className="min-w-0 space-y-1">
+              {recentConversations(conversations).map((conversation) => {
+                const agent = agentsById.get(conversation.agentId);
+                return (
+                  <li key={conversation.id}>
+                    <NavigationRow
+                      icon={<AgentAvatar agent={agent ?? { name: conversation.agentId }} />}
+                      primary={conversation.title ?? "会话"}
+                      secondary={`${agent?.name ?? conversation.agentId} · ${conversation.cwd}`}
+                      badges={
+                        <>
+                          {executionLabels.has(conversation.id) && (
+                            <span className="conversation-status-labels">
+                              {executionLabels.get(conversation.id)?.label}
+                            </span>
+                          )}
+                          <ConversationStatusLabels {...conversationStatus(conversation, pendingIds)} />
+                        </>
+                      }
+                      onClick={() => onConversation(conversation)}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           ) : (
-            <p className="muted">还没有会话。选择一个 Agent，开始这个项目的工作。</p>
+            <FieldDescription>还没有会话。选择一个 Agent，开始这个项目的工作。</FieldDescription>
           )}
         </section>
-      </div>
+      </ManagementBody>
     </section>
   );
 }
@@ -420,7 +441,8 @@ export function ProjectConversationForm({
     };
   }, []);
   const Heading = headingLevel === 1 ? "h1" : "h2";
-  const fieldId = (part: string) => `${idPrefix}-${part}`;
+  const uniqueId = useId();
+  const fieldId = (part: string) => `${idPrefix}-${uniqueId}-${part}`;
   if (!draft) return null;
   const blocked = !ready || draft.busy || !!draft.pending || picking;
   const done = async (check = false) => {
@@ -429,118 +451,127 @@ export function ProjectConversationForm({
     if (conversation && alive.current && identity.current === basis) onCreated(conversation);
   };
   return (
-    <section className="creation-pane">
-      <PanelHeader back={{ label: "返回项目", onBack: onCancel }}>
-        <Heading id={fieldId("title")}>新建项目会话</Heading>
-        <p className="muted">{project.name} · 创建后固定使用所选 Agent。</p>
-      </PanelHeader>
-      <form
-        aria-labelledby={fieldId("title")}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void done();
-        }}
-      >
-        <div className="field">
-          <Label htmlFor={fieldId("agent")}>Agent</Label>
-          <NativeSelect
-            id={fieldId("agent")}
-            name="project-conversation-agent"
-            value={draft.agentId}
-            disabled={blocked}
-            required
-            onChange={(event) => client.editConversation(project.id, { agentId: event.target.value })}
-          >
-            {!draft.agentId && <option value="">选择 Agent</option>}
-            {agents.map((agent) => (
-              <option key={agent.id} value={agent.id}>
-                {agent.name ?? agent.id} · {agent.engine}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="field">
-          <Label htmlFor={fieldId("name")}>会话名称</Label>
-          <Input
-            id={fieldId("name")}
-            name="project-conversation-name"
-            autoFocus
-            value={draft.title}
-            maxLength={100}
-            disabled={blocked}
-            onChange={(event) => client.editConversation(project.id, { title: event.target.value })}
-          />
-        </div>
-        <div className="field">
-          <Label htmlFor={fieldId("cwd")}>工作目录</Label>
-          <Input id={fieldId("cwd")} name="project-conversation-cwd" value={draft.cwd ?? project.cwd} readOnly />
-          <p className="field-hint">
-            {draft.cwd ? "本次会话使用单独选择的目录。" : "使用项目在服务端保存的当前默认目录。"}
-          </p>
-          <div className="form-actions">
-            <Button
-              type="button"
-              variant="outline"
-
+    <section className="min-h-0 min-w-0 w-full flex-1 overflow-y-auto">
+      <ManagementBody>
+        <PanelHeader back={{ label: "返回项目", onBack: onCancel }}>
+          <Heading id={fieldId("title")}>新建项目会话</Heading>
+          <FieldDescription>{project.name} · 创建后固定使用所选 Agent。</FieldDescription>
+        </PanelHeader>
+        <form
+          className="grid grid-cols-1 gap-2 py-3"
+          aria-labelledby={fieldId("title")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void done();
+          }}
+        >
+          <Field>
+            <Label htmlFor={fieldId("agent")}>Agent</Label>
+            <NativeSelect
+              id={fieldId("agent")}
+              name="project-conversation-agent"
+              value={draft.agentId}
               disabled={blocked}
-              onClick={() => {
-                const basis = identity.current;
-                setPicking(true);
-                setPickerError(undefined);
-                void bridge
-                  .chooseDirectory()
-                  .then(
-                    (cwd) => {
-                      if (cwd && alive.current && identity.current === basis)
-                        client.editConversation(project.id, { cwd });
-                    },
-                    () => {
-                      if (alive.current && identity.current === basis) setPickerError("无法选择目录，请重试。");
-                    },
-                  )
-                  .finally(() => {
-                    if (alive.current && identity.current === basis) setPicking(false);
-                  });
-              }}
+              required
+              onChange={(event) => client.editConversation(project.id, { agentId: event.target.value })}
             >
-              选择其他目录
-            </Button>
-            {draft.cwd && (
+              {!draft.agentId && <option value="">选择 Agent</option>}
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.name ?? agent.id} · {agent.engine}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <Label htmlFor={fieldId("name")}>会话名称</Label>
+            <Input
+              id={fieldId("name")}
+              name="project-conversation-name"
+              autoFocus
+              value={draft.title}
+              maxLength={100}
+              disabled={blocked}
+              onChange={(event) => client.editConversation(project.id, { title: event.target.value })}
+            />
+          </Field>
+          <Field>
+            <Label htmlFor={fieldId("cwd")}>工作目录</Label>
+            <FieldContent>
+              <Input
+                id={fieldId("cwd")}
+                name="project-conversation-cwd"
+                value={draft.cwd ?? project.cwd}
+                readOnly
+                aria-describedby={[fieldId("cwd-hint"), pickerError && fieldId("cwd-error")].filter(Boolean).join(" ")}
+                aria-invalid={pickerError ? true : undefined}
+              />
+              <FieldDescription id={fieldId("cwd-hint")}>
+                {draft.cwd ? "本次会话使用单独选择的目录。" : "使用项目在服务端保存的当前默认目录。"}
+              </FieldDescription>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+
+                  disabled={blocked}
+                  onClick={() => {
+                    const basis = identity.current;
+                    setPicking(true);
+                    setPickerError(undefined);
+                    void bridge
+                      .chooseDirectory()
+                      .then(
+                        (cwd) => {
+                          if (cwd && alive.current && identity.current === basis)
+                            client.editConversation(project.id, { cwd });
+                        },
+                        () => {
+                          if (alive.current && identity.current === basis) setPickerError("无法选择目录，请重试。");
+                        },
+                      )
+                      .finally(() => {
+                        if (alive.current && identity.current === basis) setPicking(false);
+                      });
+                  }}
+                >
+                  选择其他目录
+                </Button>
+                {draft.cwd && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+
+                    disabled={blocked}
+                    onClick={() => client.editConversation(project.id, { cwd: undefined })}
+                  >
+                    使用项目默认目录
+                  </Button>
+                )}
+              </div>
+              {pickerError && <FieldError id={fieldId("cwd-error")}>{pickerError}</FieldError>}
+            </FieldContent>
+          </Field>
+          {draft.error && <FormError>{draft.error}</FormError>}
+          <div className="flex flex-wrap items-center gap-2">
+            {draft.pending ? (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
 
-                disabled={blocked}
-                onClick={() => client.editConversation(project.id, { cwd: undefined })}
+                disabled={!ready || draft.busy}
+                onClick={() => void done(true)}
               >
-                使用项目默认目录
+                核对原会话
+              </Button>
+            ) : (
+              <Button type="submit" disabled={blocked || !draft.agentId}>
+                创建项目会话
               </Button>
             )}
           </div>
-        </div>
-        {(draft.error || pickerError) && (
-          <p role="alert" className="form-error">
-            {draft.error ?? pickerError}
-          </p>
-        )}
-        <div className="form-actions">
-          {draft.pending ? (
-            <Button
-              type="button"
-              variant="outline"
-
-              disabled={!ready || draft.busy}
-              onClick={() => void done(true)}
-            >
-              核对原会话
-            </Button>
-          ) : (
-            <Button type="submit" disabled={blocked || !draft.agentId}>
-              创建项目会话
-            </Button>
-          )}
-        </div>
-      </form>
+        </form>
+      </ManagementBody>
     </section>
   );
 }
@@ -571,46 +602,50 @@ function ProjectKnowledge({ read, open }: { read(offset: number): Promise<Knowle
     };
   }, [openList, offset]);
   return (
-    <details onToggle={(event) => setOpenList(event.currentTarget.open)}>
-      <summary>关联知识库</summary>
-      {error ? (
-        <p role="alert">无法读取项目固定的文档。</p>
-      ) : !listing ? (
-        <p role="status">正在读取关联文档…</p>
-      ) : !listing.documents.length ? (
-        <p>此项目暂无固定文档。</p>
-      ) : (
-        <ul>
-          {listing.documents.map((doc) => (
-            <li key={doc.id}>
-              <Button type="button" variant="ghost" onClick={() => open(doc.id)}>
-                {doc.title}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(offset > 0 || listing?.hasMore) && (
-        <div className="form-actions">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={offset === 0}
-            onClick={() => setOffset((value) => value - 20)}
-          >
-            上一页
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!listing?.hasMore}
-            onClick={() => setOffset((value) => value + 20)}
-          >
-            下一页
-          </Button>
-        </div>
-      )}
-    </details>
+    <ConfirmationDisclosure onToggle={(event) => setOpenList(event.currentTarget.open)}>
+      <ConfirmationSummary>关联知识库</ConfirmationSummary>
+      <div className="grid min-w-0 grid-cols-1 gap-2 p-2">
+        {error ? (
+          <FormError>无法读取项目固定的文档。</FormError>
+        ) : !listing ? (
+          <FieldDescription role="status">正在读取关联文档…</FieldDescription>
+        ) : !listing.documents.length ? (
+          <FieldDescription>此项目暂无固定文档。</FieldDescription>
+        ) : (
+          <ul>
+            {listing.documents.map((doc) => (
+              <li key={doc.id}>
+                <ItemButton size="compact" title={doc.title} onClick={() => open(doc.id)}>
+                  <ItemContent>
+                    <ItemTitle>{doc.title}</ItemTitle>
+                  </ItemContent>
+                </ItemButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(offset > 0 || listing?.hasMore) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={offset === 0}
+              onClick={() => setOffset((value) => value - 20)}
+            >
+              上一页
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!listing?.hasMore}
+              onClick={() => setOffset((value) => value + 20)}
+            >
+              下一页
+            </Button>
+          </div>
+        )}
+      </div>
+    </ConfirmationDisclosure>
   );
 }
 export function ConnectedProjectEditor(props: Omit<import("react").ComponentProps<typeof ProjectEditor>, "client">) {

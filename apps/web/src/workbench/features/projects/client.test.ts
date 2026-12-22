@@ -51,6 +51,14 @@ it("keeps unknown creation identity and locked values across navigation and miss
   await f.client.save(key);
   expect(f.bridge.createProject).toHaveBeenCalledTimes(1);
   expect(f.client.getState().drafts.get(key)?.name).toBe("Pending project");
+  f.bridge.projectOperation.mockRejectedValueOnce(Error("无法完成读取，请检查连接并重试。"));
+  await f.client.check(key);
+  expect(f.client.getState().drafts.get(key)).toMatchObject({
+    busy: false,
+    error: "原项目操作仍未核实，已保留原请求，不能重复提交。",
+    pending: { input: original },
+  });
+  expect(f.bridge.createProject).toHaveBeenCalledTimes(1);
   f.bridge.projectOperation.mockRejectedValue(Object.assign(Error("not found"), { statusCode: 404 }));
   await f.client.check(key);
   expect(f.client.getState().drafts.get(key)?.pending?.input).toEqual(original);

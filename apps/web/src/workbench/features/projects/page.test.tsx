@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Conversation, Project, ProjectMutation } from "@cwb/runtime-core";
 import { makeBridge, emptySnapshot, deferred, flush } from "../../test-bridge";
 import { ProjectClient } from "./client";
-import { ProjectEditor, ProjectConversationForm } from "./page";
+import { ProjectEditor, ProjectConversationForm, ProjectPage } from "./page";
 import { Workbench } from "../../Workbench";
 const a = { id: "a", name: "Alpha Agent", engine: "codex" },
   b = { id: "b", name: "Beta Agent", engine: "claude", avatar: "🦊" };
@@ -322,8 +322,9 @@ it("moves a regular conversation through its own menu and shows independent stat
   );
   expect(await screen.findByRole("button", { name: "项目概览" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "项目概览" }));
-  const rows = await screen.findByRole("heading", { name: "项目会话" });
-  const row = within(rows.parentElement!).getByRole("button", { name: new RegExp(title) });
+  const rows = await screen.findByRole("region", { name: "项目会话" });
+  expect(within(rows).getByRole("heading", { name: "项目会话" })).toBeVisible();
+  const row = within(rows).getByRole("button", { name: new RegExp(title) });
   expect(row).toHaveTextContent("执行中");
   expect(row).toHaveTextContent("未读");
   expect(row).toHaveTextContent("待处理");
@@ -404,4 +405,59 @@ it("opens a project’s fixed document through the actual Dashboard project tab"
   await waitFor(() => expect(f.bridge.knowledgeDocument).toHaveBeenCalledWith(doc.id));
   expect(await screen.findByRole("tab", { name: doc.title })).toBeInTheDocument();
   expect(window.location.hash).toContain("documentId=project-doc");
+});
+
+it("keeps long project, Agent and conversation identities accessible in the shared overview", () => {
+  const f = setup();
+  const name = "project-name".repeat(20);
+  const directory = "/work/" + "directory".repeat(24);
+  const owner = { ...a, name: "agent-name".repeat(24) };
+  const title = "conversation-name".repeat(24);
+  const project = { ...p, name, cwd: directory, defaultAgentId: owner.id };
+  const conversation = { id: "long", agentId: owner.id, cwd: directory, projectId: project.id, title };
+  const open = vi.fn();
+  render(
+    <ProjectPage
+      client={f.client}
+      project={project}
+      agents={[owner]}
+      conversations={[conversation]}
+      ready
+      onEdit={() => {}}
+      onNewConversation={() => {}}
+      onConversation={open}
+    />,
+  );
+  expect(screen.getByRole("heading", { name })).toBeVisible();
+  expect(screen.getByText("Work · 主 Server")).toBeVisible();
+  expect(screen.getByText(directory)).toHaveAttribute("title", directory);
+  expect(screen.getByText(`默认 Agent：${owner.name}`)).toBeVisible();
+  const row = within(screen.getByRole("region", { name: "项目会话" })).getByRole("button", { name: new RegExp(title) });
+  expect(within(row).getByText(title)).toHaveAttribute("title", title);
+  expect(within(row).getByText(`${owner.name} · ${directory}`)).toHaveAttribute(
+    "title",
+    `${owner.name} · ${directory}`,
+  );
+  fireEvent.click(row);
+  expect(open).toHaveBeenCalledWith(conversation);
+});
+
+it("associates a failed directory choice with its own field and clears it on retry", async () => {
+  const f = setup();
+  const key = f.client.createDraft();
+  f.bridge.chooseDirectory.mockRejectedValueOnce(Error("picker unavailable"));
+  render(
+    <ProjectEditor client={f.client} draftKey={key} bridge={f.bridge} ready onSaved={() => {}} onCancel={() => {}} />,
+  );
+  const directory = screen.getByLabelText("默认工作目录");
+  fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("无法选择目录，请重试。");
+  expect(directory).toHaveAttribute("aria-invalid", "true");
+  expect(directory.getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
+  fireEvent.click(screen.getByRole("button", { name: "选择项目目录" }));
+  await waitFor(() => expect(directory).toHaveValue("/tmp/chosen"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(directory).not.toHaveAttribute("aria-invalid");
+  expect(directory.getAttribute("aria-describedby")?.split(" ")).not.toContain(error.id);
 });

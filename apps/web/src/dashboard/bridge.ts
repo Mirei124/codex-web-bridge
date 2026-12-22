@@ -23,6 +23,12 @@ const sourceReadOperations = new Set<string>([
   workbenchOperations.remoteHosts,
   workbenchOperations.workbenchPreferences,
   workbenchOperations.remoteWorkbenchPreferences,
+  workbenchOperations.projects,
+  workbenchOperations.project,
+  workbenchOperations.projectOperation,
+  workbenchOperations.remoteProjects,
+  workbenchOperations.remoteProject,
+  workbenchOperations.remoteProjectOperation,
 ]);
 
 /** Browser credentials are a session cookie and ephemeral CSRF only, never Server credentials. */
