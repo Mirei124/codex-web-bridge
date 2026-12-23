@@ -29,7 +29,7 @@ export function RemoteConversationDock({
     host?.kind === "direct" ? (source.workspace.snapshot.dataId ?? instanceId) : host?.hostKeySha256;
   const { quick, draftInstanceId } = source.client.quickAdapter({ hostId, instanceId }, undefined, primaryInstanceId);
   return (
-    <div className="remote-dock-region" hidden={!visible}>
+    <div className="remote-dock-region flex hidden:hidden" hidden={!visible}>
       <ConversationDockView
         dock={dock}
         layoutOwner={

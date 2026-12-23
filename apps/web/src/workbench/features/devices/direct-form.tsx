@@ -1,3 +1,6 @@
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
 import { useId, useState } from "react";
 import type { DirectRemoteHost, RemoteState } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -61,7 +64,7 @@ export function DirectWorkerForm({
   };
   return (
     <form
-      className="device-form"
+      className="grid min-w-0 gap-3 wrap-anywhere"
       method="post"
       aria-labelledby={id}
       onSubmit={(event) => {
@@ -71,15 +74,15 @@ export function DirectWorkerForm({
     >
       <h3 id={id}>{host ? "业务连接设置" : "连接已有 Worker"}</h3>
       {host && <p>上次核对实例：{host.instanceId}</p>}
-      <fieldset disabled={!allowed}>
+      <fieldset className="relative grid min-w-0 gap-2" disabled={!allowed}>
         <legend>Worker 连接信息</legend>
         {!host && (
-          <div className="field">
+          <Field>
             <Label htmlFor={id + "-name"}>设备名称（可选）</Label>
             <Input id={id + "-name"} name="name" value={name} onChange={(event) => setName(event.target.value)} />
-          </div>
+          </Field>
         )}
-        <div className="field">
+        <Field>
           <Label htmlFor={id + "-address"}>业务地址</Label>
           <Input
             id={id + "-address"}
@@ -93,8 +96,8 @@ export function DirectWorkerForm({
               setCandidate(undefined);
             }}
           />
-        </div>
-        <div className="field">
+        </Field>
+        <Field>
           <Label htmlFor={id + "-token"}>Worker 连接凭据</Label>
           <Input
             id={id + "-token"}
@@ -108,16 +111,12 @@ export function DirectWorkerForm({
               setCandidate(undefined);
             }}
           />
-          <p className="field-hint">凭据只保留在主 Server 的当前连接中，断开或重启后需重新输入。</p>
-        </div>
+          <FieldDescription>凭据只保留在主 Server 的当前连接中，断开或重启后需重新输入。</FieldDescription>
+        </Field>
       </fieldset>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       {candidate && <p role="status">发现 Worker 实例 {candidate}。请核对实例身份后再更换。</p>}
-      <div className="device-actions">
+      <div className="flex flex-wrap items-center gap-2">
         {!unknown && (
           <Button type="submit" disabled={!allowed}>
             {busy ? "正在验证…" : host ? "重新验证连接" : "验证并登记"}

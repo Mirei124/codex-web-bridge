@@ -43,7 +43,10 @@ export const DetailPane = forwardRef<HTMLElement, ComponentPropsWithoutRef<"asid
     data-slot="detail-pane"
     ref={ref}
     tabIndex={-1}
-    className={cn("min-w-0 wrap-anywhere border-t border-border", className)}
+    className={cn(
+      "min-w-0 wrap-anywhere border-t border-border focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
+      className,
+    )}
     {...props}
   />
 ));

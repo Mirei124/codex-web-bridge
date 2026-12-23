@@ -137,3 +137,95 @@ it("preserves 409 draft values and never infers private MCP application from its
   expect(f.bridge.updateRemoteMcp).toHaveBeenCalledOnce();
   expect(f.bridge.updateRemoteMcp.mock.calls[0][0]).toMatchObject({ patch: { headers: { Authorization: "secret" } } });
 });
+
+it("explains a rejected MCP create only after a same-device public catalog confirms a normalized name collision", async () => {
+  const f = fixture();
+  f.client.create("mcp");
+  const id = f.client.getState().selected!;
+  f.client.patch(id, { name: " Shared ", command: "node" });
+  f.bridge.createRemoteMcp.mockImplementation(async (input) => ({
+    ...response(undefined, "rejected", 409),
+    state: {
+      hostId: target.hostId,
+      phase: "connected",
+      runtime: { role: "worker", instanceId: target.instanceId, phase: "ready", healthy: true, cron: "suspended" },
+    },
+    operation: {
+      ...response(undefined, "rejected", 409).operation,
+      requestId: input.requestId,
+      action: "createMcp",
+      target: id,
+    },
+  }));
+  f.bridge.remoteMcp.mockResolvedValue([
+    {
+      id: "existing",
+      revision: 1,
+      kind: "mcp",
+      name: "SHARED",
+      transport: "stdio",
+      environmentKeys: [],
+      headerNames: [],
+    },
+  ]);
+  await f.client.save(id);
+  expect(f.client.getState().drafts.get(id)).toMatchObject({
+    error: "此设备已有同名 MCP，请编辑已有登记或更换名称。",
+    unknown: undefined,
+    name: " Shared ",
+  });
+  expect(f.bridge.remoteMcp).toHaveBeenCalledWith(target);
+  expect(f.bridge.mcpResources).not.toHaveBeenCalled();
+  expect(f.bridge.createRemoteMcp).toHaveBeenCalledOnce();
+});
+it("preserves the remote rejection if no current same-device catalog can confirm the conflict", async () => {
+  const f = fixture();
+  f.client.create("mcp");
+  const id = f.client.getState().selected!;
+  f.client.patch(id, { name: " Shared ", command: "node" });
+  f.bridge.createRemoteMcp.mockRejectedValue(Object.assign(new Error("远端未接受此操作。"), { statusCode: 409 }));
+  f.bridge.remoteMcp.mockRejectedValue(new Error("unavailable"));
+  await f.client.save(id);
+  expect(f.client.getState().drafts.get(id)).toMatchObject({ error: "远端未接受此操作。", unknown: undefined });
+  expect(f.bridge.createRemoteMcp).toHaveBeenCalledOnce();
+});
+
+it("does not classify a duplicate from a catalog returned after the connection changes", async () => {
+  const f = fixture();
+  f.client.create("mcp");
+  const id = f.client.getState().selected!;
+  f.client.patch(id, { name: "shared", command: "node" });
+  f.bridge.createRemoteMcp.mockRejectedValue(Object.assign(new Error("远端未接受此操作。"), { statusCode: 409 }));
+  const started = deferred<void>();
+  const catalog = deferred<Awaited<ReturnType<typeof f.bridge.remoteMcp>>>();
+  f.bridge.remoteMcp.mockImplementationOnce(() => {
+    started.resolve();
+    return catalog.promise;
+  });
+  const saving = f.client.save(id);
+  await started.promise;
+  f.adapter.connection(false, 2);
+  catalog.resolve([
+    { id: "other", revision: 1, kind: "mcp", name: "SHARED", transport: "stdio", environmentKeys: [], headerNames: [] },
+  ]);
+  await saving;
+  expect(f.client.getState().drafts.get(id)?.error).toBe("远端未接受此操作。");
+  expect(f.bridge.createRemoteMcp).toHaveBeenCalledOnce();
+});
+
+it("does not attribute an undispatched busy conflict to a matching MCP name", async () => {
+  const f = fixture();
+  const inFlight = deferred<void>();
+  const existing = f.adapter.devices.run(target.hostId, () => inFlight.promise);
+  f.client.create("mcp");
+  const id = f.client.getState().selected!;
+  f.client.patch(id, { name: "shared", command: "node" });
+  f.bridge.remoteMcp.mockResolvedValue([
+    { id: "other", revision: 1, kind: "mcp", name: "SHARED", transport: "stdio", environmentKeys: [], headerNames: [] },
+  ]);
+  await f.client.save(id);
+  expect(f.client.getState().drafts.get(id)?.error).toMatch(/设备正在处理另一项操作/);
+  expect(f.bridge.createRemoteMcp).not.toHaveBeenCalled();
+  inFlight.resolve();
+  await existing;
+});

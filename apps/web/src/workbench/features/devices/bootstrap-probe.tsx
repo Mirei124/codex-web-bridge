@@ -1,3 +1,8 @@
+import { Checkbox } from "../../components/ui/checkbox";
+import { Confirmation, ConfirmationTitle } from "../../components/ui/confirmation";
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
 import { useEffect, useId, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import {
@@ -114,11 +119,11 @@ export function BootstrapProbe({
     }
   };
   return (
-    <div className="bootstrap-probe">
-      <h3>自动探测运行环境</h3>
-      <p className="field-hint">
+    <Confirmation>
+      <ConfirmationTitle>自动探测运行环境</ConfirmationTitle>
+      <FieldDescription>
         只需先填写 SSH 连接信息。确认指纹后读取有限 PATH 与常见目录，不运行候选程序，不安装、启动或登记设备。
-      </p>
+      </FieldDescription>
       <Button
         type="button"
         variant="outline"
@@ -129,28 +134,24 @@ export function BootstrapProbe({
         {busy ? "正在核对…" : "获取探测 SSH 指纹"}
       </Button>
       {proof && proof.targetKey === key && (
-        <div className="bootstrap-confirmation">
+        <div className="grid min-w-0 gap-2">
           {proof.changed && <p role="alert">此 SSH 主机的指纹已变化。请先通过可信途径核对新指纹。</p>}
           <p role="status">
             请核对本次探测的 SSH 指纹：<code>{proof.fingerprint}</code>
           </p>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              className="checkbox-label"
+          <div className="relative flex items-center gap-2">
+            <Checkbox
+              id={prefix + "-fingerprint"}
               name="bootstrapFingerprint"
               checked={checked}
-              onChange={(event) => setChecked(event.target.checked === true)}
+              onCheckedChange={(value) => setChecked(value === true)}
               disabled={!ready || busy}
             />
-            已核对该指纹，允许本次探测
-          </label>
+            <Label htmlFor={prefix + "-fingerprint"}>已核对该指纹，允许本次探测</Label>
+          </div>
           {target.authentication === "password" && (
-            <div className="field">
+            <Field>
               <Label htmlFor={`${prefix}-password`}>本次探测 SSH 密码</Label>
-              <p className="field-hint" id={`${prefix}-hint`}>
-                客户端发送后清空。认证成功后主 Server 仅在内存保留，同一目标和指纹可复用。
-              </p>
               <Input
                 id={`${prefix}-password`}
                 name="bootstrapPassword"
@@ -161,7 +162,10 @@ export function BootstrapProbe({
                 onChange={(event) => setPassword(event.target.value)}
                 disabled={!ready || busy}
               />
-            </div>
+              <FieldDescription id={`${prefix}-hint`}>
+                客户端发送后清空。认证成功后主 Server 仅在内存保留，同一目标和指纹可复用。
+              </FieldDescription>
+            </Field>
           )}
           <Button
             type="button"
@@ -172,22 +176,18 @@ export function BootstrapProbe({
           </Button>
         </div>
       )}
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       {result && (
         <div>
           <p role="status">
             已读取 {result.platform} / {result.architecture}；仅回填未修改的空字段，仍需单独确认设备登记。
           </p>
-          {!result.supported && <p className="form-error">当前安装目标仅支持 Linux x64；此平台不在支持范围。</p>}
-          <dl className="bootstrap-results">
+          {!result.supported && <FormError>当前安装目标仅支持 Linux x64；此平台不在支持范围。</FormError>}
+          <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
             <dt>远端用户目录</dt>
             <dd>{result.home}</dd>
             {(["node", "codex", "claude", "server"] as const).map((name) => (
-              <div key={name}>
+              <div className="contents" key={name}>
                 <dt>{name === "server" ? "Server" : name}</dt>
                 <dd>{result.programs[name] ?? "未发现，可手动填写"}</dd>
               </div>
@@ -195,6 +195,6 @@ export function BootstrapProbe({
           </dl>
         </div>
       )}
-    </div>
+    </Confirmation>
   );
 }

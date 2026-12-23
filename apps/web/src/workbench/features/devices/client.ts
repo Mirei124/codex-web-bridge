@@ -143,6 +143,34 @@ export class DevicesClient {
   private idle = new Map<string, Set<() => void>>();
   private workspaceReads = new Map<string, Promise<unknown>>();
   private foregroundReaders = new Map<string, number>();
+  private waitForHostOperation(hostId: string) {
+    return new Promise<void>((resolve) => {
+      const waiters = this.idle.get(hostId) ?? new Set<() => void>();
+      waiters.add(resolve);
+      this.idle.set(hostId, waiters);
+    });
+  }
+  /** Route reads wait for the original host rather than replay an operation. */
+  async inspectWhenIdle(hostId: string, current: () => boolean) {
+    const owner = this.sources.captureOwner();
+    while (current() && (this.active.has(hostId) || (this.foregroundReaders.get(hostId) ?? 0) > 0))
+      await this.waitForHostOperation(hostId);
+    if (!current() || !this.sources.ownerCurrent(owner)) return undefined;
+    const pending = this.run(hostId, () => this.inspect(hostId), true);
+    this.workspaceReads.set(hostId, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.workspaceReads.get(hostId) === pending) this.workspaceReads.delete(hostId);
+    }
+  }
+  async refreshWhenIdle(target: RemoteTarget, current: () => boolean) {
+    const scope = this.sources.capture(target);
+    while (current() && (this.active.has(target.hostId) || (this.foregroundReaders.get(target.hostId) ?? 0) > 0))
+      await this.waitForHostOperation(target.hostId);
+    if (!current() || !this.sources.current(scope)) return false;
+    return this.refresh(target, scope);
+  }
   /** Read-only sidebar work shares the existing host mutex without retrying mutations. */
   async workspaceRead<T>(hostId: string, read: () => Promise<T>): Promise<T> {
     const owner = this.sources.captureOwner(),
@@ -159,11 +187,7 @@ export class DevicesClient {
     };
     check();
     while (this.active.has(hostId) || (this.foregroundReaders.get(hostId) ?? 0) > 0)
-      await new Promise<void>((resolve) => {
-        const waiters = this.idle.get(hostId) ?? new Set<() => void>();
-        waiters.add(resolve);
-        this.idle.set(hostId, waiters);
-      });
+      await this.waitForHostOperation(hostId);
     check();
     const pending = this.run(
       hostId,

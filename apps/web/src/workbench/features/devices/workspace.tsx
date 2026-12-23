@@ -229,7 +229,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     setPanel("new-conversation");
   };
   return (
-    <div className="remote-workspace">
+    <div className="remote-workspace min-w-0">
       {management && !connected && (
         <p role="status">
           {deviceLabel} · 未连接，以下为此前读取的快照
@@ -239,7 +239,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       <form
         hidden={management}
         role="search"
-        className="remote-navigation-filters"
+        className="grid min-w-0 grid-cols-1 gap-2 pb-3 hidden:hidden [&>button]:justify-self-start"
         onSubmit={(event) => event.preventDefault()}
       >
         {!management && (
@@ -248,7 +248,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             {!connected && workspace.observedAt && ` · 更新于 ${new Date(workspace.observedAt).toLocaleString()}`}
           </p>
         )}
-        <label htmlFor={`${workspaceId}-search`}>查找此设备的会话</label>
+        <Label htmlFor={`${workspaceId}-search`}>查找此设备的会话</Label>
         <Input
           id={`${workspaceId}-search`}
           type="search"
@@ -278,8 +278,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           <p>{connected ? "没有符合筛选的普通会话" : "设备未连接，无法确认最新会话"}</p>
         )}
       </form>
-      <div className="remote-workspace-toolbar" hidden={management}>
-        <div>
+      <div className="flex min-w-0 flex-wrap items-end gap-3 pb-3 hidden:hidden" hidden={management}>
+        <div className="grid min-w-40 flex-1 gap-2">
           <Label htmlFor={`${workspaceId}-remote-agent`}>远端 Agent</Label>
           <NativeSelect
             disabled={unknownForm || formBusy}
@@ -296,7 +296,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             ))}
           </NativeSelect>
         </div>
-        <div>
+        <div className="grid min-w-40 flex-1 gap-2">
           <Label htmlFor={`${workspaceId}-remote-conversation`}>远端会话</Label>
           <NativeSelect
             disabled={unknownForm || formBusy}
@@ -322,7 +322,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             ))}
           </NativeSelect>
         </div>
-        <div className="device-actions">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -879,7 +879,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           />
         </>
       ) : panel === "conversation" && snapshot.agents.length > 0 ? null : (
-        <section className="remote-empty">
+        <section className="grid min-w-0 gap-3 wrap-anywhere">
           <h2>{snapshot.agents.length ? "选择远端会话" : "在此设备开始工作"}</h2>
           <p>先创建连接配置与 Agent，再直接发送首条消息开启会话。所有执行与记录保存在此设备。</p>
           {!snapshot.agents.length && (
@@ -894,9 +894,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               新建 Agent
             </Button>
           )}
-          <p className="muted">
+          <FieldDescription>
             服务就绪后恢复已启用的计划，SSH 断开不暂停调度。本页定时读取状态，不自动重连或重发操作。
-          </p>
+          </FieldDescription>
           {workspace.profiles.length > 0 && (
             <ul>
               {workspace.profiles.map((value) => (
@@ -916,7 +916,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           aria-label="群成员执行与授权"
         >
           <h2>群成员执行与授权</h2>
-          <p className="muted">此处只管理专用群执行，不提供私聊发送或目录切换。消息请回原群发送。</p>
+          <FieldDescription>此处只管理专用群执行，不提供私聊发送或目录切换。消息请回原群发送。</FieldDescription>
           {snapshot.conversations
             .filter(
               (conversation) =>
@@ -936,7 +936,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                       : conversation.purpose!.groupId}{" "}
                     · {owner?.name ?? conversation.agentId}
                   </h3>
-                  <p className="muted">专用成员 {conversation.purpose!.memberId}</p>
+                  <FieldDescription>专用成员 {conversation.purpose!.memberId}</FieldDescription>
                   <ActivityPanel
                     embedded
                     agents={snapshot.agents}

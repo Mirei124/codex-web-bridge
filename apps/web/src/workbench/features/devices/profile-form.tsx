@@ -1,6 +1,9 @@
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
 import { randomId } from "../../random-id";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { RemoteTarget } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -20,6 +23,7 @@ export function RemoteProfileForm({
   onDone: () => void;
   onLock?: (value: boolean) => void;
 }) {
+  const prefix = useId();
   const [id] = useState(() => randomId());
   const [requestId, setRequestId] = useState(() => randomId());
   const [engine, setEngine] = useState<"codex" | "claude">("codex");
@@ -35,7 +39,7 @@ export function RemoteProfileForm({
     [error, setError] = useState<string>();
   return (
     <form
-      className="device-form"
+      className="grid min-w-0 gap-3 wrap-anywhere"
       aria-label="新建远端引擎配置"
       onSubmit={(event) => {
         event.preventDefault();
@@ -80,13 +84,13 @@ export function RemoteProfileForm({
       }}
     >
       <h2>新建远端引擎配置</h2>
-      <p className="muted">只保存在此执行设备。密钥写入后不会读回。</p>
-      <fieldset disabled={disabled || busy || unknown}>
+      <FieldDescription>只保存在此执行设备。密钥写入后不会读回。</FieldDescription>
+      <fieldset className="relative grid min-w-0 gap-2" disabled={disabled || busy || unknown}>
         <legend>连接配置</legend>
-        <div className="field">
-          <Label htmlFor="remote-profile-engine">引擎</Label>
+        <Field>
+          <Label htmlFor={`${prefix}-remote-profile-engine`}>引擎</Label>
           <NativeSelect
-            id="remote-profile-engine"
+            id={`${prefix}-remote-profile-engine`}
             value={engine}
             onChange={(event) => {
               setEngine(event.target.value as typeof engine);
@@ -96,38 +100,43 @@ export function RemoteProfileForm({
             <option value="codex">Codex</option>
             <option value="claude">Claude</option>
           </NativeSelect>
-        </div>
-        <div className="field">
-          <Label htmlFor="remote-profile-name">配置名称</Label>
+        </Field>
+        <Field>
+          <Label htmlFor={`${prefix}-remote-profile-name`}>配置名称</Label>
           <Input
-            id="remote-profile-name"
+            id={`${prefix}-remote-profile-name`}
             required
             maxLength={200}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-        </div>
-        <div className="field">
-          <Label htmlFor="remote-profile-model">模型</Label>
-          <Input id="remote-profile-model" required value={model} onChange={(event) => setModel(event.target.value)} />
-        </div>
-        <div className="field">
-          <Label htmlFor="remote-profile-url">API 地址</Label>
+        </Field>
+        <Field>
+          <Label htmlFor={`${prefix}-remote-profile-model`}>模型</Label>
           <Input
-            id="remote-profile-url"
+            id={`${prefix}-remote-profile-model`}
+            required
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+          />
+        </Field>
+        <Field>
+          <Label htmlFor={`${prefix}-remote-profile-url`}>API 地址</Label>
+          <Input
+            id={`${prefix}-remote-profile-url`}
             type="url"
             required
             value={url}
             placeholder={engine === "codex" ? "https://api.openai.com/v1" : "https://api.anthropic.com"}
             onChange={(event) => setUrl(event.target.value)}
           />
-        </div>
+        </Field>
         {engine === "codex" && (
           <>
-            <div className="field">
-              <Label htmlFor="remote-profile-effort">推理档位</Label>
+            <Field>
+              <Label htmlFor={`${prefix}-remote-profile-effort`}>推理档位</Label>
               <NativeSelect
-                id="remote-profile-effort"
+                id={`${prefix}-remote-profile-effort`}
                 value={effort}
                 onChange={(event) => setEffort(event.target.value)}
               >
@@ -138,39 +147,35 @@ export function RemoteProfileForm({
                   </option>
                 ))}
               </NativeSelect>
-            </div>
-            <div className="field">
-              <Label htmlFor="remote-profile-auth">认证</Label>
+            </Field>
+            <Field>
+              <Label htmlFor={`${prefix}-remote-profile-auth`}>认证</Label>
               <NativeSelect
-                id="remote-profile-auth"
+                id={`${prefix}-remote-profile-auth`}
                 value={auth}
                 onChange={(event) => setAuth(event.target.value as typeof auth)}
               >
                 <option value="api-key">API Key</option>
                 <option value="none">无认证</option>
               </NativeSelect>
-            </div>
+            </Field>
           </>
         )}
         {auth === "api-key" && (
-          <div className="field">
-            <Label htmlFor="remote-profile-key">API Key</Label>
+          <Field>
+            <Label htmlFor={`${prefix}-remote-profile-key`}>API Key</Label>
             <Input
-              id="remote-profile-key"
+              id={`${prefix}-remote-profile-key`}
               type="password"
               autoComplete="off"
               required
               value={key}
               onChange={(event) => setKey(event.target.value)}
             />
-          </div>
+          </Field>
         )}
       </fieldset>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       {unknown && (
         <div role="alert">
           <p>保存结果未确认，请先重新连接并核对同一配置，不要重复创建。</p>
@@ -218,7 +223,7 @@ export function RemoteProfileForm({
           )}
         </div>
       )}
-      <div className="device-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={busy || unknown} onClick={onDone}>
           取消
         </Button>

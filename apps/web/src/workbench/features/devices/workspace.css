@@ -9,66 +9,12 @@
   flex: 1;
   min-height: 480px;
 }
-.remote-workspace-toolbar {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: end;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--border);
-}
-.remote-workspace-toolbar > div:not(.device-actions) {
-  min-width: 160px;
-  flex: 1;
-}
-.remote-workspace-toolbar label {
-  display: block;
-  margin-bottom: 6px;
-}
-.remote-workspace-toolbar .device-actions {
-  margin-top: 0;
-}
-.remote-workspace-shell {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-.remote-workspace-shell[hidden],
-.remote-dock-region[hidden],
-.remote-workspace-toolbar[hidden],
-.remote-navigation-filters[hidden] {
-  display: none;
-}
-.remote-workspace-shell,
-.remote-workspace {
-  min-width: 0;
-}
 .remote-dock-region {
-  display: flex;
   flex: 1 0 560px;
   min-height: 560px;
   min-width: 0;
   width: 100%;
 }
-.remote-pane-source {
-  flex-shrink: 0;
-  margin: 0;
-  padding: 4px 12px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-  overflow-wrap: anywhere;
-}
-.remote-navigation-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  min-width: 0;
-  padding-bottom: 12px;
-}
-.remote-navigation-filters > button {
-  justify-self: start;
-}
-
 @media (max-width: 600px) {
   /* Wrapped headings and controls can exceed a short dock viewport. Preserve a
      readable message lane and scroll the complete composer instead of clipping it. */

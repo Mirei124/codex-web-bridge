@@ -1,3 +1,8 @@
+import { ItemButton, ItemContent, ItemTitle } from "../../components/ui/item";
+import { Checkbox } from "../../components/ui/checkbox";
+import { Confirmation, ConfirmationDisclosure, ConfirmationSummary } from "../../components/ui/confirmation";
+import { Field, FieldContent } from "../../components/ui/field";
+import { FormError } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
 import { PanelHeader } from "../../components/ui/panel";
 import { BootstrapProbe } from "./bootstrap-probe";
@@ -17,7 +22,7 @@ const reasons = {
 };
 function Receipt({ value }: { value: ServerInstallReceipt }) {
   return (
-    <section className="device-summary" aria-label="原安装回执">
+    <Confirmation aria-label="原安装回执">
       <div>
         <h3>
           {value.state === "confirmed"
@@ -58,7 +63,7 @@ function Receipt({ value }: { value: ServerInstallReceipt }) {
         )}
         <p>这不会启动服务。历史复制回执不证明目标现在仍未改动。</p>
       </div>
-    </section>
+    </Confirmation>
   );
 }
 export interface WorkerInstallSettings {
@@ -124,7 +129,7 @@ export function ServerInstallPage({
   const platform = probe?.key === targetKey ? probe.result : undefined;
   const needsProbe = !!onInstalled && platform?.supported !== true;
   const field = (key: keyof InstallDraft, label: string, type = "text") => (
-    <div className="form-field">
+    <Field>
       <Label htmlFor={`${prefix}-${key}`}>{label}</Label>
       <Input
         id={`${prefix}-${key}`}
@@ -136,10 +141,10 @@ export function ServerInstallPage({
         spellCheck={false}
         onChange={(event) => client.edit({ [key]: key === "port" ? Number(event.target.value) : event.target.value })}
       />
-    </div>
+    </Field>
   );
   return (
-    <section className="agent-configuration server-install-page" aria-labelledby={`${prefix}-title`}>
+    <section className="@container grid min-w-0 gap-3 wrap-anywhere" aria-labelledby={`${prefix}-title`}>
       <PanelHeader back={{ label: "返回设备管理", onBack: onClose }}>
         <h2 id={`${prefix}-title`}>上传安装 Linux Server</h2>
         <p>
@@ -148,6 +153,7 @@ export function ServerInstallPage({
         </p>
       </PanelHeader>
       <form
+        className="grid min-w-0 gap-3"
         aria-labelledby={`${prefix}-form-title`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -155,19 +161,21 @@ export function ServerInstallPage({
         }}
       >
         <h3 id={`${prefix}-form-title`}>选择来源和目标</h3>
-        <fieldset disabled={disabled}>
+        <fieldset className="relative grid min-w-0 gap-2" disabled={disabled}>
           <legend>正式包与 SSH 连接</legend>
-          <div className="form-field">
+          <Field>
             <Label htmlFor={`${prefix}-source`}>主 Server 包目录</Label>
-            <Input id={`${prefix}-source`} name="sourcePath" value={d.sourcePath} readOnly required />
-            <Button type="button" onClick={() => void client.chooseSource()}>
-              选择主 Server 包目录
-            </Button>
-          </div>
+            <FieldContent>
+              <Input id={`${prefix}-source`} name="sourcePath" value={d.sourcePath} readOnly required />
+              <Button type="button" onClick={() => void client.chooseSource()}>
+                选择主 Server 包目录
+              </Button>
+            </FieldContent>
+          </Field>
           {field("hostname", "目标 SSH 主机")}
           {field("port", "目标 SSH 端口", "number")}
           {field("username", "目标 SSH 用户")}
-          <div className="form-field">
+          <Field>
             <Label htmlFor={`${prefix}-auth`}>安装 SSH 认证方式</Label>
             <NativeSelect
               id={`${prefix}-auth`}
@@ -182,15 +190,17 @@ export function ServerInstallPage({
               <option value="ssh-agent">SSH Agent</option>
               <option value="identity-file">主 Server 私钥</option>
             </NativeSelect>
-          </div>
+          </Field>
           {d.authentication === "identity-file" && (
-            <div className="form-field">
+            <Field>
               <Label htmlFor={`${prefix}-identity`}>主 Server SSH 私钥</Label>
-              <Input id={`${prefix}-identity`} value={d.identityFile} readOnly required />
-              <Button type="button" onClick={() => void client.chooseIdentity()}>
-                选择安装 SSH 私钥
-              </Button>
-            </div>
+              <FieldContent>
+                <Input id={`${prefix}-identity`} value={d.identityFile} readOnly required />
+                <Button type="button" onClick={() => void client.chooseIdentity()}>
+                  选择安装 SSH 私钥
+                </Button>
+              </FieldContent>
+            </Field>
           )}
           {field("destination", "目标新安装目录（绝对路径）")}
           {onInstalled && (
@@ -213,7 +223,7 @@ export function ServerInstallPage({
           )}
           {onInstalled && platform?.supported && (
             <>
-              <div className="form-field">
+              <Field>
                 <Label htmlFor={prefix + "-data"}>Worker 数据目录</Label>
                 <Input
                   id={prefix + "-data"}
@@ -221,8 +231,8 @@ export function ServerInstallPage({
                   value={settings.dataDir}
                   onChange={(event) => setSettings({ ...settings, dataDir: event.target.value })}
                 />
-              </div>
-              <div className="form-field">
+              </Field>
+              <Field>
                 <Label htmlFor={prefix + "-listen"}>Worker 监听端口</Label>
                 <Input
                   id={prefix + "-listen"}
@@ -233,8 +243,8 @@ export function ServerInstallPage({
                   value={settings.remotePort}
                   onChange={(event) => setSettings({ ...settings, remotePort: Number(event.target.value) })}
                 />
-              </div>
-              <div className="form-field">
+              </Field>
+              <Field>
                 <Label htmlFor={prefix + "-access"}>Worker 业务地址</Label>
                 <Input
                   id={prefix + "-access"}
@@ -243,7 +253,7 @@ export function ServerInstallPage({
                   value={settings.apiOrigin}
                   onChange={(event) => setSettings({ ...settings, apiOrigin: event.target.value })}
                 />
-              </div>
+              </Field>
             </>
           )}
         </fieldset>
@@ -254,6 +264,7 @@ export function ServerInstallPage({
       </form>
       {state.preview && !locked && (
         <form
+          className="grid min-w-0 gap-3"
           aria-labelledby={`${prefix}-confirm-title`}
           onSubmit={(event) => {
             event.preventDefault();
@@ -285,8 +296,8 @@ export function ServerInstallPage({
               <dd>{settings.apiOrigin}</dd>
             </dl>
           )}
-          <details>
-            <summary>包完整性与原始文件（5）</summary>
+          <ConfirmationDisclosure>
+            <ConfirmationSummary>包完整性与原始文件（{state.preview.source.files.length}）</ConfirmationSummary>
             <p>bundleHash 是完整性引用，不是发行者签名认证。</p>
             <code>{state.preview.source.bundleHash}</code>
             <ul>
@@ -296,19 +307,20 @@ export function ServerInstallPage({
                 </li>
               ))}
             </ul>
-          </details>
-          <fieldset disabled={!ready || !!state.busy}>
+          </ConfirmationDisclosure>
+          <fieldset className="relative grid min-w-0 gap-2" disabled={!ready || !!state.busy}>
             <legend>显式确认安装写入</legend>
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
+            <div className="relative flex items-center gap-2">
+              <Checkbox
+                id={prefix + "-confirmed"}
+                disabled={!ready || !!state.busy}
                 checked={state.checked}
-                onChange={(event) => client.check(event.target.checked === true)}
+                onCheckedChange={(value) => client.check(value === true)}
               />
-              已核对指纹、来源和新目录，允许本次上传
-            </label>
+              <Label htmlFor={prefix + "-confirmed"}>已核对指纹、来源和新目录，允许本次上传</Label>
+            </div>
             {d.authentication === "password" && (
-              <div className="form-field">
+              <Field>
                 <Label htmlFor={`${prefix}-password`}>本次安装 SSH 密码</Label>
                 <Input
                   id={`${prefix}-password`}
@@ -319,7 +331,7 @@ export function ServerInstallPage({
                   onChange={(event) => setPassword(event.target.value)}
                   required={!onInstalled || !platform?.supported}
                 />
-              </div>
+              </Field>
             )}
             <Button type="submit" disabled={!state.checked}>
               确认上传安装包文件（不启动）
@@ -346,21 +358,9 @@ export function ServerInstallPage({
           使用已安装程序配置 Worker
         </Button>
       )}
-      {state.error && (
-        <p role="alert" className="form-error">
-          {state.error}
-        </p>
-      )}
-      {state.readError && (
-        <p role="alert" className="form-error">
-          {state.readError}
-        </p>
-      )}
-      {state.indexError && (
-        <p role="alert" className="form-error">
-          {state.indexError}
-        </p>
-      )}
+      {state.error && <FormError>{state.error}</FormError>}
+      {state.readError && <FormError>{state.readError}</FormError>}
+      {state.indexError && <FormError>{state.indexError}</FormError>}
       {state.selectedId && (
         <section aria-label="安装只读核对">
           {receipt ? (
@@ -374,6 +374,7 @@ export function ServerInstallPage({
             读取原安装回执
           </Button>
           <form
+            className="grid min-w-0 gap-3"
             onSubmit={(event) => {
               event.preventDefault();
               const secret = inspectionPassword;
@@ -383,7 +384,7 @@ export function ServerInstallPage({
             aria-label="显式核对目标安装包文件"
           >
             {receipt?.target.authentication === "password" && (
-              <div className="form-field">
+              <Field>
                 <Label htmlFor={`${prefix}-inspect-password`}>只读核对 SSH 密码（仅本次）</Label>
                 <Input
                   id={`${prefix}-inspect-password`}
@@ -394,7 +395,7 @@ export function ServerInstallPage({
                   onChange={(event) => setInspectionPassword(event.target.value)}
                   required
                 />
-              </div>
+              </Field>
             )}
             <Button
               type="submit"
@@ -428,25 +429,27 @@ export function ServerInstallPage({
           </Button>
         </>
       )}
-      <details>
-        <summary>安装记录（{state.intents.length}）</summary>
+      <ConfirmationDisclosure>
+        <ConfirmationSummary>安装记录（{state.intents.length}）</ConfirmationSummary>
         <Button type="button" disabled={!ready} onClick={() => void client.loadRecords()}>
           刷新只读安装索引
         </Button>
         <ul>
           {state.intents.map((intent) => (
             <li key={intent.requestId}>
-              <Button
-                type="button"
-                variant="ghost"
-
+              <ItemButton
+                size="default"
                 onClick={() => {
                   setInspectionPassword("");
                   client.select(intent.requestId);
                 }}
               >
-                {intent.username}@{intent.hostname} · {intent.destination} · {intent.requestId}
-              </Button>
+                <ItemContent>
+                  <ItemTitle>
+                    {intent.username}@{intent.hostname} · {intent.destination} · {intent.requestId}
+                  </ItemTitle>
+                </ItemContent>
+              </ItemButton>
             </li>
           ))}
         </ul>
@@ -455,7 +458,7 @@ export function ServerInstallPage({
             更多安装记录
           </Button>
         )}
-      </details>
+      </ConfirmationDisclosure>
     </section>
   );
 }

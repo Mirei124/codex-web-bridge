@@ -74,11 +74,17 @@ it("filters by the business address and restores detail without changing the tab
       onLocal={() => {}}
     />,
   );
+  expect(
+    screen.getByText("单文件 Server 无需另装 Node。用服务脚本启动时需提供 Node 路径。执行引擎需在远端自行安装。"),
+  ).toBeVisible();
   const table = screen.getByRole("table", { name: "设备列表" });
+  expect(table).toHaveAttribute("data-slot", "table");
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(5);
   expect(screen.getByRole("region", { name: "设备表格可横向滚动" })).toHaveAttribute("tabindex", "0");
   const rows = await within(table).findAllByRole("button", { name: "工作设备" });
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveAttribute("title", host.name);
+  expect(rows[0]).toHaveAttribute("data-slot", "item");
   expect(within(table).getByText("https://api.example.test")).toHaveAttribute("title", host.apiOrigin);
   expect(within(table).getByText(second.apiOrigin)).toHaveAttribute("title", second.apiOrigin);
   const search = screen.getByRole("searchbox", { name: "搜索执行设备" });
@@ -93,6 +99,10 @@ it("filters by the business address and restores detail without changing the tab
   expect(
     within(screen.getByRole("complementary", { name: "设备详情" })).getByRole("heading", { name: host.name }),
   ).toBeVisible();
+  expect(screen.getByRole("heading", { name: host.name }).closest("header")).toHaveClass(
+    "@max-detail-standard:flex-col",
+    "@max-detail-standard:items-stretch",
+  );
   fireEvent.click(screen.getByRole("button", { name: "关闭设备详情" }));
   expect(screen.queryByRole("complementary", { name: "设备详情" })).not.toBeInTheDocument();
   expect(search).toHaveValue("8443");
@@ -361,6 +371,8 @@ describe("remote device workbench", () => {
 });
 it("opens the requested connected worker in a read-only group execution area without exposing private send/directory actions", async () => {
   const { bridge, client } = fixture();
+  const inFlight = deferred<void>();
+  const existing = client.run(target.hostId, () => inFlight.promise);
   bridge.remoteSnapshot.mockResolvedValue({
     ...target,
     snapshot: {
@@ -387,6 +399,11 @@ it("opens the requested connected worker in a read-only group execution area wit
       onLocal={() => {}}
     />,
   );
+  await screen.findByRole("heading", { name: host.name });
+  expect(bridge.remoteHostState).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "群成员执行与授权" })).not.toBeInTheDocument();
+  inFlight.resolve();
+  await existing;
   const area = await screen.findByRole("region", { name: "群成员执行与授权" });
   expect(await screen.findByRole("heading", { name: "群 来源群 · 远端助手" })).toBeInTheDocument();
   await waitFor(() => expect(area).toHaveFocus());
@@ -786,4 +803,79 @@ it("opens native import from this Worker's default settings without authorizing,
   expect(bridge.previewCodexImport).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "返回远端设置" }));
   expect(await screen.findByRole("heading", { name: "工作台默认设置" })).toBeVisible();
+});
+
+it("does not dispatch a deferred route read after its workspace is closed", async () => {
+  const { bridge, client } = fixture();
+  const inFlight = deferred<void>();
+  const existing = client.run(target.hostId, () => inFlight.promise);
+  const route = {
+    hostId: target.hostId,
+    instanceId: target.instanceId,
+    conversationId: "worker",
+    groupId: "group",
+    nonce: 1,
+  };
+  const view = render(
+    <DevicesPage
+      client={client}
+      desktop={{ status: "ready", instanceId: "test-runtime" }}
+      active
+      requested={route}
+      onLocal={() => {}}
+    />,
+  );
+  await screen.findByRole("heading", { name: host.name });
+  view.unmount();
+  inFlight.resolve();
+  await existing;
+  await Promise.resolve();
+  expect(bridge.remoteHostState).not.toHaveBeenCalled();
+  expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
+it("serializes automatic Worker diagnostics and configuration reads on the same device", async () => {
+  const { bridge, client } = fixture();
+  const release = deferred<void>();
+  const reads: string[] = [];
+  const holdFirst = async (kind: string) => {
+    reads.push(kind);
+    if (reads.length === 1) await release.promise;
+  };
+  bridge.engineDiagnostics.mockImplementation(async (input) => {
+    if (input.target) await holdFirst("diagnostics");
+    return { programs: [], modelChecks: [] };
+  });
+  bridge.remoteEngineConfigurations.mockImplementation(async () => {
+    await holdFirst("configurations");
+    return [];
+  });
+  render(
+    <DevicesPage client={client} desktop={{ status: "ready", instanceId: "test-runtime" }} active onLocal={() => {}} />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: host.name }));
+  await waitFor(() => expect(reads).toHaveLength(1));
+  await Promise.resolve();
+  expect(reads).toHaveLength(1);
+  release.resolve();
+  await waitFor(() => expect(reads).toHaveLength(2));
+  expect(reads.sort()).toEqual(["configurations", "diagnostics"]);
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+});
+
+it("keeps an archived device with a long name identifiable and opens its read-only history", async () => {
+  const { bridge, client } = fixture();
+  const source = { hostId: "removed", name: "long-device".repeat(18), removedAt: "2026-12-23T00:00:00Z" };
+  bridge.remoteDeviceHistory.mockResolvedValue({ sources: [source], records: [] });
+  render(
+    <DevicesPage client={client} desktop={{ status: "ready", instanceId: "test-runtime" }} active onLocal={() => {}} />,
+  );
+  const row = await screen.findByRole("button", { name: source.name + " · 已解除登记" });
+  expect(row).toHaveAttribute("data-slot", "item");
+  expect(row).toHaveAttribute("title", source.name);
+  expect(within(row).getByText("已解除登记")).toBeVisible();
+  fireEvent.click(row);
+  expect(await screen.findByRole("region", { name: "设备已知历史" })).toHaveTextContent(source.name);
+  expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });

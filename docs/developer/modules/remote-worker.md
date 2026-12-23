@@ -1,8 +1,8 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-23
 >
-> 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+> 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
 > 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
 
@@ -16,7 +16,9 @@
 
 从群投递进入「到设备处理执行/授权」时，工作区定位到「群成员执行与授权」。从[待处理中心](conversations.md)进入具体请求时，如果当前窗口已聚焦同一来源、同一会话和同一请求的卡片，工作区保留该焦点和滚动位置，避免再跳回面板顶部。
 
-打开远端工作区时，宽窗侧列分行显示名称、业务地址及状态信息，窄窗恢复上下排列。设备列表按名称或地址筛选，可用引擎来自已读取的设备快照。设备表格和计划页共用 `DetailSplit` 及 `DetailPane`，详情可关闭，窄窗按上下排列。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。
+设备页使用[设备客户端](../../../apps/web/src/workbench/features/devices/client.ts)协调同一主机的只读查询。跳转时若连接或工作区读取占用主机，等在途操作结束后再读取。离开目标后不再按旧跳转打开面板。读取工作区前后核对所属主服务、主机和实例，不因页面跳转自动连接、启动服务或重放写入。 自动读取执行程序状态及引擎配置共用同一设备的只读通道，避免相互争用。用户显式发起的检测命令仍作为一次前台操作处理。
+
+[设备表格](../../../apps/web/src/workbench/components/ui/table.tsx)按名称、业务地址或 SSH 主机筛选，可用端口区分同名设备。保留名称、业务地址、连接状态、可用引擎和运行任务五列，未读取到运行数时显示占位符。打开远端工作区后，宽窗侧列分行显示，空间不足时恢复可聚焦横滚的表格。详情标题和操作区按所在面板宽度分行，避免缩放时挤窄设备地址。收起详情后恢复列表焦点。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。
 
 Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应用范围)经 `POST /remote-hosts/:hostId/runtime/conversation-execution-preferences` 转交目标实例。同一地址重新连接后须核对实例和原请求，不能把本机或另一设备的同名 Agent 当作目标。
 
@@ -40,4 +42,4 @@ Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应�
 
 跨层数据使用[公共契约](../../../packages/runtime-core/src/remote-contracts.ts)中的 `RemoteHostInput`、`SshRemoteHost`、`DirectRemoteHost`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/devices)进入。
 
-Server 安装与 SSH 传输接受新版三文件目录和完整的旧版五文件目录。选择时核对格式版本、清单与逐文件摘要，复制后按原目录的文件集合复验。
+Server 安装与 SSH 传输接受新版三文件目录和完整的旧版五文件目录。选择时核对格式版本、清单与逐文件摘要，复制后按原目录的文件集合复验。[安装预览](../../../apps/web/src/workbench/features/devices/install-page.tsx)按来源文件清单显示实际文件数。设备页安装前通过[环境探测](../../../apps/web/src/workbench/features/devices/bootstrap-probe.tsx)核对 SSH 指纹和 Linux x64 平台。确认上传只复制文件，启动和连接分别由用户触发。上传结果未确认时先读取原安装回执，核对目标文件不会重传。

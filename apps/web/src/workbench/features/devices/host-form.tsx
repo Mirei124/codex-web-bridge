@@ -1,8 +1,18 @@
+import { Checkbox } from "../../components/ui/checkbox";
+import {
+  Confirmation,
+  ConfirmationTitle,
+  ConfirmationDisclosure,
+  ConfirmationSummary,
+} from "../../components/ui/confirmation";
+import { Field, FieldContent } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
 import type { WorkerInstallSettings } from "./install-page";
 import { BootstrapProbe } from "./bootstrap-probe";
 import { randomId } from "../../random-id";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   RemoteHostInput,
@@ -63,6 +73,7 @@ export function HostForm({
   attaching?: RemoteHost;
   installSettings?: WorkerInstallSettings;
 }) {
+  const prefix = useId();
   const [draft, setDraft] = useState<HostDraft>(() => ({
     ...fresh(),
     ...(installed
@@ -187,7 +198,7 @@ export function HostForm({
       : ([["executable", "远端单文件程序路径", "/opt/workbench/cwb-server"]] as const);
   return (
     <form
-      className="device-form"
+      className="grid min-w-0 gap-3 wrap-anywhere"
       aria-label="登记远端设备"
       onSubmit={(event) => {
         event.preventDefault();
@@ -208,13 +219,13 @@ export function HostForm({
       <h2>
         {attaching ? (attaching.kind === "direct" ? "为已有 Worker 配置 SSH" : "重新核对 SSH 管理") : "登记远端设备"}
       </h2>
-      <p className="muted">核对 SSH 指纹后可探测系统与已部署程序。登记后可显式启动或连接现有 Worker。</p>
-      <fieldset disabled={!ready || busy || unknown}>
+      <FieldDescription>核对 SSH 指纹后可探测系统与已部署程序。登记后可显式启动或连接现有 Worker。</FieldDescription>
+      <fieldset className="relative grid min-w-0 gap-2" disabled={!ready || busy || unknown}>
         <legend>连接与服务路径</legend>
-        <div className="field">
-          <Label htmlFor="host-launch-mode">服务启动方式</Label>
+        <Field>
+          <Label htmlFor={`${prefix}-host-launch-mode`}>服务启动方式</Label>
           <NativeSelect
-            id="host-launch-mode"
+            id={`${prefix}-host-launch-mode`}
             name="launchMode"
             value={draft.mode}
             onChange={(event) => change({ mode: event.target.value as HostDraft["mode"] })}
@@ -222,18 +233,18 @@ export function HostForm({
             <option value="node-script">Node 与服务脚本</option>
             <option value="single-executable">单文件可执行程序</option>
           </NativeSelect>
-          <p className="field-hint">选择已部署在远端的程序；登记不会安装或下载。路径作为原样参数使用。</p>
-        </div>
+          <FieldDescription>选择已部署在远端的程序；登记不会安装或下载。路径作为原样参数使用。</FieldDescription>
+        </Field>
         {[...fields, ...launchFields].map(([key, label, placeholder]) => (
-          <div className="field" key={key}>
-            <Label htmlFor={`host-${key}`}>{label}</Label>
+          <Field key={key}>
+            <Label htmlFor={`${prefix}-host-${key}`}>{label}</Label>
             <Input
-              id={`host-${key}`}
+              id={`${prefix}-host-${key}`}
               type={key === "apiOrigin" ? "url" : "text"}
               name={key}
               autoCapitalize="none"
               spellCheck={false}
-              aria-describedby={key === "apiOrigin" ? "host-api-origin-hint" : undefined}
+              aria-describedby={key === "apiOrigin" ? `${prefix}-host-api-origin-hint` : undefined}
               required
               readOnly={!!attaching && key === "name"}
               value={draft[key]}
@@ -241,16 +252,16 @@ export function HostForm({
               onChange={(event) => change({ [key]: event.target.value })}
             />
             {key === "apiOrigin" && (
-              <p id="host-api-origin-hint" className="field-hint">
+              <FieldDescription id={`${prefix}-host-api-origin-hint`}>
                 独立于 SSH 主机，仅填写协议、IP/域名和可选端口，不含路径。反代端口可与后端服务端口不同。
-              </p>
+              </FieldDescription>
             )}
-          </div>
+          </Field>
         ))}
-        <div className="field">
-          <Label htmlFor="host-port">SSH 端口</Label>
+        <Field>
+          <Label htmlFor={`${prefix}-host-port`}>SSH 端口</Label>
           <Input
-            id="host-port"
+            id={`${prefix}-host-port`}
             type="number"
             required
             min={1}
@@ -258,11 +269,11 @@ export function HostForm({
             value={draft.port}
             onChange={(event) => change({ port: Number(event.target.value) })}
           />
-        </div>
-        <div className="field">
-          <Label htmlFor="host-auth">SSH 认证方式</Label>
+        </Field>
+        <Field>
+          <Label htmlFor={`${prefix}-host-auth`}>SSH 认证方式</Label>
           <NativeSelect
-            id="host-auth"
+            id={`${prefix}-host-auth`}
             value={draft.authentication}
             onChange={(event) =>
               change({
@@ -275,31 +286,33 @@ export function HostForm({
             <option value="ssh-agent">SSH Agent</option>
             <option value="identity-file">私钥文件</option>
           </NativeSelect>
-        </div>
+        </Field>
         {draft.authentication === "identity-file" && (
-          <div className="field">
-            <Label htmlFor="host-identity">SSH 私钥（执行设备）</Label>
-            <Input id="host-identity" readOnly required value={draft.identityFile ?? ""} />
-            <Button
-              type="button"
-              variant="outline"
+          <Field>
+            <Label htmlFor={`${prefix}-host-identity`}>SSH 私钥（执行设备）</Label>
+            <FieldContent>
+              <Input id={`${prefix}-host-identity`} readOnly required value={draft.identityFile ?? ""} />
+              <Button
+                type="button"
+                variant="outline"
 
-              onClick={() => {
-                setBusy(true);
-                void bridge
-                  .chooseSshIdentityFile()
-                  .then(
-                    (path) => {
-                      if (path) change({ identityFile: path });
-                    },
-                    (failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")),
-                  )
-                  .finally(() => setBusy(false));
-              }}
-            >
-              选择 SSH 私钥
-            </Button>
-          </div>
+                onClick={() => {
+                  setBusy(true);
+                  void bridge
+                    .chooseSshIdentityFile()
+                    .then(
+                      (path) => {
+                        if (path) change({ identityFile: path });
+                      },
+                      (failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")),
+                    )
+                    .finally(() => setBusy(false));
+                }}
+              >
+                选择 SSH 私钥
+              </Button>
+            </FieldContent>
+          </Field>
         )}
         <BootstrapProbe
           bridge={bridge}
@@ -314,10 +327,10 @@ export function HostForm({
           onBusy={setProbeBusy}
           prepareApply={prepareProbeApply}
         />
-        <div className="field">
-          <Label htmlFor="host-api-port">远端服务端口（固定）</Label>
+        <Field>
+          <Label htmlFor={`${prefix}-host-api-port`}>远端服务端口（固定）</Label>
           <Input
-            id="host-api-port"
+            id={`${prefix}-host-api-port`}
             type="number"
             min={1}
             max={65535}
@@ -325,27 +338,23 @@ export function HostForm({
             value={draft.remotePort}
             onChange={(event) => change({ remotePort: Number(event.target.value) })}
           />
-          <p className="field-hint">远端 HTTP 监听端口（1–65535）；启动服务时使用此固定端口。</p>
-        </div>
-        <details>
-          <summary>远端引擎（可选）</summary>
+          <FieldDescription>远端 HTTP 监听端口（1–65535）；启动服务时使用此固定端口。</FieldDescription>
+        </Field>
+        <ConfirmationDisclosure>
+          <ConfirmationSummary>远端引擎（可选）</ConfirmationSummary>
           {(["codex", "claude"] as const).map((key) => (
-            <div className="field" key={key}>
-              <Label htmlFor={`host-${key}`}>{key === "codex" ? "Codex" : "Claude"} 绝对路径</Label>
+            <Field key={key}>
+              <Label htmlFor={`${prefix}-host-${key}`}>{key === "codex" ? "Codex" : "Claude"} 绝对路径</Label>
               <Input
-                id={`host-${key}`}
+                id={`${prefix}-host-${key}`}
                 value={draft[key] ?? ""}
                 onChange={(event) => change({ [key]: event.target.value || undefined })}
               />
-            </div>
+            </Field>
           ))}
-        </details>
+        </ConfirmationDisclosure>
       </fieldset>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       {unknown && (
         <div role="alert">
           <p>登记结果未确认。请先只读核对，不会自动重新登记。</p>
@@ -375,34 +384,34 @@ export function HostForm({
         </div>
       )}
       {preview && !unknown && (
-        <div className="device-fingerprint">
-          <h3>确认 SSH 主机指纹</h3>
+        <Confirmation>
+          <ConfirmationTitle>确认 SSH 主机指纹</ConfirmationTitle>
           {preview.changed && <p role="alert">此 SSH 主机的指纹已变化。请先通过可信途径核对新指纹。</p>}
           <code>{preview.fingerprint}</code>
-          <p className="field-hint">
+          <FieldDescription>
             请与服务器管理者提供的指纹核对。有效期至 {new Date(preview.expiresAt).toLocaleTimeString()}。
-          </p>
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
+          </FieldDescription>
+          <div className="relative flex items-center gap-2">
+            <Checkbox
+              id={prefix + "-fingerprint"}
               checked={checked}
               disabled={busy}
-              onChange={(event) => setChecked(event.target.checked === true)}
+              onCheckedChange={(value) => setChecked(value === true)}
             />
-            我已核对该主机指纹
-          </label>
+            <Label htmlFor={prefix + "-fingerprint"}>我已核对该主机指纹</Label>
+          </div>
           {attaching && draft.authentication === "password" && (
-            <div className="field">
-              <Label htmlFor="host-confirm-password">SSH 密码</Label>
+            <Field>
+              <Label htmlFor={`${prefix}-host-confirm-password`}>SSH 密码</Label>
               <Input
-                id="host-confirm-password"
+                id={`${prefix}-host-confirm-password`}
                 type="password"
                 autoComplete="off"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
-              <p className="field-hint">已通过本次指纹核对且认证成功的密码仅保留在主 Server 内存。</p>
-            </div>
+              <FieldDescription>已通过本次指纹核对且认证成功的密码仅保留在主 Server 内存。</FieldDescription>
+            </Field>
           )}
           <Button
             type="button"
@@ -433,9 +442,9 @@ export function HostForm({
           >
             确认登记设备
           </Button>
-        </div>
+        </Confirmation>
       )}
-      <div className="device-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={busy || unknown} onClick={onCancel}>
           取消
         </Button>

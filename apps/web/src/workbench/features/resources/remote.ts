@@ -93,8 +93,34 @@ export class RemoteResourcesAdapter {
           }),
         );
       },
-      createMcpResource: (resource) =>
-        this.mutate((requestId) => devices.bridge.createRemoteMcp({ ...this.target, requestId, resource })),
+      createMcpResource: async (resource) => {
+        const generation = this.generation;
+        try {
+          return await this.mutate((requestId) =>
+            devices.bridge.createRemoteMcp({ ...this.target, requestId, resource }),
+          );
+        } catch (error) {
+          // A rejected create is not proof of a duplicate name. Re-read only
+          // this device's public catalog before explaining the conflict.
+          if (
+            error instanceof Error &&
+            (error as Error & { statusCode?: number }).statusCode === 409 &&
+            !("beforeDispatch" in error && error.beforeDispatch) &&
+            this.connected &&
+            this.generation === generation
+          ) {
+            const catalog = await this.read(() => devices.bridge.remoteMcp(this.target)).catch(() => undefined);
+            const identity = (name: string) => name.trim().normalize("NFC").toLowerCase();
+            if (
+              this.connected &&
+              this.generation === generation &&
+              catalog?.some((item) => item.id !== resource.id && identity(item.name) === identity(resource.name))
+            )
+              throw Object.assign(Error("此设备已有同名 MCP，请编辑已有登记或更换名称。"), { statusCode: 409 });
+          }
+          throw error;
+        }
+      },
       updateMcpResource: (input) => {
         const { id, ...patch } = input;
         return this.mutate((requestId) =>
