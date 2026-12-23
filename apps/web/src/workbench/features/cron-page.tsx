@@ -1,12 +1,21 @@
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../components/ui/table";
+import { Field } from "../components/ui/field";
+import { FieldDescription } from "../components/ui/field-description";
+import {
+  Confirmation,
+  ConfirmationActions,
+  ConfirmationTitle,
+  ConfirmationText,
+  StatusPreview,
+} from "../components/ui/confirmation";
 import { ItemButton, ItemContent } from "../components/ui/item";
 import { FormError, ListStatus, EmptyState } from "../components/ui/status";
 import { NativeSelect } from "../components/ui/native-select";
 import { BackButton, type BackAction } from "../components/ui/back-button";
-import { DetailPane, DetailSplit, DetailTableRegion, useDetailNavigation } from "../components/ui/detail-split";
+import { DetailPane, DetailSplit, useDetailNavigation } from "../components/ui/detail-split";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw, X } from "lucide-react";
-import "./cron/layout.css";
 import { AgentPauseNotice } from "./agent-pause";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -17,7 +26,7 @@ import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
 import { CronActionFields, CronRunDetails, notificationLabels } from "./cron/bash-fields";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
+import { Dialog, ScrollableDialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
 import { Label } from "../components/ui/label";
 const operationNames = {
   create: "创建计划",
@@ -81,7 +90,7 @@ function ScheduleFields({
   const day = parsed?.day && parsed.day !== "*" ? parsed.day : "1";
   return (
     <>
-      <div className="field">
+      <Field>
         <Label htmlFor={id + "-mode"}>计划类型</Label>
         <NativeSelect
           id={id + "-mode"}
@@ -104,9 +113,9 @@ function ScheduleFields({
           <option value="once">一次性提醒</option>
           <option value="advanced">高级 Cron</option>
         </NativeSelect>
-      </div>
+      </Field>
       {value.mode === "once" ? (
-        <div className="field">
+        <Field>
           <Label htmlFor={id + "-time"}>日期与时间</Label>
           <Input
             id={id + "-time"}
@@ -117,16 +126,15 @@ function ScheduleFields({
             aria-describedby={id + "-timezone"}
             onChange={(event) => onChange({ localAt: event.target.value })}
           />
-          <span className="muted" id={id + "-timezone"}>
-            执行设备时区 · {timezone ?? "正在读取"}
-          </span>
-        </div>
+          <FieldDescription id={id + "-timezone"}>执行设备时区 · {timezone ?? "正在读取"}</FieldDescription>
+        </Field>
       ) : mode !== "advanced" ? (
-        <div className="field">
+        <>
           {mode === "weekly" && (
-            <label className="field">
-              星期
+            <Field>
+              <Label htmlFor={id + "-weekday"}>星期</Label>
               <NativeSelect
+                id={id + "-weekday"}
                 value={day}
                 onChange={(event) =>
                   onChange({ expression: scheduleExpression(time || "09:00", event.currentTarget.value) })
@@ -138,23 +146,25 @@ function ScheduleFields({
                   </option>
                 ))}
               </NativeSelect>
-            </label>
+            </Field>
           )}
-          <label className="field">
-            执行时间
+          <Field>
+            <Label htmlFor={id + "-clock"}>执行时间</Label>
             <Input
+              id={id + "-clock"}
               type="time"
               required
               value={time}
+              aria-describedby={id + "-device-timezone"}
               onChange={(event) =>
                 onChange({ expression: scheduleExpression(event.currentTarget.value, mode === "daily" ? "*" : day) })
               }
             />
-          </label>
-          <span className="muted">执行设备时区 · {timezone ?? "正在读取"}</span>
-        </div>
+            <FieldDescription id={id + "-device-timezone"}>执行设备时区 · {timezone ?? "正在读取"}</FieldDescription>
+          </Field>
+        </>
       ) : (
-        <div className="field">
+        <Field>
           <Label htmlFor={id + "-expression"}>{expressionLabel}</Label>
           <Input
             id={id + "-expression"}
@@ -165,10 +175,10 @@ function ScheduleFields({
             aria-describedby={id + "-help"}
             onChange={(event) => onChange({ expression: event.target.value })}
           />
-          <span className="muted" id={id + "-help"}>
+          <FieldDescription id={id + "-help"}>
             5 或 6 字段。例如 0 9 * * * 为设备本地时间每天 09:00。禁止使用随机 H 字段。
-          </span>
-        </div>
+          </FieldDescription>
+        </Field>
       )}
     </>
   );
@@ -294,10 +304,13 @@ export function CronPage({
         )
       : "—";
   return (
-    <section className="cron-page flex min-h-0 flex-col" hidden={!active} aria-labelledby={prefix + "-cron-title"}>
+    <section
+      className={`@container flex min-h-0 min-w-0 flex-col hidden:hidden ${remote ? "gap-2 py-3" : "h-full overflow-auto"}`}
+      hidden={!active}
+      aria-labelledby={prefix + "-cron-title"}
+    >
       <PanelHeader
         back={!creating && !editing ? back : undefined}
-        className="cron-header"
         actions={
           <>
             <IconButton
@@ -323,70 +336,76 @@ export function CronPage({
       >
         <Heading id={prefix + "-cron-title"}>计划任务</Heading>
       </PanelHeader>
-      <p className="muted">
-        设备时区：<strong>{data?.timezone ?? (state.loading ? "正在读取" : "未读取")}</strong> ·{" "}
-        {remote && !connected ? "连接已断开，远端可能继续调度，重连核对" : data?.ready ? "调度已就绪" : "调度未就绪"}
-      </p>
-      {remote && connected && (
-        <p className="muted">
-          计划在此设备服务端调度；关闭工作台或失去连接时，设备服务会继续运行计划。每秒最多放行一个运行。
-        </p>
-      )}
-      {(state.error || state.readError || data?.error) && (
-        <FormError>
-          {[...new Set([state.error, state.readError, data?.error].filter(Boolean))].map((message, index) => (
-            <span key={message}>
-              {index > 0 && <br />}
-              {message}
-            </span>
-          ))}
-        </FormError>
-      )}
-      {state.notice && <p role="status">{state.notice}</p>}
+      <div className="grid min-w-0 gap-2 px-3 py-2">
+        <FieldDescription>
+          设备时区：<strong>{data?.timezone ?? (state.loading ? "正在读取" : "未读取")}</strong> ·{" "}
+          {remote && !connected ? "连接已断开，远端可能继续调度，重连核对" : data?.ready ? "调度已就绪" : "调度未就绪"}
+        </FieldDescription>
+        {remote && connected && (
+          <FieldDescription>
+            计划在此设备服务端调度；关闭工作台或失去连接时，设备服务会继续运行计划。每秒最多放行一个运行。
+          </FieldDescription>
+        )}
+        {(state.error || state.readError || data?.error) && (
+          <FormError>
+            {[...new Set([state.error, state.readError, data?.error].filter(Boolean))].map((message, index) => (
+              <span key={message}>
+                {index > 0 && <br />}
+                {message}
+              </span>
+            ))}
+          </FormError>
+        )}
+        {state.notice && <p role="status">{state.notice}</p>}
+      </div>
       {state.pending && (
-        <div className="cron-confirm" role="status">
-          <SectionHeading>原操作待核对</SectionHeading>
-          <p>
+        <Confirmation role="status">
+          <ConfirmationTitle asChild>
+            <SectionHeading>原操作待核对</SectionHeading>
+          </ConfirmationTitle>
+          <ConfirmationText>
             原操作：{operationNames[state.pending.intent.kind]} · {state.pending.intent.input.id}。不会重复提交。
-          </p>
+          </ConfirmationText>
           {state.pending.intent.kind === "create" && (
-            <p className="cron-message">
+            <StatusPreview role="region" aria-label="待核对的计划内容">
               {state.pending.intent.input.name} ·{" "}
               {state.pending.intent.input.localAt ?? state.pending.intent.input.expression}
               <br />
               {state.pending.intent.input.bash?.command ?? state.pending.intent.input.input}
-            </p>
+            </StatusPreview>
           )}
           {state.pending.intent.kind === "edit" && (
-            <p className="cron-message">
+            <StatusPreview role="region" aria-label="待核对的计划内容">
               {state.pending.intent.input.name} ·{" "}
               {state.pending.intent.input.localAt ?? state.pending.intent.input.expression}
               <br />
               {state.pending.intent.input.bash?.command ?? state.pending.intent.input.input}
-            </p>
+            </StatusPreview>
           )}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!ready || !!busy}
-            onClick={() => void client.checkUnknown()}
-          >
-            只读核对原操作
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!state.pending.observed || !!busy}
-            onClick={() => client.finishUnknown()}
-          >
-            结束核对（不撤销原提交）
-          </Button>
-        </div>
+          <ConfirmationActions>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!ready || !!busy}
+              onClick={() => void client.checkUnknown()}
+            >
+              只读核对原操作
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!state.pending.observed || !!busy}
+              onClick={() => client.finishUnknown()}
+            >
+              结束核对（不撤销原提交）
+            </Button>
+          </ConfirmationActions>
+        </Confirmation>
       )}
-      <DetailSplit className="cron-layout" embedded={remote}>
-        <div className="cron-plans">
+      <DetailSplit embedded={remote}>
+        <div className="min-w-0">
           {focused && !data?.plans.some((plan) => plan.id === focused.planId) && (
-            <article id={prefix + "-run-" + focused.id} className="cron-plan">
+            <article id={prefix + "-run-" + focused.id} className="grid min-w-0 gap-3 p-3 wrap-anywhere">
               <SectionHeading>已删除计划的运行记录</SectionHeading>
               <CronRunDetails focused run={focused} client={client} format={format} onConversation={onConversation} />
             </article>
@@ -407,75 +426,101 @@ export function CronPage({
             ))}
           {!!data?.plans.length && (
             <>
-              <div className="cron-filter">
-                <Input
-                  type="search"
-                  ref={searchRef}
-                  aria-label="搜索计划"
-                  placeholder="计划、Agent 或会话"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <select aria-label="计划状态" value={status} onChange={(event) => setStatus(event.target.value)}>
-                  <option value="all">全部状态</option>
-                  <option value="enabled">已启用</option>
-                  <option value="paused">已暂停</option>
-                  <option value="completed">已触发</option>
-                </select>
+              <div className="flex flex-wrap items-center gap-2 p-2">
+                <div className="min-w-32 flex-1">
+                  <Input
+                    type="search"
+                    ref={searchRef}
+                    aria-label="搜索计划"
+                    placeholder="计划、Agent 或会话"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </div>
+                <div className="w-32">
+                  <NativeSelect
+                    aria-label="计划状态"
+                    value={status}
+                    onChange={(event) => setStatus(event.target.value)}
+                  >
+                    <option value="all">全部状态</option>
+                    <option value="enabled">已启用</option>
+                    <option value="paused">已暂停</option>
+                    <option value="completed">已触发</option>
+                  </NativeSelect>
+                </div>
               </div>
-              <DetailTableRegion aria-label="计划表格可横向滚动">
-                <table className="cron-table" aria-label="计划列表">
-                  <thead>
-                    <tr>
-                      <th>计划名称</th>
-                      <th>Agent</th>
-                      <th>绑定会话</th>
-                      <th>周期</th>
-                      <th>下次执行</th>
-                      <th>最近结果</th>
-                      <th>状态</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((plan) => {
-                      const conversation = byConversation.get(String(plan.action.payload.conversationId));
-                      const agent = byAgent.get(conversation?.agentId ?? "");
-                      const recent = latestRuns.get(plan.id);
-                      const selected = !creating && detailsOpen && selectedPlan?.id === plan.id;
-                      return (
-                        <tr key={plan.id} data-selected={selected || undefined}>
-                          <td>
-                            <ItemButton
-                              size="compact"
-                              data-selected={selected || undefined}
-                              type="button"
-                              aria-current={selected || undefined}
-                              disabled={!!editing}
-                              className="max-w-48"
-                              onClick={(event) => {
-                                detailNavigation.open(event.currentTarget);
-                                setSelectedPlanId(plan.id);
-                                setDetailsOpen(true);
-                                setCreating(false);
-                              }}
-                            >
-                              <ItemContent className="whitespace-normal">{plan.name}</ItemContent>
-                            </ItemButton>
-                          </td>
-                          <td>{agent?.name ?? conversation?.agentId ?? "—"}</td>
-                          <td>{conversation?.title ?? conversation?.id ?? "—"}</td>
-                          <td>{scheduleLabel(plan)}</td>
-                          <td>{plan.enabled && !plan.once?.triggeredAt ? format(plan.nextDue) : "—"}</td>
-                          <td>{recent ? states[recent.state] : "—"}</td>
-                          <td>
+              <Table aria-label="计划列表" regionLabel="计划表格可横向滚动">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>计划名称</TableHead>
+                    <TableHead>Agent</TableHead>
+                    <TableHead>绑定会话</TableHead>
+                    <TableHead>周期</TableHead>
+                    <TableHead>下次执行</TableHead>
+                    <TableHead>最近结果</TableHead>
+                    <TableHead>状态</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((plan) => {
+                    const conversation = byConversation.get(String(plan.action.payload.conversationId));
+                    const agent = byAgent.get(conversation?.agentId ?? "");
+                    const recent = latestRuns.get(plan.id);
+                    const selected = !creating && detailsOpen && selectedPlan?.id === plan.id;
+                    return (
+                      <TableRow key={plan.id} data-state={selected ? "selected" : undefined}>
+                        <TableCell className="min-w-32">
+                          <ItemButton
+                            size="compact"
+                            data-selected={selected || undefined}
+                            type="button"
+                            aria-current={selected ? "true" : undefined}
+                            disabled={!!editing}
+                            className="max-w-48"
+                            onClick={(event) => {
+                              detailNavigation.open(event.currentTarget);
+                              setSelectedPlanId(plan.id);
+                              setDetailsOpen(true);
+                              setCreating(false);
+                            }}
+                          >
+                            <ItemContent className="whitespace-normal">{plan.name}</ItemContent>
+                          </ItemButton>
+                        </TableCell>
+                        <TableCell className="min-w-24">
+                          <span
+                            className="block max-w-48 whitespace-normal wrap-anywhere"
+                            title={agent?.name ?? conversation?.agentId}
+                          >
+                            {agent?.name ?? conversation?.agentId ?? "—"}
+                          </span>
+                        </TableCell>
+                        <TableCell className="min-w-24">
+                          <span
+                            className="block max-w-48 whitespace-normal wrap-anywhere"
+                            title={conversation?.title ?? conversation?.id}
+                          >
+                            {conversation?.title ?? conversation?.id ?? "—"}
+                          </span>
+                        </TableCell>
+                        <TableCell className="min-w-24">
+                          <span className="block max-w-48 whitespace-normal wrap-anywhere" title={scheduleLabel(plan)}>
+                            {scheduleLabel(plan)}
+                          </span>
+                        </TableCell>
+                        <TableCell>{plan.enabled && !plan.once?.triggeredAt ? format(plan.nextDue) : "—"}</TableCell>
+                        <TableCell>{recent ? states[recent.state] : "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">
                             {plan.once?.triggeredAt && plan.enabled ? "已触发" : plan.enabled ? "已启用" : "已暂停"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </DetailTableRegion>
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
               {!rows.length && (
                 <ListStatus
                   loading={state.loading}
@@ -490,7 +535,7 @@ export function CronPage({
         </div>
         <DetailPane
           ref={detailNavigation.pane}
-          className="cron-editor"
+          className="@container min-w-0"
           aria-label="计划详情或编辑"
           hidden={!(creating || editing || (detailsOpen && selectedPlan))}
         >
@@ -550,8 +595,12 @@ export function CronPage({
               if (automatic && !latest.includes(automatic)) latest.push(automatic);
               if (focused?.planId === plan.id && !latest.includes(focused)) latest.push(focused);
               return (
-                <article key={plan.id} className="cron-plan" aria-labelledby={`${prefix}-cron-plan-${plan.id}`}>
-                  <div className="cron-plan-heading">
+                <article
+                  key={plan.id}
+                  className="grid min-w-0 gap-3 p-3 wrap-anywhere"
+                  aria-labelledby={`${prefix}-cron-plan-${plan.id}`}
+                >
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                     <SectionHeading className="min-w-0" id={`${prefix}-cron-plan-${plan.id}`}>
                       {plan.name}
                     </SectionHeading>
@@ -567,9 +616,9 @@ export function CronPage({
                             : "已暂停"}
                     </Badge>
                   </div>
-                  <p className="muted">
+                  <FieldDescription>
                     {agent?.name ?? conversation?.agentId} · {conversation?.title ?? conversationId}
-                  </p>
+                  </FieldDescription>
                   <p>
                     {plan.once ? (
                       <>
@@ -590,17 +639,21 @@ export function CronPage({
                   <AgentPauseNotice agent={agent} onConfigure={onConfigureAgent} />
                   {plan.action.type === "bash" ? (
                     <>
-                      <p className="muted">Bash · {conversation?.cwd ?? "绑定目录不可用"}</p>
-                      <pre className="cron-message">{String(plan.action.payload.command)}</pre>
+                      <FieldDescription>Bash · {conversation?.cwd ?? "绑定目录不可用"}</FieldDescription>
+                      <StatusPreview role="region" aria-label="计划 Bash 命令">
+                        {String(plan.action.payload.command)}
+                      </StatusPreview>
                     </>
                   ) : (
-                    <p className="cron-message">{String(plan.action.payload.input ?? "")}</p>
+                    <StatusPreview role="region" aria-label="计划消息内容">
+                      {String(plan.action.payload.input ?? "")}
+                    </StatusPreview>
                   )}
                   {data.planErrors?.[plan.id] && <FormError>{data.planErrors[plan.id]}</FormError>}
                   {runs.some((run) => run.state === "unknown") && (
-                    <p className="form-error">存在结果未确认的执行，请回到会话核对。不会自动重发。</p>
+                    <FormError>存在结果未确认的执行，请回到会话核对。不会自动重发。</FormError>
                   )}
-                  <div className="cron-actions">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -659,7 +712,7 @@ export function CronPage({
                         </Button>
                       </div>
                     ))}
-                  <p className="muted">暂停仅影响后续触发；已入队的本轮继续执行。</p>
+                  <FieldDescription>暂停仅影响后续触发；已入队的本轮继续执行。</FieldDescription>
                   {pending && (
                     <Button
                       type="button"
@@ -672,25 +725,28 @@ export function CronPage({
                     </Button>
                   )}
                   {confirmDelete === plan.id && (
-                    <div className="cron-confirm">
-                      <p>删除计划并保留历史记录？</p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!ready || locked || !!busy}
-                        onClick={() => void act(() => client.remove(plan.id))}
-                      >
-                        确认删除
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => client.setDelete(undefined)}>
-                        保留计划
-                      </Button>
-                    </div>
+                    <Confirmation>
+                      <ConfirmationText>删除计划并保留历史记录？</ConfirmationText>
+                      <ConfirmationActions>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!ready || locked || !!busy}
+                          variant="destructive"
+                          onClick={() => void act(() => client.remove(plan.id))}
+                        >
+                          确认删除
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => client.setDelete(undefined)}>
+                          保留计划
+                        </Button>
+                      </ConfirmationActions>
+                    </Confirmation>
                   )}
                   {!!latest.length && (
-                    <ul className="cron-runs" aria-label={`${plan.name}最近运行`}>
+                    <ul className="grid min-w-0 gap-3" aria-label={`${plan.name}最近运行`}>
                       {latest.map((run) => (
-                        <li key={run.id} id={prefix + "-run-" + run.id}>
+                        <li className="grid min-w-0 gap-2 wrap-anywhere" key={run.id} id={prefix + "-run-" + run.id}>
                           <span>
                             {states[run.state]}
                             {run.shutdownDeferred ? " · 退出后保留" : ""}
@@ -724,6 +780,7 @@ export function CronPage({
             })}
           {creating && (
             <form
+              className="grid min-w-0 gap-3 p-3"
               aria-labelledby={prefix + "-cron-form-title"}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -731,7 +788,7 @@ export function CronPage({
               }}
             >
               <SectionHeading id={prefix + "-cron-form-title"}>新建计划</SectionHeading>
-              <div className="field">
+              <Field>
                 <Label htmlFor={prefix + "-cron-name"}>名称</Label>
                 <Input
                   id={prefix + "-cron-name"}
@@ -741,11 +798,10 @@ export function CronPage({
                   value={draft.name}
                   onChange={(event) => change("name", event.target.value)}
                 />
-              </div>
-              <div className="field">
+              </Field>
+              <Field>
                 <Label htmlFor={prefix + "-cron-conversation"}>绑定会话</Label>
-                <select
-                  className="cron-select"
+                <NativeSelect
                   id={prefix + "-cron-conversation"}
                   name="conversation"
                   required
@@ -762,16 +818,16 @@ export function CronPage({
                         / {conversation.title ?? conversation.id}
                       </option>
                     ))}
-                </select>
-              </div>
+                </NativeSelect>
+              </Field>
               {!snapshot?.conversations.some((conversation) => !conversation.purpose) && (
-                <p className="muted">请先创建 Agent 和会话，再创建计划。</p>
+                <FieldDescription>请先创建 Agent 和会话，再创建计划。</FieldDescription>
               )}
               <ScheduleFields
                 key={draft.id}
                 id={prefix + "-cron"}
                 value={draft}
-                timezone={data?.timezone}
+                timezone={data?.timezone ?? (state.loading ? "正在读取" : "未读取")}
                 expressionLabel="Cron 表达式"
                 onChange={(patch) => client.patchDraft(patch)}
               />
@@ -782,14 +838,14 @@ export function CronPage({
                 cwd={planDirectory(draft.conversationId)}
                 onChange={(patch) => client.patchDraft(patch)}
               />
-              <Button type="submit" disabled={!ready || locked || !!busy}>
+              <Button className="justify-self-start" type="submit" disabled={!ready || locked || !!busy}>
                 {busy === "create" ? "正在创建…" : "创建并启用"}
               </Button>
             </form>
           )}
           {editing && (
             <form
-              className="cron-edit"
+              className="grid min-w-0 gap-3 p-3"
               aria-labelledby={prefix + "-cron-edit-title"}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -797,8 +853,8 @@ export function CronPage({
               }}
             >
               <SectionHeading id={prefix + "-cron-edit-title"}>编辑 {editing.plan.name}</SectionHeading>
-              <p className="muted">可更改计划类型和时间，绑定会话保持不变。</p>
-              <div className="field">
+              <FieldDescription>可更改计划类型和时间，绑定会话保持不变。</FieldDescription>
+              <Field>
                 <Label htmlFor={prefix + "-cron-edit-name"}>计划名称</Label>
                 <Input
                   id={prefix + "-cron-edit-name"}
@@ -808,12 +864,12 @@ export function CronPage({
                   value={editing.name}
                   onChange={(event) => client.patchEdit({ name: event.target.value })}
                 />
-              </div>
+              </Field>
               <ScheduleFields
                 key={editing.plan.id}
                 id={prefix + "-cron-edit"}
                 value={editing}
-                timezone={data?.timezone}
+                timezone={data?.timezone ?? (state.loading ? "正在读取" : "未读取")}
                 expressionLabel="计划表达式"
                 onChange={(patch) => client.patchEdit(patch)}
               />
@@ -824,7 +880,7 @@ export function CronPage({
                 cwd={planDirectory(editing.plan.action.payload.conversationId)}
                 onChange={(patch) => client.patchEdit(patch)}
               />
-              <Button type="submit" disabled={!ready || locked || !!busy}>
+              <Button className="justify-self-start" type="submit" disabled={!ready || locked || !!busy}>
                 保存修改
               </Button>
             </form>
@@ -833,36 +889,42 @@ export function CronPage({
       </DetailSplit>
       <Dialog open={!!confirmRun && active} onOpenChange={(open) => !open && setConfirmRun(undefined)}>
         {confirmRun && (
-          <DialogContent>
+          <ScrollableDialogContent closeLabel="关闭运行确认">
             <DialogTitle>{confirmRun.action.type === "bash" ? "确认运行一次 Bash" : "确认立即运行一次"}</DialogTitle>
-            <DialogDescription>
-              {confirmRun.name} · {deviceLabel}
-            </DialogDescription>
-            <p>
-              目标会话 ·{" "}
-              {confirmedConversation?.title ??
-                confirmedConversation?.id ??
-                String(confirmRun.action.payload.conversationId ?? "正在读取")}
-            </p>
-            <p>执行目录 · {confirmedDirectory ?? "正在读取"}</p>
-            <p>
-              确认后立即提交 · 核对时间 {runPreview ? format(runPreview.openedAt) : "—"} · {data?.timezone}
-            </p>
-            {changedConfirmation && <p role="status">计划已更改，请关闭后重新核对。</p>}
-            {confirmRun.action.type === "bash" ? (
-              <>
-                <p>动作 · 运行 Bash</p>
-                <pre className="cron-message">{String(confirmRun.action.payload.command)}</pre>
-                <p>
-                  会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}
-                </p>
-              </>
-            ) : (
-              <>
-                <p>动作 · 向绑定会话发送消息</p>
-                <pre className="cron-message">{String(confirmRun.action.payload.input ?? "")}</pre>
-              </>
-            )}
+            <div className="grid min-w-0 shrink-0 gap-2 wrap-anywhere">
+              <DialogDescription>
+                {confirmRun.name} · {deviceLabel}
+              </DialogDescription>
+              <p>
+                目标会话 ·{" "}
+                {confirmedConversation?.title ??
+                  confirmedConversation?.id ??
+                  String(confirmRun.action.payload.conversationId ?? "正在读取")}
+              </p>
+              <p>执行目录 · {confirmedDirectory ?? "正在读取"}</p>
+              <p>
+                确认后立即提交 · 核对时间 {runPreview ? format(runPreview.openedAt) : "—"} · {data?.timezone}
+              </p>
+              {changedConfirmation && <p role="status">计划已更改，请关闭后重新核对。</p>}
+              {confirmRun.action.type === "bash" ? (
+                <>
+                  <p>动作 · 运行 Bash</p>
+                  <StatusPreview role="region" aria-label="确认 Bash 命令">
+                    {String(confirmRun.action.payload.command)}
+                  </StatusPreview>
+                  <p>
+                    会话通知 · {notificationLabels[confirmRun.action.payload.notify as keyof typeof notificationLabels]}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>动作 · 向绑定会话发送消息</p>
+                  <StatusPreview role="region" aria-label="确认消息内容">
+                    {String(confirmRun.action.payload.input ?? "")}
+                  </StatusPreview>
+                </>
+              )}
+            </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setConfirmRun(undefined)}>
                 取消
@@ -884,7 +946,7 @@ export function CronPage({
                 确认运行
               </Button>
             </DialogFooter>
-          </DialogContent>
+          </ScrollableDialogContent>
         )}
       </Dialog>
     </section>

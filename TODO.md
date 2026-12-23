@@ -47,7 +47,8 @@
 | [UI14 引擎配置](docs/developer/requirements/UI14.md)         | 已关闭 | 两级导航、原生导入和同级按钮已复核         |
 | [UI15 资源库](docs/developer/requirements/UI15.md)           | 已关闭 | 导航、详情、草稿和辅助操作已独立复核       |
 | [UI16 知识库](docs/developer/requirements/UI16.md)           | 已关闭 | 含 UI16A 等宽编辑与共享排版，双端复核通过  |
-| [UI17 群聊](docs/developer/requirements/UI17.md)             | 待确认 | 双端已复核，含回合进度、跨群焦点和阅读位置 |
+| [UI17 群聊](docs/developer/requirements/UI17.md)             | 已关闭 | 双端已复核，含回合进度、跨群焦点和阅读位置 |
+| [UI18 计划任务](docs/developer/requirements/UI18.md)         | 待确认 | 双端已复核，含七列表格、长详情与运行确认   |
 | [UI22 客户端入口](docs/developer/requirements/UI22.md)       | 待开发 | 登录页外观、短窗与只读请求失败提示         |
 
 ## 旧清单原文（历史勾选，不作为当前验收）

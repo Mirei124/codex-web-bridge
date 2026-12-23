@@ -97,7 +97,7 @@ export function RemoteEngineConfigurations({
   return (
     <>
       {active && (
-        <section className="remote-engine-configurations grid grid-cols-1 gap-3">
+        <section className="grid min-w-0 flex-none grid-cols-1 gap-3">
           <Button
             className="justify-self-start"
             type="button"

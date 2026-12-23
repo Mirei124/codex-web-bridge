@@ -1,3 +1,12 @@
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import {
+  ConfirmationDisclosure,
+  ConfirmationSummary,
+  ConfirmationText,
+  StatusPreview,
+} from "../../components/ui/confirmation";
+import { FormError } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
@@ -39,9 +48,9 @@ export function CronActionFields({
   onChange: (change: Partial<ActionFieldsValue>) => void;
 }) {
   return (
-    <fieldset>
+    <fieldset className="grid min-w-0 gap-2">
       <legend>计划动作</legend>
-      <div className="field">
+      <Field>
         <Label htmlFor={id + "-action"}>动作类型</Label>
         <NativeSelect
           id={id + "-action"}
@@ -51,9 +60,9 @@ export function CronActionFields({
           <option value="message">发送会话消息</option>
           <option value="bash">运行 Bash</option>
         </NativeSelect>
-      </div>
+      </Field>
       {value.action === "message" ? (
-        <div className="field">
+        <Field>
           <Label htmlFor={id + "-message"}>{messageLabel}</Label>
           <Textarea
             id={id + "-message"}
@@ -64,15 +73,16 @@ export function CronActionFields({
             value={value.input}
             onChange={(event) => onChange({ input: event.target.value })}
           />
-        </div>
+        </Field>
       ) : (
         <>
-          <p className="muted">执行目录 · {cwd ?? "请先选择绑定会话"}</p>
-          <div className="field">
+          <FieldDescription>执行目录 · {cwd ?? "请先选择绑定会话"}</FieldDescription>
+          <Field>
             <Label htmlFor={id + "-command"}>Bash 命令</Label>
             <Textarea
               id={id + "-command"}
               name="command"
+              variant="mono"
               required
               maxLength={32000}
               spellCheck={false}
@@ -80,8 +90,8 @@ export function CronActionFields({
               value={value.bash.command}
               onChange={(event) => onChange({ bash: { ...value.bash, command: event.target.value } })}
             />
-          </div>
-          <div className="field">
+          </Field>
+          <Field>
             <Label htmlFor={id + "-timeout"}>超时（秒）</Label>
             <Input
               id={id + "-timeout"}
@@ -93,8 +103,8 @@ export function CronActionFields({
               value={Number.isFinite(value.bash.timeoutSeconds) ? value.bash.timeoutSeconds : ""}
               onChange={(event) => onChange({ bash: { ...value.bash, timeoutSeconds: event.target.valueAsNumber } })}
             />
-          </div>
-          <div className="field">
+          </Field>
+          <Field>
             <Label htmlFor={id + "-retries"}>失败重试次数</Label>
             <Input
               id={id + "-retries"}
@@ -106,8 +116,8 @@ export function CronActionFields({
               value={Number.isFinite(value.bash.retries) ? value.bash.retries : ""}
               onChange={(event) => onChange({ bash: { ...value.bash, retries: event.target.valueAsNumber } })}
             />
-          </div>
-          <div className="field">
+          </Field>
+          <Field>
             <Label htmlFor={id + "-failure"}>最终失败后</Label>
             <NativeSelect
               id={id + "-failure"}
@@ -119,8 +129,8 @@ export function CronActionFields({
               <option value="pause">暂停计划</option>
               <option value="continue">下次照常</option>
             </NativeSelect>
-          </div>
-          <div className="field">
+          </Field>
+          <Field>
             <Label htmlFor={id + "-notification"}>会话通知</Label>
             <NativeSelect
               id={id + "-notification"}
@@ -145,7 +155,7 @@ export function CronActionFields({
                 </option>
               ))}
             </NativeSelect>
-          </div>
+          </Field>
         </>
       )}
     </fieldset>
@@ -156,16 +166,20 @@ export function CronBashHistory({ run, format }: { run: CronRun; format: (date: 
   if (!run.bash) return null;
   return (
     <>
-      <ol aria-label="Bash 尝试记录">
+      <ol className="grid min-w-0 gap-2" aria-label="Bash 尝试记录">
         {run.bash.attempts.map((attempt, index) => (
-          <li key={index}>
+          <li key={index} className="grid min-w-0 gap-1 wrap-anywhere">
             <p>
               {attemptLabels[attempt.state]} · 开始 {format(attempt.startedAt)}
               {attempt.endedAt && ` · 结束 ${format(attempt.endedAt)}`}
               {attempt.exitCode !== undefined && ` · 退出码 ${attempt.exitCode}`}
             </p>
-            {attempt.error && <p>{attempt.error}</p>}
-            {attempt.output !== undefined && <pre className="cron-message">{attempt.output || "无输出"}</pre>}
+            {attempt.error && <FormError>{attempt.error}</FormError>}
+            {attempt.output !== undefined && (
+              <StatusPreview role="region" aria-label="Bash 输出">
+                {attempt.output || "无输出"}
+              </StatusPreview>
+            )}
             {attempt.truncated && <p>长输出已截取。</p>}
           </li>
         ))}
@@ -223,43 +237,51 @@ export function CronRunDetails({
     };
   }, [read, client, run.id, run.updatedAt, retry]);
   return (
-    <details open={focused ? true : undefined} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{automatic ? "一次性时刻" : run.source === "manual" ? "手动触发" : "定时触发"}的运行详情</summary>
-      <p>
-        计划 ID <code>{run.planId}</code>
-      </p>
-      <p>
-        运行 ID <code>{run.id}</code>
-      </p>
-      <p>
-        执行 ID <code>{run.executionId}</code>
-      </p>
-      {details?.action.type === "bash" && <pre className="cron-message">{String(details.action.payload.command)}</pre>}
-      <CronBashHistory run={details?.updatedAt === run.updatedAt ? details : run} format={format} />
-      {read && !details && !error && <p role="status">正在读取输出…</p>}
-      {error && (
-        <p role="alert">
-          {error}{" "}
-          <Button
-            type="button"
-            variant="ghost"
+    <ConfirmationDisclosure open={focused ? true : undefined} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <ConfirmationSummary>
+        {automatic ? "一次性时刻" : run.source === "manual" ? "手动触发" : "定时触发"}的运行详情
+      </ConfirmationSummary>
+      <div className="grid min-w-0 gap-2 p-2 wrap-anywhere">
+        <ConfirmationText>
+          计划 ID <code>{run.planId}</code>
+        </ConfirmationText>
+        <ConfirmationText>
+          运行 ID <code>{run.id}</code>
+        </ConfirmationText>
+        <ConfirmationText>
+          执行 ID <code>{run.executionId}</code>
+        </ConfirmationText>
+        {details?.action.type === "bash" && (
+          <StatusPreview role="region" aria-label="Bash 命令">
+            {String(details.action.payload.command)}
+          </StatusPreview>
+        )}
+        <CronBashHistory run={details?.updatedAt === run.updatedAt ? details : run} format={format} />
+        {read && !details && !error && <p role="status">正在读取输出…</p>}
+        {error && (
+          <div>
+            <FormError>{error}</FormError>
+            <Button
+              type="button"
+              variant="ghost"
 
-            size="sm"
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            重新读取
-          </Button>
-        </p>
-      )}
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
+              size="sm"
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              重新读取
+            </Button>
+          </div>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
 
-        onClick={() => onConversation(String(run.action.payload.conversationId))}
-      >
-        打开该次运行的会话
-      </Button>
-    </details>
+          onClick={() => onConversation(String(run.action.payload.conversationId))}
+        >
+          打开该次运行的会话
+        </Button>
+      </div>
+    </ConfirmationDisclosure>
   );
 }

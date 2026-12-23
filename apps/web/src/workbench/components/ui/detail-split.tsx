@@ -75,7 +75,9 @@ function revealDetail(detail: HTMLElement) {
   const stacked =
     !!detail.previousElementSibling &&
     detail.previousElementSibling.getBoundingClientRect().top < detail.getBoundingClientRect().top - 1;
-  detail.scrollIntoView?.({ block: stacked ? "start" : "nearest", inline: "nearest" });
+  // Scrolling an oversized detail as a whole can leave its title above the viewport.
+  const heading = detail.querySelector<HTMLElement>(":scope > header") ?? detail;
+  heading.scrollIntoView?.({ block: stacked ? "start" : "nearest", inline: "nearest" });
 }
 
 export function useDetailNavigation() {

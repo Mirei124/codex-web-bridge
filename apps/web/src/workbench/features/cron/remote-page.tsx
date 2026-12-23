@@ -1,3 +1,5 @@
+import { Confirmation, ConfirmationTitle, ConfirmationText } from "../../components/ui/confirmation";
+import { FieldDescription } from "../../components/ui/field-description";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { CronPage } from "../cron-page";
@@ -38,17 +40,21 @@ export function RemoteCron({
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot);
   const pending = (deviceState.mutations[workspace.target.hostId] ?? []).filter(isCronOperation);
   return active ? (
-    <section className="remote-cron">
-      <p className="muted">执行设备：{deviceLabel}</p>
+    <section className="flex min-w-0 flex-none flex-col gap-2">
+      <FieldDescription>执行设备：{deviceLabel}</FieldDescription>
       {!!pending.length && (
-        <section className="cron-confirm" aria-label="原计划操作索引">
-          <h2>待核对的计划操作</h2>
-          <p className="muted">仅在当前连接的设备读取原记录，不重新提交。未查到记录不能证明原操作未提交。</p>
+        <Confirmation aria-label="原计划操作索引">
+          <ConfirmationTitle asChild>
+            <h2>待核对的计划操作</h2>
+          </ConfirmationTitle>
+          <ConfirmationText>
+            仅在当前连接的设备读取原记录，不重新提交。未查到记录不能证明原操作未提交。
+          </ConfirmationText>
           {pending.map((op) => (
             <div key={op.requestId}>
-              <p className="muted">
+              <ConfirmationText>
                 原实例：{op.instanceId}；当前查询实例：{workspace.target.instanceId}
-              </p>
+              </ConfirmationText>
               <Button
                 type="button"
                 variant="outline"
@@ -60,7 +66,7 @@ export function RemoteCron({
               </Button>
             </div>
           ))}
-        </section>
+        </Confirmation>
       )}
       <CronPage
         key={workspace.target.instanceId}

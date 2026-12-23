@@ -20,6 +20,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 同页展示列表与详情时用 [DetailSplit 和 DetailPane](apps/web/src/workbench/components/ui/detail-split.tsx)。详情打开后给列表留出空间，按当前容器宽度切换左右或上下排列。嵌入远端工作区的列表也按自身空间排列。页面只负责选中项、编辑内容和关闭条件。
 
+需要横向比较多列数据时，使用 [Table](apps/web/src/workbench/components/ui/table.tsx) 和配套表头、行、单元格。用 `regionLabel` 命名可聚焦的横滚区，表格本身另给可访问名称。组件已包含滚动容器，页面不要再包一层。选中行使用 `data-state="selected"`，行内操作保留键盘入口。见[计划列表](apps/web/src/workbench/features/cron-page.tsx)。
+
 [文件与 Git 工作区](apps/web/src/workbench/features/workspace/content.tsx)的条目用紧凑 `ItemButton`，行内「引用」是同级按钮，避免在可点击条目内部嵌套按钮。文件原文和差异用 [TextPreview](apps/web/src/workbench/components/ui/text-preview.tsx)，为可聚焦的滚动区域提供可读名称。消息中的代码块仍用 `CodeBlock`。
 
 管理表单用 [Field](apps/web/src/workbench/components/ui/field.tsx) 组合 [Label](apps/web/src/workbench/components/ui/label.tsx) 和控件。一个字段有多项操作时用 FieldContent。需要保留原生选项、空值和键盘行为时用 [NativeSelect](apps/web/src/workbench/components/ui/native-select.tsx)。帮助文字用 [FieldDescription](apps/web/src/workbench/components/ui/field-description.tsx)，明确属于字段的错误用 FieldError。通过 `aria-describedby` 关联说明和当前错误，错误消失时移除对应引用。

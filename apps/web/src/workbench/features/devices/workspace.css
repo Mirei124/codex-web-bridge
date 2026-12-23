@@ -43,11 +43,6 @@
 .remote-workspace {
   min-width: 0;
 }
-.remote-workspace > .remote-engine-configurations,
-.remote-workspace > .remote-cron {
-  flex: none;
-  min-width: 0;
-}
 .remote-dock-region {
   display: flex;
   flex: 1 0 560px;

@@ -1,8 +1,8 @@
 # 计划与定时任务
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-23
 >
-> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/features/requests.tsx`, `apps/server/src/runtime/cron/proposals.ts`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
+> 对应代码：`apps/web/src/workbench/features/cron-page.tsx`, `apps/web/src/workbench/features/cron/bash-fields.tsx`, `apps/web/src/workbench/features/cron/client.ts`, `apps/web/src/workbench/features/cron/remote-page.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/features/requests.tsx`, `apps/server/src/runtime/cron/proposals.ts`, `apps/server/src/runtime/cron/service.ts`, `apps/server/src/runtime/cron/api.ts`
 >
 > 历史记录：[cron-runtime.md](../archive/implementation/cron-runtime.md)
 
@@ -18,16 +18,22 @@ Agent 提议的 Bash 计划通过 `cron.bash-proposal` 回到原会话。审批�
 
 每天、每周在表单中生成原有五段 Cron 表达式，指定日期走一次性提醒。无法无损转换的已有表达式使用高级模式。消息与 Bash 的「立即触发」都要求确认会话、目录、动作和执行设备时间，计划版本变化后应重新核对。
 
-计划表格在客户端按计划名、Agent 名、绑定会话标题或标识搜索，并按状态筛选。最近结果取该计划最后一条运行记录，已触发的一次性计划与执行成功分开呈现。计划列表与所选计划的详情、运行记录和编辑操作共享页面。[详情布局](desktop.md)按计划面板自身宽度决定是否在右侧显示详情。远端设备详情中的计划可独立切换到上下排列。关闭详情后列表占满面板，选中同一计划可重新打开。选择计划不触发调度。
+[计划表格](../../../apps/web/src/workbench/components/ui/table.tsx)保留计划名称、Agent、绑定会话、周期、下次执行、最近结果和状态七列。只有表格区域可横滚，支持键盘聚焦。列表在客户端按计划名、Agent 名、绑定会话标题或标识搜索，并按状态筛选。最近结果取该计划最后一条运行记录，已触发的一次性计划与执行成功分开呈现。
+
+计划列表与所选计划的详情、运行记录和编辑操作共享页面。[详情布局](desktop.md)按计划面板自身宽度决定是否在右侧显示详情。远端设备详情中的计划可独立切换到上下排列。关闭详情后列表占满面板，选中同一计划可重新打开。选择计划不触发调度。
 
 ## 边界与故障处理
 
 区分到点、放行和实际执行。暂停阻止后续放行，已经进入 Agent 队列的本轮继续。消息计划明确失败耗尽重试会暂停；Bash 计划按已保存的失败策略暂停或下次照常；回执未知时先核对，不能当作明确失败另发一次。Agent 创建的 Bash 提案需处理审批。
+
+写入结果未知时，「只读核对原操作」使用原操作标识，退出核对不会撤销提交。运行历史按需读取 Bash 各次尝试、退出码、已截取的输出和通知状态。打开该次运行的会话时使用运行记录中的绑定信息。
 
 ## 接口与验证
 
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/cron/service.ts)、[api.ts](../../../apps/server/src/runtime/cron/api.ts)。路由包括 `/cron/snapshot`、`/cron/plans`、`/cron/plans/:id/enabled`、`/cron/plans/:id/run`、`/cron/runs/:runId`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
 规格 17、53–56 的回归入口包括[schedule.test.ts](../../../apps/server/src/runtime/cron/schedule.test.ts)、[service.test.ts](../../../apps/server/src/runtime/cron/service.test.ts)。
+
+前端核对[计划列表和表单](../../../apps/web/src/workbench/features/cron-page.test.tsx)、[草稿与回执](../../../apps/web/src/workbench/features/cron/client.test.ts)、[远端计划入口](../../../apps/web/src/workbench/features/cron/remote-page.test.tsx)和[远端适配](../../../apps/web/src/workbench/features/cron/remote.test.ts)。
 
 跨层数据使用[公共契约](../../../packages/runtime-core/src/cron-contracts.ts)中的 `CronAction`、`CronBashInput`、`CronBashAttempt`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/cron-page.tsx)进入。

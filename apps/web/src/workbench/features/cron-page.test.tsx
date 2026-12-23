@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { CronPlan } from "@cwb/runtime-core";
 import { makeBridge, emptySnapshot } from "../test-bridge";
 import { CronClient } from "./cron/client";
@@ -213,6 +213,10 @@ it("submits a one-time reminder with device wall time and can manually run it wh
 it("shows the current complete Bash action before confirming a paused manual run", async () => {
   const { bridge } = makeBridge();
   const client = new CronClient(bridge);
+  const longPlanName = "长名称" + "abcdefghi".repeat(9);
+  const longConversation = "长会话" + "conversation".repeat(10);
+  const longDirectory = "/tmp/worker目录/" + "nested".repeat(30);
+  const longDevice = "Worker 甲" + "device".repeat(20);
   const bash = {
     command: "printf hello\nprintf world",
     timeoutSeconds: 1800,
@@ -226,6 +230,7 @@ it("shows the current complete Bash action before confirming a paused manual run
     plans: [
       {
         ...plan,
+        name: longPlanName,
         enabled: false,
         revision: 4,
         action: { type: "bash", payload: { conversationId: "conversation", ...bash } },
@@ -239,10 +244,10 @@ it("shows the current complete Bash action before confirming a paused manual run
       snapshot={{
         ...emptySnapshot(),
         agents: [{ id: "agent", engine: "codex" }],
-        conversations: [{ id: "conversation", agentId: "agent", cwd: "/tmp/worker目录" }],
+        conversations: [{ id: "conversation", agentId: "agent", cwd: longDirectory, title: longConversation }],
       }}
       remote
-      deviceLabel="Worker 甲"
+      deviceLabel={longDevice}
       active
       ready
       onConversation={() => {}}
@@ -250,8 +255,16 @@ it("shows the current complete Bash action before confirming a paused manual run
   );
   fireEvent.click(await screen.findByRole("button", { name: "立即触发" }));
   const confirm = await screen.findByRole("dialog", { name: "确认运行一次 Bash" });
-  expect(confirm).toHaveTextContent("Worker 甲");
-  expect(confirm).toHaveTextContent("/tmp/worker目录");
+  expect(confirm).toHaveTextContent(longPlanName);
+  expect(confirm).toHaveTextContent(longDevice);
+  expect(confirm).toHaveTextContent(longConversation);
+  expect(confirm).toHaveTextContent(longDirectory);
+  const preview = within(confirm).getByRole("region", { name: "确认 Bash 命令" });
+  const content = preview.parentElement!;
+  expect(content).toHaveClass("grid", "min-w-0", "shrink-0", "wrap-anywhere");
+  expect(content).toHaveTextContent(longPlanName);
+  expect(content).toHaveTextContent(longConversation);
+  expect(content).toHaveTextContent(longDirectory);
   expect(confirm).toHaveTextContent("printf hello printf world");
   expect(confirm).toHaveTextContent("每次完成");
   expect(bridge.runCronPlan).not.toHaveBeenCalled();
@@ -333,8 +346,12 @@ it("filters the plan table and keeps the list state while opening and closing a 
     runs: [],
   });
   render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
-  await screen.findByRole("table", { name: "计划列表" });
-  expect(screen.getByRole("region", { name: "计划表格可横向滚动" })).toHaveAttribute("tabindex", "0");
+  const table = await screen.findByRole("table", { name: "计划列表" });
+  const region = screen.getByRole("region", { name: "计划表格可横向滚动" });
+  expect(table).toHaveAttribute("data-slot", "table");
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(table.parentElement).toBe(region);
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(7);
   const query = screen.getByRole("searchbox", { name: "搜索计划" });
   fireEvent.change(query, { target: { value: "提醒" } });
   expect(screen.queryByRole("button", { name: "每日检查" })).not.toBeInTheDocument();
@@ -343,9 +360,18 @@ it("filters the plan table and keeps the list state while opening and closing a 
   expect(screen.getByText("没有匹配的计划。")).toBeVisible();
   fireEvent.change(status, { target: { value: "paused" } });
   const row = screen.getByRole("button", { name: paused.name });
+  const pane = screen.getByRole("complementary", { hidden: true });
+  const header = pane.querySelector<HTMLElement>(":scope > header")!;
+  const revealHeading = vi.fn();
+  const revealPane = vi.fn();
+  header.scrollIntoView = revealHeading;
+  pane.scrollIntoView = revealPane;
   fireEvent.click(row);
   expect(screen.getByRole("heading", { name: paused.name })).toBeVisible();
   await waitFor(() => expect(screen.getByRole("complementary", { name: "计划详情或编辑" })).toHaveFocus());
+  expect(revealHeading).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  expect(revealPane).not.toHaveBeenCalled();
+  expect(row.closest("tr")).toHaveAttribute("data-state", "selected");
   fireEvent.click(screen.getByRole("button", { name: "关闭计划详情" }));
   expect(screen.queryByRole("heading", { name: paused.name })).not.toBeInTheDocument();
   expect(query).toHaveValue("提醒");
@@ -378,4 +404,22 @@ it("returns from editing to precisely the open plan detail at the top of the sid
   fireEvent.click(back);
   expect(screen.getByRole("button", { name: "编辑" })).toBeVisible();
   expect(screen.getByRole("button", { name: "返回远端会话" })).toBeVisible();
+});
+
+it("uses the shared field and mono editor for Bash without changing schedule or message mode", async () => {
+  const { bridge } = makeBridge();
+  const client = new CronClient(bridge);
+  render(<CronPage client={client} snapshot={emptySnapshot()} active ready onConversation={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "新建计划" }));
+  const type = screen.getByLabelText("动作类型");
+  fireEvent.change(type, { target: { value: "bash" } });
+  const command = screen.getByLabelText("Bash 命令");
+  expect(command).toHaveAttribute("data-variant", "mono");
+  expect(command.closest('[data-slot="field"]')).not.toBeNull();
+  fireEvent.change(command, { target: { value: "printf 'hello'" } });
+  fireEvent.change(type, { target: { value: "message" } });
+  expect(screen.getByLabelText("发送消息")).not.toHaveAttribute("data-variant", "mono");
+  fireEvent.change(type, { target: { value: "bash" } });
+  expect(screen.getByLabelText("Bash 命令")).toHaveValue("printf 'hello'");
+  expect(bridge.createCronPlan).not.toHaveBeenCalled();
 });
