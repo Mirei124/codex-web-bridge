@@ -21,8 +21,6 @@ export const colorClasses = {
   resizeFocus: "focus-visible:bg-accent",
   cardActions:
     "[&>button]:bg-card [&>button]:text-card-foreground [&>button:hover]:bg-accent [&>button:hover]:text-accent-foreground",
-  inlineCode:
-    "[&_p>code]:bg-muted [&_p>code]:text-muted-foreground [&_li>code]:bg-muted [&_li>code]:text-muted-foreground",
   backdrop: "backdrop:bg-shadow-color/40",
   interactiveRow:
     "group/color-row hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground",

@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-23
 >
-> 对应代码：`apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/features/knowledge-page.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
+> 对应代码：`apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/features/knowledge-page.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`, `apps/web/src/workbench/components/ui/document-markdown.tsx`, `apps/web/src/workbench/components/ui/textarea.tsx`
 >
 > 历史记录：[基础实现](../archive/implementation/knowledge-base.md)、[阅读与搜索](../archive/implementation/2026-12-09-knowledge-reading-and-search.md)、[会话引用](../archive/implementation/2026-12-09-knowledge-conversation-references.md)、[命名空间](../archive/implementation/2026-12-09-knowledge-namespaces.md)、[Agent 搜索](../archive/implementation/2026-12-09-knowledge-agent-search.md)、[Agent 写入](../archive/implementation/2026-12-09-knowledge-agent-writes.md)、[历史与回收站](../archive/implementation/2026-12-09-knowledge-history-trash.md)
 
@@ -13,6 +13,8 @@
 主服务和 Worker 共用[知识库页面](../../../apps/web/src/workbench/features/knowledge-page.tsx)。导航把搜索和多选筛选与目录、文档结果分区，新建按钮在根目录旁，回收站位于导航底部。目录可展开，文档和未创建草稿共用结果区。主服务工作区另可用中键或右键菜单在新标签打开文档。阅读、编辑与回收站共用正文区域。纯阅读下，正文首行一级标题与面板标题相同时只显示一次，保留换行供搜索定位，原文件和编辑视图不变。
 
 主工作区的知识库可和会话并排显示。文档标签以服务实例和文档标识区分，列表及编辑内容由[知识库客户端](../../../apps/web/src/workbench/features/knowledge/client.ts)加载，布局不保存文档正文。「浏览」显示已保存内容，「编辑」「预览草稿」和「分屏」共用草稿。分屏根据正文可用宽度左右或上下排列，全屏编辑隐藏导航，Esc 退出。切换显示模式不提交文件。
+
+浏览和草稿预览共用 [DocumentMarkdown](../../../apps/web/src/workbench/components/ui/document-markdown.tsx)，与[资源库](resources.md)的 Skill 正文保持相同排版。文档禁用可点击链接。命中定位由[页面](../../../apps/web/src/workbench/features/knowledge-page.tsx)传入原文行号，保留同名首行标题去重后的行号映射。原文编辑、磁盘版本对照和历史快照使用 [Textarea](../../../apps/web/src/workbench/components/ui/textarea.tsx) 的 `mono` 规格，避免用户把缩进显示差异误当成内容变更。
 
 `GET /knowledge/documents` 支持按固定范围筛选。全局使用 `scope=global`，项目和 Agent 使用 `scope=project` 或 `scope=agent` 并传所属设备上的 `scopeId`。范围可和关键词、分页组合，不能和文件夹或会话筛选混用。只返回直接固定到该范围的文档，避免把全局资料误列为项目专属资料。
 

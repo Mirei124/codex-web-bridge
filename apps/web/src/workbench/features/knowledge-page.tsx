@@ -1,4 +1,3 @@
-import { colorClasses } from "../components/ui/color-classes";
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2, RefreshCw, X } from "lucide-react";
 import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
 import { IconButton } from "../components/ui/icon-button";
@@ -18,9 +17,8 @@ import { OpenTabMenu } from "../components/open-tab-menu";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { firstKnowledgeMatch, knowledgeFolder, type Conversation } from "@cwb/runtime-core";
-import "./knowledge/knowledge.css";
 import { ConversationReferenceChoice } from "./path-references/tree-choice";
-import { MarkdownContent } from "../components/markdown-content";
+import { DocumentMarkdown } from "../components/ui/document-markdown";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -701,7 +699,7 @@ function KnowledgeEditor({
         <Confirmation>
           <p role="status">文件已变化，草稿已保留。请比较后选择保存基线。</p>
           <Label htmlFor={latestId}>文件中的最新内容</Label>
-          <Textarea id={latestId} value={draft.latest.text} readOnly rows={6} />
+          <Textarea variant="mono" id={latestId} value={draft.latest.text} readOnly rows={6} />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
               使用文件内容
@@ -713,19 +711,14 @@ function KnowledgeEditor({
         </Confirmation>
       )}
       {!editing ? (
-        <div
+        <DocumentMarkdown
           ref={preview}
-          className={`knowledge-preview ${colorClasses.inlineCode}`}
           role="region"
           aria-label="文档预览"
-        >
-          <MarkdownContent
-            text={readingText}
-            headingOffset={headingLevel - 1}
-            links={false}
-            selectedLine={selectedLine}
-          />
-        </div>
+          text={readingText}
+          headingOffset={headingLevel - 1}
+          selectedLine={selectedLine}
+        />
       ) : (
         <form
           className="grid min-w-0 grid-cols-1 gap-3"
@@ -746,6 +739,7 @@ function KnowledgeEditor({
             <div className="grid min-w-0 grid-cols-1 content-start gap-2">
               <Label htmlFor={markdownId}>Markdown 内容</Label>
               <Textarea
+                variant="mono"
                 id={markdownId}
                 name="text"
                 value={draft.text}
@@ -756,18 +750,14 @@ function KnowledgeEditor({
               />
             </div>
             {!draft.latest && draft.mode === "split" && (
-              <div
-                className={`min-w-0 overflow-auto max-h-[65dvh] knowledge-preview ${colorClasses.inlineCode}`}
-                role="region"
-                aria-label="文档预览"
-              >
-                <MarkdownContent text={draft.text} headingOffset={headingLevel - 1} links={false} />
+              <div className="min-w-0 overflow-auto max-h-[65dvh]" role="region" aria-label="文档预览">
+                <DocumentMarkdown text={draft.text} headingOffset={headingLevel - 1} />
               </div>
             )}
             {draft.latest && (
               <div className="grid min-w-0 grid-cols-1 content-start gap-2">
                 <Label htmlFor={latestId}>文件中的最新内容</Label>
-                <Textarea id={latestId} value={draft.latest.text} readOnly rows={18} />
+                <Textarea variant="mono" id={latestId} value={draft.latest.text} readOnly rows={18} />
               </div>
             )}
           </div>

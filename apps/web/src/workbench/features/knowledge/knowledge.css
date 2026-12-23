@@ -1,5 +1,0 @@
-.knowledge-preview [data-markdown-target] {
-  background: var(--attention-surface);
-  outline: 2px solid var(--status-waiting);
-  scroll-margin-block: 1rem;
-}

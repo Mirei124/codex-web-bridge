@@ -36,6 +36,7 @@ export function MarkdownContent({
   selectedLine,
   className,
   renderCodeBlock,
+  focusableCodeBlocks,
 }: {
   text: string;
   headingOffset?: number;
@@ -43,6 +44,7 @@ export function MarkdownContent({
   selectedLine?: number;
   className?: string;
   renderCodeBlock?(code: string, language: string): ReactNode;
+  focusableCodeBlocks?: boolean;
 }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
@@ -75,6 +77,7 @@ export function MarkdownContent({
           className="markdown-code"
           data-language={language || undefined}
           {...target(first, index)}
+          {...(focusableCodeBlocks ? { tabIndex: 0 } : {})}
         >
           <code>{code.join("\n")}</code>
         </pre>,

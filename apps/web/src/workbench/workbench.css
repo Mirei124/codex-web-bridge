@@ -304,66 +304,6 @@ p {
   color: var(--muted-foreground);
 }
 
-.knowledge-preview {
-  margin-top: 1.5rem;
-  overflow-wrap: anywhere;
-}
-.knowledge-preview .markdown-content {
-  display: grid;
-  gap: 1rem;
-  line-height: 1.8;
-}
-.knowledge-preview h2 {
-  font-size: 1.3rem;
-  font-weight: 600;
-}
-.knowledge-preview h3 {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-.knowledge-preview h4,
-.knowledge-preview h5,
-.knowledge-preview h6 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-.knowledge-preview pre {
-  padding: 1rem;
-  border: 1px solid var(--border);
-  background: var(--subtle);
-  border-radius: 0.4rem;
-  overflow: auto;
-  font-size: 0.85rem;
-}
-.knowledge-preview p > code,
-.knowledge-preview li > code {
-  padding: 0.1rem 0.3rem;
-  border-radius: 0.25rem;
-  font-size: 0.9em;
-}
-.knowledge-preview .markdown-table-wrap {
-  overflow: auto;
-}
-.knowledge-preview table {
-  border-collapse: collapse;
-  width: 100%;
-  text-align: start;
-  font-size: 0.9rem;
-}
-.knowledge-preview th,
-.knowledge-preview td {
-  border: 1px solid var(--border);
-  padding: 0.6rem 0.75rem;
-}
-.knowledge-preview ul {
-  list-style: disc;
-  padding-inline-start: 1.5rem;
-}
-.knowledge-preview ol {
-  list-style: decimal;
-  padding-inline-start: 1.5rem;
-}
-
 .cron-page[hidden] {
   display: none;
 }

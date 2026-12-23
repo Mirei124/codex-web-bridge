@@ -155,6 +155,7 @@ it("shows original Skill metadata and Agent removal impact before submitting", a
   render(<ResourcesPage client={client} ready agents={[{ id: "a", name: "受影响助理", engine: "codex" }]} />);
   fireEvent.click(await screen.findByRole("button", { name: /登记标签/ }));
   expect(await screen.findByText("原始简介")).toBeVisible();
+  expect((await screen.findByText("正文")).closest('[data-slot="document-markdown"]')).toBeVisible();
   expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
   expect(await screen.findByText("已启用 · 受影响助理")).toBeVisible();
   expect(screen.getByRole("button", { name: "复制设备路径" })).toBeVisible();

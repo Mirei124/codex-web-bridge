@@ -20,6 +20,7 @@ describe("device knowledge workbench", () => {
     fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
     await screen.findByText("还没有可读文档，可以新建一篇。");
     fireEvent.click(screen.getByRole("button", { name: "新建文档" }));
+    expect(screen.getByLabelText("Markdown 内容")).toHaveAttribute("data-variant", "mono");
     fireEvent.change(screen.getByLabelText("Markdown 内容"), {
       target: { value: "# 新知识\n\n**正文** [外链](https://example.com)\n\n<script>alert(1)</script>" },
     });
@@ -29,6 +30,7 @@ describe("device knowledge workbench", () => {
     await screen.findByText(/来源：/);
     fireEvent.click(screen.getByRole("button", { name: "浏览" }));
     const preview = screen.getByRole("region", { name: "文档预览" });
+    expect(preview).toHaveAttribute("data-slot", "document-markdown");
     expect(screen.getByRole("heading", { level: 2, name: "新知识" })).toBeVisible();
     expect(within(preview).queryByRole("heading", { name: "新知识" })).not.toBeInTheDocument();
     expect(preview.querySelector("script")).toBeNull();
@@ -89,7 +91,12 @@ describe("device knowledge workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: /^编辑$/ }));
     current = { ...selected, hash: "b".repeat(64), text: "# 磁盘改动" };
     fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
-    expect(await screen.findByLabelText("文件中的最新内容")).toHaveValue("# 磁盘改动");
+    const latest = await screen.findByLabelText("文件中的最新内容");
+    expect(latest).toHaveValue("# 磁盘改动");
+    expect(latest).toHaveAttribute("data-variant", "mono");
+    fireEvent.click(screen.getByRole("button", { name: "浏览" }));
+    expect(screen.getByLabelText("文件中的最新内容")).toHaveAttribute("data-variant", "mono");
+    fireEvent.click(screen.getByRole("button", { name: "编辑与合并" }));
     expect(screen.getByLabelText("Markdown 内容")).toHaveValue("# 本地草稿");
     fireEvent.change(screen.getByLabelText("Markdown 内容"), { target: { value: "# 磁盘改动\n本地草稿" } });
     fireEvent.click(screen.getByRole("button", { name: "已比较，保留草稿" }));
@@ -346,7 +353,9 @@ it("restores the selected version from the real primary knowledge entry with bod
   bridge.knowledgeDocument.mockClear();
   fireEvent.click(await screen.findByRole("button", { name: "版本与管理" }));
   fireEvent.click(await screen.findByRole("button", { name: "查看版本" }));
-  expect(await screen.findByDisplayValue("# Older note")).toBeVisible();
+  const snapshot = await screen.findByDisplayValue("# Older note");
+  expect(snapshot).toBeVisible();
+  expect(snapshot).toHaveAttribute("data-variant", "mono");
   expect(bridge.knowledgeHistory.mock.calls.filter(([input]) => input.action === "history")).toHaveLength(1);
   expect(bridge.knowledgeDocument).not.toHaveBeenCalled();
   expect(screen.getByRole("checkbox", { name: "同时恢复该版本的路径" })).not.toBeChecked();
@@ -417,6 +426,10 @@ it("filters by device scope and keeps a single editable draft in live split and 
   fireEvent.click(screen.getByRole("button", { name: "新建文档" }));
   fireEvent.click(screen.getByRole("button", { name: "分屏" }));
   const markdown = screen.getByLabelText("Markdown 内容");
+  expect(markdown).toHaveAttribute("data-variant", "mono");
+  expect(
+    screen.getByRole("region", { name: "文档预览" }).querySelector('[data-slot="document-markdown"]'),
+  ).toBeVisible();
   fireEvent.change(markdown, { target: { value: "# 同一草稿" } });
   expect(within(screen.getByRole("region", { name: "文档预览" })).getByText("同一草稿")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "全屏编辑" }));

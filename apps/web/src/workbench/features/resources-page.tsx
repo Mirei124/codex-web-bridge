@@ -1,5 +1,4 @@
 import { ConnectionNotice, FormError, ListStatus, EmptyState } from "../components/ui/status";
-import { colorClasses } from "../components/ui/color-classes";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
 import { BackButton } from "../components/ui/back-button";
 import { PanelHeader } from "../components/ui/panel";
@@ -7,7 +6,7 @@ import { IconButton } from "../components/ui/icon-button";
 import { RefreshCw } from "lucide-react";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MarkdownContent } from "../components/markdown-content";
+import { DocumentMarkdown } from "../components/ui/document-markdown";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
@@ -460,9 +459,7 @@ export function ResourcesPage({
                             {source.canonicalRoot !== source.sourceRoot && (
                               <FieldDescription>当前指向：{source.canonicalRoot}</FieldDescription>
                             )}
-                            <div className={`knowledge-preview ${colorClasses.inlineCode}`}>
-                              <MarkdownContent text={source.markdown} headingOffset={headingLevel + 1} links={false} />
-                            </div>
+                            <DocumentMarkdown text={source.markdown} headingOffset={headingLevel + 1} />
                             <ConfirmationDisclosure>
                               <ConfirmationSummary>支撑文件（{source.files.length}）</ConfirmationSummary>
                               <ul className="grid min-w-0 grid-cols-1 gap-2">

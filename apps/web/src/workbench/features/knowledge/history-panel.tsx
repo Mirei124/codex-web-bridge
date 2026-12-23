@@ -359,7 +359,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       {preview && keyInput && (
         <section className="grid min-w-0 grid-cols-1 gap-2">
           <Label htmlFor={`${id}-preview`}>{recognize(preview)}</Label>
-          <Textarea id={`${id}-preview`} value={preview.text} readOnly rows={10} />
+          <Textarea variant="mono" id={`${id}-preview`} value={preview.text} readOnly rows={10} />
           {current && (
             <div className="relative flex items-center gap-2">
               <Checkbox
