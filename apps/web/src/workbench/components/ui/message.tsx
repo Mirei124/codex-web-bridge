@@ -95,3 +95,46 @@ export function MessageSource({ className, ...props }: ComponentProps<"div">) {
 export function MessageReplyEnd() {
   return <span aria-hidden className="conversation-reply-end pointer-events-none absolute start-0 bottom-0 size-px" />;
 }
+
+export function MessagePanel({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "conversation-message-panel relative flex min-h-0",
+        "flex-1 flex-col in-[.quick-conversation]:min-h-[var(--conversation-initial-min-height)] in-[.welcome]:min-h-[var(--conversation-initial-min-height)] max-remote-dock-narrow:in-[.remote-dock-region]:min-h-[var(--remote-pane-message-height)]",
+        "in-[.remote-workspace_.quick-conversation]:min-h-[var(--remote-initial-message-height)] in-[.remote-workspace_.quick-conversation]:flex-[1_0_auto]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function MessageScroller({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "message-scroll conversation-transcript min-h-0 flex-1",
+        "overflow-auto overscroll-contain [overflow-anchor:none] px-[max(var(--conversation-scroll-padding-inline),calc((100%_-_var(--conversation-reading-width))/2))]",
+        "py-[var(--conversation-scroll-padding-block)] max-workbench-medium:px-[var(--conversation-scroll-medium-inline)] max-workbench-small:px-[var(--conversation-scroll-small-inline)] max-workbench-small:py-[var(--conversation-scroll-small-block)]",
+        "@max-input-group-compact:px-[var(--conversation-scroll-compact-inline)] in-[.quick-conversation]:flex in-[.quick-conversation]:[align-items:safe_center] in-[.welcome]:flex",
+        "in-[.welcome]:[align-items:safe_center] in-[.welcome]:py-2 in-[.remote-workspace_.quick-conversation]:flex-[1_0_auto] in-[.remote-workspace_.quick-conversation]:overflow-visible",
+        "max-remote-dock-narrow:in-[.remote-dock-region]:min-h-[var(--remote-pane-message-height)]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function MessageReading({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "conversation-reading mx-auto w-full max-w-conversation-reading in-[.quick-conversation]:m-auto in-[.quick-conversation]:max-w-[var(--conversation-initial-width)]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}

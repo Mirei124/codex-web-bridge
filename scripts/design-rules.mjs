@@ -137,8 +137,14 @@ function scanCss(path, source) {
   root.walkDecls((decl) => {
     const scope = cssScope(decl) + " / " + decl.prop;
     const start = decl.source.start.offset;
-    const tokenDefinition = tokenFile && decl.prop.startsWith("--");
-    if (!module && !tokenDefinition) add("global-style", compact(decl.value), scope, start);
+    const tokenDefinition =
+      tokenFile &&
+      decl.prop.startsWith("--") &&
+      decl.parent.parent === root &&
+      ((decl.parent.type === "rule" && [":root", ":root.dark"].includes(decl.parent.selector)) ||
+        (decl.parent.type === "atrule" && decl.parent.name === "theme"));
+    if (!module && !tokenDefinition)
+      add("global-style", compact(decl.value) + (decl.important ? " !important" : ""), scope, start);
     if (!tokenDefinition) {
       const value = decl.raws.value?.raw ?? decl.value;
       scanValue(value, scope, start + decl.prop.length + decl.raws.between.length, cssColorProperty.test(decl.prop));
@@ -208,6 +214,7 @@ function scanScript(path, source) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const inUi = path.startsWith(uiPath);
   const controls = new Set(commonControls);
+  const icons = new Set();
   const styled = new Map();
   const classAttributes = [];
   const usedClassLiterals = new Set();
@@ -223,6 +230,14 @@ function scanScript(path, source) {
       occurrence,
     });
   const collect = (node) => {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === "lucide-react"
+    ) {
+      const bindings = node.importClause?.namedBindings;
+      if (bindings && ts.isNamedImports(bindings)) for (const item of bindings.elements) icons.add(item.name.text);
+    }
     if (
       ts.isImportDeclaration(node) &&
       ts.isStringLiteral(node.moduleSpecifier) &&
@@ -356,14 +371,38 @@ function scanScript(path, source) {
     scanClass(attribute.initializer);
   }
   function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "setProperty" &&
+      /\.style$/.test(node.expression.expression.getText(file)) &&
+      node.arguments[0] &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      const [property, value] = node.arguments;
+      literalBranches(value, (literal) => {
+        if (ts.isStringLiteralLike(literal)) checkValue(literal, literal.text, cssColorProperty.test(property.text));
+      });
+    }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(file);
       if (!inUi && nativeControls.has(tag)) add("native-control", tag, node);
+      for (const attribute of node.attributes.properties) {
+        if (!ts.isJsxAttribute(attribute)) continue;
+        const property = attribute.name.getText(file);
+        if (!((icons.has(tag) && property === "size") || (tag === "svg" && /^(width|height)$/.test(property))))
+          continue;
+        const value = attribute.initializer;
+        literalBranches(value && ts.isJsxExpression(value) ? value.expression : value, (literal) => {
+          if (/^\d+(?:\.\d+)?$/.test(literal.text ?? "") && Number(literal.text) !== 0)
+            add("literal-pixel", literal.text, literal);
+        });
+      }
     }
     if (
       ts.isCallExpression(node) &&
       !inUi &&
-      /^(?:React\.)?createElement$/.test(node.expression.getText(file)) &&
+      /(?:^|\.)createElement$/.test(node.expression.getText(file)) &&
       node.arguments[0] &&
       ts.isStringLiteral(node.arguments[0]) &&
       nativeControls.has(node.arguments[0].text)
@@ -423,10 +462,11 @@ function scanScript(path, source) {
 
 export function designSource(path) {
   return (
-    /^apps\/web\/src\/.+\.(?:tsx?|jsx?|css)$/.test(path) &&
-    !/\.(?:test|spec|stories)\.[^.]+$|\.d\.ts$|\/(?:__tests__|__fixtures__|__mocks__)\/|(?:^|[/-])test-(?:bridge|fixture|setup)\.[^.]+$/.test(
-      path,
-    )
+    path === "apps/web/tailwind.css" ||
+    (/^apps\/web\/src\/.+\.(?:tsx?|jsx?|css)$/.test(path) &&
+      !/\.(?:test|spec|stories)\.[^.]+$|\.d\.ts$|\/(?:__tests__|__fixtures__|__mocks__)\/|(?:^|[/-])test-(?:bridge|fixture|setup)\.[^.]+$/.test(
+        path,
+      ))
   );
 }
 

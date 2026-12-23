@@ -1,5 +1,5 @@
 import type { BrowserTakeoverRequest, Conversation, StoredExecution, StoredPendingRequest } from "@cwb/runtime-core";
-import "./conversation-status.css";
+import { InlineStatus } from "../components/ui/status";
 
 export function recentConversations(conversations: readonly Conversation[]): Conversation[] {
   return [...conversations].sort(
@@ -31,9 +31,9 @@ export function conversationStatus(conversation: Conversation, pending: Readonly
 export function ConversationStatusLabels({ unread, pending }: ReturnType<typeof conversationStatus>) {
   if (!unread && !pending) return null;
   return (
-    <span className="conversation-status-labels">
-      {unread && <span className="conversation-status-unread">未读</span>}
-      {pending && <span className="conversation-status-pending">待处理</span>}
+    <span className="inline-flex shrink-0 flex-wrap gap-1 ms-1.5">
+      {unread && <InlineStatus>未读</InlineStatus>}
+      {pending && <InlineStatus pending>待处理</InlineStatus>}
     </span>
   );
 }

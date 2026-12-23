@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-24
 >
 > 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -22,7 +22,7 @@
 
 Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应用范围)经 `POST /remote-hosts/:hostId/runtime/conversation-execution-preferences` 转交目标实例。同一地址重新连接后须核对实例和原请求，不能把本机或另一设备的同名 Agent 当作目标。
 
-远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。普通和项目首发共用[新会话设置](conversations.md)。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace.css)让设备详情整体滚动，避免短窗内目录、Agent 和错误提示被挤进狭小的内层滚动区。
+远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。普通和项目首发共用[新会话设置](conversations.md)。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)让设备详情整体滚动，避免短窗内目录、Agent 和错误提示被挤进狭小的内层滚动区。
 
 ## 远端 Agent 管理
 

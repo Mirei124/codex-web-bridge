@@ -1,3 +1,4 @@
+import { StatusDot } from "../components/ui/status";
 import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
 import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
@@ -24,7 +25,6 @@ import {
 import { FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
-import "./conversation.css";
 import type { PreviewAddressSource } from "./messages/preview-addresses";
 import {
   acceptClientImages,
@@ -227,11 +227,14 @@ export function ConversationView({
     </TabsList>
   );
   const content = (
-    <section className="conversation-view">
+    <section className="conversation-view @container flex min-h-0 min-w-0 flex-1 flex-col in-[.conversation-pane-content]:overflow-hidden max-remote-dock-narrow:in-[.remote-dock-region]:overflow-y-auto">
       <PanelHeader
-        className="conversation-header"
+        className="conversation-header @max-input-group-compact:items-start @max-conversation-compact:flex-wrap [&>.panel-heading]:basis-[var(--conversation-heading-basis)] [&>.panel-actions]:flex-[0_1_auto] @max-conversation-compact:[&>.panel-actions]:justify-start"
         actions={
-          <div ref={titleActions} className="conversation-header-actions">
+          <div
+            ref={titleActions}
+            className="conversation-header-actions flex flex-wrap items-center justify-end gap-1 @max-conversation-compact:justify-start"
+          >
             {viewTabs}
             {renderTitleMenu?.(
               <DropdownMenuItem
@@ -254,7 +257,7 @@ export function ConversationView({
             {conversation.title ?? "会话"}
           </Heading>
         </ActionTooltip>
-        <div className="conversation-identity">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {projectLabel && (
             <TruncatedButton
               className="w-auto max-w-full"
@@ -293,7 +296,7 @@ export function ConversationView({
         ))}
       {respondRequest && pending.some((request) => request.state !== "resolved") && (
         <section
-          className="conversation-native-requests"
+          className="max-h-[var(--conversation-approval-max-height)] flex-none overflow-y-auto overscroll-contain px-3"
           aria-label={accessibleName ? `待处理请求 · ${accessibleName}` : "本会话待处理请求"}
         >
           {pending
@@ -340,7 +343,7 @@ export function ConversationView({
         </Confirmation>
       )}
       {directoryAction.error && <MessageNotice role="alert">{directoryAction.error}</MessageNotice>}
-      <TabsContent value="traces" className="conversation-trace-panel m-0">
+      <TabsContent value="traces" className="conversation-trace-panel m-0 flex-1 overflow-auto">
         <TraceTimeline
           executions={executions}
           agent={agent}
@@ -396,11 +399,14 @@ export function ConversationView({
           )}
         </ConversationTranscript>
         {tab === "messages" && (running || queue.length > 0) && (
-          <section className="conversation-queue" aria-label="当前执行与排队">
+          <section
+            className="mx-auto w-[calc(100%_-_var(--input-group-gutter))] max-w-conversation-reading flex-none px-2 py-1"
+            aria-label="当前执行与排队"
+          >
             {running && (
-              <div className="conversation-running">
+              <div className="flex items-center justify-between gap-2">
                 <span role="status">
-                  <i className="connection-dot connected" aria-hidden /> 执行中
+                  <StatusDot connected /> 执行中
                 </span>
                 <IconButton
                   icon={<Square />}
@@ -416,14 +422,15 @@ export function ConversationView({
               <ConfirmationDisclosure>
                 <ConfirmationSummary>{queue.length} 条消息排队中</ConfirmationSummary>
                 <ConfirmationText>取消时若任务已经开始，也会停止该任务。</ConfirmationText>
-                <ul>
+                <ul className="max-h-[var(--conversation-queue-max-height)] overflow-y-auto">
                   {queue.map((item) => (
-                    <li key={item.id}>
-                      <span>{item.input}</span>
+                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="min-w-0 wrap-anywhere">{item.input}</span>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="shrink-0"
                         disabled={!canCancel}
                         onClick={() => cancel(item)}
                       >
@@ -544,7 +551,7 @@ export function ConversationView({
             <FieldDescription>Claude 暂不支持在运行回合中追加消息。普通消息仍按顺序执行。</FieldDescription>
           )}
           <InputGroupAddon align="block-end">
-            <div className="conversation-composer-tools">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {images && <ComposerImageButton add={addImages} />}
               {knowledgeReferences?.pinned && knowledgeReferences.addPinned && (
                 <PinnedKnowledgePicker
@@ -564,7 +571,7 @@ export function ConversationView({
                 />
               )}
             </div>
-            <div className="conversation-composer-actions">
+            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
               {target && canSteer && (
                 <Button
                   type="button"

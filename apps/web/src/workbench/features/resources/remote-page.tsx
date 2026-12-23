@@ -108,7 +108,7 @@ export function RemoteResources({
   return (
     <>
       {mode === "library" && (
-        <section className="remote-library-panel" aria-label={`${deviceLabel}的资源库`}>
+        <section className="flex min-h-[32rem] min-w-0 flex-col" aria-label={`${deviceLabel}的资源库`}>
           <BackButton label="返回远端会话" onBack={onClose} />
           <ResourcesPage
             flow

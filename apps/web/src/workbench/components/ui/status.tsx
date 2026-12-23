@@ -61,3 +61,42 @@ export function ListStatus({
     </p>
   );
 }
+
+/** Compact inline status text for rows and tabs, without changing their height. */
+export function InlineStatus({ children, pending = false }: { children: ReactNode; pending?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "text-[length:var(--inline-status-size)] shrink-0",
+        pending
+          ? "rounded-[var(--inline-status-radius)] border border-border px-[var(--inline-status-padding)] text-foreground"
+          : "text-primary",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function StatusDot({ connected }: { connected: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block size-[var(--status-dot-size)] shrink-0 rounded-full",
+        connected ? "bg-chart-2" : "bg-chart-1",
+      )}
+    />
+  );
+}
+
+export function BrandMark({ children }: { children: ReactNode }) {
+  return (
+    <div
+      aria-hidden
+      className="grid size-[var(--brand-mark-size)] shrink-0 place-items-center rounded-[var(--brand-mark-radius)] bg-primary text-primary-foreground shadow-[var(--brand-mark-shadow)] mb-4"
+    >
+      {children}
+    </div>
+  );
+}

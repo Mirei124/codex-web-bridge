@@ -1,3 +1,4 @@
+import { FormError } from "../../components/ui/status";
 import styles from "../../layout/flexlayout.module.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Actions, I18nLabelDefaults, Layout } from "flexlayout-react";
@@ -153,11 +154,7 @@ function DockSession(props: WorkspaceDockProps) {
       >
         <h2>工作区{pendingCount > 0 ? ` · 待处理 ${pendingCount}` : ""}</h2>
       </PanelHeader>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       <div className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 ${styles.grid}`}>
         {empty ? (
           <div className="grid gap-2 p-3">

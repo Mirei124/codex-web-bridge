@@ -1,3 +1,4 @@
+import { MessagePanel, MessageScroller, MessageReading } from "../../components/ui/message";
 import type { PreviewAddressSource } from "./preview-addresses";
 import type { ReadKnowledgeReference } from "../knowledge/conversation-references";
 import { type ReadConversationImage } from "../conversation-images/view";
@@ -149,9 +150,9 @@ export function ConversationTranscript({
 
   if (!shown) return null;
   return (
-    <div className="conversation-message-panel relative">
-      <div
-        className={`message-scroll conversation-transcript [overflow-anchor:none] ${executions.length && !following ? "scroll-pb-11" : ""}`}
+    <MessagePanel>
+      <MessageScroller
+        className={executions.length && !following ? "scroll-pb-11" : undefined}
         role="region"
         tabIndex={0}
         ref={scroller}
@@ -169,7 +170,7 @@ export function ConversationTranscript({
           setFollowing(atBottom);
         }}
       >
-        <div className="conversation-reading" ref={content}>
+        <MessageReading ref={content}>
           {start > 0 && (
             <div className="conversation-history-control flex justify-center pb-3">
               <Button type="button" variant="outline" size="sm" onClick={loadEarlier}>
@@ -196,8 +197,8 @@ export function ConversationTranscript({
               preparePresentation={preparePresentation}
             />
           ))}
-        </div>
-      </div>
+        </MessageReading>
+      </MessageScroller>
       {!!executions.length && !following && (
         <div className="conversation-latest-control absolute end-3 bottom-2.5">
           <Button
@@ -216,6 +217,6 @@ export function ConversationTranscript({
           </Button>
         </div>
       )}
-    </div>
+    </MessagePanel>
   );
 }

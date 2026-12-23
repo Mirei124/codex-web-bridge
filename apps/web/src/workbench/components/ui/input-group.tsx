@@ -19,14 +19,12 @@ export function InputGroup({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-// The unlayered legacy form font reset overrides normal utilities. Remove these two
-// important typography declarations when that reset is migrated.
 export function InputGroupTextarea({ className, ...props }: ComponentProps<typeof Textarea>) {
   return (
     <Textarea
       data-slot="input-group-control"
       className={cn(
-        "min-h-[var(--multiline-min-height)] @max-input-group-compact:min-h-[var(--multiline-compact-height)] max-h-[var(--multiline-max-height)] min-w-0 resize-y overflow-auto rounded-none border-0 bg-transparent px-[var(--multiline-inline)] py-[var(--multiline-block)] text-[length:var(--conversation-font-size)]! md:text-[length:var(--conversation-font-size)]! leading-[var(--multiline-line-height)]! shadow-none focus-visible:ring-0 dark:bg-transparent",
+        "min-h-[var(--multiline-min-height)] @max-input-group-compact:min-h-[var(--multiline-compact-height)] max-h-[var(--multiline-max-height)] min-w-0 resize-y overflow-auto rounded-none border-0 bg-transparent px-[var(--multiline-inline)] py-[var(--multiline-block)] text-[length:var(--conversation-font-size)] md:text-[length:var(--conversation-font-size)] leading-[var(--multiline-line-height)] shadow-none focus-visible:ring-0 dark:bg-transparent",
         className,
       )}
       {...props}

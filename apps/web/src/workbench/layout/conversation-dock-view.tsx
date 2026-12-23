@@ -1,3 +1,4 @@
+import { presentationClasses } from "../components/ui/color-classes";
 import { Activity, ArrowDownLeft, ArrowUpRight, FolderTree, GitBranch, History } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader } from "../components/ui/empty";
 import { IconButton } from "../components/ui/icon-button";
@@ -22,7 +23,6 @@ import { dockGroups } from "./dock-model";
 import type { ConversationDockModel, DockPanel, OpenDockPanel, WorkbenchSurface } from "./conversation-dock";
 import { workspaceDockTranslation } from "../features/workspace/dock";
 import { ConversationStatusLabels, conversationStatus } from "../navigation/conversation-status";
-import "./conversation-dock.css";
 import styles from "./flexlayout.module.css";
 interface Props {
   dock: ConversationDockModel;
@@ -297,7 +297,7 @@ export function ConversationDockView(props: Props) {
   return (
     <section
       hidden={!visible}
-      className={`conversation-dock workspace-dock ${styles.adapter} ${dockGroups(dock.model).length > 1 ? "is-split" : ""} flexlayout__theme_${dark ? "dark" : "light"}`}
+      className={`conversation-dock workspace-dock relative flex min-h-0 min-w-0 flex-1 flex-col hidden:hidden ${styles.adapter} ${dockGroups(dock.model).length > 1 ? "is-split" : ""} flexlayout__theme_${dark ? "dark" : "light"}`}
       aria-label={props.sourceLabel ? `会话与工作区标签 · ${props.sourceLabel}` : "会话与工作区标签"}
       data-layout-revision={revision}
       onDragStartCapture={(event) => {
@@ -309,9 +309,11 @@ export function ConversationDockView(props: Props) {
       onDragEndCapture={() => setDragTab(undefined)}
     >
       {dragTab && (
-        <div className="conversation-dock-toolbar">
+        <div
+          className={`absolute end-0 bottom-0 z-[var(--context-menu-layer)] flex flex-wrap items-center gap-2 px-3 py-1 ${presentationClasses.caption}`}
+        >
           <span
-            className="dock-detach-target"
+            className={`px-2 py-1 ${presentationClasses.dropTarget}`}
             onDragOver={(event) => {
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
@@ -366,26 +368,33 @@ export function ConversationDockView(props: Props) {
             props.renderPanel(panel, active, (kind, filePath) => open(panel.conversationId, kind, filePath)),
         }}
       >
-        <div className="dock-with-rail">
-          <div className="dock-grid-scroll">
-            <div className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 ${styles.grid}`}>
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-x-auto">
+            <div
+              className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 in-[.is-split]:min-w-[min(var(--dock-content-min-width),100%)] ${styles.grid}`}
+            >
               <Layout
                 model={dock.model}
                 supportsPopout={dock.nativeWindows}
                 popoutURL="cwb://workbench/dock-window.html"
                 popoutWindowName="CWB Workbench"
-                popoutClassName={`conversation-dock workspace-dock ${styles.adapter}`}
+                popoutClassName={`conversation-dock workspace-dock absolute inset-0 flex min-h-0 min-w-0 flex-1 flex-col ${styles.adapter}`}
                 renderPopoutContent={
                   dock.nativeWindows
                     ? ({ children, popoutDocument, layout }) => (
                         <PopoutDesignProvider target={popoutDocument} dark={dark}>
-                          <div className={`dock-popout-shell ${styles.popout}`}>
-                            <div className="dock-popout-header">
-                              <details className="dock-popout-navigation min-w-0 flex-1">
+                          <div className={`dock-popout-shell absolute inset-0 flex flex-col ${styles.popout}`}>
+                            <div
+                              className={`dock-popout-header flex flex-none items-start justify-between gap-2 px-2 ${presentationClasses.navigationSurface}`}
+                            >
+                              <details className="me-auto min-w-0 flex-1">
                                 <Button asChild size="sm" variant="ghost">
-                                  <summary>标签导航</summary>
+                                  <summary className="cursor-pointer">标签导航</summary>
                                 </Button>
-                                <nav aria-label="独立窗口标签" className="max-h-48 min-w-0 overflow-auto">
+                                <nav
+                                  aria-label="独立窗口标签"
+                                  className="flex max-h-48 min-w-0 flex-wrap items-center gap-1.5 overflow-auto"
+                                >
                                   {windowTabs(layout).map((tab) => (
                                     <Button
                                       key={tab.getId()}
@@ -416,8 +425,10 @@ export function ConversationDockView(props: Props) {
                                 关闭独立窗口
                               </Button>
                             </div>
-                            <div className="dock-popout-with-rail">
-                              <div className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 ${styles.grid}`}>
+                            <div className="dock-popout-with-rail relative flex min-h-0 min-w-0 flex-1">
+                              <div
+                                className={`workspace-dock-grid relative min-h-0 min-w-0 flex-1 in-[.is-split]:min-w-[min(var(--dock-content-min-width),100%)] ${styles.grid}`}
+                              >
                                 {children}
                               </div>
                               {workspaceRail(layout.getLayoutId())}
@@ -435,12 +446,12 @@ export function ConversationDockView(props: Props) {
                       : undefined;
                   values.content = (
                     <span
-                      className="dock-tab-label"
+                      className="dock-tab-label flex min-w-0 items-center gap-1.5"
                       title={node.getName()}
                       data-cwb-tab={node.getId()}
                       data-cwb-hidden-auto={followsConversation(node) || undefined}
                     >
-                      <span>{values.content}</span>
+                      <span className="truncate">{values.content}</span>
                       {conversation && (
                         <ConversationStatusLabels
                           {...conversationStatus(conversation, props.pendingConversationIds ?? new Set())}

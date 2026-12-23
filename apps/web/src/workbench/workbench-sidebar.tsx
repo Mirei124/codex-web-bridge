@@ -1,4 +1,7 @@
-import { colorClasses } from "./components/ui/color-classes";
+import { presentationClasses } from "./components/ui/color-classes";
+import { FieldDescription } from "./components/ui/field-description";
+import { FormError, StatusDot } from "./components/ui/status";
+import { WorkbenchSidebarSurface } from "./components/ui/workbench-frame";
 import type { Conversation } from "@cwb/runtime-core";
 import { NavigationRow } from "./navigation/row";
 import { openQuickNavigation } from "./navigation/quick-navigation";
@@ -140,12 +143,12 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         <div>
           {navigationProjectGroups.map((group) => (
             <section key={group.key}>
-              <h3 className="my-2 truncate text-xs text-muted-foreground" title={group.name ?? "无分组标签"}>
+              <h3 className={`my-2 truncate ${presentationClasses.mutedCaption}`} title={group.name ?? "无分组标签"}>
                 {group.name === undefined ? "无分组标签" : `分组：${group.name}`}
               </h3>
               <ul className="m-0 list-none p-0">
                 {group.projects.map((value) => (
-                  <li key={value.id} className="project-nav-row">
+                  <li key={value.id} className="group grid min-w-0 grid-cols-[minmax(0,1fr)_var(--brand-mark-size)]">
                     <OpenTabMenu
                       open={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
                     >
@@ -163,82 +166,74 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                         onClick={() => navigate({ kind: "project", projectId: value.id, agentId: selectedAgent })}
                       />
                     </OpenTabMenu>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="project-nav-menu"
-                          aria-label={`${value.name}更多操作`}
-                        >
-                          <Ellipsis aria-hidden />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          disabled={!ready || value.archived}
-                          onSelect={() => beginProjectConversation(value)}
-                        >
-                          新建会话
-                        </DropdownMenuItem>
-                        {["项目设置", "重命名"].map((label) => (
+                    <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 [@media(hover:none)]:opacity-100">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon-sm" aria-label={`${value.name}更多操作`}>
+                            <Ellipsis aria-hidden />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
                           <DropdownMenuItem
-                            key={label}
-                            disabled={!ready}
+                            disabled={!ready || value.archived}
+                            onSelect={() => beginProjectConversation(value)}
+                          >
+                            新建会话
+                          </DropdownMenuItem>
+                          {["项目设置", "重命名"].map((label) => (
+                            <DropdownMenuItem
+                              key={label}
+                              disabled={!ready}
+                              onSelect={() => {
+                                setProjectDraftKey(projectClient.editDraft(value));
+                                navigate({
+                                  kind: "project-editor",
+                                  projectId: value.id,
+                                  agentId: selectedAgent,
+                                });
+                              }}
+                            >
+                              {label}
+                            </DropdownMenuItem>
+                          ))}
+                          <DropdownMenuItem
+                            disabled={
+                              !ready ||
+                              projectState.drafts.get(`archive:${value.id}`)?.busy ||
+                              !!projectState.drafts.get(`archive:${value.id}`)?.pending
+                            }
                             onSelect={() => {
-                              setProjectDraftKey(projectClient.editDraft(value));
-                              navigate({
-                                kind: "project-editor",
-                                projectId: value.id,
-                                agentId: selectedAgent,
-                              });
+                              navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
+                              void projectClient.archive(value);
                             }}
                           >
-                            {label}
+                            {value.archived ? "恢复项目" : "归档"}
                           </DropdownMenuItem>
-                        ))}
-                        <DropdownMenuItem
-                          disabled={
-                            !ready ||
-                            projectState.drafts.get(`archive:${value.id}`)?.busy ||
-                            !!projectState.drafts.get(`archive:${value.id}`)?.pending
-                          }
-                          onSelect={() => {
-                            navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
-                            void projectClient.archive(value);
-                          }}
-                        >
-                          {value.archived ? "恢复项目" : "归档"}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </li>
                 ))}
               </ul>
             </section>
           ))}
         </div>
-        {projectState.loading && <p className="nav-empty">正在读取项目…</p>}
-        {projectState.error && (
-          <p role="alert" className="form-error">
-            {projectState.error}
-          </p>
-        )}
+        {projectState.loading && <FieldDescription className="mx-3 my-2">正在读取项目…</FieldDescription>}
+        {projectState.error && <FormError>{projectState.error}</FormError>}
         {!navigationProjects.length && !projectState.loading && !projectState.error && (
-          <p className="nav-empty">
+          <FieldDescription className="mx-3 my-2">
             {!snapshot
               ? "尚未读取项目"
               : search || filters.projectGroups.length > 0 || filters.projectStatuses.join(",") !== "active"
                 ? "没有匹配的项目"
                 : "暂无未归档项目"}
-          </p>
+          </FieldDescription>
         )}
         <div className="relative">
           <details open>
-            <summary className="cursor-pointer pr-10 py-2 text-sm font-medium">未指定项目</summary>
+            <summary className={`cursor-pointer pr-10 py-2 ${presentationClasses.sectionLabel}`}>未指定项目</summary>
             {rowsVisible && unassigned.map((value) => conversationRow(value, "unassigned"))}
-            {!unassigned.length && <p className="nav-empty">还没有未指定项目的会话</p>}
+            {!unassigned.length && <FieldDescription className="mx-3 my-2">还没有未指定项目的会话</FieldDescription>}
           </details>
           <div className="absolute right-0 top-0">
             <IconButton
@@ -290,15 +285,15 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                   {rowsVisible &&
                     section === "agents" &&
                     byAgent.get(value.id)?.map((conversation) => conversationRow(conversation, "agent"))}
-                  {!byAgent.has(value.id) && <p className="nav-empty">还没有会话</p>}
+                  {!byAgent.has(value.id) && <FieldDescription className="mx-3 my-2">还没有会话</FieldDescription>}
                 </div>
               </section>
             ))}
           </div>
         ) : (
-          <p className="nav-empty">
+          <FieldDescription className="mx-3 my-2">
             {snapshot ? (conversationFiltered ? "没有匹配的 Agent" : "还没有 Agent") : "尚未读取 Agent"}
-          </p>
+          </FieldDescription>
         )}
       </>
     );
@@ -307,22 +302,24 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
     return (
       <>
         {navigationAvailability !== "ready" && (
-          <p className="nav-empty">
+          <FieldDescription className="mx-3 my-2">
             {navigationAvailability === "offline"
               ? snapshot
                 ? "离线：显示已读取的会话"
                 : "设备未连接，尚未读取会话"
               : "正在读取会话…"}
-          </p>
+          </FieldDescription>
         )}
         {rowsVisible && section === "conversations" && conversations.map((value) => conversationRow(value, "recent"))}
         {!conversations.length && navigationAvailability === "ready" && (
-          <p className="nav-empty">{conversationFiltered ? "没有匹配的会话" : "还没有普通会话"}</p>
+          <FieldDescription className="mx-3 my-2">
+            {conversationFiltered ? "没有匹配的会话" : "还没有普通会话"}
+          </FieldDescription>
         )}
         {shell.conversation && !conversations.some((value) => value.id === selectedConversation) && (
-          <p role="status" className="nav-empty">
+          <FieldDescription role="status" className="mx-3 my-2">
             当前会话已被列表筛选隐藏，仍保持打开。
-          </p>
+          </FieldDescription>
         )}
       </>
     );
@@ -343,17 +340,13 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   }
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
   return (
-    <div
-      id="workbench-navigation"
-      className={`workspace-nav ${colorClasses.sidebar}`}
-      hidden={sidebarCollapsed || !shell.workspaceMode}
-    >
-      <header className="brand">
+    <WorkbenchSidebarSurface id="workbench-navigation" hidden={sidebarCollapsed || !shell.workspaceMode}>
+      <header className="flex min-h-12 shrink-0 items-center px-3 py-2">
         <strong>CWB 工作台</strong>
       </header>
       <Tabs value={section} onValueChange={(value) => setView(value as typeof section)} asChild>
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="navigation-search @container">
+        <div className="flex min-h-44 flex-1 flex-col">
+          <div className="grid shrink-0 gap-1.5 px-2.5 pb-2 @container">
             <Button
               type="button"
               variant="outline"
@@ -363,9 +356,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
               aria-keyshortcuts="Control+K Meta+K"
               onClick={openQuickNavigation}
             >
-              <Search size={15} aria-hidden />
+              <Search aria-hidden />
               <span className="min-w-0 truncate">搜索工作区</span>
-              <kbd className="ml-auto shrink-0 text-xs @max-navigation-compact:hidden">
+              <kbd className={`ml-auto shrink-0 @max-navigation-compact:hidden ${presentationClasses.caption}`}>
                 {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}
               </kbd>
             </Button>
@@ -391,7 +384,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
             <TabsContent key={target} value={target} className="flex flex-1 flex-col data-[state=inactive]:hidden">
               {section === target && (
                 <>
-                  <div className="shrink-0 px-2">
+                  <div className="flex min-h-[var(--control-compact-size)] min-w-0 flex-col px-2">
                     <NavigationFilterBar
                       compact
                       key={JSON.stringify([desktop.instanceId, section])}
@@ -427,8 +420,8 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                       }
                       renderHeader={(trigger) => (
                         <div className="flex shrink-0 items-center justify-between gap-1">
-                          <h2 className="min-w-0 truncate text-sm font-medium">
-                            {label} <span className="text-muted-foreground">({count})</span>
+                          <h2 className={`min-w-0 truncate ${presentationClasses.sectionLabel}`}>
+                            {label} <span className={presentationClasses.mutedText}>({count})</span>
                           </h2>
                           <div className="flex shrink-0 items-center">
                             {section === "projects" && (
@@ -465,7 +458,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                       }
                     />
                   </div>
-                  <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2">
+                  <nav aria-label={label} className="min-h-16 flex-1 overflow-y-auto overscroll-contain px-2">
                     {renderResults()}
                   </nav>
                 </>
@@ -475,12 +468,12 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
         </div>
       </Tabs>
       <ConversationIntentArchives />
-      <footer className="nav-footer">
-        <p role="status">
-          <span className={`connection-dot ${ready ? "connected" : ""}`} />
+      <footer className={`shrink-0 px-3 py-3 ${presentationClasses.dividerTop}`}>
+        <FieldDescription role="status" className="flex items-center gap-2">
+          <StatusDot connected={ready} />
           {status}
-        </p>
+        </FieldDescription>
       </footer>
-    </div>
+    </WorkbenchSidebarSurface>
   );
 }

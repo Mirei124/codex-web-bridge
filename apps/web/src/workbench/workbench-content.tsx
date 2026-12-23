@@ -1,3 +1,5 @@
+import { presentationClasses } from "./components/ui/color-classes";
+import { WorkbenchMain } from "./components/ui/workbench-frame";
 import { PanelHeader } from "./components/ui/panel";
 import { FieldDescription } from "./components/ui/field-description";
 import { ConnectionNotice } from "./components/ui/status";
@@ -351,9 +353,12 @@ export function WorkbenchContent({
     return renderBrowser(false, active);
   }
   return (
-    <main className="workspace-body">
+    <WorkbenchMain>
       {pendingCenter.count > 0 && (
-        <header className="workbench-pending-toolbar" aria-label="工作台顶栏">
+        <header
+          className={`flex flex-none justify-end px-3 py-0.5 ${presentationClasses.dividerBottom}`}
+          aria-label="工作台顶栏"
+        >
           <PendingCenterButton />
         </header>
       )}
@@ -656,6 +661,6 @@ export function WorkbenchContent({
           setDraft={(text) => setSetupDraft({ owner: desktop.instanceId, text })}
         />
       )}
-    </main>
+    </WorkbenchMain>
   );
 }

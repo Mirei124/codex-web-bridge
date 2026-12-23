@@ -133,7 +133,7 @@ export function RemoteConversationPane({
   if (!conversation || !agent) return <p role="status">此设备的普通会话尚未读取或已不可用。</p>;
   const bound = bindingRead && !!configurationId;
   return (
-    <div className="source-conversation-pane">
+    <div className="source-conversation-pane flex h-full min-h-0 min-w-0 flex-col overflow-hidden max-remote-dock-narrow:in-[.remote-dock-region]:overflow-y-auto">
       <AgentPauseNotice agent={agent} onConfigure={source.configure} />
       <div className="px-3 py-1">
         <ConfirmationText title={`执行实例 ${origin.instanceId}`}>{source.label}</ConfirmationText>
@@ -154,7 +154,7 @@ export function RemoteConversationPane({
         </Confirmation>
       )}
       {!engine?.available && <Confirmation role="status">此执行设备上的引擎未安装或不可用。</Confirmation>}
-      <div className="conversation-pane-content">
+      <div className="conversation-pane-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:conversation-pane/size] max-remote-dock-narrow:in-[.remote-dock-region]:min-h-[var(--remote-pane-min-height)]">
         <ConversationView
           preparePresentation={source.preparePresentation}
           readingActive={active}

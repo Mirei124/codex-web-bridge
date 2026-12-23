@@ -1,6 +1,6 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-24
 >
 > 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/web/src/workbench/features/workspace`, `apps/web/src/workbench/features/devices/workspace-pane.tsx`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
@@ -32,7 +32,7 @@
 
 [标签视图](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)根据当前窗口活动分栏的选中标签决定右侧工具的目标。已经打开的同一工具优先选回原标签。当前选中的是自动工具时，再次点击对应图标关闭该标签。固定文件按会话与路径识别，拥有独立预览，不跟着文件列表的下一次选择改变。
 
-[主服务](../../../apps/web/src/workbench/features/workspace/primary-dock-pane.tsx)和 [Worker](../../../apps/web/src/workbench/features/devices/workspace-pane.tsx)各自提供设备和会话来源，再交给同一份[工作区内容](../../../apps/web/src/workbench/features/workspace/content.tsx)。活动记录按会话的 Agent 筛选，审批按会话筛选。生产入口使用上面的标签视图。仅通过 `WorkspaceSidebar` 或 `WorkspaceDock` 的组件测试无法验证真实工具栏、分栏恢复和独立窗口。
+[主服务](../../../apps/web/src/workbench/features/workspace/primary-dock-pane.tsx)和 [Worker](../../../apps/web/src/workbench/features/devices/workspace-pane.tsx)各自提供设备和会话来源，再交给同一份[工作区内容](../../../apps/web/src/workbench/features/workspace/content.tsx)。活动记录按会话的 Agent 筛选，审批按会话筛选。生产入口使用上面的标签视图。检查单个面板内容后，还要从[会话分栏](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)复验真实工具栏、分栏恢复和独立窗口。
 
 [读取客户端](../../../apps/web/src/workbench/features/workspace/client.ts)在读取时携带当前工作区范围。文件名筛选只检查当前目录已加载的条目，点号文件按用户选择显示。文件预览与 Git 差异按原文渲染，避免文件里的 HTML 在工作台执行。Git 和历史的「仅会话目录」选项决定当前视图按会话目录还是整个仓库读取。
 

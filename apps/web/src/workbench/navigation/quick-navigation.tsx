@@ -367,7 +367,6 @@ export function QuickNavigation({
       <NavigationAction
         expanded={expanded}
         hidden={shell.workspaceMode && !shell.sidebarCollapsed}
-        className="quick-navigation-rail-button"
         title="快速导航（Ctrl+K / ⌘K）"
         label="快速导航"
         icon={<Search />}

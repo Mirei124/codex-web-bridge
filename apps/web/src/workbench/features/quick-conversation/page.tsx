@@ -21,7 +21,6 @@ import {
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/ui/panel";
 import { usePresentationMenu } from "../../components/use-presentation-menu";
-import "../conversation.css";
 import { acceptClientImages, ComposerImageButton, ComposerImages } from "../conversation-images/view";
 import { AgentAvatar } from "../agent-profile";
 import { AgentPauseNotice } from "../agent-pause";
@@ -137,7 +136,7 @@ export function QuickConversation({
   };
   const project = snapshot?.projects?.find((value) => value.id === draft.projectId);
   return (
-    <section className="conversation-view quick-conversation">
+    <section className="conversation-view quick-conversation @container flex min-h-0 min-w-0 w-full flex-auto flex-col overflow-auto in-[.remote-workspace]:min-h-[var(--remote-initial-min-height)] in-[.remote-workspace]:flex-[1_0_auto] in-[.remote-workspace]:overflow-visible">
       <PanelHeader
         actions={
           onCancel && (
@@ -338,7 +337,7 @@ export function QuickConversation({
         )}
         {imageError && <p role="alert">{imageError}</p>}
         <InputGroupAddon align="block-end">
-          <div className="conversation-composer-tools">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <ComposerImageButton add={addImages} disabled={locked} />
             {preparePresentation && agent && (
               <ExecutionOptionsPopover
@@ -389,7 +388,7 @@ export function QuickConversation({
             )}
             <ComposerShortcutHint id={`${prefix}-hint`} />
           </div>
-          <div className="conversation-composer-actions">
+          <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <ComposerSendButton
               label="发送并开始会话"
               disabled={

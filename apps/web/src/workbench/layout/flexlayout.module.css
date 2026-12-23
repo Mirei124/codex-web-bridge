@@ -1,5 +1,6 @@
 /* Reason: adapt the third-party FlexLayout tab chrome and viewport-pixel
    measurements, including detached layouts and automatic pane visibility. */
+@reference "../tokens.css";
 .adapter {
   --flexlayout-splitter-size: var(--dock-splitter-size);
   --flexlayout-splitter-active-size: var(--dock-splitter-active-size);
@@ -71,4 +72,24 @@
 }
 :global(.workbench-popout) body:has(.popout) > dialog {
   zoom: var(--workbench-scale, 1);
+}
+
+/* FlexLayout assigns fixed-height tab viewports. In short nested panes the
+   complete composer scrolls, while the transcript retains a usable lane. */
+@container conversation-pane (max-height: theme(--container-dock-short)) {
+  .adapter :global(.conversation-pane-content > .conversation-view) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .adapter
+    :global(.conversation-pane-content > .conversation-view > [role="tabpanel"]:has(> .conversation-message-panel)) {
+    min-height: min-content;
+  }
+  .adapter :global(.conversation-message-panel) {
+    contain: size;
+    min-height: var(--dock-short-pane-message-height);
+  }
+  .adapter :global(.message-scroll) {
+    min-height: 0;
+  }
 }

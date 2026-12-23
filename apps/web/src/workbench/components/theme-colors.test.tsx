@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { applyWorkbenchTheme, PopoutDesignProvider } from "./design-provider";
 import { ComposerFloating } from "./composer-floating";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "./ui/dropdown-menu";
 
 const tokenSource = readFileSync(join(process.cwd(), "src/workbench/tokens.css"), "utf8");
@@ -37,20 +36,17 @@ it("uses every source color on the global theme root in light and dark modes", (
   expectPalette(document.documentElement, "dark");
 });
 
-it("keeps nested Select and unrelated dialog in the same document theme across a live switch", async () => {
+it("keeps nested menu and unrelated dialog in the same document theme across a live switch", async () => {
   const anchor = document.createElement("textarea");
   document.body.append(anchor);
   const view = render(
     <>
       <ComposerFloating anchor={anchor} close={vi.fn()}>
-        <Select open value="a">
-          <SelectTrigger aria-label="模型">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="a">模型一</SelectItem>
-          </SelectContent>
-        </Select>
+        <DropdownMenu open modal={false}>
+          <DropdownMenuContent>
+            <DropdownMenuItem>模型一</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </ComposerFloating>
       <Dialog open modal={false}>
         <DialogContent aria-describedby={undefined}>
@@ -60,7 +56,7 @@ it("keeps nested Select and unrelated dialog in the same document theme across a
     </>,
   );
   const popup = document.querySelector("[data-composer-floating]")!;
-  const list = await screen.findByRole("listbox");
+  const list = await screen.findByRole("menu");
   const dialog = screen.getByText("其他页面").closest('[role="dialog"]')!;
   for (const element of [popup, list, dialog]) expect(element.ownerDocument).toBe(document);
   expect(popup).toHaveClass("bg-popover", "text-popover-foreground");

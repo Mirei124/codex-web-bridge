@@ -63,6 +63,9 @@ it("does not change ordinary Markdown or the default Textarea", () => {
   );
   expect(screen.getByText("ordinary").closest("pre")).not.toHaveAttribute("tabindex");
   expect(screen.getByLabelText("ordinary input")).not.toHaveAttribute("data-variant", "mono");
+  expect(screen.getByLabelText("ordinary input")).not.toHaveClass("font-mono");
   expect(screen.getByLabelText("ordinary input")).not.toHaveClass("font-mono!");
-  expect(screen.getByLabelText("document input")).toHaveClass("font-mono!");
+  expect(screen.getByLabelText("document input")).toHaveAttribute("data-variant", "mono");
+  expect(screen.getByLabelText("document input")).toHaveClass("font-mono");
+  expect(screen.getByLabelText("document input")).not.toHaveClass("font-mono!");
 });

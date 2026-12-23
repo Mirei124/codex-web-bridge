@@ -131,6 +131,7 @@ test("CSS analysis accepts variable references and token declarations, checks na
   );
   assert.equal(scanDesign(web + "tokens.css", ":root {--cool:#abc; --size: 17px;}").length, 0);
   assert.ok(scanDesign(web + "tokens.css", ":root { color:#abc; }").some((issue) => issue.rule === "literal-color"));
+  assert.ok(scanDesign(web + "tokens.css", ".page { --local:#abc; }").some((issue) => issue.rule === "global-style"));
   assert.deepEqual(
     scanDesign(web + "components/ui/button.tsx", 'const Z = () => <button className="bg-background h-9"/>;'),
     [],
@@ -169,4 +170,59 @@ test("new shared production sources are checked while test fixtures and ordinary
   f.write("apps/web/src/shared/view.tsx", "const View = () => <input/>;");
   assert.equal(f.run().status, 1);
   assert.match(f.run().stderr, /shared\/view\.tsx/);
+});
+
+test("full audit scans unchanged production files and the standalone Tailwind entry in every mode", (t) => {
+  const css = "apps/web/tailwind.css";
+  const f = fixture(t, {
+    [web + "old.tsx"]: "export const Old = () => <button />;\n",
+    [css]: ".legacy { padding: 14px }\n",
+  });
+  assert.equal(f.run().status, 0);
+  for (const args of [[], ["--staged"], ["--committed"]]) {
+    const result = f.run("--all", ...args);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /old\.tsx.*native-control/);
+    assert.match(result.stderr, /tailwind\.css.*literal-pixel/);
+  }
+});
+
+test("foundation exemptions are exact and bounded including priority", (t) => {
+  const css = "apps/web/tailwind.css";
+  const foundation = "@layer base { :root { color-scheme: light; } }\n";
+  const f = fixture(t, { [css]: foundation });
+  assert.equal(f.run("--all").status, 0);
+  f.write(css, foundation + foundation);
+  assert.equal(f.run("--all").status, 1);
+  assert.equal(f.run().status, 1);
+  f.write(css, foundation.replace("light", "light !important"));
+  assert.equal(f.run("--all").status, 1);
+  f.write(web + "other.css", foundation);
+  f.write(css, foundation);
+  assert.equal(f.run("--all").status, 1);
+});
+
+test("native DOM control creation is audited outside the shared component layer", () => {
+  const issues = scanDesign(web + "surface.tsx", 'const field = document.createElement("textarea");');
+  assert.equal(issues.filter((item) => item.rule === "native-control").length, 1);
+  assert.equal(
+    scanDesign(web + "surface.tsx", 'const field = anchor.ownerDocument.createElement("button");').filter(
+      (item) => item.rule === "native-control",
+    ).length,
+    1,
+  );
+});
+
+test("audits hardcoded sizes on imported Lucide icons and named color CSS property writes", () => {
+  const findings = scanDesign(
+    web + "button-icon.tsx",
+    `import { Search as Icon } from "lucide-react";
+  const sample = <Icon size={17} />;
+  element.style.setProperty("color", "tomato");
+  const input = <Input size={8} />;
+  `,
+  );
+  assert.ok(findings.some((item) => item.rule === "literal-pixel" && item.value === "17"));
+  assert.ok(findings.some((item) => item.rule === "literal-color" && item.value === "tomato"));
+  assert.ok(!findings.some((item) => item.rule === "literal-pixel" && item.value === "8"));
 });

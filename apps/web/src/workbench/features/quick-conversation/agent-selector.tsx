@@ -1,3 +1,4 @@
+import { presentationClasses } from "../../components/ui/color-classes";
 import type { Agent } from "@cwb/runtime-core";
 import { ItemButton, ItemContent, ItemTitle } from "../../components/ui/item";
 import { MessageNotice } from "../../components/ui/message";
@@ -41,7 +42,7 @@ export function QuickAgentSelector({
   const choices = agents.filter((item) => !item.archived || item.id === value);
   return (
     <div className="@container flex w-full min-w-0 flex-col gap-2">
-      <span id={id} className="text-sm font-medium">
+      <span id={id} className={presentationClasses.sectionLabel}>
         Agent
       </span>
       {value && !selected && <MessageNotice role="status">原 Agent 不可用</MessageNotice>}

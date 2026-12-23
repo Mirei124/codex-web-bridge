@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type Com
 import { Slot } from "@radix-ui/react-slot";
 import { cn } from "../../lib/utils";
 import { Tabs } from "./tabs";
-import "../management.css";
 
 export function ManagementLayout({
   className,
@@ -71,7 +70,7 @@ export function ManagementNavigation({
 }
 
 export const managementBodyClassName =
-  "management-body @container mx-auto w-[min(100%,var(--management-body-width))] min-w-0 px-[var(--management-body-padding)] py-3.5";
+  "management-body @container mx-auto w-[min(100%,var(--management-body-width))] min-w-0 px-[var(--management-body-padding)] py-3.5 [&_:is(form,fieldset,select,input,textarea)]:min-w-0 [&_:is(form,fieldset,select,input,textarea)]:max-w-full";
 
 export function ManagementBody({ className, ...props }: ComponentPropsWithoutRef<"div">) {
   return <div className={cn(managementBodyClassName, className)} {...props} />;

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { canonicalBrowserChrome, defaultBrowserChrome, type DesktopBridge } from "@cwb/desktop-contracts";
+import { WorkbenchAppearance } from "../components/appearance";
 import { ChromeLayoutClient } from "./chrome-client";
 import { ChromeLayoutControls, ResizableNavigation } from "./resizable-navigation";
 import type { BrowserClient } from "../features/browser/client";
@@ -102,4 +103,28 @@ it("the actual pointer start handler blocks mutation before hide and never repor
   });
   expect(screen.queryByText("网页已隐藏，可拖动边界。")).not.toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("hide failed");
+});
+
+it("uses viewport-coordinate widths even while the workbench is CSS-zoomed", () => {
+  const f = fixture(420);
+  act(() => {
+    void f.client.set({ sidebarCollapsed: false });
+  });
+  render(
+    <WorkbenchAppearance.Provider value={{ scale: 125, font: 15 }}>
+      <ResizableNavigation client={f.client} kind="rail" browserMode={false}>
+        <div>功能</div>
+      </ResizableNavigation>
+      <ResizableNavigation client={f.client} kind="sidebar" browserMode={false}>
+        <div>列表</div>
+      </ResizableNavigation>
+    </WorkbenchAppearance.Provider>,
+  );
+  expect(f.client.getSnapshot().display.effective).toMatchObject({
+    railWidth: 50,
+    sidebarWidth: 370,
+    workspaceHidden: true,
+  });
+  expect(document.querySelector(".chrome-rail")).toHaveStyle({ width: "40px" });
+  expect(document.querySelector(".chrome-sidebar")).toHaveStyle({ width: "296px" });
 });

@@ -211,7 +211,7 @@ export function AgentConfiguration({
     </>
   );
   return (
-    <section className="agent-configuration @container/management flex h-full min-h-0 min-w-0 flex-col overflow-auto">
+    <section className="agent-configuration @container/management flex h-full min-h-0 min-w-0 flex-col overflow-auto in-[.remote-workspace]:h-auto in-[.remote-workspace]:overflow-visible in-[.remote-workspace]:flex-none">
       {resources && onManageResources ? (
         <ManagementTabs value={tab} onValueChange={setTab}>
           <ManagementNavigation asChild>

@@ -1,4 +1,12 @@
 @theme inline {
+  --breakpoint-workbench-narrow: 760px;
+  --breakpoint-workbench-compact: 900px;
+  --breakpoint-workbench-medium: 1100px;
+  --breakpoint-workbench-small: 560px;
+  --breakpoint-remote-dock-narrow: 600px;
+  --container-conversation-compact: 560px;
+  --container-dock-short: 450px;
+
   --container-field-horizontal: 470px;
   --container-detail-standard: 761px;
   --container-detail-workspace: 951px;
@@ -45,10 +53,6 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-shadow-color: var(--shadow-color);
-  --color-design-card: var(--design-card);
-  --color-design-divider: var(--design-divider);
-  --spacing-workbench-rail: var(--workbench-rail-width);
-  --spacing-workbench-sidebar: var(--workbench-sidebar-width);
   --spacing-native-browser-boundary: var(--native-browser-boundary);
   --spacing-conversation-reading: var(--conversation-reading-width);
 }
@@ -89,6 +93,23 @@
   --shadow-color: oklch(0 0 0);
 
   /* Shared legacy aliases and third-party theme contract. */
+  --workbench-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --workbench-base-font-size: 14px;
+  --workbench-line-height: 1.55;
+  --workbench-min-width: 360px;
+  --workspace-frame-radius: 15px;
+  --brand-mark-size: 30px;
+  --brand-mark-radius: 9px;
+  --brand-mark-shadow: 0 2px 6px var(--workbench-mark-shadow);
+  --brand-icon-size: 17px;
+  --brand-icon-large-size: 19px;
+  --inline-status-size: 11px;
+  --inline-status-radius: 4px;
+  --inline-status-padding: 3px;
+  --status-dot-size: 6px;
+  --textarea-min-height: 60px;
+  --menu-compact-height: 280px;
+  --menu-compact-width: 320px;
   --panel-padding-inline: 13px;
   --panel-padding-block: 10px;
   --panel-title-size: 15px;
@@ -102,10 +123,31 @@
   --management-nav-max-height: min(30vh, 180px);
   --management-body-width: 850px;
   --management-body-padding: clamp(10px, 3vw, 20px);
-  --workbench-rail-width: 50px;
-  --workbench-sidebar-width: 228px;
   --native-browser-boundary: 246px;
   --conversation-reading-width: 760px;
+  --conversation-heading-basis: 130px;
+  --conversation-scroll-padding-block: 26px;
+  --conversation-scroll-padding-inline: 24px;
+  --conversation-scroll-medium-inline: 23px;
+  --conversation-scroll-small-block: 20px;
+  --conversation-scroll-small-inline: 16px;
+  --conversation-scroll-compact-inline: 8px;
+  --conversation-initial-width: 540px;
+  --conversation-initial-min-height: 84px;
+  --conversation-queue-max-height: min(100px, 20vh);
+  --conversation-approval-max-height: min(36vh, 21rem);
+  --dock-content-min-width: 520px;
+  --dock-short-pane-message-height: 110px;
+  --remote-workspace-min-height: 480px;
+  --remote-dock-min-height: 560px;
+  --remote-pane-min-height: 320px;
+  --remote-pane-message-height: 96px;
+  --remote-initial-min-height: 420px;
+  --remote-initial-message-height: 200px;
+  --activity-panel-width: 272px;
+  --activity-panel-medium-width: 248px;
+  --activity-panel-compact-height: 350px;
+  --activity-section-min-width: 180px;
   --item-compact-title-size: 13px;
   --item-compact-description-size: 10px;
   --conversation-font-size: 15px;
@@ -155,18 +197,11 @@
   --nav: var(--card);
   --rail: var(--sidebar);
   --subtle: var(--muted);
-  --design-card: var(--card);
-  --design-divider: var(--border);
-  --agent-avatar: var(--primary);
-  --workbench-mark-background: var(--primary);
-  --workbench-surround: var(--muted);
   --status-waiting: var(--chart-1);
-  --status-running: var(--chart-2);
   --chart-label: var(--chart-1);
   --emphasis-label: var(--destructive);
   --attention-surface: color-mix(in srgb, var(--status-waiting) 18%, var(--background));
   --shadow-card: color-mix(in srgb, var(--shadow-color) 2.35%, transparent);
-  --shadow-control: color-mix(in srgb, var(--shadow-color) 5.1%, transparent);
   --workbench-mark-shadow: color-mix(in srgb, var(--shadow-color) 25.1%, transparent);
   --shadow-floating: 0 6px 22px color-mix(in srgb, var(--shadow-color) 13.333%, transparent);
   --shadow-menu: 0 8px 22px color-mix(in srgb, var(--shadow-color) 15%, transparent);

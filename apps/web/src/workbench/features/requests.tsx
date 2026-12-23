@@ -1,3 +1,4 @@
+import { presentationClasses } from "../components/ui/color-classes";
 import { useId, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { AgentPauseNotice } from "./agent-pause";
@@ -606,14 +607,23 @@ export function ActivityPanel({
     ["queued", "running", "retrying", "unknown", "paused", "configuration-blocked"].includes(value.status),
   );
   return (
-    <aside className={embedded ? "flex min-w-0 flex-col gap-3" : "activity-panel"} aria-label={label}>
-      <header>
+    <aside
+      className={
+        embedded
+          ? "flex min-w-0 flex-col gap-3"
+          : `flex w-[var(--activity-panel-width)] shrink-0 flex-col max-workbench-medium:w-[var(--activity-panel-medium-width)] max-workbench-compact:max-h-[var(--activity-panel-compact-height)] max-workbench-compact:w-auto ${presentationClasses.responsiveSideDivider}`
+      }
+      aria-label={label}
+    >
+      <header className={embedded ? undefined : `p-5 max-workbench-compact:p-4 ${presentationClasses.dividerBottom}`}>
         <ConfirmationTitle asChild>
           <h2>工作区动态</h2>
         </ConfirmationTitle>
         <ConfirmationText>{requests.length ? `${requests.length} 个请求` : "暂无待处理请求"}</ConfirmationText>
       </header>
-      <div className={`${embedded ? "min-w-0" : "activity-scroll"} flex flex-col gap-2`}>
+      <div
+        className={`${embedded ? "min-w-0" : "overflow-auto px-5 pb-5 max-workbench-compact:flex-row max-workbench-compact:items-start max-workbench-compact:gap-6 max-workbench-compact:[&>section]:min-w-[var(--activity-section-min-width)] max-workbench-compact:[&>section]:flex-1"} flex flex-col gap-2`}
+      >
         {requests
           .filter((request) => request.state !== "resolved")
           .map((request) => {

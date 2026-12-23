@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { usePresentationMenu } from "./use-presentation-menu";
-import "./multi-filter-bar.css";
 
 export interface FilterDimension {
   label: string;
@@ -72,7 +71,7 @@ export function MultiFilterBar({
       type="button"
       variant={open ? "secondary" : "outline"}
       size={compact ? "icon-sm" : "sm"}
-      className="multi-filter-trigger"
+      className="flex-none"
       ref={trigger}
       aria-label={label}
       aria-expanded={open}
@@ -85,11 +84,11 @@ export function MultiFilterBar({
     </Button>
   );
   return (
-    <div className={`multi-filter ${className ?? ""}`}>
+    <div className={`min-w-0 ${renderHeader ? "flex min-h-0 flex-col" : ""} ${className ?? ""}`}>
       {renderHeader ? (
         renderHeader(filterTrigger)
       ) : (
-        <div className="multi-filter-trigger-row">
+        <div className="flex items-center gap-2">
           {children}
           {filterTrigger}
           {clearInHeader && reset}
@@ -100,7 +99,7 @@ export function MultiFilterBar({
         id={id}
         role="group"
         aria-label={label}
-        className="multi-filter-fields"
+        className={`flex flex-wrap items-center gap-1 mt-2 mb-1 hidden:hidden ${renderHeader ? "min-h-0 overflow-y-auto" : ""}`}
         hidden={!open}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || (event.target as HTMLElement).closest("[role=menu]")) return;
@@ -125,7 +124,7 @@ export function MultiFilterBar({
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" aria-label={dimension.label} className="multi-filter-options">
+              <DropdownMenuContent align="start" aria-label={dimension.label} size="compact">
                 {dimension.single ? (
                   <DropdownMenuRadioGroup
                     value={dimension.selected[0] ?? ""}

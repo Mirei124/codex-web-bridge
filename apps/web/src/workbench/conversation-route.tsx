@@ -91,7 +91,7 @@ export function PrimaryConversationPane({
   if (!agent || !conversation)
     return <p role="status">{ready ? "此普通会话不可用。" : "原执行来源尚未连接，保留此标签。"}</p>;
   return (
-    <div className="source-conversation-pane">
+    <div className="source-conversation-pane flex h-full min-h-0 min-w-0 flex-col overflow-hidden max-remote-dock-narrow:in-[.remote-dock-region]:overflow-y-auto">
       <AgentPauseNotice agent={agent} onConfigure={(agentId) => navigate({ kind: "agent-configuration", agentId })} />
       {!agentEngine?.available && (
         <Confirmation role="status">
@@ -114,7 +114,7 @@ export function PrimaryConversationPane({
           </ConfirmationActions>
         </Confirmation>
       )}
-      <div className="conversation-pane-content">
+      <div className="conversation-pane-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:conversation-pane/size] max-remote-dock-narrow:in-[.remote-dock-region]:min-h-[var(--remote-pane-min-height)]">
         <ConversationView
           preparePresentation={() => browserClient.coverPresentation()}
           readingActive={active}

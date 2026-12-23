@@ -56,8 +56,8 @@ DropdownMenuSubContent.displayName = DropdownMenuPrimitive.SubContent.displayNam
 
 const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 4, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & { size?: "default" | "compact" }
+>(({ className, sideOffset = 4, size = "default", ...props }, ref) => (
   <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
     <DropdownMenuPrimitive.Content
       ref={ref}
@@ -65,6 +65,8 @@ const DropdownMenuContent = React.forwardRef<
       className={cn(
         "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md",
         "origin-[var(--radix-dropdown-menu-content-transform-origin)]",
+        size === "compact" &&
+          "max-h-[min(var(--menu-compact-height),var(--radix-dropdown-menu-content-available-height))] max-w-[min(var(--menu-compact-width),var(--radix-dropdown-menu-content-available-width))] min-w-[min(8rem,var(--radix-dropdown-menu-content-available-width))] wrap-anywhere",
         useNestedFloatingLayer() && "z-[var(--floating-panel-nested-layer)]",
         className,
       )}

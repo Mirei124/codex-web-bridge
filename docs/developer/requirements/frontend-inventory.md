@@ -32,6 +32,24 @@
 | UI22 Dashboard 与启动入口 |   6 |   1 |        0 |       52 |
 | 合计                      | 130 |  43 |       91 |     4944 |
 
+## UI23 逐文件核销
+
+在 [UI23](UI23.md) 对照两个正式入口复扫。下方原清单保留迁移前的路径和分工。所有路径相对 `apps/web/src`。按文件名集合比较，同一文件迁入新目录时旧路径计移除、新路径计新增。
+
+| 文件 | 起点 | 原路径继续使用 | 移除旧路径 | 新增路径 | 复验时 |
+| ---- | ---: | -------------: | ---------: | -------: | -----: |
+| TSX  |  130 |            120 |         10 |       37 |    157 |
+| TS   |   89 |             89 |          0 |        4 |     93 |
+| CSS  |   43 |              2 |         41 |        2 |      4 |
+| 合计 |  262 |            211 |         51 |       43 |    254 |
+
+按下面的差集逐项核对，原清单中其余路径均已纳入正式入口的导入关系和全量检查。还要单独核对源码目录外的 [Tailwind 入口](../../../apps/web/tailwind.css)。
+
+- 原 CSS 仅保留 `workbench/tokens.css` 和 `workbench/workbench.css`。其余 41 份已移除。新增两份为 `workbench/layout/flexlayout.module.css`、`workbench/components/ui/typeset.module.css`。
+- 原 `workbench/components/` 下的 `back-button`、`detail-split`、`management`、`panel` 移入 `ui/`。不再使用的 `ui/scroll-area` 和 `ui/select` 已移除。原 `workbench/features/` 下的 `execution-preferences/select` 由[模型输入](../../../apps/web/src/workbench/features/execution-preferences/popover.tsx)取代，`agent-documents/remote-page`、`devices/profile-form` 与 `workspace/sidebar` 的现行入口分别见[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)、[远端引擎配置](../../../apps/web/src/workbench/features/engine-configurations/remote-page.tsx)、[会话分栏](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)。
+- 新增 TSX 全在 [workbench/components/ui](../../../apps/web/src/workbench/components/ui)。除上述四个迁入的文件外，还包括 `action-tooltip`、`attachment`、`avatar-preview`、`button-group`、`card`、`checkbox`、`code-block`、`color-classes`、`confirmation`、`context-menu`、`document-markdown`、`empty`、`field`、`field-description`、`floating-panel`、`input-group`、`item`、`message`、`message-markdown`、`native-select`、`navigation-action`、`progress`、`radio-group`、`slider`、`source-picker`、`status`、`switch`、`table`、`text-preview`、`tool-disclosure`、`trace`、`truncated-button`、`workbench-frame`。
+- 新增 TS 位于 `workbench/` 下，分别是 `components/clipboard.ts`、`features/agent-profile-drafts.ts`、`features/execution-preferences/agent-options.ts` 与 `navigation/quick-navigation-shortcut.ts`。
+
 ## 逐批核对
 
 ### UI01 对话主题试点

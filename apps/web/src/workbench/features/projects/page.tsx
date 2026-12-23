@@ -380,7 +380,7 @@ export function ProjectPage({
                       badges={
                         <>
                           {executionLabels.has(conversation.id) && (
-                            <span className="conversation-status-labels">
+                            <span className="inline-flex shrink-0 flex-wrap gap-1 ms-1.5">
                               {executionLabels.get(conversation.id)?.label}
                             </span>
                           )}

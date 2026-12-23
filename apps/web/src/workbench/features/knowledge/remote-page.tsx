@@ -52,7 +52,7 @@ export function RemoteKnowledge({
     if (adapter.knowledge.getState().selectedId !== documentId) adapter.knowledge.select(documentId);
   }, [active, documentId, documentVisit, ready, adapter]);
   return active ? (
-    <section className="remote-library-panel" aria-label={`${deviceLabel}的知识库`}>
+    <section className="flex min-h-[32rem] min-w-0 flex-col" aria-label={`${deviceLabel}的知识库`}>
       <BackButton label="返回远端会话" onBack={onClose} />
       <KnowledgePage
         flow

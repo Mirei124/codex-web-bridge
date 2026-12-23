@@ -13,7 +13,6 @@ import { Field } from "../components/ui/field";
 import { managementBodyClassName } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
 import { AgentAvatarPicker } from "./agent-profile";
-import "../components/management.css";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useId, useState, useSyncExternalStore } from "react";
 import type { Agent, AgentSetupReceipt, EngineAvailability } from "@cwb/runtime-core";

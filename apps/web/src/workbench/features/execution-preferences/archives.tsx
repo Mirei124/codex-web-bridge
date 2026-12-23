@@ -1,5 +1,4 @@
-import { colorClasses } from "../../components/ui/color-classes";
-import "./popover.css";
+import { Confirmation, ConfirmationDisclosure, ConfirmationSummary } from "../../components/ui/confirmation";
 import { useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import { useWorkbenchClients } from "../../clients-context";
@@ -21,10 +20,10 @@ function QuickOriginProofs({
   const current = includeCurrent ? [...state.drafts.values()].filter((draft) => draft.pending) : [];
   if (!state.archived.length && !current.length) return null;
   return (
-    <details className="execution-options-archives">
-      <summary>{label}：旧实例首发待核对</summary>
+    <ConfirmationDisclosure>
+      <ConfirmationSummary>{label}：旧实例首发待核对</ConfirmationSummary>
       {current.map((draft) => (
-        <div key={draft.id}>
+        <Confirmation key={draft.id}>
           <p>
             来源 {label} · 原请求 {draft.id}
           </p>
@@ -39,17 +38,17 @@ function QuickOriginProofs({
             只读核对原首消息
           </Button>
           {!canCheck && <p>原来源未连接，请返回原执行实例核对。</p>}
-        </div>
+        </Confirmation>
       ))}
       {state.archived.map(({ instanceId, draft }) => (
-        <div key={`${instanceId}:${draft.id}`}>
+        <Confirmation key={`${instanceId}:${draft.id}`}>
           <p>
             原实例 {instanceId} · 原请求 {draft.id}
           </p>
           <p>此来源当前不可核对。请回到原执行实例后使用只读核对；不会重新发送。</p>
-        </div>
+        </Confirmation>
       ))}
-    </details>
+    </ConfirmationDisclosure>
   );
 }
 
@@ -67,10 +66,10 @@ export function ExecutionOptionsArchives() {
   return (
     <>
       {records.length > 0 && (
-        <details className={`connection-banner execution-options-archives ${colorClasses.muted}`}>
-          <summary>会话设置待核对（{records.length}）</summary>
+        <ConfirmationDisclosure>
+          <ConfirmationSummary>会话设置待核对（{records.length}）</ConfirmationSummary>
           {records.map(({ client, draft }) => (
-            <div key={`${client.scope}:${draft.conversationId}`}>
+            <Confirmation key={`${client.scope}:${draft.conversationId}`}>
               <p>
                 来源：{client.origin.label} · {client.origin.instanceId} ·{" "}
                 {"agentId" in draft.pending! ? `Agent ${draft.pending.agentId}` : `会话 ${draft.conversationId}`}
@@ -91,9 +90,9 @@ export function ExecutionOptionsArchives() {
               >
                 只读核对原设置回执
               </Button>
-            </div>
+            </Confirmation>
           ))}
-        </details>
+        </ConfirmationDisclosure>
       )}
       <QuickOriginProofs client={quickClient} label="主 Server" />
       {devicesClient.retainedQuickAdapters().map((adapter) => (

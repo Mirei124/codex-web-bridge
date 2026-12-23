@@ -1,11 +1,15 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConversationReferenceChoice } from "../path-references/tree-choice";
-import { WorkspaceSidebar } from "./sidebar";
+import { WorkspaceDock } from "./dock";
 import { deferred, makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 import { RemoteWorkspace } from "../devices/workspace";
 const scope = { conversationId: "c", cwd: "/work", root: "/work", scopeId: "a".repeat(64) };
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1000, 600));
+});
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   vi.useRealTimers();
 });
@@ -64,11 +68,13 @@ it("keeps activity, text, raw Git and history in a named right workspace without
       <button type="button" id="control">
         工作区
       </button>
-      <WorkspaceSidebar
+      <WorkspaceDock
         bridge={f.bridge}
         target={{ conversationId: "c" }}
         cwd="/work"
         sequence={0}
+        generation="test-instance"
+        dark={false}
         ready
         pendingCount={1}
         id="panel"
@@ -78,7 +84,7 @@ it("keeps activity, text, raw Git and history in a named right workspace without
       />
     </>,
   );
-  expect(screen.getByText("待处理授权")).toBeVisible();
+  expect(await screen.findByText("待处理授权")).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "文件" }));
   fireEvent.click(await screen.findByRole("button", { name: "hello.html" }));
   expect(await screen.findByRole("region", { name: "文件内容" })).toHaveTextContent("<script>unsafe()</script>");
@@ -93,9 +99,12 @@ it("keeps activity, text, raw Git and history in a named right workspace without
   expect(await screen.findByRole("region", { name: "Git 差异" })).toHaveTextContent("+new line");
   const files = screen.getByRole("tab", { name: "文件" });
   files.focus();
-  fireEvent.keyDown(files, { key: "End" });
-  expect(screen.getByRole("tab", { name: "活动 (1)" })).toHaveFocus();
-  expect(screen.getByRole("tabpanel")).toHaveAttribute("id", files.getAttribute("aria-controls"));
+  fireEvent.keyDown(files, { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { name: "Git" })).toHaveFocus();
+  const history = screen.getByRole("tab", { name: "历史" });
+  const panel = history.ownerDocument.getElementById(history.getAttribute("aria-controls")!);
+  expect(panel).toHaveAttribute("role", "tabpanel");
+  expect(history).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("button", { name: "关闭工作区" }));
   expect(close).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "工作区" })).toHaveFocus();
@@ -107,17 +116,19 @@ it("hides file content immediately when its connection is no longer available", 
     target: { conversationId: "c" },
     cwd: "/work",
     sequence: 0,
+    generation: "test-instance",
+    dark: false,
     pendingCount: 0,
     id: "panel",
     controlId: "control",
     onClose() {},
     activity: <p>Activity</p>,
   };
-  const view = render(<WorkspaceSidebar {...props} ready />);
+  const view = render(<WorkspaceDock {...props} ready />);
   fireEvent.click(screen.getByRole("tab", { name: "文件" }));
   fireEvent.click(await screen.findByRole("button", { name: "hello.html" }));
   await screen.findByRole("region", { name: "文件内容" });
-  view.rerender(<WorkspaceSidebar {...props} ready={false} />);
+  view.rerender(<WorkspaceDock {...props} ready={false} />);
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
   expect(screen.getByText(/连接不可用/)).toBeVisible();
 });
@@ -186,11 +197,13 @@ it("opens files on the visible retained device rather than a hidden device with 
 it("rechecks directory identity on manual refresh instead of reusing a stale scope", async () => {
   const f = fixture();
   render(
-    <WorkspaceSidebar
+    <WorkspaceDock
       bridge={f.bridge}
       target={{ conversationId: "c" }}
       cwd="/work"
       sequence={0}
+      generation="test-instance"
+      dark={false}
       ready
       pendingCount={0}
       id="panel"
@@ -199,24 +212,27 @@ it("rechecks directory identity on manual refresh instead of reusing a stale sco
       activity={<p>Activity</p>}
     />,
   );
-  await waitFor(() => expect(f.bridge.workspaceScope).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole("tab", { name: "文件" }));
+  await waitFor(() => expect(f.bridge.workspaceScope).toHaveBeenCalled());
   fireEvent.click(await screen.findByRole("button", { name: "hello.html" }));
   await screen.findByRole("region", { name: "文件内容" });
+  const reads = f.bridge.workspaceScope.mock.calls.length;
   f.bridge.workspaceScope.mockResolvedValue({ ...scope, scopeId: "c".repeat(64) });
   fireEvent.click(screen.getByRole("button", { name: "刷新工作区" }));
-  await waitFor(() => expect(f.bridge.workspaceScope).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(f.bridge.workspaceScope).toHaveBeenCalledTimes(reads + 1));
   expect(screen.queryByRole("region", { name: "文件内容" })).toBeNull();
 });
 
 it("opens real file content from the idle workspace search and preserves the local filter across tabs", async () => {
   const f = fixture();
   render(
-    <WorkspaceSidebar
+    <WorkspaceDock
       bridge={f.bridge}
       target={{ conversationId: "c" }}
       cwd="/work"
       sequence={0}
+      generation="test-instance"
+      dark={false}
       ready
       pendingCount={0}
       id="idle-workspace"
@@ -226,7 +242,7 @@ it("opens real file content from the idle workspace search and preserves the loc
       activity={<p>不应重复空活动面板</p>}
     />,
   );
-  expect(screen.getByRole("heading", { name: "在工作区继续" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "在工作区继续" })).toBeVisible();
   expect(screen.queryByText("不应重复空活动面板")).not.toBeInTheDocument();
   const search = screen.getByRole("searchbox", { name: "筛选当前目录文件" });
   fireEvent.change(search, { target: { value: "HELLO" } });
@@ -264,11 +280,13 @@ it("keeps long filenames accessible, raw preview scrollable, and shared checkbox
     hash: "b".repeat(64),
   });
   render(
-    <WorkspaceSidebar
+    <WorkspaceDock
       bridge={f.bridge}
       target={{ conversationId: "c" }}
       cwd="/work"
       sequence={0}
+      generation="test-instance"
+      dark={false}
       ready
       pendingCount={0}
       id="panel"
@@ -307,11 +325,13 @@ it("keeps loading feedback after the file and Git rows while detailed reads are 
   f.bridge.workspaceGitDiff.mockReturnValueOnce(diffRead.promise);
   f.bridge.workspaceGitCommit.mockReturnValueOnce(commitRead.promise);
   render(
-    <WorkspaceSidebar
+    <WorkspaceDock
       bridge={f.bridge}
       target={{ conversationId: "c" }}
       cwd="/work"
       sequence={0}
+      generation="test-instance"
+      dark={false}
       ready
       pendingCount={0}
       id="panel"

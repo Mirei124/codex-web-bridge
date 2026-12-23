@@ -12,7 +12,7 @@ These are actual upstream component sources, adapted only for the local utility 
 
 Design tokens and Tailwind 4 mappings live in [tokens.css](../tokens.css).
 Electron and Dashboard share the Claude + palette on the root of every workbench
-document. Legacy card and divider names are aliases of the semantic tokens.
+document. The former legacy card and divider aliases were removed in UI23 after their last consumers were migrated.
 Menus and dialogs keep their host window's theme through the portal container.
 
 ## R1 additions (2026-11-21)
@@ -35,7 +35,7 @@ active-tab outline in forced colors mode, and small decorative inline SVG symbol
 plugin utilities are omitted rather than adding an unapproved runtime dependency.
 Only the six corresponding Radix packages were added, with exact direct versions and
 lockfile integrity hashes. These primitives are available for later feature migrations;
-R1 does not replace any existing workbench controls.
+R1 did not replace any existing workbench controls. UI23 removed the unused Radix Select and ScrollArea components and direct dependencies after production migrated to Native Select and shared scrolling layouts. The registry URLs above remain historical provenance.
 
 ## UI02 Prompt Input presentation (2026-12-21)
 
@@ -176,7 +176,7 @@ Tabs retains its normal roving focus in the main document; the local detached
 window path corrects Radix's global document lookup for navigation keys using
 the owning tab list's document. The shared Select Trigger adds the approved
 content size for a leading avatar and a shrinking value label, leaving its
-normal size unchanged. No package or new runtime is added.
+normal size unchanged. This Select Trigger was later retired when the first-message flow moved to an Agent grid, and removed in UI23. No package or new runtime was added in UI08.
 
 ## UI09C Shared management forms (2026-12-22)
 

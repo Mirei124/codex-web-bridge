@@ -29,7 +29,6 @@ import { PendingFocusContext } from "./focus";
 import { devicePendingItems, type PendingItem } from "./items";
 import { primaryPendingSource, workerPendingSource, type PendingFocus } from "./target";
 import { BrowserTakeoverContext } from "./takeover-card";
-import "./pending.css";
 
 const PendingCenterContext = createContext<{ count: number; open(trigger?: HTMLElement): void }>({
   count: 0,

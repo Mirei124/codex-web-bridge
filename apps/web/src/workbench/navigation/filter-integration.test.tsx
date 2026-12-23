@@ -76,6 +76,8 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   fireEvent.click(sidebar.getByRole("button", { name: "筛选列表" }));
   await waitFor(() => expect(sidebar.queryByRole("button", { name: "Conversation A" })).not.toBeInTheDocument());
   const chips = sidebar.getByRole("group", { name: "当前列表筛选" });
+  expect(chips).toHaveClass("min-h-0", "overflow-auto");
+  expect(sidebar.getByRole("navigation", { name: "对话" })).toHaveClass("min-h-16", "overflow-y-auto");
   expect(header.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(
     chips.compareDocumentPosition(sidebar.getByRole("navigation", { name: "对话" })) & Node.DOCUMENT_POSITION_FOLLOWING,

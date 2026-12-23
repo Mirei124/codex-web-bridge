@@ -1,3 +1,36 @@
 /* Shared Tailwind build entry includes the client-specific Dashboard bootstrap. */
 @import "./src/workbench/workbench.css";
 @source "./src/dashboard/**/*.tsx";
+
+/* Shared document foundation; preflight owns form and element resets. */
+@layer base {
+  :root {
+    color-scheme: light;
+    font-family: var(--workbench-font-family);
+    font-size: var(--workbench-base-font-size);
+    line-height: var(--workbench-line-height);
+    background: var(--background);
+    color: var(--foreground);
+    accent-color: var(--primary);
+  }
+  :root.dark {
+    color-scheme: dark;
+  }
+  body {
+    min-width: var(--workbench-min-width);
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

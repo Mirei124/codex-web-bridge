@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { Workbench } from "../Workbench";
 import { DevicesPage } from "./devices-page";
 import { RemoteWorkspace } from "./devices/workspace";
-import { RemoteProfileForm } from "./devices/profile-form";
+import { RemoteEngineConfigurations } from "./engine-configurations/remote-page";
 import { DirectoryPicker } from "./devices/directory-picker";
 import { makeBridge, emptySnapshot, deferred, makeDevicesClient } from "../test-bridge";
 import type {
@@ -54,12 +54,30 @@ function fixture() {
   bridge.remoteHosts.mockResolvedValue([host]);
   bridge.remoteHostState.mockResolvedValue(connected);
   bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: emptySnapshot() });
+  bridge.remoteEngineConfigurations.mockResolvedValue([]);
   return { bridge, client: makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }) };
+}
+async function openProfile(client: ReturnType<typeof makeDevicesClient>) {
+  render(
+    <RemoteEngineConfigurations
+      devices={client}
+      workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+      connected
+      generation={1}
+      active
+      ready
+      deviceLabel="执行设备"
+      onClose={() => {}}
+      onPicking={() => {}}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "新建配置" }));
+  await screen.findByRole("form", { name: "新建引擎配置" });
 }
 function fillProfile() {
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "远端配置" } });
   fireEvent.change(screen.getByLabelText("模型"), { target: { value: "fixture-model" } });
-  fireEvent.change(screen.getByLabelText("API 地址"), { target: { value: "http://127.0.0.1:1234/v1" } });
+  fireEvent.change(screen.getByLabelText("Responses 接口地址"), { target: { value: "http://127.0.0.1:1234/v1" } });
   fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "write-only-key" } });
 }
 it("filters by the business address and restores detail without changing the table query", async () => {
@@ -215,23 +233,36 @@ describe("remote device workbench", () => {
   });
   it("keeps the entity ID but changes a rejected mutation ID before submitting corrected profile fields", async () => {
     const { bridge, client } = fixture();
-    const done = vi.fn();
     bridge.createRemoteEngineConfiguration
       .mockImplementationOnce(async (input) => ({
         operation: operation("rejected", input.requestId),
         state: connected,
       }))
-      .mockImplementationOnce(async (input) => ({
-        operation: operation("accepted", input.requestId),
-        state: connected,
-      }));
-    render(<RemoteProfileForm client={client} target={target} disabled={false} onDone={done} />);
+      .mockImplementationOnce(async (input) => {
+        const saved = {
+          id: input.configuration.id,
+          name: input.configuration.name,
+          engine: input.configuration.engine,
+          model: input.configuration.model,
+          revision: 1,
+          authentication: "api-key" as const,
+          endpointOrigin: "http://127.0.0.1:1234",
+          enabled: true,
+          hasKey: true,
+          boundAgents: [],
+        };
+        bridge.remoteEngineConfigurations.mockResolvedValue([saved]);
+        return { operation: operation("accepted", input.requestId), state: connected, result: saved };
+      });
+    await openProfile(client);
     fillProfile();
-    fireEvent.click(screen.getByRole("button", { name: "创建远端配置" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
     await screen.findByRole("alert");
     fireEvent.change(screen.getByLabelText("模型"), { target: { value: "corrected-model" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建远端配置" }));
-    await waitFor(() => expect(done).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await screen.findByText("已保存，下一轮执行使用新配置。");
+    expect(screen.getByLabelText("模型")).toHaveValue("corrected-model");
+    expect(screen.getByRole("button", { name: /远端配置/ })).toBeVisible();
     const [first, second] = bridge.createRemoteEngineConfiguration.mock.calls.map((call) => call[0]);
     expect(first.requestId).not.toBe(second.requestId);
     expect(first.configuration.id).toBe(second.configuration.id);
@@ -300,14 +331,18 @@ describe("remote device workbench", () => {
       operation: operation("unknown", input.requestId),
       state: connected,
     }));
-    bridge.remoteSnapshot.mockRejectedValue(new Error("offline"));
-    render(<RemoteProfileForm client={client} target={target} disabled={false} onDone={() => {}} />);
+    await openProfile(client);
+    bridge.remoteEngineConfigurations.mockRejectedValue(new Error("offline"));
     fillProfile();
-    fireEvent.click(screen.getByRole("button", { name: "创建远端配置" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "创建远端配置" })).toBeDisabled());
-    fireEvent.click(screen.getByRole("button", { name: "只读核对配置" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+    await screen.findByText(/保存结果尚未确认/);
+    expect(screen.getByLabelText("API Key")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "核对保存结果" }));
     await screen.findByText("offline");
-    expect(screen.queryByRole("button", { name: "不再提交此草稿，保留未知记录" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "结束本次未确认编辑" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存配置" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "核对保存结果" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "核对保存结果" })).toBeEnabled());
     expect(screen.getByLabelText("API Key")).toHaveValue("write-only-key");
     expect(bridge.createRemoteEngineConfiguration).toHaveBeenCalledTimes(1);
   });

@@ -41,5 +41,5 @@ const icons: Record<string, LucideIcon> = {
 
 export function WorkbenchIcon({ name, className }: { name: string; className?: string }) {
   const Icon = icons[name] ?? Layers;
-  return <Icon aria-hidden className={className} size={17} />;
+  return <Icon aria-hidden className={`size-[var(--brand-icon-size)] ${className ?? ""}`} />;
 }

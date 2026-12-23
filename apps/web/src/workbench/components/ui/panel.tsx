@@ -1,7 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { BackButton, type BackAction } from "./back-button";
-import "../panel.css";
 
 export function PanelHeader({
   className,

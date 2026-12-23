@@ -33,7 +33,6 @@ import { ActivityPanel } from "../requests";
 import { RemoteResources } from "../resources/remote-page";
 import { DirectoryPicker } from "./directory-picker";
 import { useRemoteWorkspaceModel } from "./workspace-model";
-import "./workspace.css";
 export function RemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>[0]) {
   const owner = props.primaryInstanceId ?? props.client.sources.owner;
   if (!owner) return <p role="status">正在核对远端所属主 Server。</p>;
@@ -229,7 +228,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     setPanel("new-conversation");
   };
   return (
-    <div className="remote-workspace min-w-0">
+    <div className="remote-workspace flex min-h-[var(--remote-workspace-min-height)] min-w-0 flex-1 flex-col">
       {management && !connected && (
         <p role="status">
           {deviceLabel} · 未连接，以下为此前读取的快照

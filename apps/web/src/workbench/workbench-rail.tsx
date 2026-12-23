@@ -1,11 +1,11 @@
-import { colorClasses } from "./components/ui/color-classes";
+import { BrandMark } from "./components/ui/status";
+import { WorkbenchRailSurface } from "./components/ui/workbench-frame";
 import { useSyncExternalStore } from "react";
 import { useWorkbenchClients } from "./clients-context";
 import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { NavigationAction } from "./components/ui/navigation-action";
 import { LogOut, MessageSquare, Moon, PanelLeft, Settings2, Sparkles, Sun } from "lucide-react";
-import "./layout/shell.css";
 import { WorkbenchIcon } from "./components/workbench-icon";
 import { QuickNavigation, workbenchPages } from "./navigation/quick-navigation";
 
@@ -26,11 +26,13 @@ export function WorkbenchRail({
   const devices = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   const { sidebarCollapsed, setSidebarCollapsed, mode, page, ready } = shell;
   return (
-    <div id="workbench-functions" className={`workbench-rail ${colorClasses.sidebar}`}>
-      <div className={`workbench-rail-content ${expanded ? "px-2" : ""}`}>
-        <div className={`workbench-mark ${colorClasses.brand}`} aria-hidden="true">
-          <Sparkles size={17} />
-        </div>
+    <WorkbenchRailSurface id="workbench-functions" expanded={expanded}>
+      <div
+        className={`workbench-rail-content flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain [&>*]:shrink-0 ${expanded ? "items-stretch px-2" : ""}`}
+      >
+        <BrandMark>
+          <Sparkles className="size-[var(--brand-icon-size)]" />
+        </BrandMark>
         <NavigationAction
           expanded={expanded}
           label="会话"
@@ -48,7 +50,7 @@ export function WorkbenchRail({
           devices={devices}
           expanded={expanded}
         />
-        <nav className="workbench-tools" aria-label="工作台功能">
+        <nav className="flex w-full flex-col items-center gap-1.5" aria-label="工作台功能">
           {workbenchPages
             .filter(([target]) => target !== "engine-configurations")
             .map(([target, label]) => (
@@ -85,7 +87,7 @@ export function WorkbenchRail({
           browserMode={mode === "browser" && shell.desktop.browserControl === "native"}
         />
       </div>
-      <div className={`rail-footer ${expanded ? "px-2" : ""}`}>
+      <div className={`rail-footer flex w-full flex-none flex-col items-center gap-1 ${expanded ? "px-2" : ""}`}>
         <NavigationAction
           expanded={expanded}
           icon={shell.dark ? <Sun /> : <Moon />}
@@ -118,6 +120,6 @@ export function WorkbenchRail({
           </NavigationAction>
         )}
       </div>
-    </div>
+    </WorkbenchRailSurface>
   );
 }

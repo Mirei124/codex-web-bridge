@@ -115,8 +115,10 @@ CWB_TEST_REVIEWED_NODE=/absolute/path/to/reviewed-node24 pnpm test:sea
 
 界面改动先读 [DESIGN.md](../../DESIGN.md)。`pnpm design:check` 对比 `HEAD` 与工作区，包含未跟踪的前端源文件。用 Git 中已有的源码作基线，旧问题不阻塞提交。要复核整个分支已提交的改动，运行 `pnpm design:check --base <起点提交> --committed`。起点需在本地 Git 历史中可读。
 
+检查整个产品界面时用 `pnpm design:check --all`。配合 `--staged` 可查暂存快照，配合 `--committed` 可查当前提交。全量模式逐份检查未改动文件，不抵扣历史问题。核对输出中的[逐项例外](../../scripts/design-exceptions.mjs)，检查每条用途及对应代码。重复相同的声明或把声明挪到其他选择器，都不能借用原例外。两个 HTML 入口、Electron 原生底色及动态几何须另行对照[全仓复验说明](requirements/UI23.md)。
+
 运行 `git config --get core.hooksPath` 检查本地钩子。新克隆且未配置钩子时，运行 `git config core.hooksPath .githooks` 启用仓库的[提交前检查](../../.githooks/pre-commit)。其中 `pnpm design:check --staged` 只对比即将提交的内容，原有格式和类型检查仍检查工作区。用 `pnpm test:ci` 验证检查脚本。
 
-[检查脚本](../../scripts/check-design.mjs)对比 `apps/web/src` 的生产源码，按文件、改动位置和[规则](../../scripts/design-rules.mjs)识别新增问题。删除旧问题不会增加其他文件的可用额度。移动或大幅重写遗留代码时，原样式可能被视为新增，迁移时请一并清理。
+[检查脚本](../../scripts/check-design.mjs)覆盖 `apps/web/src` 的生产源码和共用的 `apps/web/tailwind.css`，按文件、改动位置和[规则](../../scripts/design-rules.mjs)识别新增问题。删除旧问题不会增加其他文件的可用额度。移动或大幅重写遗留代码时，原样式可能被视为新增，迁移时请一并清理。
 
 检查范围包括颜色字面量、任意像素值、绕过组件库的原生控件、常见的控件外观覆盖、新增全局样式及 CSS 模块文件头。允许在 `tokens.css` 集中声明变量，在 `components/ui` 内封装原生控件。评审仍须核对动态拼接的样式、组件语义、例外原因、浮层继承和面向用户的文案。遇到缺失的 variant，先向用户确认。

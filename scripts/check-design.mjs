@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { designSource, scanDesign } from "./design-rules.mjs";
 
-const roots = ["apps/web/src"];
+import { designExceptions } from "./design-exceptions.mjs";
+
+const roots = ["apps/web/src", "apps/web/tailwind.css"];
 const diffOptions = ["--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"];
 const git = (cwd, ...args) =>
   execFileSync("git", ["--no-lazy-fetch", ...args], {
@@ -72,6 +74,7 @@ function parseOptions(args) {
   let base;
   let mode = "worktree";
   let help = false;
+  let full = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === "--base") {
@@ -81,10 +84,11 @@ function parseOptions(args) {
     } else if (arg === "--staged" || arg === "--committed") {
       if (mode !== "worktree") throw Error("Choose either --staged or --committed.");
       mode = arg.slice(2);
-    } else if (arg === "--help") help = true;
+    } else if (arg === "--all") full = true;
+    else if (arg === "--help") help = true;
     else throw Error("Unknown option: " + arg);
   }
-  return { base: base ?? "HEAD", mode, help };
+  return { base: base ?? "HEAD", mode, help, full };
 }
 
 function parseHunks(diff) {
@@ -172,15 +176,18 @@ export function checkDesign(cwd, options) {
   const paths = [...available.keys()]
     .filter(
       (path) =>
+        options.full ||
         options.mode === "worktree" ||
         available.get(path)?.oid !== baseline.get(path)?.oid ||
         available.get(path)?.mode !== baseline.get(path)?.mode,
     )
     .sort();
-  const oldBlobs = readBlobs(
-    root,
-    paths.map((path) => baseline.get(path)),
-  );
+  const oldBlobs = options.full
+    ? new Map()
+    : readBlobs(
+        root,
+        paths.map((path) => baseline.get(path)),
+      );
   const newBlobs =
     options.mode === "worktree"
       ? new Map()
@@ -189,6 +196,19 @@ export function checkDesign(cwd, options) {
           paths.map((path) => available.get(path)),
         );
   const changed = [];
+  const exceptions = [];
+  function inspect(path, source, record = false) {
+    const remaining = designExceptions.filter((item) => item.path === path);
+    return scanDesign(path, source).filter((issue) => {
+      const index = remaining.findIndex(
+        (item) => item.rule === issue.rule && item.value === issue.value && item.scope === issue.scope,
+      );
+      if (index === -1) return true;
+      const [exception] = remaining.splice(index, 1);
+      if (record) exceptions.push({ ...exception, line: issue.line });
+      return false;
+    });
+  }
   const summary = new Map();
   const findings = [];
   for (const path of paths) {
@@ -199,15 +219,16 @@ export function checkDesign(cwd, options) {
     const source = options.mode === "worktree" ? readWorktree(root, path) : newBlobs.get(next.oid);
     if (source === undefined) continue;
     const oldSource = prior ? oldBlobs.get(prior.oid) : "";
-    if (prior && source === oldSource) continue;
-    const previous = prior ? scanDesign(path, oldSource) : [];
-    const current = scanDesign(path, source);
-    const hunks = prior
-      ? options.mode === "worktree"
-        ? sourceHunks(oldSource, source)
-        : parseHunks(git(root, "diff", ...diffOptions, "--unified=0", prior.oid, next.oid))
-      : [];
-    const additions = prior ? addedFindings(previous, current, hunks) : current;
+    if (!options.full && prior && source === oldSource) continue;
+    const previous = !options.full && prior ? inspect(path, oldSource) : [];
+    const current = inspect(path, source, true);
+    const hunks =
+      !options.full && prior
+        ? options.mode === "worktree"
+          ? sourceHunks(oldSource, source)
+          : parseHunks(git(root, "diff", ...diffOptions, "--unified=0", prior.oid, next.oid))
+        : [];
+    const additions = !options.full && prior ? addedFindings(previous, current, hunks) : current;
     changed.push({
       path,
       previous: previous.length,
@@ -217,7 +238,7 @@ export function checkDesign(cwd, options) {
     for (const issue of previous) summary.set(issue.rule, (summary.get(issue.rule) ?? 0) + 1);
     for (const issue of additions) findings.push({ path, ...issue });
   }
-  return { base, target: target ?? options.mode, changed, findings, summary };
+  return { base, target: target ?? options.mode, changed, findings, summary, exceptions };
 }
 
 function main() {
@@ -225,18 +246,24 @@ function main() {
     const options = parseOptions(process.argv.slice(2));
     if (options.help) {
       console.log(
-        "Usage: pnpm design:check [--base <ref>] [--staged | --committed]\nDefault: compare the working tree, including untracked production source, with HEAD.\n--staged: read only the Git index. --committed: compare the specified base with HEAD.",
+        "Usage: pnpm design:check [--base <ref>] [--staged | --committed] [--all]\n--all: inspect every production file against exact documented exceptions.\nDefault: compare the working tree, including untracked production source, with HEAD.\n--staged: read only the Git index. --committed: compare the specified base with HEAD.",
       );
       return;
     }
     const result = checkDesign(process.cwd(), options);
     console.log(`Design baseline: ${result.base}; target: ${result.target}`);
-    console.log(`Changed production files: ${result.changed.length}; new findings: ${result.findings.length}`);
+    console.log(
+      `${options.full ? "Scanned production files" : "Changed production files"}: ${result.changed.length}; ${options.full ? "findings" : "new findings"}: ${result.findings.length}`,
+    );
     for (const [rule, count] of [...result.summary].sort())
       console.log(`  Baseline in changed files [${rule}]: ${count}`);
     for (const change of result.changed)
       console.log(
         `  ${change.path}: baseline ${change.previous}, retained ${change.grandfathered}, new ${change.added}`,
+      );
+    for (const exception of result.exceptions)
+      console.log(
+        `  Exception ${exception.path}:${exception.line}: [${exception.rule}] ${exception.value} — ${exception.reason}`,
       );
     for (const finding of result.findings)
       console.error(`${finding.path}:${finding.line}: [${finding.rule}] ${finding.value} (${finding.scope || "file"})`);

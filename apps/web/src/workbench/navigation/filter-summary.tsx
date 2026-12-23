@@ -1,8 +1,8 @@
+import { FieldDescription } from "../components/ui/field-description";
 import { X, Users, Folder, Tags } from "lucide-react";
 import type { Agent, Project } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { type NavigationFilters, projectFilterKey, projectGroupKey } from "./filters";
-import "./filters.css";
 
 export function NavigationFilterSummary({
   filters,
@@ -75,8 +75,12 @@ export function NavigationFilterSummary({
     });
   if (!items.length && !status) return null;
   return (
-    <div className="navigation-filter-summary" role="group" aria-label="当前列表筛选">
-      {!compact && <p>{scopeLabel}</p>}
+    <div
+      className="flex min-h-0 min-w-0 max-h-[30vh] flex-wrap items-center gap-1.5 overflow-auto"
+      role="group"
+      aria-label="当前列表筛选"
+    >
+      {!compact && <FieldDescription className="basis-full">{scopeLabel}</FieldDescription>}
       <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
         重置筛选
       </Button>
@@ -96,7 +100,7 @@ export function NavigationFilterSummary({
           <X aria-hidden />
         </Button>
       ))}
-      {status && !compact && <p>项目状态：{statusName}</p>}
+      {status && !compact && <FieldDescription className="basis-full">项目状态：{statusName}</FieldDescription>}
     </div>
   );
 }

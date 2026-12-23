@@ -1,3 +1,4 @@
+import { WorkbenchFrame } from "./components/ui/workbench-frame";
 import { EmptyState } from "./components/ui/status";
 import { ResizableNavigation, useChromeViewport } from "./layout/resizable-navigation";
 import { useWorkbenchClients } from "./clients-context";
@@ -72,8 +73,7 @@ function ConnectedWorkbench({
   const railExpanded = effective.railWidth >= 160;
   return (
     <WorkbenchAppearance.Provider value={appearance}>
-      <div
-        className={`workbench chrome-resizable ${shell.mode === "browser" ? "browser-workbench" : ""} ${shell.sidebarCollapsed ? "navigation-collapsed" : ""}`}
+      <WorkbenchFrame
         onFocusCapture={(event) => rememberInvoker(event.target)}
         onPointerDownCapture={(event) => rememberInvoker(event.target)}
         data-native-browser-layout={
@@ -81,13 +81,6 @@ function ConnectedWorkbench({
         }
         data-rail-expanded={railExpanded}
         data-navigation-only={effective.workspaceHidden}
-        style={
-          {
-            "--workbench-rail-width": `${(effective.railWidth * 100) / appearance.scale}px`,
-            "--workbench-sidebar-width": `${(effective.sidebarWidth * 100) / appearance.scale}px`,
-            "--workspace-nav-width": `${(effective.left * 100) / appearance.scale}px`,
-          } as React.CSSProperties
-        }
       >
         <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
           <ResizableNavigation client={chromeClient} kind="rail" browserMode={shell.mode === "browser"}>
@@ -98,7 +91,7 @@ function ConnectedWorkbench({
           </ResizableNavigation>
           <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} setAppearance={setAppearance} />
         </PendingCenter>
-      </div>
+      </WorkbenchFrame>
     </WorkbenchAppearance.Provider>
   );
 }

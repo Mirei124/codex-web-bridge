@@ -4,55 +4,58 @@
 
 按顺序逐单实施。主 Agent 维护下表，详细条件与证据在对应工单。待核对项不计为已确认缺陷。
 
-前端重构按[迁移计划 UI01–UI23](docs/developer/requirements/frontend-migration.md)逐单推进。[逐文件清单](docs/developer/requirements/frontend-inventory.md)用于核对遗漏。先完成对话样板，全部迁移后再做细节微调。
+前端重构按[迁移计划 UI01–UI23](docs/developer/requirements/frontend-migration.md)逐单推进。[逐文件清单](docs/developer/requirements/frontend-inventory.md)用于核对遗漏。迁移后的[微调候选](docs/developer/requirements/frontend-polish.md)单独列出。
 
-| 工单                                                         | 状态   | 结果或下一步                               |
-| ------------------------------------------------------------ | ------ | ------------------------------------------ |
-| [R01 轨迹时间轴](docs/developer/requirements/R01.md)         | 已关闭 | Linux 主服务和 Worker 独立复核通过         |
-| [R02 远端 Agent 管理](docs/developer/requirements/R02.md)    | 已关闭 | 主服务与两台 Worker 验证通过               |
-| [R03 返回导航](docs/developer/requirements/R03.md)           | 已关闭 | 已验逐层返回、草稿和宽窄布局               |
-| [R04 全局搜索](docs/developer/requirements/R04.md)           | 已关闭 | 重开后已修正，全量 Web 696 项通过          |
-| [R05 Mac 补证](docs/developer/requirements/R05.md)           | 延期   | 先只测 Linux，开发稳定后再测 Mac           |
-| [R06 快照范围](docs/developer/requirements/R06.md)           | 已关闭 | 仅调查，已认证客户端仍可读取提示原文       |
-| [R07 设备名称逐字折行](docs/developer/requirements/R07.md)   | 已关闭 | 已验同地址不同端口和窄窗                   |
-| [R08 自动分栏恢复](docs/developer/requirements/R08.md)       | 已关闭 | 重新查询当前标签，真实宽度恢复通过         |
-| [R09 首发目录与 Agent](docs/developer/requirements/R09.md)   | 已关闭 | 真实首发、目录授权和居中复验通过           |
-| [R10 左侧导航](docs/developer/requirements/R10.md)           | 已关闭 | 主端与 Worker 分组导航、排序及筛选通过     |
-| [R11 新会话与导航样式](docs/developer/requirements/R11.md)   | 已关闭 | 首发居中、日志和三视图通过 Linux 验收      |
-| [R12 轨迹和输入浮层](docs/developer/requirements/R12.md)     | 已关闭 | 已验轨迹定位、就地浮层和引用发送           |
-| [R13 界面设计规范](docs/developer/requirements/R13.md)       | 已关闭 | 规范及提交前增量检查通过独立复核           |
-| [R14 组件与主题来源](docs/developer/requirements/R14.md)     | 已关闭 | 选型与原始色表已核实                       |
-| [R15 全仓前端重构规划](docs/developer/requirements/R15.md)   | 已关闭 | 已核对逐文件清单，按迁移计划推进           |
-| [UI01 对话主题试点](docs/developer/requirements/UI01.md)     | 已关闭 | 双端复核通过，用户确认提升为全局默认       |
-| [UI09A 全局配色](docs/developer/requirements/UI09A.md)       | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续       |
-| [UI02 消息输入框](docs/developer/requirements/UI02.md)       | 已关闭 | Linux 双端复核通过，用户确认继续           |
-| [UI03 发送和工具按钮](docs/developer/requirements/UI03.md)   | 已关闭 | 丢弃草稿已移到标题菜单，双端已复核         |
-| [UI04 输入浮层与附件](docs/developer/requirements/UI04.md)   | 已关闭 | 单行候选、附件与跨窗提示已复核             |
-| [UI05 消息阅读与操作](docs/developer/requirements/UI05.md)   | 已关闭 | 双端已复核，用户确认继续                   |
-| [UI06 审批与待处理](docs/developer/requirements/UI06.md)     | 已关闭 | 双端已复核，用户确认继续                   |
-| [UI07 调用轨迹](docs/developer/requirements/UI07.md)         | 已关闭 | 双端已复核，用户确认继续                   |
-| [UI08 会话入口与头部](docs/developer/requirements/UI08.md)   | 已关闭 | 会话入口与头部已确认为对话样板             |
-| [UI10A 会话左侧导航](docs/developer/requirements/UI10A.md)   | 已关闭 | 用户确认三视图、列表与筛选视觉             |
-| [UI08B 首发与模型设置](docs/developer/requirements/UI08B.md) | 已关闭 | 已确认首发网格和模型设置                   |
-| [UI08C 首发与侧栏修正](docs/developer/requirements/UI08C.md) | 已关闭 | 已确认切换、组合按钮和筛选布局             |
-| [UI08D 头像选择](docs/developer/requirements/UI08D.md)       | 已关闭 | 已确认首字、动物候选和头像预览             |
-| [UI09B 公共容器与标题](docs/developer/requirements/UI09B.md) | 已关闭 | 公共标题和管理容器已通过双端复核           |
-| [UI09C 公共表单控件](docs/developer/requirements/UI09C.md)   | 已关闭 | 即时用开关、提交用复选框，已复核           |
-| [UI09D 状态与来源](docs/developer/requirements/UI09D.md)     | 已关闭 | 已修复设备搜索重复提示并通过双端复验       |
-| [UI09E 内嵌详情](docs/developer/requirements/UI09E.md)       | 已关闭 | 双端明暗、内嵌详情与长名称已复核           |
-| [UI10 导航与搜索](docs/developer/requirements/UI10.md)       | 已关闭 | 功能栏、检索和独立窗口回焦已复核           |
-| [UI11 标签与工作区](docs/developer/requirements/UI11.md)     | 已关闭 | 分栏恢复、独立窗口与慢速双击已复核         |
-| [UI12 项目](docs/developer/requirements/UI12.md)             | 已关闭 | 项目表单、会话归属和读取失败已复核         |
-| [UI13 Agent](docs/developer/requirements/UI13.md)            | 已关闭 | 新建、资料草稿、跨设备隔离与菜单回焦已复核 |
-| [UI14 引擎配置](docs/developer/requirements/UI14.md)         | 已关闭 | 两级导航、原生导入和同级按钮已复核         |
-| [UI15 资源库](docs/developer/requirements/UI15.md)           | 已关闭 | 导航、详情、草稿和辅助操作已独立复核       |
-| [UI16 知识库](docs/developer/requirements/UI16.md)           | 已关闭 | 含 UI16A 等宽编辑与共享排版，双端复核通过  |
-| [UI17 群聊](docs/developer/requirements/UI17.md)             | 已关闭 | 双端已复核，含回合进度、跨群焦点和阅读位置 |
-| [UI18 计划任务](docs/developer/requirements/UI18.md)         | 已关闭 | 双端已复核，含七列表格、长详情与运行确认   |
-| [UI19 设备管理](docs/developer/requirements/UI19.md)         | 已关闭 | 双端已复核，含设备连接、历史与远端工作区   |
-| [UI20 浏览器](docs/developer/requirements/UI20.md)           | 已关闭 | 双端已复核，含遮挡、接管和归还目标         |
-| [UI21 设置和本机服务](docs/developer/requirements/UI21.md)   | 已关闭 | 双端已复核，含服务切换及回执核对           |
-| [UI22 客户端入口](docs/developer/requirements/UI22.md)       | 待确认 | 登录、启动与读写失败提示已复核             |
+| 工单                                                           | 状态   | 结果或下一步                               |
+| -------------------------------------------------------------- | ------ | ------------------------------------------ |
+| [R01 轨迹时间轴](docs/developer/requirements/R01.md)           | 已关闭 | Linux 主服务和 Worker 独立复核通过         |
+| [R02 远端 Agent 管理](docs/developer/requirements/R02.md)      | 已关闭 | 主服务与两台 Worker 验证通过               |
+| [R03 返回导航](docs/developer/requirements/R03.md)             | 已关闭 | 已验逐层返回、草稿和宽窄布局               |
+| [R04 全局搜索](docs/developer/requirements/R04.md)             | 已关闭 | 重开后已修正，全量 Web 696 项通过          |
+| [R05 Mac 补证](docs/developer/requirements/R05.md)             | 延期   | 先只测 Linux，开发稳定后再测 Mac           |
+| [R06 快照范围](docs/developer/requirements/R06.md)             | 已关闭 | 仅调查，已认证客户端仍可读取提示原文       |
+| [R07 设备名称逐字折行](docs/developer/requirements/R07.md)     | 已关闭 | 已验同地址不同端口和窄窗                   |
+| [R08 自动分栏恢复](docs/developer/requirements/R08.md)         | 已关闭 | 重新查询当前标签，真实宽度恢复通过         |
+| [R09 首发目录与 Agent](docs/developer/requirements/R09.md)     | 已关闭 | 真实首发、目录授权和居中复验通过           |
+| [R10 左侧导航](docs/developer/requirements/R10.md)             | 已关闭 | 主端与 Worker 分组导航、排序及筛选通过     |
+| [R11 新会话与导航样式](docs/developer/requirements/R11.md)     | 已关闭 | 首发居中、日志和三视图通过 Linux 验收      |
+| [R12 轨迹和输入浮层](docs/developer/requirements/R12.md)       | 已关闭 | 已验轨迹定位、就地浮层和引用发送           |
+| [R13 界面设计规范](docs/developer/requirements/R13.md)         | 已关闭 | 规范及提交前增量检查通过独立复核           |
+| [R14 组件与主题来源](docs/developer/requirements/R14.md)       | 已关闭 | 选型与原始色表已核实                       |
+| [R15 全仓前端重构规划](docs/developer/requirements/R15.md)     | 已关闭 | 已核对逐文件清单，按迁移计划推进           |
+| [R16 本机服务回执并发读取](docs/developer/requirements/R16.md) | 待核对 | 桌面套件偶发元数据校验失败，单独跟踪       |
+| [R17 远端工作区打开](docs/developer/requirements/R17.md)       | 待核对 | 高负载下偶发未确认，串行复测通过           |
+| [UI01 对话主题试点](docs/developer/requirements/UI01.md)       | 已关闭 | 双端复核通过，用户确认提升为全局默认       |
+| [UI09A 全局配色](docs/developer/requirements/UI09A.md)         | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续       |
+| [UI02 消息输入框](docs/developer/requirements/UI02.md)         | 已关闭 | Linux 双端复核通过，用户确认继续           |
+| [UI03 发送和工具按钮](docs/developer/requirements/UI03.md)     | 已关闭 | 丢弃草稿已移到标题菜单，双端已复核         |
+| [UI04 输入浮层与附件](docs/developer/requirements/UI04.md)     | 已关闭 | 单行候选、附件与跨窗提示已复核             |
+| [UI05 消息阅读与操作](docs/developer/requirements/UI05.md)     | 已关闭 | 双端已复核，用户确认继续                   |
+| [UI06 审批与待处理](docs/developer/requirements/UI06.md)       | 已关闭 | 双端已复核，用户确认继续                   |
+| [UI07 调用轨迹](docs/developer/requirements/UI07.md)           | 已关闭 | 双端已复核，用户确认继续                   |
+| [UI08 会话入口与头部](docs/developer/requirements/UI08.md)     | 已关闭 | 会话入口与头部已确认为对话样板             |
+| [UI10A 会话左侧导航](docs/developer/requirements/UI10A.md)     | 已关闭 | 用户确认三视图、列表与筛选视觉             |
+| [UI08B 首发与模型设置](docs/developer/requirements/UI08B.md)   | 已关闭 | 已确认首发网格和模型设置                   |
+| [UI08C 首发与侧栏修正](docs/developer/requirements/UI08C.md)   | 已关闭 | 已确认切换、组合按钮和筛选布局             |
+| [UI08D 头像选择](docs/developer/requirements/UI08D.md)         | 已关闭 | 已确认首字、动物候选和头像预览             |
+| [UI09B 公共容器与标题](docs/developer/requirements/UI09B.md)   | 已关闭 | 公共标题和管理容器已通过双端复核           |
+| [UI09C 公共表单控件](docs/developer/requirements/UI09C.md)     | 已关闭 | 即时用开关、提交用复选框，已复核           |
+| [UI09D 状态与来源](docs/developer/requirements/UI09D.md)       | 已关闭 | 已修复设备搜索重复提示并通过双端复验       |
+| [UI09E 内嵌详情](docs/developer/requirements/UI09E.md)         | 已关闭 | 双端明暗、内嵌详情与长名称已复核           |
+| [UI10 导航与搜索](docs/developer/requirements/UI10.md)         | 已关闭 | 功能栏、检索和独立窗口回焦已复核           |
+| [UI11 标签与工作区](docs/developer/requirements/UI11.md)       | 已关闭 | 分栏恢复、独立窗口与慢速双击已复核         |
+| [UI12 项目](docs/developer/requirements/UI12.md)               | 已关闭 | 项目表单、会话归属和读取失败已复核         |
+| [UI13 Agent](docs/developer/requirements/UI13.md)              | 已关闭 | 新建、资料草稿、跨设备隔离与菜单回焦已复核 |
+| [UI14 引擎配置](docs/developer/requirements/UI14.md)           | 已关闭 | 两级导航、原生导入和同级按钮已复核         |
+| [UI15 资源库](docs/developer/requirements/UI15.md)             | 已关闭 | 导航、详情、草稿和辅助操作已独立复核       |
+| [UI16 知识库](docs/developer/requirements/UI16.md)             | 已关闭 | 含 UI16A 等宽编辑与共享排版，双端复核通过  |
+| [UI17 群聊](docs/developer/requirements/UI17.md)               | 已关闭 | 双端已复核，含回合进度、跨群焦点和阅读位置 |
+| [UI18 计划任务](docs/developer/requirements/UI18.md)           | 已关闭 | 双端已复核，含七列表格、长详情与运行确认   |
+| [UI19 设备管理](docs/developer/requirements/UI19.md)           | 已关闭 | 双端已复核，含设备连接、历史与远端工作区   |
+| [UI20 浏览器](docs/developer/requirements/UI20.md)             | 已关闭 | 双端已复核，含遮挡、接管和归还目标         |
+| [UI21 设置和本机服务](docs/developer/requirements/UI21.md)     | 已关闭 | 双端已复核，含服务切换及回执核对           |
+| [UI22 客户端入口](docs/developer/requirements/UI22.md)         | 已关闭 | 登录、启动与读写失败提示已复核             |
+| [UI23 全仓复验](docs/developer/requirements/UI23.md)           | 待确认 | 全量设计检查及 Linux 双端 47 组复核通过    |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

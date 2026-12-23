@@ -1,6 +1,5 @@
+import { BrandMark } from "./components/ui/status";
 import { InputGroupAddon, InputGroupText } from "./components/ui/input-group";
-import { colorClasses } from "./components/ui/color-classes";
-import "./layout/welcome.css";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent } from "./components/ui/empty";
 import { FieldDescription } from "./components/ui/field-description";
 import { Badge } from "./components/ui/badge";
@@ -39,7 +38,7 @@ export function WelcomeRoute({
   const messageId = useId();
   const readError = preferencesState.instanceId === desktop.instanceId ? preferencesState.readError : undefined;
   return (
-    <section className="welcome conversation-view min-h-0 px-3 py-2">
+    <section className="welcome conversation-view @container flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-3 py-2">
       <div className="flex flex-none items-center justify-between gap-2">
         <Badge variant="outline">{desktop.ownership === "attached" ? "主 Server" : "本机"}</Badge>
         <Button
@@ -59,9 +58,9 @@ export function WelcomeRoute({
       <ConversationTranscript active shown label="聊天记录" executions={[]} steering={[]}>
         <Empty className="w-full">
           <EmptyHeader>
-            <div className={`workbench-mark ${colorClasses.brand}`} aria-hidden>
-              <Sparkles size={19} />
-            </div>
+            <BrandMark>
+              <Sparkles className="size-[var(--brand-icon-large-size)]" />
+            </BrandMark>
             <EmptyTitle asChild>
               <h1>新会话</h1>
             </EmptyTitle>

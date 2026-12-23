@@ -1,3 +1,4 @@
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NavigationFilterBar } from "./filter-bar";
@@ -92,4 +93,32 @@ it("invalidates pending cover when a resident workspace becomes hidden", async (
   await act(async () => covered.resolve(f.release));
   expect(f.release).toHaveBeenCalledOnce();
   expect(screen.queryByRole("button", { name: "会话 Agent" })).not.toBeInTheDocument();
+});
+
+it("uses the shared compact menu bounds for filters without changing ordinary dropdown menus", async () => {
+  const f = fixture();
+  const view = render(<NavigationFilterBar {...f.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "筛选列表" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: "会话 Agent" }), { key: "Enter" });
+  const menu = await screen.findByRole("menu", { name: "会话 Agent" });
+  expect(menu).toHaveClass(
+    "max-h-[min(var(--menu-compact-height),var(--radix-dropdown-menu-content-available-height))]",
+    "max-w-[min(var(--menu-compact-width),var(--radix-dropdown-menu-content-available-width))]",
+    "wrap-anywhere",
+    "overflow-y-auto",
+  );
+  expect(menu).not.toHaveClass("max-h-[var(--radix-dropdown-menu-content-available-height)]");
+  view.unmount();
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuContent aria-label="普通菜单">
+        <DropdownMenuItem>普通操作</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  );
+  const ordinary = await screen.findByRole("menu", { name: "普通菜单" });
+  expect(ordinary).toHaveClass("max-h-[var(--radix-dropdown-menu-content-available-height)]", "overflow-y-auto");
+  expect(ordinary).not.toHaveClass(
+    "max-h-[min(var(--menu-compact-height),var(--radix-dropdown-menu-content-available-height))]",
+  );
 });

@@ -1,3 +1,4 @@
+import { useWorkbenchAppearance } from "../components/appearance";
 import { colorClasses } from "../components/ui/color-classes";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { Maximize2, Check, Undo2, RefreshCw } from "lucide-react";
@@ -5,7 +6,6 @@ import { NavigationAction } from "../components/ui/navigation-action";
 import { FieldDescription } from "../components/ui/field-description";
 import { browserChromePolicy } from "@cwb/desktop-contracts";
 import type { ChromeLayoutClient } from "./chrome-client";
-import "./resizable-navigation.css";
 export function ResizableNavigation({
   client,
   kind,
@@ -20,6 +20,9 @@ export function ResizableNavigation({
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     effective = state.display.effective;
   const width = kind === "rail" ? effective.railWidth : effective.sidebarWidth;
+  const { scale } = useWorkbenchAppearance();
+  // Canonical widths are viewport coordinates. The DOM workbench itself is CSS-zoomed.
+  const layoutWidth = (width * 100) / scale;
   const name = kind === "rail" ? "功能栏宽度" : "会话列表宽度";
   const min = kind === "rail" ? 50 : 196,
     max = kind === "rail" ? 200 : 420;
@@ -50,15 +53,15 @@ export function ResizableNavigation({
   };
   return (
     <aside
-      className="chrome-navigation-frame"
+      className="chrome-navigation-frame flex h-full min-h-0 min-w-0"
       aria-label={kind === "rail" ? "功能与外观" : "工作区导航"}
       hidden={kind === "sidebar" && effective.sidebarCollapsed}
-      style={{ width, flex: `0 0 ${width}px` }}
+      style={{ width: layoutWidth, flex: `0 0 ${layoutWidth}px` }}
     >
-      <div className={`chrome-${kind}`} style={{ display: "flex", height: "100%", width }}>
+      <div className={`chrome-${kind} relative flex h-full min-h-0 min-w-0`} style={{ width: layoutWidth }}>
         {children}
         <div
-          className={`chrome-resize-handle ${colorClasses.resizeFocus}`}
+          className={`chrome-resize-handle absolute inset-y-0 end-0 z-2 h-full w-[var(--dock-splitter-active-size)] cursor-col-resize touch-none ${colorClasses.resizeFocus}`}
           role="separator"
           hidden={!enabled}
           tabIndex={enabled ? 0 : -1}
