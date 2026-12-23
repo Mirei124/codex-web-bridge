@@ -1,8 +1,0 @@
-.browser-return-controls textarea {
-  display: block;
-  width: min(100%, 32rem);
-  resize: vertical;
-}
-.browser-return-controls fieldset {
-  padding: 0.25rem 0;
-}

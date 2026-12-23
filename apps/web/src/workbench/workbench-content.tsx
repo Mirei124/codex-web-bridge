@@ -1,3 +1,5 @@
+import { PanelHeader } from "./components/ui/panel";
+import { FieldDescription } from "./components/ui/field-description";
 import { ConnectionNotice } from "./components/ui/status";
 import type { BackAction } from "./components/ui/back-button";
 import { AgentSettingsDirectory } from "./features/agent-settings-directory";
@@ -328,19 +330,23 @@ export function WorkbenchContent({
       );
     if (desktop.browserControl === "native")
       return (
-        <div className="creation-pane">
-          <h2>浏览器</h2>
-          <p>原生网页由主窗口呈现。</p>
-          <Button
-            type="button"
-            onClick={() => {
-              if (detached) window.cwbDockWindows?.focus(null);
-              navigate({ kind: "browser", ...context });
-            }}
-          >
-            打开主窗口浏览器
-          </Button>
-        </div>
+        <section className="flex min-h-0 min-w-0 flex-col overflow-auto">
+          <PanelHeader>
+            <h2>浏览器</h2>
+          </PanelHeader>
+          <div className="flex flex-col items-start gap-3 p-3">
+            <FieldDescription>原生网页由主窗口呈现。</FieldDescription>
+            <Button
+              type="button"
+              onClick={() => {
+                if (detached) window.cwbDockWindows?.focus(null);
+                navigate({ kind: "browser", ...context });
+              }}
+            >
+              打开主窗口浏览器
+            </Button>
+          </div>
+        </section>
       );
     return renderBrowser(false, active);
   }

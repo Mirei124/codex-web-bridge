@@ -1,8 +1,8 @@
 # 网页操作与人工接管
 
-> 状态：现行 | 最后核对：2026-12-17
+> 状态：现行 | 最后核对：2026-12-23
 >
-> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`
+> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`, `apps/web/src/workbench/features/browser/page.tsx`, `apps/web/src/workbench/features/browser/client.ts`, `apps/web/src/workbench/features/browser/return-controls.tsx`, `apps/desktop/src/browser/presenter.ts`, `apps/desktop/src/browser/view-layer.ts`, `packages/desktop-contracts/src/browser-chrome.ts`
 >
 > 历史记录：[embedded-browser.md](../archive/implementation/embedded-browser.md)
 
@@ -14,14 +14,18 @@
 
 ## 边界与故障处理
 
-接管和归还操作位于浏览器工具栏顶部。归还备注按需展开，收起时保留已填写的文字。标签和地址输入仍位于原生内容上方，不改变网页的原生定位边界。
+[浏览器页面](../../../apps/web/src/workbench/features/browser/page.tsx)在工具栏上方放置接管和归还操作。标签选择与关闭是独立按钮，选择按钮用 `aria-pressed` 表达当前项。切页会向宿主发命令，所以键盘聚焦不切页。新建按钮留在滚动区外。切换和尺寸变化时让当前标签可见，普通状态轮询保留用户的横滚位置。地址草稿与当前网页分开，组合输入期间回车不导航。导航须带当前手动浏览或接管的标识和版本。
 
-人工操作期间阻止自动网页操作，其他工作仍可运行。归还时可以附备注，按点击时的目标会话排队通知。任务取消后不恢复已取消的执行。点击或提交结果未知时先核对，避免重复提交表单。
+原生网页独立于渲染层。工具栏换行、展开备注和缩放后重新测量可用视口，主进程按[布局约束](../../../packages/desktop-contracts/src/browser-chrome.ts)校验它。浮层通过 [BrowserClient.coverPresentation](../../../apps/web/src/workbench/features/browser/client.ts) 等待网页让出显示区域。调整布局时也先隐藏网页，完成或恢复后重新确认边界。隐藏只影响展示，不能据此判断控制权已经释放。自动操作期间由[输入遮罩](../../../apps/desktop/src/browser/input-shield.ts)阻断人工输入。
+
+人工操作期间阻止自动网页操作，其他工作仍可运行。任务接管归还到原任务，取消后不再续行。独立手动浏览允许直接结束，也可通知 Agent。[服务](../../../apps/server/src/runtime/service.ts)优先取正在运行的会话，否则取最近一次执行所属会话。尚无执行才取最近的普通会话。排除 Worker 群会话，群成员须仍在群内且有对应的原投递。没有目标时不新建会话。
+
+[归还控件](../../../apps/web/src/workbench/features/browser/return-controls.tsx)收起时保留备注。手动浏览写入备注后若目标会话变化，须重新选择原目标或新目标。提交时固定收件人，回执丢失先查询原操作。网页点击或提交结果未知时不自动重放。需人工核对的记录由本机确认，解除限制不代表原操作成功。
 
 ## 接口与验证
 
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/browser/service.ts)、[api.ts](../../../apps/server/src/runtime/browser/api.ts)。路由包括 `/browsers`、`/browsers/agents/:agentId`、`/browsers/operations/:id`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
 
-规格 19、50、57 的回归入口包括[human-handoffs.test.ts](../../../apps/server/src/runtime/browser/human-handoffs.test.ts)、[continuations.test.ts](../../../apps/server/src/runtime/browser/continuations.test.ts)。
+入口回归见[工作台页面](../../../apps/web/src/workbench/features/browser/page.test.tsx)、[状态与命令](../../../apps/web/src/workbench/features/browser/client.test.ts)和[原生展示](../../../apps/desktop/src/browser/presenter.test.ts)。规格 19、50、57 的回归入口包括[human-handoffs.test.ts](../../../apps/server/src/runtime/browser/human-handoffs.test.ts)、[continuations.test.ts](../../../apps/server/src/runtime/browser/continuations.test.ts)。
 
 跨层数据使用[公共契约](../../../packages/runtime-core/src/browser-contracts.ts)中的 `BrowserOwner`、`BrowserTakeoverRequest`、`BrowserState`。界面调用和状态反馈从[对应工作台功能](../../../apps/web/src/workbench/features/browser)进入。

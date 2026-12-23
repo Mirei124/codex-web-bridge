@@ -45,15 +45,6 @@
 .chrome-resizable[data-rail-expanded="true"] .workbench-rail {
   align-items: stretch;
 }
-.chrome-resizable .browser-header {
-  flex: 0 0 var(--browser-minimum-top);
-  block-size: var(--browser-minimum-top);
-  min-height: 0;
-  max-block-size: var(--browser-minimum-top);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding-block: min(20px, calc(var(--browser-minimum-top) / 4)) min(14px, calc(var(--browser-minimum-top) / 4));
-}
 
 .chrome-navigation-frame {
   display: flex;

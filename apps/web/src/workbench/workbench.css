@@ -312,138 +312,6 @@ p {
   margin-top: 12px;
 }
 
-.browser-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-.browser-header {
-  flex: 0 0 auto;
-  min-height: var(--browser-minimum-top);
-  padding: 20px 24px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
-}
-.browser-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.browser-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.browser-source {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.browser-agent-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 0 12px;
-}
-.browser-address-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.browser-history {
-  display: flex;
-  flex-shrink: 0;
-  gap: 2px;
-}
-.browser-history button {
-  width: 30px;
-  height: 34px;
-  font-size: 17px;
-}
-.browser-address {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-}
-.browser-address input {
-  min-width: 0;
-  font-size: 13px;
-}
-.browser-address button {
-  flex-shrink: 0;
-}
-.browser-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 10px;
-}
-.browser-feedback {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  margin-top: 8px;
-}
-.browser-header .form-error,
-.browser-header > .muted {
-  margin-top: 6px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.browser-viewport {
-  position: relative;
-  min-height: 0;
-  flex: 1;
-  background: var(--subtle);
-}
-.browser-empty {
-  height: 100%;
-  min-height: 100px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
-  color: var(--muted-foreground);
-}
-.browser-empty[hidden] {
-  display: none;
-}
-.browser-empty svg {
-  margin-bottom: 14px;
-}
-.browser-empty h2 {
-  color: var(--foreground);
-  font-size: 16px;
-  font-weight: 600;
-}
-.browser-empty p {
-  max-width: 420px;
-  margin-top: 7px;
-  font-size: 13px;
-}
-@media (max-width: 900px) {
-  .browser-header {
-    padding: 18px 16px 12px;
-  }
-  .browser-heading {
-    gap: 8px;
-  }
-  .browser-actions {
-    column-gap: 2px;
-  }
-}
-
 /* Keep the DOM navigation and main-owned browser reservation identical at every desktop width. */
 .browser-workbench .workspace-nav {
   width: calc(var(--workspace-nav-width, var(--native-browser-boundary)) - var(--workbench-rail-width));
@@ -454,49 +322,11 @@ p {
   display: flex;
   flex-direction: column;
 }
-.browser-readonly {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.browser-readonly li {
-  overflow-wrap: anywhere;
-}
-
 .conversation-message-panel {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-}
-
-.browser-tabs {
-  display: flex;
-  gap: 0.25rem;
-  overflow-x: auto;
-  align-items: center;
-  padding-block: 0.25rem;
-}
-.browser-tabs > * {
-  flex: none;
-}
-.browser-tab {
-  display: flex;
-  align-items: center;
-}
-.browser-tab-title {
-  max-width: 12rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.browser-tab [aria-pressed="true"] {
-  text-decoration: underline;
-  text-underline-offset: 0.3em;
 }
 
 /* Local-model layout: quiet navigation, a compact conversation, and a generous work area. */

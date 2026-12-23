@@ -123,6 +123,17 @@ it("opens the shared pending center without leaving the native browser route", a
   expect(onPending).toHaveBeenCalledOnce();
   expect(f.bridge.cancelBrowserPanel).toHaveBeenCalledTimes(cancelCount);
 });
+it("guides to creating an Agent when native browsing has no available Agent", () => {
+  const f = fixture();
+  render(
+    <BrowserPage nativeControl client={f.client} snapshot={{ ...f.snapshot, agents: [] }} ready onSource={() => {}} />,
+  );
+  expect(screen.getByRole("heading", { name: "选择一个 Agent" })).toBeVisible();
+  expect(screen.getByText("先创建 Agent，再在会话中使用网页工具。")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "手动浏览" })).not.toBeInTheDocument();
+  expect(f.bridge.selectBrowserPanel).not.toHaveBeenCalled();
+});
+
 it("shows empty existing-page state and permits confirmed stopped takeover completion", async () => {
   const f = fixture();
   f.setPage({
@@ -281,6 +292,7 @@ it("requires explicit checkbox and submission for closed-page review and never c
   expect(button).toBeDisabled();
   expect(screen.getByRole("button", { name: "接管网页" })).toBeDisabled();
   expect(f.bridge.confirmBrowserReview).not.toHaveBeenCalled();
+  expect(screen.getByRole("checkbox", { name: "我已人工核对这些操作记录" })).toHaveAttribute("data-slot", "checkbox");
   fireEvent.click(screen.getByRole("checkbox", { name: "我已人工核对这些操作记录" }));
   expect(button).not.toBeDisabled();
   expect(f.bridge.confirmBrowserReview).not.toHaveBeenCalled();
@@ -421,6 +433,14 @@ it("discovers background tabs and permits explicit tab actions only during human
   const popup = await screen.findByRole("button", { name: "Login <script>" });
   await waitFor(() => expect(popup).not.toBeDisabled());
   expect(popup).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("region", { name: "网页标签列表" })).toContainElement(popup);
+  expect(screen.getByRole("region", { name: "网页标签列表" })).not.toContainElement(
+    screen.getByRole("button", { name: "新建标签" }),
+  );
+  expect(screen.getByRole("button", { name: "关闭标签：Login <script>" })).toHaveAttribute(
+    "title",
+    "关闭标签：Login <script>",
+  );
   fireEvent.click(popup);
   await waitFor(() =>
     expect(f.bridge.navigateBrowserPanel).toHaveBeenCalledWith(

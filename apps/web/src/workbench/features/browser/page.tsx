@@ -1,7 +1,13 @@
-import "./layout.css";
+import { ArrowLeft, ArrowRight, ChevronDown, Plus, RotateCw, X } from "lucide-react";
+import { IconButton } from "../../components/ui/icon-button";
+import { Checkbox } from "../../components/ui/checkbox";
+import { Label } from "../../components/ui/label";
+import { FieldDescription } from "../../components/ui/field-description";
+import { EmptyState, FormError } from "../../components/ui/status";
+import { Confirmation, ConfirmationDisclosure, ConfirmationSummary } from "../../components/ui/confirmation";
 import { PanelHeader } from "../../components/ui/panel";
 import { useWorkbenchClients } from "../../clients-context";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { browserPanelInsets, type CanonicalBrowserChrome, type RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -67,10 +73,32 @@ function NativeBrowserPage({
   const [binding, setBinding] = useState<{ takeoverId?: string; humanSessionId?: string; revision: number }>();
   const composing = useRef(false),
     editing = useRef(false),
-    header = useRef<HTMLElement>(null),
+    header = useRef<HTMLDivElement>(null),
+    tabs = useRef<HTMLDivElement>(null),
     viewport = useRef<HTMLDivElement>(null);
   const page = state.pages.find((value) => value.state.agentId === agentId),
     metadata = state.metadata[agentId];
+  const reviewId = useId();
+  const selectedTab = metadata?.tabs?.find((tab) => tab.selected);
+  useLayoutEffect(() => {
+    const list = tabs.current;
+    const selected = list?.querySelector('[aria-pressed="true"]')?.parentElement;
+    if (!list || !selected) return;
+    const reveal = () => {
+      if (!list.offsetWidth) return;
+      const bounds = list.getBoundingClientRect();
+      const rect = selected.getBoundingClientRect();
+      const zoom = bounds.width / list.offsetWidth;
+      if (!zoom) return;
+      if (rect.left < bounds.left) list.scrollLeft += (rect.left - bounds.left) / zoom;
+      else if (rect.right > bounds.right) list.scrollLeft += (rect.right - bounds.right) / zoom;
+    };
+    reveal();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reveal) : undefined;
+    observer?.observe(list);
+    observer?.observe(selected);
+    return () => observer?.disconnect();
+  }, [agentId, selectedTab?.id, selectedTab?.title, selectedTab?.url]);
   const agent = snapshot?.agents.find((value) => value.id === agentId);
   const sourceId = page?.state.owner?.conversationId ?? page?.continuation?.owner.conversationId;
   const source = snapshot?.conversations.find((value) => value.id === sourceId);
@@ -197,41 +225,20 @@ function NativeBrowserPage({
       : undefined;
   return (
     <section
-      className="browser-page"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       aria-label="本机浏览器"
       style={{ "--browser-minimum-top": `${chrome?.effective.top ?? minimumTop}px` } as CSSProperties}
     >
-      <header ref={header} className="browser-header">
+      <div
+        ref={header}
+        className="min-w-0 shrink-0 min-h-[var(--browser-minimum-top)] in-[.chrome-resizable]:h-[var(--browser-minimum-top)] in-[.chrome-resizable]:min-h-0 in-[.chrome-resizable]:overflow-auto overscroll-contain"
+      >
         <PanelHeader
-          className="browser-heading"
+          className="flex-wrap"
           actions={
-            <div className="browser-primary-actions">
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
               <Badge variant="outline">本机</Badge>
-              {manual?.phase === "human" || canFinish ? (
-                <BrowserReturnControls
-                  key={manual?.id ?? page?.state.takeoverId}
-                  manual={!!manual}
-                  cancelled={sourceCancelled || page?.takeoverRequest?.state === "cancelled"}
-                  target={
-                    manual
-                      ? page?.humanReturnTarget
-                      : sourceId
-                        ? { conversationId: sourceId, label: sourceLabel }
-                        : undefined
-                  }
-                  disabled={blocked || (!!manual && !page?.available)}
-                  finish={(note, target, previousTarget) => {
-                    if (!manual) void client.finish(agentId, note);
-                    else if (!target) void client.manual(agentId, "close");
-                    else
-                      void client.manual(agentId, "handoff", {
-                        targetConversationId: target.conversationId,
-                        ...(previousTarget ? { previousTarget: true } : {}),
-                        ...(note.trim() ? { details: { note: note.trim() } } : {}),
-                      });
-                  }}
-                />
-              ) : (
+              {!(manual?.phase === "human" || canFinish) && (
                 <>
                   {!manual && page?.state.phase === "idle" && (
                     <Button
@@ -256,9 +263,9 @@ function NativeBrowserPage({
             </div>
           }
         >
-          <div className="browser-top-context">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h1>浏览器</h1>
-            <div className="browser-context">
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
               <Button
                 type="button"
                 variant="outline"
@@ -268,7 +275,10 @@ function NativeBrowserPage({
                 aria-expanded={choosing}
                 aria-controls={choosing ? "browser-agent-choices" : undefined}
               >
-                {agent?.name ?? agent?.id ?? "选择 Agent"} <span aria-hidden="true">⌄</span>
+                <span className="max-w-40 truncate" title={agent?.name ?? agent?.id}>
+                  {agent?.name ?? agent?.id ?? "选择 Agent"}
+                </span>{" "}
+                <ChevronDown aria-hidden="true" />
               </Button>
               <Badge variant="secondary">
                 {page
@@ -279,411 +289,438 @@ function NativeBrowserPage({
                       : phaseLabels[page.state.phase]
                   : "正在读取"}
               </Badge>
-              <span className="browser-source">{manual ? "独立手动浏览" : sourceLabel}</span>
+              <FieldDescription className="wrap-anywhere">{manual ? "独立手动浏览" : sourceLabel}</FieldDescription>
             </div>
           </div>
         </PanelHeader>
-        {choosing && (
-          <div id="browser-agent-choices" className="browser-agent-choices" role="group" aria-label="选择浏览器 Agent">
-            {snapshot?.agents.length ? (
-              snapshot.agents.map((value) => (
-                <Button
-                  type="button"
-                  key={value.id}
-                  variant={value.id === agentId ? "secondary" : "ghost"}
+        <div className="grid min-w-0 gap-1 px-3 py-1">
+          {(manual?.phase === "human" || canFinish) && (
+            <BrowserReturnControls
+              key={manual?.id ?? page?.state.takeoverId}
+              manual={!!manual}
+              cancelled={sourceCancelled || page?.takeoverRequest?.state === "cancelled"}
+              target={
+                manual
+                  ? page?.humanReturnTarget
+                  : sourceId
+                    ? { conversationId: sourceId, label: sourceLabel }
+                    : undefined
+              }
+              disabled={blocked || (!!manual && !page?.available)}
+              finish={(note, target, previousTarget) => {
+                if (!manual) void client.finish(agentId, note);
+                else if (!target) void client.manual(agentId, "close");
+                else
+                  void client.manual(agentId, "handoff", {
+                    targetConversationId: target.conversationId,
+                    ...(previousTarget ? { previousTarget: true } : {}),
+                    ...(note.trim() ? { details: { note: note.trim() } } : {}),
+                  });
+              }}
+            />
+          )}
+          {choosing && (
+            <div
+              id="browser-agent-choices"
+              className="flex min-w-0 flex-wrap gap-1"
+              role="group"
+              aria-label="选择浏览器 Agent"
+            >
+              {snapshot?.agents.length ? (
+                snapshot.agents.map((value) => (
+                  <Button
+                    type="button"
+                    key={value.id}
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={value.id === agentId}
+                    title={value.name ?? value.id}
 
-                  onClick={() => {
-                    if (onSelectAgent) onSelectAgent(value.id);
-                    else setAgentId(value.id);
-                    setChoosing(false);
-                  }}
-                >
-                  {value.name ?? value.id}
-                </Button>
-              ))
-            ) : (
-              <p className="muted">先创建 Agent，再在会话中使用网页工具。</p>
-            )}
+                    onClick={() => {
+                      if (onSelectAgent) onSelectAgent(value.id);
+                      else setAgentId(value.id);
+                      setChoosing(false);
+                    }}
+                  >
+                    <span className="max-w-40 truncate">{value.name ?? value.id}</span>
+                  </Button>
+                ))
+              ) : (
+                <FieldDescription className="wrap-anywhere">先创建 Agent，再在会话中使用网页工具。</FieldDescription>
+              )}
+            </div>
+          )}
+          <div className="flex min-w-0 items-center gap-1" role="group" aria-label="网页标签">
+            <div
+              ref={tabs}
+              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1"
+              tabIndex={0}
+              role="region"
+              aria-label="网页标签列表"
+            >
+              {metadata?.tabs?.map((tab) => (
+                <div key={tab.id} className="flex max-w-full shrink-0 items-center">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+
+                    className="min-w-0"
+                    aria-pressed={tab.selected}
+                    title={[tab.title, tab.url].filter(Boolean).join(" · ")}
+                    disabled={!canNavigate}
+                    onClick={() => {
+                      setDirty(false);
+                      setBinding(undefined);
+                      void client.navigate(agentId, { kind: "tabs_select", tabId: tab.id });
+                    }}
+                  >
+                    <span className="min-w-0 max-w-48 truncate">{tab.title || tab.url || "空白页"}</span>
+                    <span aria-hidden="true" className={tab.selected ? undefined : "invisible"}>
+                      ✓
+                    </span>
+                  </Button>
+                  <IconButton
+                    size="icon-sm"
+                    icon={<X />}
+                    label={`关闭标签：${tab.title || tab.url || "空白页"}`}
+                    disabled={!canNavigate}
+                    onClick={() => {
+                      setDirty(false);
+                      setBinding(undefined);
+                      void client.navigate(agentId, { kind: "tabs_close", tabId: tab.id });
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+            <IconButton
+              size="icon-sm"
+              variant="outline"
+              icon={<Plus />}
+              label="新建标签"
+              disabled={!canNavigate}
+              onClick={() => {
+                setDirty(false);
+                setBinding(undefined);
+                void client.navigate(agentId, { kind: "tabs_create" });
+              }}
+            />
           </div>
-        )}
-        <div className="browser-tabs" role="group" aria-label="网页标签">
-          {metadata?.tabs?.map((tab) => (
-            <div key={tab.id} className="browser-tab">
+          {metadata?.nativeState === "fenced" && (page?.state.phase !== "idle" || !!manual) && (
+            <p role="status">原生网页已暂停，结果待核对；请核对状态，不会自动切页或重放操作。</p>
+          )}
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <div className="flex shrink-0 gap-1" role="group" aria-label="网页历史">
+              <IconButton
+                size="icon-sm"
+                icon={<ArrowLeft />}
+                label="后退"
+                disabled={!canNavigate || !metadata?.canGoBack}
+                onClick={() => void client.navigate(agentId, { kind: "back" })}
+              />
+              <IconButton
+                size="icon-sm"
+                icon={<ArrowRight />}
+                label="前进"
+                disabled={!canNavigate || !metadata?.canGoForward}
+                onClick={() => void client.navigate(agentId, { kind: "forward" })}
+              />
+              <IconButton
+                size="icon-sm"
+                icon={<RotateCw />}
+                label="刷新网页"
+                disabled={!canNavigate}
+                onClick={() => void client.navigate(agentId, { kind: "reload" })}
+              />
+            </div>
+            <form
+              className="flex min-w-0 flex-1 items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!composing.current && canNavigate && draft.trim())
+                  void client.navigate(agentId, { kind: "url", url: draft.trim() }, binding);
+              }}
+            >
+              <Label htmlFor="browser-url" className="sr-only">
+                网页地址
+              </Label>
+              <Input
+                id="browser-url"
+                value={draft}
+                readOnly={!human}
+                disabled={!agentId}
+                placeholder="开始手动浏览后输入网页地址"
+                autoComplete="off"
+                spellCheck={false}
+                inputMode="url"
+                onCompositionStart={() => {
+                  composing.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composing.current = false;
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || composing.current)
+                  )
+                    event.preventDefault();
+                }}
+                onFocus={() => {
+                  editing.current = true;
+                }}
+                onBlur={() => {
+                  editing.current = false;
+                  if (!dirty && !composing.current) setDraft(metadata?.url ?? "");
+                }}
+                onChange={(event) => {
+                  if (!dirty) setBinding(currentBinding());
+                  setDirty(true);
+                  setDraft(event.target.value);
+                }}
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+
+                disabled={!canNavigate || !draft.trim()}
+              >
+                前往
+              </Button>
+            </form>
+          </div>
+          {layoutNotice && (
+            <FieldDescription className="wrap-anywhere" role={layoutError ? "alert" : "status"}>
+              {layoutNotice}
+            </FieldDescription>
+          )}
+          <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="浏览器操作">
+            {sourceResumable && (
               <Button
                 type="button"
                 size="sm"
-                variant={tab.selected ? "secondary" : "ghost"}
+                variant="outline"
 
-                aria-pressed={tab.selected}
-                title={tab.url || tab.title}
-                disabled={!canNavigate}
-                onClick={() => {
-                  setDirty(false);
-                  setBinding(undefined);
-                  void client.navigate(agentId, { kind: "tabs_select", tabId: tab.id });
-                }}
+                disabled={blocked || !page?.available}
+                onClick={() => void client.withdrawTakeover(agentId)}
               >
-                <span className="browser-tab-title">{tab.title || tab.url || "空白页"}</span>
-                {tab.selected && <span aria-hidden="true"> ✓</span>}
+                取消原任务续行
               </Button>
+            )}
+            {requestedTakeover && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+
+                disabled={
+                  blocked ||
+                  !page?.available ||
+                  !!page.state.takeoverId ||
+                  !["ready", "previous-lease-stopped"].includes(page.takeoverAccess ?? "")
+                }
+                onClick={() => void client.withdrawTakeover(agentId)}
+              >
+                取消接管请求
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+
+              disabled={state.busy || !agentId || !ready}
+              onClick={() => void client.check(agentId)}
+            >
+              核对状态
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+
+              disabled={!sourceId}
+              onClick={() => {
+                if (sourceId) void leave(() => onSource(sourceId));
+              }}
+            >
+              回原任务
+            </Button>
+            {onPending && (
+              <Button type="button" size="sm" variant="ghost" onClick={(event) => onPending(event.currentTarget)}>
+                查看待处理
+              </Button>
+            )}
+            {dirty && (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
 
-                aria-label={`关闭标签：${tab.title || tab.url || "空白页"}`}
-                disabled={!canNavigate}
                 onClick={() => {
                   setDirty(false);
                   setBinding(undefined);
-                  void client.navigate(agentId, { kind: "tabs_close", tabId: tab.id });
+                  setDraft(metadata?.url ?? "");
                 }}
               >
-                ×
+                使用当前地址
               </Button>
-            </div>
-          ))}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-
-            disabled={!canNavigate}
-            onClick={() => {
-              setDirty(false);
-              setBinding(undefined);
-              void client.navigate(agentId, { kind: "tabs_create" });
-            }}
-          >
-            新建标签
-          </Button>
-        </div>
-        {metadata?.nativeState === "fenced" && (page?.state.phase !== "idle" || !!manual) && (
-          <p role="status">原生网页已暂停，结果待核对；请核对状态，不会自动切页或重放操作。</p>
-        )}
-        <div className="browser-address-row">
-          <div className="browser-history" role="group" aria-label="网页历史">
-            <Button
-              size="sm"
-              type="button"
-              variant="ghost"
-
-              aria-label="后退"
-              title="后退"
-              disabled={!canNavigate || !metadata?.canGoBack}
-              onClick={() => void client.navigate(agentId, { kind: "back" })}
-            >
-              ←
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              variant="ghost"
-
-              aria-label="前进"
-              title="前进"
-              disabled={!canNavigate || !metadata?.canGoForward}
-              onClick={() => void client.navigate(agentId, { kind: "forward" })}
-            >
-              →
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              variant="ghost"
-
-              aria-label="刷新网页"
-              title="刷新网页"
-              disabled={!canNavigate}
-              onClick={() => void client.navigate(agentId, { kind: "reload" })}
-            >
-              ↻
-            </Button>
-          </div>
-          <form
-            className="browser-address"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!composing.current && canNavigate && draft.trim())
-                void client.navigate(agentId, { kind: "url", url: draft.trim() }, binding);
-            }}
-          >
-            <label htmlFor="browser-url" className="sr-only">
-              网页地址
-            </label>
-            <Input
-              id="browser-url"
-              value={draft}
-              readOnly={!human}
-              disabled={!agentId}
-              placeholder="开始手动浏览后输入网页地址"
-              autoComplete="off"
-              spellCheck={false}
-              inputMode="url"
-              onCompositionStart={() => {
-                composing.current = true;
-              }}
-              onCompositionEnd={() => {
-                composing.current = false;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.nativeEvent.isComposing || composing.current))
-                  event.preventDefault();
-              }}
-              onFocus={() => {
-                editing.current = true;
-              }}
-              onBlur={() => {
-                editing.current = false;
-                if (!dirty && !composing.current) setDraft(metadata?.url ?? "");
-              }}
-              onChange={(event) => {
-                if (!dirty) setBinding(currentBinding());
-                setDirty(true);
-                setDraft(event.target.value);
-              }}
-            />
-            <Button
-              type="submit"
-              size="sm"
-              variant="outline"
-
-              disabled={!canNavigate || !draft.trim()}
-            >
-              前往
-            </Button>
-          </form>
-        </div>
-        {layoutNotice && (
-          <p className="muted" role={layoutError ? "alert" : "status"}>
-            {layoutNotice}
-          </p>
-        )}
-        <div className="browser-actions" role="group" aria-label="浏览器操作">
-          {sourceResumable && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-
-              disabled={blocked || !page?.available}
-              onClick={() => void client.withdrawTakeover(agentId)}
-            >
-              取消原任务续行
-            </Button>
-          )}
-          {requestedTakeover && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-
-              disabled={
-                blocked ||
-                !page?.available ||
-                !!page.state.takeoverId ||
-                !["ready", "previous-lease-stopped"].includes(page.takeoverAccess ?? "")
-              }
-              onClick={() => void client.withdrawTakeover(agentId)}
-            >
-              取消接管请求
-            </Button>
-          )}
-
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-
-            disabled={state.busy || !agentId || !ready}
-            onClick={() => void client.check(agentId)}
-          >
-            核对状态
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-
-            disabled={!sourceId}
-            onClick={() => {
-              if (sourceId) void leave(() => onSource(sourceId));
-            }}
-          >
-            回原任务
-          </Button>
-          {onPending && (
-            <Button type="button" size="sm" variant="ghost" onClick={(event) => onPending(event.currentTarget)}>
-              查看待处理
-            </Button>
-          )}
-          {dirty && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-
-              onClick={() => {
-                setDirty(false);
-                setBinding(undefined);
-                setDraft(metadata?.url ?? "");
-              }}
-            >
-              使用当前地址
-            </Button>
-          )}
-        </div>
-        <p className="browser-feedback" role="status">
-          {requestedTakeover && (
-            <span>
-              {takeoverAccessLabels[page?.takeoverAccess ?? "host-offline"]}
-              {requestedTakeover.reason}{" "}
-            </span>
-          )}
-          {state.notice ??
-            (manual
-              ? manual.phase === "human"
-                ? "可直接操作网页；结束手动浏览后释放浏览器。"
-                : "手动浏览状态待核对，原操作不会自动重放。"
-              : human
-                ? sourceCancelled || page?.takeoverRequest?.state === "cancelled"
-                  ? "原任务已取消，完成接管后不再发送继续消息。"
-                  : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
-                : "自动浏览器操作期间，网页不接受人工输入。")}
-        </p>
-        {page?.continuation?.state === "suppressed-cancelled" && page.continuation.details?.note && (
-          <p>已保存归还备注 · {page.continuation.details.note}</p>
-        )}
-        {(state.error || state.readError || manual?.error || page?.state.error) && (
-          <p role="alert" className="form-error">
-            {state.error ?? state.readError ?? manual?.error ?? page?.state.error}
-          </p>
-        )}
-        {(state.intents[agentId] || state.manualIntents[agentId] || state.navigations[agentId]) && (
-          <p className="muted">原操作结果尚未确认，已保留记录；请使用“核对状态”。</p>
-        )}
-        {page?.humanHandoff && (
-          <p className="muted" role="status">
-            {page.humanHandoff.state === "no-target"
-              ? "浏览器已可用；该 Agent 尚无可投递会话，未创建会话或发送通知。"
-              : page.humanHandoff.state === "queued"
-                ? "已向该 Agent 的冻结会话排队发送“浏览器已可用”系统通知。"
-                : page.humanHandoff.state === "pending"
-                  ? "浏览器已可用；通知目标已固定，等待会话队列、群设置或 Agent 配置允许投递。"
-                  : "交接目标已固定；手动浏览释放尚未确认，未发送通知。"}
-          </p>
-        )}
-        {continuation?.state === "suppressed-cancelled" && <p className="muted">原任务已取消，不再发送继续消息。</p>}
-        {continuation && ["pending", "await-review", "queued"].includes(continuation.state) && (
-          <p className="muted">已记录继续任务，按原会话的队列与暂停设置处理。</p>
-        )}
-        {(!!review?.records.length || !!reviewDraft?.request) && (
-          <section role="region" aria-label="网页操作人工核对">
-            <p>有网页操作结果未确认。自动浏览器操作将保持受限，原操作不会自动重放。</p>
-            {!!review?.records.length && (
-              <details>
-                <summary>待核对操作（{review.records.length}）</summary>
-                <ul>
-                  {review.records.map((record) => (
-                    <li key={`${record.executionId}:${record.attempt}:${record.requestId}`}>
-                      {record.kind} · {record.requestId} · {record.state}
-                    </li>
-                  ))}
-                </ul>
-              </details>
             )}
-            {review?.canAcknowledge ? (
-              <>
-                <p className="field-hint">
-                  原网页已关闭或不可连接。请自行核对相关网站和操作记录后确认；应用不会自动检查，也不会将原操作标记为成功或继续旧任务。
-                </p>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="field-hint"
-                    checked={reviewDraft?.checked ?? false}
-                    disabled={blocked || !!reviewDraft?.request || !!reviewDraft?.compare}
-                    onChange={(event) => client.setReviewChecked(agentId, event.target.checked === true)}
-                  />
-                  我已人工核对这些操作记录
-                </label>
+          </div>
+          <FieldDescription role="status" className="wrap-anywhere">
+            {requestedTakeover && (
+              <span>
+                {takeoverAccessLabels[page?.takeoverAccess ?? "host-offline"]}
+                {requestedTakeover.reason}{" "}
+              </span>
+            )}
+            {state.notice ??
+              (manual
+                ? manual.phase === "human"
+                  ? "可直接操作网页；结束手动浏览后释放浏览器。"
+                  : "手动浏览状态待核对，原操作不会自动重放。"
+                : human
+                  ? sourceCancelled || page?.takeoverRequest?.state === "cancelled"
+                    ? "原任务已取消，完成接管后不再发送继续消息。"
+                    : "人工接管期间可直接操作网页，完成后会通知原任务继续。"
+                  : "自动浏览器操作期间，网页不接受人工输入。")}
+          </FieldDescription>
+          {page?.continuation?.state === "suppressed-cancelled" && page.continuation.details?.note && (
+            <p className="min-w-0 wrap-anywhere">已保存归还备注 · {page.continuation.details.note}</p>
+          )}
+          {(state.error || state.readError || manual?.error || page?.state.error) && (
+            <FormError>{state.error ?? state.readError ?? manual?.error ?? page?.state.error}</FormError>
+          )}
+          {(state.intents[agentId] || state.manualIntents[agentId] || state.navigations[agentId]) && (
+            <FieldDescription className="wrap-anywhere">
+              原操作结果尚未确认，已保留记录；请使用“核对状态”。
+            </FieldDescription>
+          )}
+          {page?.humanHandoff && (
+            <FieldDescription className="wrap-anywhere" role="status">
+              {page.humanHandoff.state === "no-target"
+                ? "浏览器已可用；该 Agent 尚无可投递会话，未创建会话或发送通知。"
+                : page.humanHandoff.state === "queued"
+                  ? "已向该 Agent 的冻结会话排队发送“浏览器已可用”系统通知。"
+                  : page.humanHandoff.state === "pending"
+                    ? "浏览器已可用；通知目标已固定，等待会话队列、群设置或 Agent 配置允许投递。"
+                    : "交接目标已固定；手动浏览释放尚未确认，未发送通知。"}
+            </FieldDescription>
+          )}
+          {continuation?.state === "suppressed-cancelled" && (
+            <FieldDescription className="wrap-anywhere">原任务已取消，不再发送继续消息。</FieldDescription>
+          )}
+          {continuation && ["pending", "await-review", "queued"].includes(continuation.state) && (
+            <FieldDescription className="wrap-anywhere">
+              已记录继续任务，按原会话的队列与暂停设置处理。
+            </FieldDescription>
+          )}
+          {(!!review?.records.length || !!reviewDraft?.request) && (
+            <Confirmation role="region" aria-label="网页操作人工核对">
+              <p>有网页操作结果未确认。自动浏览器操作将保持受限，原操作不会自动重放。</p>
+              {!!review?.records.length && (
+                <ConfirmationDisclosure>
+                  <ConfirmationSummary>待核对操作（{review.records.length}）</ConfirmationSummary>
+                  <ul>
+                    {review.records.map((record) => (
+                      <li key={`${record.executionId}:${record.attempt}:${record.requestId}`}>
+                        {record.kind} · {record.requestId} · {record.state}
+                      </li>
+                    ))}
+                  </ul>
+                </ConfirmationDisclosure>
+              )}
+              {review?.canAcknowledge ? (
+                <>
+                  <FieldDescription className="wrap-anywhere">
+                    原网页已关闭或不可连接。请自行核对相关网站和操作记录后确认；应用不会自动检查，也不会将原操作标记为成功或继续旧任务。
+                  </FieldDescription>
+                  <div className="relative flex min-w-0 items-center gap-2">
+                    <Checkbox
+                      id={reviewId}
+                      checked={reviewDraft?.checked ?? false}
+                      disabled={blocked || !!reviewDraft?.request || !!reviewDraft?.compare}
+                      onCheckedChange={(checked) => client.setReviewChecked(agentId, checked === true)}
+                    />
+                    <Label htmlFor={reviewId}>我已人工核对这些操作记录</Label>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+
+                    disabled={blocked || !reviewDraft?.checked || !!reviewDraft.request || !!reviewDraft.compare}
+                    onClick={() => void client.confirmReview(agentId)}
+                  >
+                    已人工核对，解除限制
+                  </Button>
+                </>
+              ) : (
+                !!review?.records.length && (
+                  <FieldDescription className="wrap-anywhere">
+                    可以直接归还。原结果仍待核对，Agent 会先查看实际页面且不会重放原操作。
+                  </FieldDescription>
+                )
+              )}
+              {reviewDraft?.compare && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
 
-                  disabled={blocked || !reviewDraft?.checked || !!reviewDraft.request || !!reviewDraft.compare}
-                  onClick={() => void client.confirmReview(agentId)}
+                  disabled={blocked}
+                  onClick={() => void client.rereadReview(agentId)}
                 >
-                  已人工核对，解除限制
+                  重新读取待核对记录
                 </Button>
-              </>
-            ) : (
-              !!review?.records.length && (
-                <p className="field-hint">可以直接归还。原结果仍待核对，Agent 会先查看实际页面且不会重放原操作。</p>
-              )
-            )}
-            {reviewDraft?.compare && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
+              )}
+              {reviewDraft?.request && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
 
-                disabled={blocked}
-                onClick={() => void client.rereadReview(agentId)}
-              >
-                重新读取待核对记录
-              </Button>
-            )}
-            {reviewDraft?.request && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-
-                disabled={blocked}
-                onClick={() => void client.checkReviewReceipt(agentId)}
-              >
-                查询原确认回执
-              </Button>
-            )}
-            {reviewDraft?.error && (
-              <p role="alert" className="form-error">
-                {reviewDraft.error}
-              </p>
-            )}
-          </section>
-        )}
-      </header>
-      <div ref={viewport} className="browser-viewport" role="region" aria-label="网页显示区域">
-        <div className="browser-empty" hidden={state.visible}>
-          <svg
-            width="38"
-            height="38"
-            viewBox="0 0 40 40"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            aria-hidden="true"
-          >
-            <rect x="4" y="7" width="32" height="26" rx="3" />
-            <path d="M4 14h32M10 10.5h1m3 0h1" />
-          </svg>
-          <h2>
-            {!agentId
-              ? "选择一个 Agent"
-              : !metadata?.hasPage
-                ? "还没有网页"
-                : choosing
-                  ? "选择 Agent 的网页"
-                  : "网页已暂时隐藏"}
-          </h2>
-          <p>
-            {!metadata?.hasPage
-              ? "点击“手动浏览”打开网页，或在任务中使用网页工具。"
-              : "正在核对控制与展示状态；可使用上方“核对状态”检查。"}
-          </p>
+                  disabled={blocked}
+                  onClick={() => void client.checkReviewReceipt(agentId)}
+                >
+                  查询原确认回执
+                </Button>
+              )}
+              {reviewDraft?.error && <FormError>{reviewDraft.error}</FormError>}
+            </Confirmation>
+          )}
         </div>
+      </div>
+      <div
+        ref={viewport}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+        role="region"
+        aria-label="网页显示区域"
+      >
+        {!state.visible && (
+          <EmptyState
+            title={
+              <h2>
+                {!agentId
+                  ? "选择一个 Agent"
+                  : !metadata?.hasPage
+                    ? "还没有网页"
+                    : choosing
+                      ? "选择 Agent 的网页"
+                      : "网页已暂时隐藏"}
+              </h2>
+            }
+          >
+            {!agentId
+              ? "先创建 Agent，再在会话中使用网页工具。"
+              : !metadata?.hasPage
+                ? "点击“手动浏览”打开网页，或在任务中使用网页工具。"
+                : "正在核对控制与展示状态；可使用上方“核对状态”检查。"}
+          </EmptyState>
+        )}
       </div>
     </section>
   );
@@ -726,115 +763,123 @@ function ReadonlyBrowserPage({
   const source = snapshot?.conversations.find((value) => value.id === owner?.conversationId);
   const review = page?.review;
   return (
-    <section className="browser-readonly" aria-label="浏览器状态">
-      <PanelHeader className="browser-heading" actions={<Badge variant="outline">只读状态</Badge>}>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto" aria-label="浏览器状态">
+      <PanelHeader className="flex-wrap" actions={<Badge variant="outline">只读状态</Badge>}>
         <h1>浏览器</h1>
       </PanelHeader>
-      <p className="muted">
-        网页显示与人工接管仅在提供浏览器的本机 Electron 中可用。此客户端只读取状态，不接管或继续任务。
-      </p>
-      <div className="browser-agent-choices" role="group" aria-label="选择浏览器 Agent">
-        {snapshot?.agents.map((agent) => (
-          <Button
-            key={agent.id}
-            type="button"
-            size="sm"
-            variant={agent.id === agentId ? "secondary" : "ghost"}
-
-            onClick={() => (onSelectAgent ? onSelectAgent(agent.id) : setAgentId(agent.id))}
-          >
-            {agent.name ?? agent.id}
-          </Button>
-        ))}
-      </div>
-      {!snapshot?.agents.length ? (
-        <p className="muted">先创建 Agent，再在会话中使用网页工具。</p>
-      ) : (
-        <>
-          <div>
-            <Badge variant="secondary">
-              {page
-                ? page.humanSession
-                  ? manualLabels[page.humanSession.phase]
-                  : page.state.phase === "idle"
-                    ? "空闲"
-                    : phaseLabels[page.state.phase]
-                : ready
-                  ? "正在读取"
-                  : "连接已断开"}
-            </Badge>
-          </div>
-          <p>
-            {page?.humanSession
-              ? "独立手动浏览"
-              : owner
-                ? `原任务：${source?.title ?? owner.conversationId}`
-                : "尚无任务占用"}
-          </p>
-          {page?.takeoverRequest?.state === "pending" && (
-            <p>
-              {takeoverAccessLabels[page.takeoverAccess ?? "host-offline"]}
-              {page.takeoverRequest.reason}
-            </p>
-          )}
-          <div className="browser-actions">
+      <div className="grid min-w-0 gap-3 p-3">
+        <FieldDescription className="wrap-anywhere">
+          网页显示与人工接管仅在提供浏览器的本机 Electron 中可用。此客户端只读取状态，不接管或继续任务。
+        </FieldDescription>
+        <div className="flex min-w-0 flex-wrap gap-1" role="group" aria-label="选择浏览器 Agent">
+          {snapshot?.agents.map((agent) => (
             <Button
-              type="button"
-              size="sm"
-              variant="outline"
-
-              disabled={!ready}
-              onClick={() => void client.refreshReadonly()}
-            >
-              刷新状态
-            </Button>
-            <Button
+              key={agent.id}
               type="button"
               size="sm"
               variant="ghost"
+              aria-pressed={agent.id === agentId}
+              title={agent.name ?? agent.id}
 
-              disabled={!owner}
-              onClick={() => {
-                if (owner) onSource(owner.conversationId);
-              }}
+              onClick={() => (onSelectAgent ? onSelectAgent(agent.id) : setAgentId(agent.id))}
             >
-              回原任务
+              <span className="max-w-40 truncate">{agent.name ?? agent.id}</span>
             </Button>
-            {onPending && (
-              <Button type="button" size="sm" variant="ghost" onClick={(event) => onPending(event.currentTarget)}>
-                查看待处理
-              </Button>
+          ))}
+        </div>
+        {!snapshot?.agents.length ? (
+          <FieldDescription className="wrap-anywhere">先创建 Agent，再在会话中使用网页工具。</FieldDescription>
+        ) : (
+          <>
+            <div>
+              <Badge variant="secondary">
+                {page
+                  ? page.humanSession
+                    ? manualLabels[page.humanSession.phase]
+                    : page.state.phase === "idle"
+                      ? "空闲"
+                      : phaseLabels[page.state.phase]
+                  : ready
+                    ? "正在读取"
+                    : "连接已断开"}
+              </Badge>
+            </div>
+            <p className="min-w-0 wrap-anywhere">
+              {page?.humanSession
+                ? "独立手动浏览"
+                : owner
+                  ? `原任务：${source?.title ?? owner.conversationId}`
+                  : "尚无任务占用"}
+            </p>
+            {page?.takeoverRequest?.state === "pending" && (
+              <p className="min-w-0 wrap-anywhere">
+                {takeoverAccessLabels[page.takeoverAccess ?? "host-offline"]}
+                {page.takeoverRequest.reason}
+              </p>
             )}
-          </div>
-          {page && !page.available && <p className="muted">浏览器提供者当前不可用；此处不会自动连接或恢复旧租约。</p>}
-          {page?.state.stopProof && <p className="muted">原浏览器已确认关闭。</p>}
-          {page?.continuation?.state === "suppressed-cancelled" && (
-            <p className="muted">原任务已取消，不再发送继续消息。</p>
-          )}
-          {!!review?.records.length && (
-            <section aria-label="待核对网页操作">
-              <p>有网页操作结果未确认，自动操作保持受限。请在提供浏览器的本机 Electron 中核对；此处不会重放原操作。</p>
-              <ul>
-                {review.records.map((record) => (
-                  <li key={`${record.executionId}:${record.attempt}:${record.requestId}`}>
-                    {record.kind} · {record.requestId} · {record.state}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      )}
-      {!ready && (
-        <p role="status" className="muted">
-          连接已断开，显示最后读取的状态；重新连接后再核对。
-        </p>
-      )}
-      {(state.readError || page?.state.error) && (
-        <p role="alert" className="form-error">
-          {state.readError ?? page?.state.error}
-        </p>
-      )}
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+
+                disabled={!ready}
+                onClick={() => void client.refreshReadonly()}
+              >
+                刷新状态
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+
+                disabled={!owner}
+                onClick={() => {
+                  if (owner) onSource(owner.conversationId);
+                }}
+              >
+                回原任务
+              </Button>
+              {onPending && (
+                <Button type="button" size="sm" variant="ghost" onClick={(event) => onPending(event.currentTarget)}>
+                  查看待处理
+                </Button>
+              )}
+            </div>
+            {page && !page.available && (
+              <FieldDescription className="wrap-anywhere">
+                浏览器提供者当前不可用；此处不会自动连接或恢复旧租约。
+              </FieldDescription>
+            )}
+            {page?.state.stopProof && (
+              <FieldDescription className="wrap-anywhere">原浏览器已确认关闭。</FieldDescription>
+            )}
+            {page?.continuation?.state === "suppressed-cancelled" && (
+              <FieldDescription className="wrap-anywhere">原任务已取消，不再发送继续消息。</FieldDescription>
+            )}
+            {!!review?.records.length && (
+              <Confirmation aria-label="待核对网页操作">
+                <p>
+                  有网页操作结果未确认，自动操作保持受限。请在提供浏览器的本机 Electron 中核对；此处不会重放原操作。
+                </p>
+                <ul className="min-w-0 wrap-anywhere">
+                  {review.records.map((record) => (
+                    <li key={`${record.executionId}:${record.attempt}:${record.requestId}`}>
+                      {record.kind} · {record.requestId} · {record.state}
+                    </li>
+                  ))}
+                </ul>
+              </Confirmation>
+            )}
+          </>
+        )}
+        {!ready && (
+          <FieldDescription role="status" className="wrap-anywhere">
+            连接已断开，显示最后读取的状态；重新连接后再核对。
+          </FieldDescription>
+        )}
+        {(state.readError || page?.state.error) && <FormError>{state.readError ?? page?.state.error}</FormError>}
+      </div>
     </section>
   );
 }

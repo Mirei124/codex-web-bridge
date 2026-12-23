@@ -1,8 +1,9 @@
 import { Textarea } from "../../components/ui/textarea";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { BrowserReturnTarget } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
-import "./return-controls.css";
+import { Label } from "../../components/ui/label";
+import { FieldDescription } from "../../components/ui/field-description";
 
 export function BrowserReturnControls({
   manual,
@@ -17,6 +18,7 @@ export function BrowserReturnControls({
   disabled: boolean;
   finish(note: string, target?: BrowserReturnTarget, previousTarget?: boolean): void;
 }) {
+  const noteId = useId();
   const [note, setNote] = useState("");
   const [showNote, setShowNote] = useState(false);
   const [basis, setBasis] = useState<BrowserReturnTarget>();
@@ -28,12 +30,12 @@ export function BrowserReturnControls({
     else finish(note, target);
   };
   return (
-    <div className="browser-return-controls">
-      <div className="browser-actions">
-        <span>
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <FieldDescription className="wrap-anywhere">
           归还目标 · {target?.label ?? (manual ? "仅释放浏览器" : "原任务")}
           {cancelled ? " · 不再续行" : ""}
-        </span>
+        </FieldDescription>
         <Button
           type="button"
           size="sm"
@@ -63,9 +65,10 @@ export function BrowserReturnControls({
         </Button>
       )}
       {showNote && (!manual || target || note) && (
-        <label>
-          归还备注（可选）
+        <div className="grid w-full min-w-0 gap-1">
+          <Label htmlFor={noteId}>归还备注（可选）</Label>
           <Textarea
+            id={noteId}
             rows={2}
             maxLength={1000}
             disabled={disabled || ask}
@@ -75,11 +78,11 @@ export function BrowserReturnControls({
               setNote(event.target.value);
             }}
           />
-        </label>
+        </div>
       )}
       {ask && (
-        <fieldset>
-          <legend>备注写入后，归还目标已变化</legend>
+        <fieldset className="flex w-full min-w-0 flex-wrap gap-1">
+          <legend className="wrap-anywhere">备注写入后，归还目标已变化</legend>
           <Button
             type="button"
             size="sm"
@@ -91,7 +94,9 @@ export function BrowserReturnControls({
               finish(note, basis, true);
             }}
           >
-            原目标 · {basis?.label}
+            <span className="max-w-40 truncate" title={basis?.label}>
+              原目标 · {basis?.label}
+            </span>
           </Button>
           <Button
             type="button"
@@ -104,7 +109,9 @@ export function BrowserReturnControls({
               finish(target ? note : "", target);
             }}
           >
-            新目标 · {target?.label ?? "仅释放浏览器"}
+            <span className="max-w-40 truncate" title={target?.label}>
+              新目标 · {target?.label ?? "仅释放浏览器"}
+            </span>
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setChoosing(false)}>
             返回
