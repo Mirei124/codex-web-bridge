@@ -36,13 +36,6 @@
   zoom: var(--workbench-scale, 1);
   height: calc(100dvh / var(--workbench-scale, 1));
 }
-.conversation-message-text,
-.conversation-view .composer textarea,
-.group-message-text,
-#group-message-text {
-  font-size: var(--conversation-font-size, 15px);
-}
-
 .quick-navigation-rail-button[hidden] {
   display: none;
 }

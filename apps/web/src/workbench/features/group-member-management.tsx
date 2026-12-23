@@ -1,3 +1,8 @@
+import { Field } from "../components/ui/field";
+import { Checkbox } from "../components/ui/checkbox";
+import { ConfirmationDisclosure, ConfirmationSummary, Confirmation } from "../components/ui/confirmation";
+import { FieldDescription } from "../components/ui/field-description";
+import { NativeSelect } from "../components/ui/native-select";
 import { useId, useState } from "react";
 import type {
   Agent,
@@ -47,6 +52,7 @@ export function AddLocalGroupMember({
   );
   return (
     <form
+      className="grid min-w-0 gap-2 p-2"
       aria-label="添加本机群成员"
       onSubmit={(event) => {
         event.preventDefault();
@@ -74,28 +80,32 @@ export function AddLocalGroupMember({
         });
       }}
     >
-      <Label htmlFor={`${id}-agent`}>本机 Agent</Label>
-      <select
-        id={`${id}-agent`}
-        value={agent}
-        onChange={(event) => setAgent(event.target.value)}
-        disabled={busy || unknown}
-      >
-        <option value="">选择本机 Agent</option>
-        {candidates.map((entry) => (
-          <option key={entry.id} value={entry.id}>
-            {entry.name ?? entry.id}
-          </option>
-        ))}
-      </select>
-      <Label htmlFor={`${id}-alias`}>群内别名</Label>
-      <Input
-        id={`${id}-alias`}
-        maxLength={100}
-        value={alias}
-        disabled={busy || unknown}
-        onChange={(event) => setAlias(event.target.value)}
-      />
+      <Field>
+        <Label htmlFor={`${id}-agent`}>本机 Agent</Label>
+        <NativeSelect
+          id={`${id}-agent`}
+          value={agent}
+          onChange={(event) => setAgent(event.target.value)}
+          disabled={busy || unknown}
+        >
+          <option value="">选择本机 Agent</option>
+          {candidates.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name ?? entry.id}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field>
+        <Label htmlFor={`${id}-alias`}>群内别名</Label>
+        <Input
+          id={`${id}-alias`}
+          maxLength={100}
+          value={alias}
+          disabled={busy || unknown}
+          onChange={(event) => setAlias(event.target.value)}
+        />
+      </Field>
       <Button
         type="button"
         variant="outline"
@@ -200,184 +210,192 @@ export function ManageGroupMember({
       );
     });
   return (
-    <details>
-      <summary>管理 {member.alias ?? displayName}</summary>
-      <p className="field-hint">成员 ID · {member.id}</p>
-      <form
-        aria-label="群成员资料"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!locked) send({ action: "edit", ...base, expectedRevision: baseline, alias, duty, paused });
-        }}
-      >
-        <Label htmlFor={`${id}-alias`}>群内别名</Label>
-        <Input
-          id={`${id}-alias`}
-          required
-          maxLength={100}
-          value={alias}
-          disabled={locked}
-          onChange={(event) => setAlias(event.target.value)}
-        />
-        <Label htmlFor={`${id}-duty`}>群内职责</Label>
-        <Input
-          id={`${id}-duty`}
-          maxLength={400}
-          value={duty}
-          disabled={locked}
-          onChange={(event) => setDuty(event.target.value)}
-        />
-        <label>
-          <input
-            type="checkbox"
-            checked={paused}
-            disabled={locked}
-            onChange={(event) => setPaused(event.target.checked)}
-          />{" "}
-          暂停成员接收本群分派
-        </label>
-        <Button type="submit" size="sm" disabled={locked}>
-          保存成员资料
+    <ConfirmationDisclosure>
+      <ConfirmationSummary>管理 {member.alias ?? displayName}</ConfirmationSummary>
+      <div className="grid min-w-0 gap-2 p-2">
+        <FieldDescription>成员 ID · {member.id}</FieldDescription>
+        <form
+          className="grid min-w-0 gap-2"
+          aria-label="群成员资料"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!locked) send({ action: "edit", ...base, expectedRevision: baseline, alias, duty, paused });
+          }}
+        >
+          <Field>
+            <Label htmlFor={`${id}-alias`}>群内别名</Label>
+            <Input
+              id={`${id}-alias`}
+              required
+              maxLength={100}
+              value={alias}
+              disabled={locked}
+              onChange={(event) => setAlias(event.target.value)}
+            />
+          </Field>
+          <Field>
+            <Label htmlFor={`${id}-duty`}>群内职责</Label>
+            <Input
+              id={`${id}-duty`}
+              maxLength={400}
+              value={duty}
+              disabled={locked}
+              onChange={(event) => setDuty(event.target.value)}
+            />
+          </Field>
+          <div className="relative flex items-center gap-2">
+            <Checkbox
+              id={`${id}-paused`}
+              checked={paused}
+              disabled={locked}
+              onCheckedChange={(checked) => setPaused(checked === true)}
+            />
+            <Label htmlFor={`${id}-paused`}>暂停成员接收本群分派</Label>
+          </div>
+          <Button type="submit" size="sm" disabled={locked}>
+            保存成员资料
+          </Button>
+          {baseline !== group.revision && (
+            <p role="status">
+              群成员设置有变化，当前名称为 {member.alias ?? displayName}。
+              <Button
+                type="button"
+                variant="ghost"
+
+                disabled={locked}
+                onClick={() => setBaseline(group.revision)}
+              >
+                已核对，保留我的编辑
+              </Button>
+            </p>
+          )}
+        </form>
+        <p>{member.cwd ?? member.remote?.cwd}</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+
+          disabled={locked || (!!member.remote && !target)}
+          onClick={() => {
+            setConfirmationRevision(group.revision);
+            if (target) setPicker(true);
+            else
+              void run(async () => {
+                const selected = await bridge.chooseDirectory();
+                if (selected) {
+                  setCwd(selected);
+                  setConfirm("move");
+                }
+              });
+          }}
+        >
+          更换成员目录
         </Button>
-        {baseline !== group.revision && (
-          <p role="status">
-            群成员设置有变化，当前名称为 {member.alias ?? displayName}。
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+
+          disabled={locked}
+          onClick={() => {
+            setConfirmationRevision(group.revision);
+            setConfirm("remove");
+          }}
+        >
+          移出群
+        </Button>
+        {picker && target && (
+          <DirectoryPicker
+            client={devices}
+            target={target}
+            onClose={() => setPicker(false)}
+            onSelect={(value) => {
+              setSelection(value);
+              setCwd(value.path);
+              setPicker(false);
+              setConfirm("move");
+            }}
+          />
+        )}
+        {confirm && (
+          <Confirmation aria-label={confirm === "move" ? "确认更换成员目录" : "确认移出成员"}>
+            {confirm === "move" ? (
+              <>
+                <p>新分派将使用 {cwd}。已有分派留在原目录，原成员会话的计划将暂停。</p>
+                {!!plans?.length && <p>换目录后，可在群里请该成员按名称复制原计划。Bash 副本需要重新批准。</p>}
+              </>
+            ) : (
+              <p>未入队分派将撤销。已入队的任务在原会话收尾，原成员会话的计划将暂停。</p>
+            )}
+            {!!unfinished.length && (
+              <ul>
+                {unfinished.map((delivery) => (
+                  <li key={delivery.id}>原分派 · {delivery.triggerMessageId}</li>
+                ))}
+              </ul>
+            )}
             <Button
               type="button"
               variant="ghost"
 
-              disabled={locked}
-              onClick={() => setBaseline(group.revision)}
+              disabled={busy || (!!member.remote && !target)}
+              onClick={inspectPlans}
             >
-              已核对，保留我的编辑
+              核对原会话计划
             </Button>
-          </p>
-        )}
-      </form>
-      <p>{member.cwd ?? member.remote?.cwd}</p>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-
-        disabled={locked || (!!member.remote && !target)}
-        onClick={() => {
-          setConfirmationRevision(group.revision);
-          if (target) setPicker(true);
-          else
-            void run(async () => {
-              const selected = await bridge.chooseDirectory();
-              if (selected) {
-                setCwd(selected);
-                setConfirm("move");
-              }
-            });
-        }}
-      >
-        更换成员目录
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-
-        disabled={locked}
-        onClick={() => {
-          setConfirmationRevision(group.revision);
-          setConfirm("remove");
-        }}
-      >
-        移出群
-      </Button>
-      {picker && target && (
-        <DirectoryPicker
-          client={devices}
-          target={target}
-          onClose={() => setPicker(false)}
-          onSelect={(value) => {
-            setSelection(value);
-            setCwd(value.path);
-            setPicker(false);
-            setConfirm("move");
-          }}
-        />
-      )}
-      {confirm && (
-        <section aria-label={confirm === "move" ? "确认更换成员目录" : "确认移出成员"}>
-          {confirm === "move" ? (
-            <>
-              <p>新分派将使用 {cwd}。已有分派留在原目录，原成员会话的计划将暂停。</p>
-              {!!plans?.length && <p>换目录后，可在群里请该成员按名称复制原计划。Bash 副本需要重新批准。</p>}
-            </>
-          ) : (
-            <p>未入队分派将撤销。已入队的任务在原会话收尾，原成员会话的计划将暂停。</p>
-          )}
-          {!!unfinished.length && (
-            <ul>
-              {unfinished.map((delivery) => (
-                <li key={delivery.id}>原分派 · {delivery.triggerMessageId}</li>
+            {plans &&
+              (plans.length ? (
+                <ul>
+                  {plans.map((plan, index) => (
+                    <li key={index}>原计划 · {plan}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>原会话没有计划。</p>
               ))}
-            </ul>
-          )}
+            <Button
+              type="button"
+              variant={confirm === "remove" ? "destructive" : "default"}
+              disabled={locked}
+              onClick={() => {
+                if (confirm === "remove") send({ action: "remove", ...base, expectedRevision: confirmationRevision });
+                else if (!member.remote || (selection && target?.instanceId === selection.instanceId))
+                  send({
+                    action: "move",
+                    ...base,
+                    expectedRevision: confirmationRevision,
+                    conversationId: randomId(),
+                    ...(selection ? { selectionId: selection.selectionId, instanceId: selection.instanceId } : { cwd }),
+                  });
+              }}
+            >
+              {confirm === "move" ? "确认更换目录" : "确认移出群"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setConfirm(undefined)}>
+              取消
+            </Button>
+          </Confirmation>
+        )}
+        {(unknown || member.pendingMove) && (
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
 
-            disabled={busy || (!!member.remote && !target)}
-            onClick={inspectPlans}
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                if (member.remote) await bridge.reconcileRemoteGroupMember({ groupId: group.id, memberId: member.id });
+                await reload();
+                setUnknown(false);
+                setConfirm(undefined);
+              })
+            }
           >
-            核对原会话计划
+            核对原成员操作
           </Button>
-          {plans &&
-            (plans.length ? (
-              <ul>
-                {plans.map((plan, index) => (
-                  <li key={index}>原计划 · {plan}</li>
-                ))}
-              </ul>
-            ) : (
-              <p>原会话没有计划。</p>
-            ))}
-          <Button
-            type="button"
-            disabled={locked}
-            onClick={() => {
-              if (confirm === "remove") send({ action: "remove", ...base, expectedRevision: confirmationRevision });
-              else if (!member.remote || (selection && target?.instanceId === selection.instanceId))
-                send({
-                  action: "move",
-                  ...base,
-                  expectedRevision: confirmationRevision,
-                  conversationId: randomId(),
-                  ...(selection ? { selectionId: selection.selectionId, instanceId: selection.instanceId } : { cwd }),
-                });
-            }}
-          >
-            {confirm === "move" ? "确认更换目录" : "确认移出群"}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setConfirm(undefined)}>
-            取消
-          </Button>
-        </section>
-      )}
-      {(unknown || member.pendingMove) && (
-        <Button
-          type="button"
-          variant="outline"
-
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              if (member.remote) await bridge.reconcileRemoteGroupMember({ groupId: group.id, memberId: member.id });
-              await reload();
-              setUnknown(false);
-              setConfirm(undefined);
-            })
-          }
-        >
-          核对原成员操作
-        </Button>
-      )}
-    </details>
+        )}
+      </div>
+    </ConfirmationDisclosure>
   );
 }

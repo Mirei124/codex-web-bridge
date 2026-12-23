@@ -1,5 +1,8 @@
+import { Field, FieldContent } from "../components/ui/field";
+import { FieldDescription } from "../components/ui/field-description";
+import { NativeSelect } from "../components/ui/native-select";
 import { randomId } from "../random-id";
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Button } from "../components/ui/button";
@@ -43,6 +46,7 @@ export function GroupRemoteMember({
   busy: boolean;
   onDevices: (hostId?: string) => void;
 }) {
+  const fieldId = useId();
   const state = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
     [picker, setPicker] = useState(false),
     [notice, setNotice] = useState<string>();
@@ -74,10 +78,11 @@ export function GroupRemoteMember({
       } else setNotice("设备未连接，请到设备页显式连接；不会自动认证或启动。");
     });
   return (
-    <section className="group-settings-section">
+    <section className="grid min-w-0 gap-2 p-2">
       <h3>添加远端成员</h3>
-      <p className="muted">成员固定使用所选设备、Agent和专用群会话，不复用私聊。</p>
+      <FieldDescription>成员固定使用所选设备、Agent和专用群会话，不复用私聊。</FieldDescription>
       <form
+        className="grid min-w-0 gap-2"
         aria-label="添加远端群成员"
         onSubmit={(event) => {
           event.preventDefault();
@@ -112,25 +117,27 @@ export function GroupRemoteMember({
           });
         }}
       >
-        <fieldset disabled={busy || !!value.unknown}>
+        <fieldset className="grid min-w-0 gap-2" disabled={busy || !!value.unknown}>
           <legend>执行设备与成员</legend>
-          <Label htmlFor="group-remote-host">远端设备</Label>
-          <select
-            id="group-remote-host"
-            required
-            value={value.hostId}
-            onChange={(event) => {
-              onChange({ ...freshRemoteDraft(), hostId: event.target.value });
-              setNotice(undefined);
-            }}
-          >
-            <option value="">选择已登记设备</option>
-            {state.hosts.map((host) => (
-              <option key={host.id} value={host.id}>
-                {host.name} · {state.states[host.id]?.phase === "connected" ? "已连接" : "未连接或待核对"}
-              </option>
-            ))}
-          </select>
+          <Field>
+            <Label htmlFor={`${fieldId}-group-remote-host`}>远端设备</Label>
+            <NativeSelect
+              id={`${fieldId}-group-remote-host`}
+              required
+              value={value.hostId}
+              onChange={(event) => {
+                onChange({ ...freshRemoteDraft(), hostId: event.target.value });
+                setNotice(undefined);
+              }}
+            >
+              <option value="">选择已登记设备</option>
+              {state.hosts.map((host) => (
+                <option key={host.id} value={host.id}>
+                  {host.name} · {state.states[host.id]?.phase === "connected" ? "已连接" : "未连接或待核对"}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
           <Button
             type="button"
             variant="outline"
@@ -148,48 +155,57 @@ export function GroupRemoteMember({
           >
             到设备页连接
           </Button>
-          <Label htmlFor="group-remote-agent">远端 Agent</Label>
-          <select
-            id="group-remote-agent"
-            required
-            disabled={!usable}
-            value={value.agentId}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                id: randomId(),
-                conversationId: randomId(),
-                agentId: event.target.value,
-              })
-            }
-          >
-            <option value="">读取后选择 Agent</option>
-            {archived && (
-              <option value={value.agentId} disabled>
-                {workspace.snapshot.agents.find((agent) => agent.id === value.agentId)?.name ?? value.agentId} · 已归档
-              </option>
-            )}
-            {usable &&
-              workspace.snapshot.agents
-                .filter((agent) => !agent.archived)
-                .map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name ?? agent.id} · {agent.engine}
-                  </option>
-                ))}
-          </select>
-          <Label htmlFor="group-remote-alias">远端群内别名</Label>
-          <Input
-            id="group-remote-alias"
-            value={value.alias ?? ""}
-            maxLength={100}
-            onChange={(event) => onChange({ ...value, alias: event.target.value })}
-          />
-          <Label htmlFor="group-remote-directory">远端工作目录</Label>
-          <Input id="group-remote-directory" readOnly required value={value.selection?.path ?? ""} />
-          <Button type="button" variant="outline" disabled={!usable} onClick={() => setPicker(true)}>
-            选择远端目录
-          </Button>
+          <Field>
+            <Label htmlFor={`${fieldId}-group-remote-agent`}>远端 Agent</Label>
+            <NativeSelect
+              id={`${fieldId}-group-remote-agent`}
+              required
+              disabled={!usable}
+              value={value.agentId}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  id: randomId(),
+                  conversationId: randomId(),
+                  agentId: event.target.value,
+                })
+              }
+            >
+              <option value="">读取后选择 Agent</option>
+              {archived && (
+                <option value={value.agentId} disabled>
+                  {workspace.snapshot.agents.find((agent) => agent.id === value.agentId)?.name ?? value.agentId} ·
+                  已归档
+                </option>
+              )}
+              {usable &&
+                workspace.snapshot.agents
+                  .filter((agent) => !agent.archived)
+                  .map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.name ?? agent.id} · {agent.engine}
+                    </option>
+                  ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <Label htmlFor={`${fieldId}-group-remote-alias`}>远端群内别名</Label>
+            <Input
+              id={`${fieldId}-group-remote-alias`}
+              value={value.alias ?? ""}
+              maxLength={100}
+              onChange={(event) => onChange({ ...value, alias: event.target.value })}
+            />
+          </Field>
+          <Field>
+            <Label htmlFor={`${fieldId}-group-remote-directory`}>远端工作目录</Label>
+            <FieldContent>
+              <Input id={`${fieldId}-group-remote-directory`} readOnly required value={value.selection?.path ?? ""} />
+              <Button type="button" variant="outline" disabled={!usable} onClick={() => setPicker(true)}>
+                选择远端目录
+              </Button>
+            </FieldContent>
+          </Field>
         </fieldset>
         {archived && <p role="status">所选 Agent 已归档，请改选其他 Agent。</p>}
         <Button

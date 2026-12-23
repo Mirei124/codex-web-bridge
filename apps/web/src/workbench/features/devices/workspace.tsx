@@ -909,7 +909,12 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         </section>
       )}
       {!management && snapshot.conversations.some((conversation) => conversation.purpose) && (
-        <section className="remote-group-activities" ref={groupActivity} tabIndex={-1} aria-label="群成员执行与授权">
+        <section
+          className="grid min-w-0 gap-3 wrap-anywhere"
+          ref={groupActivity}
+          tabIndex={-1}
+          aria-label="群成员执行与授权"
+        >
           <h2>群成员执行与授权</h2>
           <p className="muted">此处只管理专用群执行，不提供私聊发送或目录切换。消息请回原群发送。</p>
           {snapshot.conversations
@@ -933,6 +938,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
                   </h3>
                   <p className="muted">专用成员 {conversation.purpose!.memberId}</p>
                   <ActivityPanel
+                    embedded
                     agents={snapshot.agents}
                     onConfigureAgent={(id) => {
                       setAgentBack("conversation");

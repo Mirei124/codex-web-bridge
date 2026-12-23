@@ -66,6 +66,7 @@ export const groupPathKey = (value: GroupPathReference) =>
   ]);
 interface State {
   groups: Group[];
+  loaded?: boolean;
   snapshots: Record<string, GroupSnapshot>;
   drafts: Record<string, GroupMessageDraft>;
   error?: string;
@@ -118,6 +119,7 @@ export class GroupsClient {
       if (ticket === this.ticket)
         this.update({
           groups,
+          loaded: true,
           ...(snapshot ? { snapshots: { ...this.state.snapshots, [id!]: snapshot } } : {}),
           error: undefined,
         });

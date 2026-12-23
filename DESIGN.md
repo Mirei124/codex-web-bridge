@@ -32,6 +32,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 带工具栏的多行消息输入沿用 [Prompt Input 样板](apps/web/src/workbench/components/message-composer.tsx)，由 [InputGroup、InputGroupTextarea 和 InputGroupAddon](apps/web/src/workbench/components/ui/input-group.tsx) 组合。输入组负责外框与焦点，表单只保留一个提交入口。独立多行字段继续用 Textarea。
 
+[群聊](apps/web/src/workbench/features/groups-page.tsx)复用消息输入、发送按钮、气泡、正文和审批组件。额度等有上限的数值用 [Progress](apps/web/src/workbench/components/ui/progress.tsx)，传入实际用量和上限，提供可访问名称和可见计数。
+
 消息输入区的圆形图标用 `IconButton` 的 `size="icon-sm"`，传 `label` 和 `tooltip`。普通工具用 `ghost`，发送用 `default`。首发、已建会话和欢迎页共用 `ComposerSendButton`。需要明确说明动作的追加、重试保留文字。其他页面的默认尺寸不变。
 
 输入浮层的外观沿用 [FloatingPanel](apps/web/src/workbench/components/ui/floating-panel.tsx)。可选的长文本用 [TruncatedButton](apps/web/src/workbench/components/ui/truncated-button.tsx) 单行省略，通过悬停和键盘聚焦提供完整内容。草稿引用和图片用 [Attachment](apps/web/src/workbench/components/ui/attachment.tsx)，附件栏独立滚动。

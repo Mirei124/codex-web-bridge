@@ -1,3 +1,7 @@
+import { Field } from "../components/ui/field";
+import { Textarea } from "../components/ui/textarea";
+import { FieldDescription } from "../components/ui/field-description";
+import { FormError } from "../components/ui/status";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { GroupDelivery, GroupMember, GroupSteering, GroupSteeringInput } from "@cwb/runtime-core";
@@ -174,13 +178,9 @@ export function GroupDeliveryDetails({
         </Button>
       )}
       {open && (
-        <section className="group-execution-details" aria-label="本轮执行详情">
+        <section className="grid min-w-0 gap-2" aria-label="本轮执行详情">
           {hostId && !remoteConnected && <p>原执行设备离线，显示已知记录。</p>}
-          {error && (
-            <p role="alert" className="form-error">
-              {error}
-            </p>
-          )}
+          {error && <FormError>{error}</FormError>}
           {notice && <p role="status">{notice}</p>}
           {!execution ? (
             <p>暂未读取原执行。</p>
@@ -230,24 +230,27 @@ export function GroupDeliveryDetails({
           )}
           {canSteer && !unresolved && (
             <form
+              className="grid min-w-0 gap-2"
               aria-label="向本轮执行插话"
               onSubmit={(event) => {
                 event.preventDefault();
                 submit();
               }}
             >
-              <label htmlFor={field}>公开插话</label>
-              <textarea
-                id={field}
-                value={proven?.state === "accepted" ? "" : input}
-                maxLength={16_000}
-                onChange={(event) => {
-                  setNotice(undefined);
-                  setUnknown(undefined);
-                  setInput(event.target.value);
-                }}
-              />
-              <p className="field-hint">只送入本轮原生执行，确认后公开显示。</p>
+              <Field>
+                <label htmlFor={field}>公开插话</label>
+                <Textarea
+                  id={field}
+                  value={proven?.state === "accepted" ? "" : input}
+                  maxLength={16_000}
+                  onChange={(event) => {
+                    setNotice(undefined);
+                    setUnknown(undefined);
+                    setInput(event.target.value);
+                  }}
+                />
+                <FieldDescription>只送入本轮原生执行，确认后公开显示。</FieldDescription>
+              </Field>
               <Button type="submit" size="sm" disabled={busy || !input.trim() || proven?.state === "accepted"}>
                 插话到本轮
               </Button>
@@ -255,11 +258,7 @@ export function GroupDeliveryDetails({
           )}
         </section>
       )}
-      {!open && error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      {!open && error && <FormError>{error}</FormError>}
     </>
   );
 }

@@ -106,6 +106,8 @@ it("groups @ candidates by source and retains ordered paths without silently sel
   }));
   await screen.findByRole("heading", { name: "设计群" });
   const field = screen.getByRole("textbox", { name: "群消息" });
+  expect(field.closest('[data-slot="input-group"]')).not.toBeNull();
+  expect(screen.getByRole("button", { name: "发送群消息" })).toHaveAttribute("aria-label", "发送群消息");
   fireEvent.change(field, { target: { value: "@same" } });
   const matches = await screen.findByRole("group", { name: "按成员工作目录查找" });
   expect(matches.closest("[data-composer-floating]")).not.toBeNull();
@@ -443,7 +445,7 @@ it("keeps unsaved routing across a pause and requires explicit comparison on CAS
         ...f.groups.g.group,
         revision: 2,
         paused: true,
-        rounds: { ...f.groups.g.group.rounds!, manualPaused: true },
+        rounds: { ...f.groups.g.group.rounds!, used: 25, manualPaused: true },
       },
     };
     return f.groups.g.group;
@@ -451,6 +453,10 @@ it("keeps unsaved routing across a pause and requires explicit comparison on CAS
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   fireEvent.click(screen.getByRole("button", { name: "暂停后续派发" }));
   await screen.findByRole("button", { name: "解除手动暂停" });
+  const progress = screen.getByRole("progressbar", { name: "自动协作回合" });
+  expect(progress).toHaveAttribute("aria-valuemax", "50");
+  expect(progress).toHaveAttribute("aria-valuenow", "25");
+  expect(progress.querySelector('[data-slot="progress-indicator"]')).toHaveStyle("transform: translateX(-50%)");
   expect(screen.getByLabelText("回复模式")).toHaveValue("assistant");
   f.bridge.configureGroupRouting.mockRejectedValueOnce(Object.assign(new Error("群配置已变化"), { statusCode: 409 }));
   fireEvent.click(screen.getByRole("button", { name: "保存回复模式" }));
@@ -515,6 +521,11 @@ it("keeps manual pause separate from limit continuation and never treats unknown
   fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   await screen.findByRole("button", { name: "继续自动协作，增加50回合" });
+  const progress = screen.getByRole("progressbar", { name: "自动协作回合" });
+  expect(progress).toHaveAttribute("aria-valuemax", "50");
+  expect(progress).toHaveAttribute("aria-valuenow", "50");
+  expect(progress.querySelector('[data-slot="progress-indicator"]')).toHaveStyle("transform: translateX(-0%)");
+  expect(screen.getByText("trigger").closest('[data-slot="bubble-content"]')).not.toBeNull();
   expect(screen.getByRole("button", { name: "继续自动协作，增加50回合" })).toBeDisabled();
   expect(screen.getByText("原执行待核对")).toBeInTheDocument();
   expect(f.bridge.continueGroup).not.toHaveBeenCalled();
@@ -546,8 +557,14 @@ it("preserves history scroll on new messages and provides an explicit jump inste
   fireEvent.click(screen.getByRole("button", { name: "切换群页显示" }));
   list.scrollTop = 0;
   fireEvent.scroll(list);
+  // FlexLayout can make the renewed panel visible after the layout effect.
+  Object.defineProperty(list, "scrollHeight", { value: 0, configurable: true });
+  Object.defineProperty(list, "clientHeight", { value: 0, configurable: true });
   fireEvent.click(screen.getByRole("button", { name: "切换群页显示" }));
   expect(list.scrollTop).toBe(100);
+  fireEvent.scroll(list);
+  Object.defineProperty(list, "scrollHeight", { value: 1200, configurable: true });
+  Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
   f.groups.g = {
     ...f.groups.g,
     messages: [
@@ -569,6 +586,27 @@ it("preserves history scroll on new messages and provides an explicit jump inste
   expect(list.scrollTop).toBe(100);
   fireEvent.click(screen.getByRole("button", { name: "有新消息，跳到最新" }));
   expect(list.scrollTop).toBeGreaterThan(100);
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      ...f.groups.g.messages,
+      {
+        id: "following",
+        groupId: "g",
+        sequence: 3,
+        author: "member",
+        memberId: "member",
+        text: "继续跟随",
+        mentions: [],
+        createdAt: "now",
+      },
+    ],
+  };
+  Object.defineProperty(list, "scrollHeight", { value: 1600, configurable: true });
+  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  await screen.findByText("继续跟随");
+  expect(list.scrollTop).toBe(1600);
+  expect(screen.queryByRole("button", { name: "有新消息，跳到最新" })).not.toBeInTheDocument();
 });
 it("hides historical delivery errors after reconciliation succeeds while keeping current failures visible", async () => {
   const f = setup();
@@ -728,4 +766,37 @@ it("uses the same stored animal image in the group member list and authored mess
   expect(
     screen.getByRole("complementary", { name: "群成员与设置" }).querySelector(".agent-avatar img"),
   ).toHaveAttribute("src", avatar!.getAttribute("src"));
+});
+
+it("keeps selected group and composer contents while returning from member management", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  expect(screen.getByRole("button", { name: "设计群" })).toHaveAttribute("aria-current", "page");
+  const field = screen.getByRole("textbox", { name: "群消息" });
+  fireEvent.change(field, { target: { value: "保留草稿" } });
+  const toggle = screen.getByRole("button", { name: "群成员与设置" });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(screen.getByRole("button", { name: "返回群消息" }));
+  expect(toggle).toHaveFocus();
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(field).toHaveValue("保留草稿");
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+});
+
+it("associates controls with their own group when two group tabs are visible", async () => {
+  setup();
+  setup("other");
+  await screen.findByRole("heading", { name: "设计群" });
+  await screen.findByRole("heading", { name: "其他群" });
+  const pages = screen.getAllByRole("region", { name: "群聊工作区" });
+  expect(pages).toHaveLength(2);
+  for (const page of pages) fireEvent.click(within(page).getByRole("button", { name: "群成员与设置" }));
+  const modes = pages.map((page) => within(page).getByLabelText("回复模式"));
+  expect(modes[0].id).not.toBe(modes[1].id);
+  const hosts = pages.map((page) => within(page).getByLabelText("远端设备"));
+  expect(hosts[0].id).not.toBe(hosts[1].id);
+  fireEvent.change(modes[1], { target: { value: "assistant" } });
+  expect(modes[0]).toHaveValue("mentions");
+  expect(modes[1]).toHaveValue("assistant");
 });
