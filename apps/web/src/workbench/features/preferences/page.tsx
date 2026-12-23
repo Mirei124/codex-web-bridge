@@ -1,4 +1,4 @@
-import { FormError } from "../../components/ui/status";
+import { FormError, ListStatus } from "../../components/ui/status";
 import { Switch } from "../../components/ui/switch";
 import { FieldDescription } from "../../components/ui/field-description";
 import { NativeSelect } from "../../components/ui/native-select";
@@ -28,7 +28,12 @@ import {
   workbenchScales,
 } from "../../components/appearance";
 import { version as dashboardVersion } from "../../../../../dashboard/package.json";
-import "./layout.css";
+import {
+  Confirmation,
+  ConfirmationTitle,
+  ConfirmationText,
+  ConfirmationActions,
+} from "../../components/ui/confirmation";
 export function PreferencesPage({
   client,
   snapshot,
@@ -57,16 +62,20 @@ export function PreferencesPage({
       draft.defaultCwd !== state.baseline.defaultCwd ||
       draft.onboardingHandled !== state.baseline.onboardingHandled);
   return (
-    <section className="creation-pane settings-section">
+    <section className="grid min-w-0 grid-cols-1 content-start gap-3 @container">
       <PanelHeader>
         <h1>工作台默认设置</h1>
       </PanelHeader>
-      <p className="muted">保存在{deviceLabel}，供新会话使用。已有会话的 Agent 和工作目录不会改变。</p>
+      <FieldDescription>保存在{deviceLabel}，供新会话使用。已有会话的 Agent 和工作目录不会改变。</FieldDescription>
       {state.error && <FormError>{state.error}</FormError>}
       {state.readError && <FormError>{state.readError}</FormError>}
 
+      {!draft && !state.readError && (
+        <ListStatus loaded={!!state.value} ready={ready} loading={state.loading} empty="尚未读取默认设置。" />
+      )}
       {draft && (
         <form
+          className="grid min-w-0 gap-2"
           aria-label="默认会话设置"
           onSubmit={(event) => {
             event.preventDefault();
@@ -123,7 +132,7 @@ export function PreferencesPage({
             </FieldContent>
           </Field>
           {dirty && <p role="status">有未保存的修改</p>}
-          <div className="form-actions">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={locked || state.busy}>
               {state.busy ? "正在保存…" : "保存默认设置"}
             </Button>
@@ -139,7 +148,7 @@ export function PreferencesPage({
             {state.value && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
 
                 disabled={state.busy || state.unknown}
                 onClick={() => client.useLatest()}
@@ -151,12 +160,16 @@ export function PreferencesPage({
         </form>
       )}
       {state.unknown && (
-        <div className="mutation-review">
-          <p>原提交待核对，写入已锁定。下方为最近读取的 Server 设置；结束编辑不会撤销原提交。</p>
+        <Confirmation>
+          <ConfirmationText>
+            原提交待核对，写入已锁定。下方为最近读取的 Server 设置；结束编辑不会撤销原提交。
+          </ConfirmationText>
           {state.submitted && (
             <>
-              <h2>原提交</h2>
-              <dl>
+              <ConfirmationTitle asChild>
+                <h2>原提交</h2>
+              </ConfirmationTitle>
+              <dl className="grid min-w-0 gap-x-3 gap-y-1 wrap-anywhere @min-field-horizontal:grid-cols-2">
                 <dt>默认 Agent</dt>
                 <dd>{state.submitted.defaultAgentId ?? "未设置"}</dd>
                 <dt>工作目录</dt>
@@ -168,9 +181,11 @@ export function PreferencesPage({
               </dl>
             </>
           )}
-          <h2>最近读取的设置</h2>
+          <ConfirmationTitle asChild>
+            <h2>最近读取的设置</h2>
+          </ConfirmationTitle>
           {state.value && (
-            <dl>
+            <dl className="grid min-w-0 gap-x-3 gap-y-1 wrap-anywhere @min-field-horizontal:grid-cols-2">
               <dt>默认 Agent</dt>
               <dd>
                 {snapshot?.agents.find((agent) => agent.id === state.value?.defaultAgentId)?.name ??
@@ -183,16 +198,18 @@ export function PreferencesPage({
               <dd>{state.value.revision}</dd>
             </dl>
           )}
-          <Button
-            type="button"
-            variant="outline"
+          <ConfirmationActions>
+            <Button
+              type="button"
+              variant="outline"
 
-            disabled={!state.checked || state.loading}
-            onClick={() => client.finishUnknown()}
-          >
-            结束本次核对（不撤销原提交）
-          </Button>
-        </div>
+              disabled={!state.checked || state.loading}
+              onClick={() => client.finishUnknown()}
+            >
+              结束本次核对（不撤销原提交）
+            </Button>
+          </ConfirmationActions>
+        </Confirmation>
       )}
       <section className="grid gap-2" aria-label="原生配置导入">
         <PanelHeader>
@@ -271,7 +288,7 @@ export function ConnectedPreferencesPage({
   };
   const [section, setSection] = useState<"general" | "appearance" | "engines" | "about">("general");
   return (
-    <div className="workbench-settings flex h-full min-h-0 min-w-0 flex-1 @container/management">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 @container/management">
       <ManagementLayout>
         <ManagementNavigation asChild>
           <nav
@@ -345,7 +362,7 @@ export function ConnectedPreferencesPage({
           {section !== "engines" && (
             <ManagementContent>
               {nativeError && <FormError>{nativeError}</FormError>}
-              <section hidden={section !== "general"}>
+              <section hidden={section !== "general"} className="grid min-w-0 gap-4">
                 <PreferencesPage
                   {...props}
                   client={preferencesClient}
@@ -355,10 +372,10 @@ export function ConnectedPreferencesPage({
                     if (engineConfigurationsClient.openImport()) setSection("engines");
                   }}
                 />
-                <div className="settings-section">
+                <div className="grid min-w-0 gap-3">
                   <ClientNotificationSettings />
                   {native && (
-                    <div className="form-stack">
+                    <div className="grid min-w-0 gap-2">
                       {native.openAtLogin !== undefined && (
                         <div className="relative flex items-center gap-2">
                           <Switch
@@ -394,7 +411,7 @@ export function ConnectedPreferencesPage({
                 </div>
               </section>
               {section === "appearance" && (
-                <section className="creation-pane settings-section">
+                <section className="grid min-w-0 grid-cols-1 content-start gap-3">
                   <PanelHeader>
                     <h1>外观</h1>
                   </PanelHeader>
@@ -450,7 +467,7 @@ export function ConnectedPreferencesPage({
                 </section>
               )}
               {section === "about" && (
-                <section className="creation-pane settings-section">
+                <section className="grid min-w-0 grid-cols-1 content-start gap-3">
                   <PanelHeader>
                     <h1>CWB 工作台</h1>
                   </PanelHeader>
@@ -460,32 +477,38 @@ export function ConnectedPreferencesPage({
                       <p>
                         版本 {native.version} · Electron {native.electronVersion} · {native.platform}
                       </p>
-                      <p>
+                      <p className="min-w-0 wrap-anywhere">
                         应用数据目录 <code>{native.dataDirectory}</code>
                       </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={nativeBusy}
-                        onClick={() => void changeNative({ kind: "open-data-directory" })}
-                      >
-                        打开应用数据目录
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={nativeBusy}
-                        onClick={() => void changeNative({ kind: "open-project-site" })}
-                      >
-                        GitHub 项目
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={nativeBusy}
+                          onClick={() => void changeNative({ kind: "open-data-directory" })}
+                        >
+                          打开应用数据目录
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={nativeBusy}
+                          onClick={() => void changeNative({ kind: "open-project-site" })}
+                        >
+                          GitHub 项目
+                        </Button>
+                      </div>
                     </>
                   ) : !desktopBridge ? (
                     <>
                       <p>版本 {dashboardVersion}</p>
-                      <a href="https://github.com/Mirei124/codex-web-bridge" target="_blank" rel="noreferrer">
-                        GitHub 项目
-                      </a>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button asChild variant="outline">
+                          <a href="https://github.com/Mirei124/codex-web-bridge" target="_blank" rel="noreferrer">
+                            GitHub 项目
+                          </a>
+                        </Button>
+                      </div>
                     </>
                   ) : null}
                   <p>CWB Workbench 源代码采用 MIT 许可。</p>

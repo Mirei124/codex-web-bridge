@@ -56,9 +56,10 @@ export class OwnedServerClient {
         action,
         expectedRevision: status.revision,
       });
-      if (version === this.receiptReads) this.set({ receipt });
+      if (version === this.receiptReads && receipt.requestId === requestId) this.set({ receipt });
     } catch (error) {
-      this.set({ error: errorMessage(error, "原本机操作结果未确认，请只读核对，不要重发。") });
+      if (this.value.pendingId === requestId && this.value.receipt?.state !== "confirmed")
+        this.set({ error: errorMessage(error, "原本机操作结果未确认，请只读核对，不要重发。") });
     } finally {
       this.set({ submitting: false });
       void this.refresh();
@@ -71,12 +72,15 @@ export class OwnedServerClient {
     try {
       const receipt = await this.bridge.localOwnedServerReceipt(id);
       if (version !== this.receiptReads || id !== this.value.pendingId) return;
-      if (receipt) this.set({ receipt, readError: undefined });
-      else this.set({ readError: "未找到原操作回执；不证明操作未执行。请核对当前本机状态。" });
+      if (receipt?.requestId === id) {
+        if (receipt.state === "confirmed" || this.value.receipt?.state !== "confirmed")
+          this.set({ receipt, ...(receipt.state === "confirmed" ? { error: undefined } : {}) });
+      } else this.set({ readError: "未找到原操作回执；不证明操作未执行。请核对当前本机状态。" });
     } catch (error) {
-      if (version === this.receiptReads) this.set({ readError: errorMessage(error, "本机原操作暂时无法核对。") });
+      if (version === this.receiptReads && id === this.value.pendingId)
+        this.set({ readError: errorMessage(error, "本机原操作暂时无法核对。") });
     } finally {
-      void this.refresh();
+      if (version === this.receiptReads && id === this.value.pendingId) void this.refresh();
     }
   }
 }

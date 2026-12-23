@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-23
 >
-> 对应代码：`apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`
+> 对应代码：`apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/workbench/features/preferences/client.ts`, `apps/web/src/workbench/features/local-server`, `apps/desktop/src/local-server`, `apps/desktop/src/runtime-session.ts`, `apps/desktop/src/primary-session.ts`
 >
 > 历史记录：[desktop-runtime.md](../archive/implementation/desktop-runtime.md)
 
@@ -22,7 +22,9 @@
 
 [管理表单](../../../apps/web/src/workbench/components/ui/field.tsx)按面板可用宽度排列标签与控件。双列时，说明和字段错误跟随控件列；窄面板改用单列。原生选择框保留空值、不可选项、键盘操作和表单提交语义。头像上传失败时，上传按钮关联错误提示，改选有效头像后清除提示。服务读取或保存失败仍由表单单独报告。
 
-「保存默认设置」提交主服务上的会话默认值。「系统通知」和「执行完成时也提醒」由[当前客户端](../../../apps/web/src/workbench/features/notifications/preferences.tsx)即时处理，Dashboard 还要核对浏览器通知权限。修改通知偏好不会提交未保存的默认值。 这两项及受支持的「登录时启动工作台」使用 Switch，点击文字或按空格均可切换。需要随表单提交的选项保留 Checkbox。
+「保存默认设置」由[设置客户端](../../../apps/web/src/workbench/features/preferences/client.ts)携带原修订提交。默认 Agent 与目录随执行服务保存，仅供新会话使用。读取期间有编辑则保留草稿。「采用已读取设置」才会用已读取的值替换草稿。保存结果未知时先锁定写入，对照原提交和重新读取的值，显式结束核对后才可再保存。核对不撤销提交。切换服务实例会清除原实例的编辑状态。
+
+「系统通知」和「执行完成时也提醒」由[当前客户端](../../../apps/web/src/workbench/features/notifications/preferences.tsx)即时处理，Dashboard 还要核对浏览器通知权限。修改通知偏好不会提交未保存的默认值。这两项及受支持的「登录时启动工作台」使用 Switch，点击文字或按空格均可切换。需要随表单提交的选项保留 Checkbox。
 
 ### 选择执行设备上的来源
 
@@ -65,9 +67,19 @@ Electron 和 Dashboard 共享 [Claude + 全局配色](../../../apps/web/src/work
 
 读取与修改桌面设置的 IPC 仅供 Electron，Dashboard 不得转发。打开目录使用本机应用数据目录，打开项目主页使用主进程固定的地址，渲染层不能指定任意路径或链接。
 
+### 本机服务管理
+
+[本机服务页](../../../apps/web/src/workbench/features/local-server/page.tsx)通过桌面桥读取本机状态，主服务离线时仍能使用。Dashboard 没有该入口。排查启停操作时先区分三个对象。
+
+- **当前工作台连接**由 [PrimarySession](../../../apps/desktop/src/primary-session.ts) 选择。切换时关闭独立窗口并清空未发草稿。附加独立服务不会自动停止原自有进程，连接描述文件由主进程选择和读取。
+- **Electron 自有服务**由[独立的状态与命令入口](../../../apps/desktop/src/runtime-session.ts)管理。即使工作台已连接其他主服务，这一栏仍可显示原自有进程。命令携带预期修订和请求标识。停止后保留管理界面，确认停止后才允许启动。
+- **独立本机服务**仅在 Linux x64 支持安装和启停。[安装列表](../../../apps/web/src/workbench/features/local-server/independent-page.tsx)区分读取中、读取失败和确认空列表。包复制不会启动或切换工作台。选中安装记录后，[客户端](../../../apps/web/src/workbench/features/local-server/independent-client.ts)清除先前的状态和文件核对结果。读取当前状态才允许启停，停止绑定最近读取的实例。原回执只说明那次命令的结果，不能替代下一次状态读取。
+
 ## 边界与故障处理
 
 关闭视图、退出 Electron 和停止独立 Server 分别处理。自有 Server 可在管理窗口停止并重启。退出前确认自有服务停止结果，连接到独立主服务的客户端退出不停止该服务。
+
+本机启停和复制的应答可能晚于轮询。只有同一请求的确认结果能解除对应的「结果待核对」错误，查询其他记录不会清掉它。独立服务从记录列表重新读到同一确认也有效。先收到确认、后收到原调用失败时，保留确认结果。核对不重发命令，状态读取另行报告。回归见[自有服务回执](../../../apps/web/src/workbench/features/local-server/client.test.ts)和[独立服务记录](../../../apps/web/src/workbench/features/local-server/independent.test.tsx)。
 
 ## 接口与验证
 

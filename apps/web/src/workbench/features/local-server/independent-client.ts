@@ -31,6 +31,7 @@ export class IndependentServerClient {
   private recordVersions = new Map<string, number>();
   private reads = 0;
   private statusReads = 0;
+  private errorRequestId?: string;
   constructor(readonly bridge: DesktopBridge) {}
   getState = () => this.value;
   subscribe = (listener: () => void) => {
@@ -39,13 +40,22 @@ export class IndependentServerClient {
       this.listeners.delete(listener);
     };
   };
-  private set(patch: Partial<View>) {
+  private set(patch: Partial<View>, errorRequestId?: string) {
+    if ("error" in patch) this.errorRequestId = errorRequestId;
     this.value = { ...this.value, ...patch };
     for (const listener of this.listeners) listener();
   }
   private remember(record: LocalServerOperation) {
     this.recordVersions.set(record.requestId, (this.recordVersions.get(record.requestId) ?? 0) + 1);
-    this.set({ records: [...this.value.records.filter((item) => item.requestId !== record.requestId), record] });
+    this.set({
+      records: [...this.value.records.filter((item) => item.requestId !== record.requestId), record],
+      ...(record.state === "confirmed" && this.errorRequestId === record.requestId ? { error: undefined } : {}),
+    });
+  }
+  private reportOperationFailure(requestId: string, error: string) {
+    // A concurrent receipt or refreshed index may already have confirmed this write.
+    if (!this.value.records.some((record) => record.requestId === requestId && record.state === "confirmed"))
+      this.set({ error }, requestId);
   }
   async refresh() {
     const read = ++this.reads,
@@ -151,7 +161,7 @@ export class IndependentServerClient {
     } catch (error) {
       if ((this.recordVersions.get(preview.requestId) ?? 0) === version)
         this.remember({ ...original, state: "unknown", reason: "copy-unconfirmed" });
-      this.set({ error: errorMessage(error, "原复制结果待核对，不会重发。") });
+      this.reportOperationFailure(preview.requestId, errorMessage(error, "原复制结果待核对，不会重发。"));
     } finally {
       this.set({ busy: false });
     }
@@ -169,12 +179,13 @@ export class IndependentServerClient {
     try {
       const record = await this.bridge.localServerReceipt(requestId);
       if ((this.recordVersions.get(requestId) ?? 0) !== version) return;
-      if (record) {
+      if (record?.requestId === requestId) {
         this.remember(record);
         this.set({ readError: undefined });
       } else this.set({ readError: "未找到原操作，不证明未执行；不会重发原ID。" });
     } catch (error) {
-      this.set({ readError: errorMessage(error, "原本机操作暂时无法核对。") });
+      if ((this.recordVersions.get(requestId) ?? 0) === version)
+        this.set({ readError: errorMessage(error, "原本机操作暂时无法核对。") });
     }
   }
   async inspectFiles() {
@@ -233,7 +244,10 @@ export class IndependentServerClient {
     } catch (error) {
       if ((this.recordVersions.get(requestId) ?? 0) === version)
         this.remember({ ...original, state: "unknown", reason: "command-unconfirmed" });
-      this.set({ error: errorMessage(error, "原启停结果待核对，请读取原回执及当前状态，不会重发。") });
+      this.reportOperationFailure(
+        requestId,
+        errorMessage(error, "原启停结果待核对，请读取原回执及当前状态，不会重发。"),
+      );
     } finally {
       this.set({ busy: false });
     }

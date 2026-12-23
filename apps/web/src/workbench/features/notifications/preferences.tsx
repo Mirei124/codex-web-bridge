@@ -1,3 +1,4 @@
+import { PanelHeader } from "../../components/ui/panel";
 import { Switch } from "../../components/ui/switch";
 import { Label } from "../../components/ui/label";
 import { FieldDescription } from "../../components/ui/field-description";
@@ -85,7 +86,9 @@ export function ClientNotificationSettings() {
   const denied = settings.permission === "denied";
   return (
     <section aria-label="客户端通知" className="flex flex-col gap-2">
-      <h2>客户端通知</h2>
+      <PanelHeader>
+        <h2>客户端通知</h2>
+      </PanelHeader>
       <div className="relative flex items-center gap-2">
         <Switch
           id={`${id}-enabled`}

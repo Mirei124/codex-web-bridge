@@ -22,6 +22,18 @@ function deferred<T>() {
   const promise = new Promise<T>((done) => (resolve = done));
   return { promise, resolve };
 }
+it("distinguishes the initial installation read from a confirmed empty list", async () => {
+  const { bridge } = makeBridge(),
+    client = new IndependentServerClient(bridge);
+  const detection = deferred<Awaited<ReturnType<typeof bridge.localServerDetect>>>();
+  bridge.localServerDetect.mockReturnValue(detection.promise);
+  render(<IndependentServerPanel client={client} active />);
+  expect(screen.queryByText(/暂无记录/)).not.toBeInTheDocument();
+  expect(screen.getByText("正在读取…")).toBeVisible();
+  detection.resolve({ platform: "linux", architecture: "x64", supported: true, programs: {}, installations: [] });
+  expect(await screen.findByText(/暂无记录/)).toBeVisible();
+});
+
 it("keeps selection/install metadata copy-only and requires explicit service status before an instance-fenced stop", async () => {
   const { bridge } = makeBridge();
   bridge.localServerDetect.mockResolvedValue({
@@ -47,7 +59,10 @@ it("keeps selection/install metadata copy-only and requires explicit service sta
   }));
   const client = new IndependentServerClient(bridge);
   render(<IndependentServerPanel client={client} active />);
-  fireEvent.click(await screen.findByRole("button", { name: "选择此安装 aaaaaaaa" }));
+  const installation = await screen.findByRole("button", { name: "选择此安装 aaaaaaaa" });
+  expect(installation).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(installation);
+  expect(installation).toHaveAttribute("aria-pressed", "true");
   expect(bridge.localServerStatus).not.toHaveBeenCalled();
   expect(bridge.localServerCommand).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "停止当前独立本机实例" })).toBeDisabled();
@@ -180,5 +195,86 @@ it("shows a confirmed start beside the controls and retires the earlier stopped 
   expect(start).toBeDisabled();
   expect(screen.getByRole("button", { name: "停止当前独立本机实例" })).toBeDisabled();
   expect(bridge.localServerStatus).toHaveBeenCalledTimes(1);
+  expect(bridge.localServerCommand).toHaveBeenCalledTimes(1);
+});
+
+async function prepareCopy() {
+  const { bridge } = makeBridge(),
+    client = new IndependentServerClient(bridge);
+  bridge.localServerChoosePackage.mockResolvedValue({ selectionId: "selection", path: "/chosen", source });
+  bridge.localServerInstallPreview.mockResolvedValue({
+    previewId: "preview",
+    requestId: id,
+    directory: original.directory!,
+    source,
+    expiresAt: "2026-11-17T02:00:00.000Z",
+  });
+  await client.choose();
+  await client.preview();
+  return { bridge, client };
+}
+
+it("clears an interrupted copy only when its own receipt is confirmed, preserving other operation errors", async () => {
+  const { bridge, client } = await prepareCopy();
+  bridge.localServerInstall.mockRejectedValue(Error("lost ACK"));
+  await client.install();
+  const error = client.getState().error;
+  expect(error).toBeTruthy();
+  bridge.localServerReceipt.mockResolvedValue({ ...original, state: "unknown" });
+  await client.receipt(id);
+  expect(client.getState().error).toBe(error);
+  const unrelated = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  bridge.localServerReceipt.mockResolvedValue({ ...original, requestId: unrelated });
+  await client.receipt(unrelated);
+  expect(client.getState().error).toBe(error);
+  bridge.localServerReceipt.mockResolvedValue(original);
+  await client.receipt(id);
+  expect(client.getState().error).toBeUndefined();
+  expect(client.getState().records.find((record) => record.requestId === id)?.state).toBe("confirmed");
+  bridge.localServerChoosePackage.mockRejectedValue(Error("new selection failed"));
+  await client.choose();
+  const selectionError = client.getState().error;
+  expect(selectionError).toBeTruthy();
+  await client.receipt(id);
+  expect(client.getState().error).toBe(selectionError);
+  expect(bridge.localServerInstall).toHaveBeenCalledTimes(1);
+});
+
+it("does not reintroduce a copy error after its confirmed receipt arrives before the original command failure", async () => {
+  const { bridge, client } = await prepareCopy();
+  let reject!: (reason: Error) => void;
+  bridge.localServerInstall.mockReturnValue(
+    new Promise((_, fail) => {
+      reject = fail;
+    }),
+  );
+  const posting = client.install();
+  bridge.localServerReceipt.mockResolvedValue(original);
+  await client.receipt(id);
+  reject(Error("late command failure"));
+  await posting;
+  expect(client.getState().error).toBeUndefined();
+  expect(client.getState().records[0].state).toBe("confirmed");
+});
+
+it("clears an interrupted service command from the matching refreshed record while retaining an unrelated error", async () => {
+  const { bridge } = makeBridge(),
+    client = new IndependentServerClient(bridge);
+  client.selectInstall(id);
+  bridge.localServerStatus.mockResolvedValue({ phase: "stopped", cron: "suspended" });
+  await client.status();
+  bridge.localServerCommand.mockRejectedValue(Error("lost service ACK"));
+  await client.command("start");
+  const command = client.getState().records[0];
+  const error = client.getState().error;
+  expect(error).toBeTruthy();
+  expect(command.state).toBe("unknown");
+  bridge.localServerReceipt.mockResolvedValue(original);
+  await client.receipt(id);
+  expect(client.getState().error).toBe(error);
+  bridge.localServerOperations.mockResolvedValue({ operations: [{ ...command, state: "confirmed" }] });
+  await client.refresh();
+  expect(client.getState().error).toBeUndefined();
+  expect(client.getState().records.find((record) => record.requestId === command.requestId)?.state).toBe("confirmed");
   expect(bridge.localServerCommand).toHaveBeenCalledTimes(1);
 });
