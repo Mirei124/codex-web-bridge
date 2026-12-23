@@ -1,6 +1,6 @@
 # 知识库
 
-> 状态：现行 | 最后核对：2026-12-21
+> 状态：现行 | 最后核对：2026-12-23
 >
 > 对应代码：`apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/features/knowledge-page.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`
 >
@@ -10,9 +10,9 @@
 
 `GET /knowledge/documents` 多选查询使用 `pinProjects`、`pinAgents`（逗号分隔本设备 ID）及 `pinGlobal=yes`。同维度任一匹配，不同维度须同时满足。所属服务先按直接固定关系选文档，再搜索和分页。多选不能与单范围、文件夹或会话条件混用。主服务和 Worker 沿用相同规则。
 
-导航区集中显示搜索、范围、目录、文档列表和回收站入口。阅读、编辑和回收站沿用同一正文区域。纯阅读下，正文首行一级标题与面板标题相同时只显示一次。保留首行换行供搜索定位，原文件和编辑视图不变。
+主服务和 Worker 共用[知识库页面](../../../apps/web/src/workbench/features/knowledge-page.tsx)。导航把搜索和多选筛选与目录、文档结果分区，新建按钮在根目录旁，回收站位于导航底部。目录可展开，文档和未创建草稿共用结果区。主服务工作区另可用中键或右键菜单在新标签打开文档。阅读、编辑与回收站共用正文区域。纯阅读下，正文首行一级标题与面板标题相同时只显示一次，保留换行供搜索定位，原文件和编辑视图不变。
 
-主工作区的知识库可和会话并排显示。文档标签以服务实例和文档标识区分，列表及编辑内容由知识库客户端加载，布局不保存文档正文。编辑、预览和左右分屏使用同一份草稿，切换显示模式不提交文件。
+主工作区的知识库可和会话并排显示。文档标签以服务实例和文档标识区分，列表及编辑内容由[知识库客户端](../../../apps/web/src/workbench/features/knowledge/client.ts)加载，布局不保存文档正文。「浏览」显示已保存内容，「编辑」「预览草稿」和「分屏」共用草稿。分屏根据正文可用宽度左右或上下排列，全屏编辑隐藏导航，Esc 退出。切换显示模式不提交文件。
 
 `GET /knowledge/documents` 支持按固定范围筛选。全局使用 `scope=global`，项目和 Agent 使用 `scope=project` 或 `scope=agent` 并传所属设备上的 `scopeId`。范围可和关键词、分页组合，不能和文件夹或会话筛选混用。只返回直接固定到该范围的文档，避免把全局资料误列为项目专属资料。
 
@@ -35,7 +35,7 @@
 
 快速导航使用已连接设备上的关键词列表查询，仅在输入非空关键词后检索文档，每台设备每页 20 条。结果按设备实例区分。主服务以 documentId 打开文档，Worker 以 hostId、remoteInstanceId 和 remoteDocumentId 一起定位。不会为搜索自动连接离线设备。
 
-- 工作台总览按标题和正文做字面关键词搜索，结果含路径和命中片段。普通会话的固定候选按项目、Agent、全局来源汇集，同一文档去重。[固定知识选择器](../../../apps/web/src/workbench/features/knowledge/pinned-picker.tsx)从书本按钮上方打开，搜索框回车仅执行搜索。候选单行显示，悬停或键盘聚焦可核对标题、来源、完整路径及已有的命中片段。选择时将原文档路径加入草稿。阅读页可将路径加入同设备普通会话的草稿。[文件列表与搜索](../../../apps/server/src/runtime/knowledge-files.ts) · [引用入口](../../../apps/web/src/workbench/features/knowledge/conversation-references.tsx)
+- 知识库按标题和正文做字面关键词搜索，结果含路径和命中片段。普通会话的固定候选按项目、Agent、全局来源汇集，同一文档去重。[固定知识选择器](../../../apps/web/src/workbench/features/knowledge/pinned-picker.tsx)从书本按钮上方打开，搜索框回车仅执行搜索。候选单行显示，悬停或键盘聚焦可核对标题、来源、完整路径及已有的命中片段。选择时将原文档路径加入草稿。阅读页可将路径加入同设备普通会话的草稿。[文件列表与搜索](../../../apps/server/src/runtime/knowledge-files.ts) · [引用入口](../../../apps/web/src/workbench/features/knowledge/conversation-references.tsx)
 - 入队只保存路径，实际执行前读取已保存正文。因此文件移走后引用可能缺失，原路径被复用时读取新文件。历史消息中的引用同样打开当前路径。执行时缺失的文件会以不可读提示传给 Agent，其余任务继续；正文总预算最多 128,000 个 UTF-16 单元，还受剩余输入预算限制。[执行时展开](../../../apps/server/src/runtime/knowledge-execution.ts)
 - Agent 的 `search` 支持 RE2 正则、字面量、忽略大小写、整词和文件 glob，结果按路径与行号定位；`read` 可按行读。默认范围是当前会话匹配的固定文档，显式 `scope=all` 可扩到本设备未固定文档。命名空间因此适合组织资料，不应作为保密边界。[搜索与读取工具](../../../apps/server/src/runtime/knowledge/agent-search.ts)
 - 真人明确交办后，Agent 可用 `write` 创建、更新、移动、软删、恢复或调整固定。普通创建默认固定到执行 Agent。Server 按实际执行来源校验写资格，Cron、系统来源及群投递不能借用真人消息的写资格。Agent 可用 `history` 查询历史，无永久删除或清理快照工具。[来源校验](../../../apps/server/src/runtime/knowledge/authorization.ts) · [工具注册与调度](../../../apps/server/src/runtime/knowledge/tools.ts)

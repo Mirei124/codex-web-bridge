@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { KnowledgePage } from "./knowledge-page";
 import { KnowledgeClient } from "./knowledge/client";
+import { KnowledgeHistoryPanel } from "./knowledge/history-panel";
 import { Workbench } from "../Workbench";
 import { emptySnapshot, makeBridge } from "../test-bridge";
 afterEach(cleanup);
@@ -66,7 +67,7 @@ describe("device knowledge workbench", () => {
     render(<Workbench bridge={bridge} />);
     fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
     fireEvent.click(await screen.findByRole("button", { name: "版本.二" }));
-    await screen.findByText("第一处 .* 命中", { selector: ".knowledge-document-link span" });
+    await within(screen.getByRole("region", { name: "知识库文档结果" })).findByText("第一处 .* 命中");
     fireEvent.change(screen.getByLabelText("关键词"), { target: { value: ".*" } });
     fireEvent.click(screen.getByRole("button", { name: "搜索" }));
     fireEvent.click(await screen.findByText(`${id}.md`));
@@ -210,7 +211,12 @@ describe("device knowledge workbench", () => {
     }));
     render(<Workbench bridge={bridge} clientKind="dashboard" />);
     fireEvent.click(await screen.findByRole("button", { name: "知识库" }));
-    fireEvent.click(await screen.findByText("固定到项目、Agent 或设备全局"));
+    fireEvent.click(await screen.findByText("文档信息"));
+    const pinSummary = await screen.findByText("固定到项目、Agent 或设备全局");
+    expect(pinSummary.closest("details")).not.toHaveAttribute("open");
+    expect(pinSummary.closest("details")?.parentElement?.closest("details")).toHaveAttribute("open");
+    fireEvent.click(pinSummary);
+    expect(pinSummary.closest("details")).toHaveAttribute("open");
     const controls = screen.getByRole("form", { name: "固定知识库文档" });
     for (const name of ["项目甲", "项目乙", "Agent 甲", "Agent 乙", "设备全局"])
       fireEvent.click(within(controls).getByRole("checkbox", { name }));
@@ -409,16 +415,90 @@ it("filters by device scope and keeps a single editable draft in live split and 
   );
   fireEvent.click(screen.getByRole("button", { name: "筛选知识库" }));
   fireEvent.click(screen.getByRole("button", { name: "新建文档" }));
-  fireEvent.click(screen.getByRole("button", { name: "左右分屏" }));
+  fireEvent.click(screen.getByRole("button", { name: "分屏" }));
   const markdown = screen.getByLabelText("Markdown 内容");
   fireEvent.change(markdown, { target: { value: "# 同一草稿" } });
   expect(within(screen.getByRole("region", { name: "文档预览" })).getByText("同一草稿")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "全屏编辑" }));
   expect(screen.queryByRole("complementary", { name: "知识库文档列表" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "新建文档" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "左右分屏" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "分屏" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(markdown, { key: "Escape" });
   expect(screen.getByRole("button", { name: "全屏编辑" })).toBeVisible();
   expect(screen.getByLabelText("Markdown 内容")).toHaveValue("# 同一草稿");
   expect(fixture.bridge.createKnowledgeDocument).not.toHaveBeenCalled();
+});
+
+it("exposes a compact document row with the full search path, preview target and selected state", async () => {
+  const { bridge } = makeBridge();
+  const id = "folder/long-document",
+    text = "# Heading\n\nA match";
+  const doc = { id, title: "Heading", text, hash: "a".repeat(64), path: "/knowledge/" + id + ".md" };
+  bridge.knowledgeList.mockResolvedValue({
+    root: "/knowledge",
+    query: "",
+    documents: [{ ...doc, excerpt: "A match" }],
+    diagnostics: [],
+    folders: ["folder"],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  });
+  bridge.knowledgeDocument.mockResolvedValue(doc);
+  const client = new KnowledgeClient(bridge);
+  render(<KnowledgePage client={client} ready onServiceCheck={() => {}} />);
+  fireEvent.change(screen.getByLabelText("关键词"), { target: { value: "match" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+  const list = screen.getByRole("region", { name: "知识库文档结果" });
+  const row = await within(list).findByRole("button", { name: /Heading/ });
+  expect(row).toHaveAttribute("data-size", "compact");
+  expect(within(row).getByText(id + ".md")).toHaveAttribute("title", id + ".md");
+  fireEvent.click(row);
+  expect(row).toHaveAttribute("aria-current", "page");
+  await waitFor(() => expect(screen.getByText("A match", { selector: "[data-markdown-target]" })).toHaveFocus());
+});
+
+it("selects a specific old version and requires explicit confirmation before clearing it", async () => {
+  const { bridge } = makeBridge();
+  const key = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const selected = {
+    id: "old/path",
+    version: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    hash: "a".repeat(64),
+    pins: emptyKnowledgePins,
+    actor: "user" as const,
+    at: 1,
+  };
+  const other = { ...selected, version: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", at: 2 };
+  bridge.knowledgeHistory.mockImplementation(async (input) =>
+    input.action === "history" ? { history: [selected, other] } : {},
+  );
+  const client = new KnowledgeClient(bridge);
+  render(
+    <KnowledgeHistoryPanel
+      client={client}
+      ready
+      close={() => {}}
+      current={{ key, id: "old/path", version: other.version }}
+    />,
+  );
+  const open = await screen.findByRole("button", { name: "选择要清理的版本" });
+  fireEvent.click(open);
+  const options = screen.getAllByRole("checkbox", { name: /选择清理/ });
+  expect(options).toHaveLength(2);
+  fireEvent.click(options[0]!);
+  expect(options[0]).toBeChecked();
+  expect(options[1]).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "清理选定快照" }));
+  expect(bridge.knowledgeHistory.mock.calls.filter(([input]) => input.action === "clear")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(options[0]).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "清理选定快照" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认清理快照" }));
+  await waitFor(() =>
+    expect(bridge.knowledgeHistory).toHaveBeenLastCalledWith({ action: "clear", key, versions: [selected.version] }),
+  );
+  expect(bridge.knowledgeHistory.mock.calls.filter(([input]) => input.action === "clear")).toHaveLength(1);
 });

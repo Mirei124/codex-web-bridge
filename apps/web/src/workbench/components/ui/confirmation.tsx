@@ -10,7 +10,7 @@ export function ConfirmationDisclosure({ className, ...props }: ComponentProps<"
     <details
       data-slot="confirmation-disclosure"
       className={cn(
-        "group/confirmation min-w-0 rounded-lg border border-border bg-card text-card-foreground [&>[data-slot=confirmation]]:border-0 [&>[data-slot=confirmation]]:border-t",
+        "min-w-0 rounded-lg border border-border bg-card text-card-foreground open:[&>[data-slot=confirmation-summary]>svg]:rotate-90 [&>[data-slot=confirmation]]:border-0 [&>[data-slot=confirmation]]:border-t",
         className,
       )}
       {...props}
@@ -28,7 +28,7 @@ export function ConfirmationSummary({ className, children, ...props }: Component
       )}
       {...props}
     >
-      <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform group-open/confirmation:rotate-90" />
+      <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform" />
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">{children}</span>
     </summary>
   );

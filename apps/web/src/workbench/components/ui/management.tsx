@@ -77,10 +77,15 @@ export function ManagementBody({ className, ...props }: ComponentPropsWithoutRef
   return <div className={cn(managementBodyClassName, className)} {...props} />;
 }
 
-export function ManagementContent({ className, children, ...props }: ComponentPropsWithRef<"div">) {
+export function ManagementContent({
+  className,
+  children,
+  fullWidth,
+  ...props
+}: ComponentPropsWithRef<"div"> & { fullWidth?: boolean }) {
   return (
     <div className={cn("management-main min-h-0 min-w-0 overflow-auto", className)} {...props}>
-      <ManagementBody>{children}</ManagementBody>
+      <ManagementBody className={fullWidth ? "w-full" : undefined}>{children}</ManagementBody>
     </div>
   );
 }

@@ -10,7 +10,7 @@
 
 主窗口的普通工作台贴合视口，圆角只用于内容面板，外层不留装饰间隙。原生浏览器沿用窗口坐标，避免装饰边距导致网页与操作区域错位。默认设置沿用管理页布局，导航与表单按可用宽度排列。图标操作使用基于 `Button` 的 `IconButton`，同时提供可访问名称和悬停提示。
 
-[管理页容器](../../../apps/web/src/workbench/components/ui/management.tsx)根据所在面板的可用宽度安排导航与正文。资源库、引擎配置和默认设置等页面在空间充足时左右排列，狭窄时导航移到上方并限制高度，正文仍可单独滚动。Radix 标签页通过 `asChild` 直接复用容器，保留原标签关系和键盘行为。知识库全屏编辑允许正文铺满文档区域。
+[管理页容器](../../../apps/web/src/workbench/components/ui/management.tsx)根据所在面板的可用宽度安排导航与正文。资源库、引擎配置和默认设置等页面在空间充足时左右排列，狭窄时导航移到上方并限制高度，正文仍可单独滚动。Radix 标签页通过 `asChild` 直接复用容器，保留原标签关系和键盘行为。知识库全屏编辑通过 `ManagementContent` 的 `fullWidth` 展开正文，退出后恢复管理页宽度。嵌套的[折叠区](../../../apps/web/src/workbench/components/ui/confirmation.tsx)各自根据自身开合状态显示箭头方向。
 
 [默认设置](../../../apps/web/src/workbench/features/preferences/page.tsx)保留设置分类。[引擎配置](engines.md)作为右侧的第二层管理页，外层和内层分别根据容器宽度布局。经 Agent、设备或新建向导直达时，继续使用所属入口的独立导航和返回目标。
 

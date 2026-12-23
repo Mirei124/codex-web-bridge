@@ -1,12 +1,22 @@
 import { colorClasses } from "../components/ui/color-classes";
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2, RefreshCw, X } from "lucide-react";
 import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
 import { IconButton } from "../components/ui/icon-button";
 import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
+import { ItemButton, ItemContent, ItemDescription, ItemTitle } from "../components/ui/item";
+import { FieldDescription } from "../components/ui/field-description";
+import { EmptyState, FormError } from "../components/ui/status";
+import {
+  Confirmation,
+  ConfirmationActions,
+  ConfirmationDisclosure,
+  ConfirmationSummary,
+} from "../components/ui/confirmation";
+import { NavigationRow } from "../navigation/row";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { firstKnowledgeMatch, knowledgeFolder, type Conversation } from "@cwb/runtime-core";
 import "./knowledge/knowledge.css";
 import { ConversationReferenceChoice } from "./path-references/tree-choice";
@@ -28,6 +38,7 @@ export function KnowledgePage({
   ready,
   onServiceCheck,
   deviceLabel,
+  flow = false,
   headingLevel = 1,
   pinTargets,
   referenceTargets,
@@ -36,6 +47,7 @@ export function KnowledgePage({
   preparePresentation,
 }: {
   deviceLabel?: string;
+  flow?: boolean;
   pinTargets?: KnowledgePinTargets;
   referenceTargets?: KnowledgeReferenceTargets;
   onOpenDocument?(id: string): void;
@@ -53,6 +65,21 @@ export function KnowledgePage({
   const [expandedDocument, expandDocument] = useState<string>();
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const expanded = expandedDocument !== undefined && expandedDocument === state.selectedId;
+  const content = useRef<HTMLDivElement>(null);
+  const trashButton = useRef<HTMLButtonElement>(null);
+  const reveal = useRef(false);
+  useLayoutEffect(() => {
+    if (content.current) {
+      content.current.scrollTop = 0;
+      if (flow && reveal.current) content.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+    reveal.current = false;
+  }, [state.selectedId, trash, flow]);
+  const openDocument = (id: string, query?: string) => {
+    reveal.current = true;
+    showTrash(false);
+    client.select(id, query);
+  };
   useEffect(() => {
     if (!ready) return;
     const stop = client.start();
@@ -103,25 +130,46 @@ export function KnowledgePage({
       : []),
   ];
   return (
-    <section className={`knowledge-page @container/management${expanded ? " knowledge-page-expanded" : ""}`}>
-      <ManagementLayout className="knowledge-layout">
-        <ManagementNavigation className="knowledge-library" aria-label="知识库文档列表" hidden={expanded}>
-          <div className="knowledge-library-scroll">
-            <PanelHeader>
+    <section className={`flex min-h-0 min-w-0 flex-col @container/management ${flow ? "h-120 flex-none" : "h-full"}`}>
+      <ManagementLayout
+        className={
+          expanded
+            ? "grid-cols-1 @max-management-narrow/management:grid-rows-[minmax(0,1fr)]"
+            : "@min-management-narrow/management:grid-cols-[var(--detail-workspace-columns)]"
+        }
+      >
+        <ManagementNavigation
+          className={expanded ? "hidden" : "relative flex flex-col gap-2"}
+          aria-label="知识库文档列表"
+          hidden={expanded}
+        >
+          <div className="grid min-w-0 shrink-0 grid-cols-1 gap-2">
+            <PanelHeader className="@max-management-narrow/management:sr-only">
               <Heading>{deviceLabel ? `${deviceLabel}的知识库` : "知识库"}</Heading>
-              <p className="field-hint">{deviceLabel ? "此设备独立保存" : "当前执行设备的全局知识库"}</p>
+              <FieldDescription>{deviceLabel ? "此设备独立保存" : "当前执行设备的全局知识库"}</FieldDescription>
             </PanelHeader>
-            <div role="search" aria-label="搜索知识库">
+            <MultiFilterBar
+              label="筛选知识库"
+              compact
+              clearInHeader
+              dimensions={dimensions}
+              clear={state.pinFilters ? () => client.filterPins() : undefined}
+              preparePresentation={preparePresentation}
+            >
               <form
-                className="knowledge-search"
+                role="search"
+                className="relative flex min-w-0 flex-1 items-center gap-1"
                 aria-label="搜索知识库"
                 onSubmit={(event) => {
                   event.preventDefault();
                   client.search();
                 }}
               >
-                <Label htmlFor={queryId}>关键词</Label>
+                <Label className="sr-only" htmlFor={queryId}>
+                  关键词
+                </Label>
                 <Input
+                  className="min-w-0 flex-1"
                   type="search"
                   id={queryId}
                   name="query"
@@ -134,28 +182,16 @@ export function KnowledgePage({
                   搜索
                 </Button>
                 {state.query && (
-                  <Button
-                    type="button"
-                    className="knowledge-clear-search"
-                    variant="ghost"
-
-                    size="sm"
-                    onClick={() => client.clearSearch()}
-                  >
-                    清除搜索
-                  </Button>
+                  <IconButton size="icon-sm" icon={<X />} label="清除搜索" onClick={() => client.clearSearch()} />
                 )}
               </form>
-            </div>
-            <div className="knowledge-filter-section">
-              <MultiFilterBar
-                label="筛选知识库"
-                clearInHeader
-                dimensions={dimensions}
-                clear={state.pinFilters ? () => client.filterPins() : undefined}
-                preparePresentation={preparePresentation}
-              />
-            </div>
+            </MultiFilterBar>
+          </div>
+          <div
+            className="flex min-h-16 min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 @max-management-narrow/management:shrink-0 @max-management-narrow/management:max-h-[var(--management-nav-max-height)]"
+            role="region"
+            aria-label="知识库文档结果"
+          >
             <KnowledgeFolders
               folders={!state.query && !state.pinFilters ? (state.listing?.folders ?? []) : []}
               folder={state.query || state.pinFilters ? undefined : state.folder}
@@ -164,6 +200,7 @@ export function KnowledgePage({
                 client.openFolder(folder);
               }}
               onCreate={() => {
+                reveal.current = true;
                 showTrash(false);
                 client.createDraft();
               }}
@@ -171,16 +208,13 @@ export function KnowledgePage({
             />
             <PanelHeader
               actions={
-                <Button
-                  type="button"
-                  variant="ghost"
-
-                  size="sm"
+                <IconButton
+                  size="icon-sm"
+                  icon={<RefreshCw />}
+                  label="重新读取"
                   disabled={!ready}
                   onClick={() => void client.refresh()}
-                >
-                  重新读取
-                </Button>
+                />
               }
             >
               <h2>
@@ -193,7 +227,7 @@ export function KnowledgePage({
                       : "文档"}
               </h2>
             </PanelHeader>
-            <p role="status" className="field-hint">
+            <FieldDescription role="status">
               {state.loadingList
                 ? "正在读取文档…"
                 : state.listing
@@ -201,51 +235,52 @@ export function KnowledgePage({
                   : ready
                     ? "准备读取知识库"
                     : "连接服务后可读取知识库"}
-            </p>
-            {state.error && (
-              <p role="alert" className="form-error">
-                {state.error}
-              </p>
-            )}
-            <ul className="knowledge-documents">
+            </FieldDescription>
+            {state.error && <FormError>{state.error}</FormError>}
+            <ul className="grid min-w-0 grid-cols-1 gap-1">
               {pendingDrafts.map((item) => (
                 <li key={item.id}>
-                  <Button
-                    type="button"
-                    variant={state.selectedId === item.id ? "secondary" : "ghost"}
-                    onClick={() => {
-                      showTrash(false);
-                      client.select(item.id);
-                    }}
+                  <ItemButton
+                    size="compact"
+                    aria-current={!trash && state.selectedId === item.id ? "page" : undefined}
+                    onClick={() => openDocument(item.id)}
                   >
-                    {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
-                  </Button>
+                    <FileText aria-hidden className="size-4 shrink-0" />
+                    <ItemContent>
+                      <ItemTitle>
+                        {item.text.trim().split("\n")[0].replace(/^#\s+/, "").slice(0, 60) || "新文档"} · 未创建
+                      </ItemTitle>
+                    </ItemContent>
+                  </ItemButton>
                 </li>
               ))}
               {state.listing?.documents.map((document) => {
                 const cached = state.drafts.get(document.id),
                   dirty = cached?.base && cached.text !== cached.base.text;
                 const row = (
-                  <button
-                    type="button"
-                    className={`knowledge-document-link ${colorClasses.selected} ${state.selectedId === document.id ? "selected" : ""}`}
-                    onClick={() => {
-                      showTrash(false);
-                      client.select(document.id, state.query || undefined);
-                    }}
+                  <ItemButton
+                    size="compact"
+                    aria-current={!trash && state.selectedId === document.id ? "page" : undefined}
+                    onClick={() => openDocument(document.id, state.query || undefined)}
                   >
-                    <strong>
-                      <FileText aria-hidden />
-                      {document.title}
-                    </strong>
-                    {dirty && <span className="knowledge-unsaved">未保存</span>}
-                    {(state.query || (state.pinFilters && knowledgeFolder(document.id))) && (
-                      <span className="knowledge-result-path" title={`${document.id}.md`}>
-                        {state.query ? `${document.id}.md` : knowledgeFolder(document.id)}
-                      </span>
-                    )}
-                    <span>{document.excerpt || "空白文档"}</span>
-                  </button>
+                    <FileText aria-hidden className="size-4 shrink-0" />
+                    <ItemContent>
+                      <ItemTitle title={document.title}>{document.title}</ItemTitle>
+                      {dirty && <ItemDescription>未保存</ItemDescription>}
+                      {(state.query || (state.pinFilters && knowledgeFolder(document.id))) && (
+                        <ItemDescription>
+                          <span className="min-w-0 truncate" title={`${document.id}.md`}>
+                            {state.query ? `${document.id}.md` : knowledgeFolder(document.id)}
+                          </span>
+                        </ItemDescription>
+                      )}
+                      <ItemDescription>
+                        <span className="min-w-0 line-clamp-2" title={document.excerpt || undefined}>
+                          {document.excerpt || "空白文档"}
+                        </span>
+                      </ItemDescription>
+                    </ItemContent>
+                  </ItemButton>
                 );
                 return (
                   <li key={document.id}>
@@ -255,12 +290,12 @@ export function KnowledgePage({
               })}
             </ul>
             {state.listing?.matched === 0 && !state.loadingList && (
-              <p className="field-hint">
+              <FieldDescription>
                 {state.query || state.pinFilters ? "没有匹配的文档。" : "还没有可读文档，可以新建一篇。"}
-              </p>
+              </FieldDescription>
             )}
             {state.listing && (state.offset > 0 || state.listing.hasMore) && (
-              <div className="knowledge-pagination">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -285,41 +320,53 @@ export function KnowledgePage({
               </div>
             )}
             {!!state.listing?.diagnostics.length && (
-              <details className="knowledge-diagnostics">
-                <summary>{state.listing.diagnostics.length} 项文件诊断</summary>
-                <p className="field-hint">不可读文档不参与搜索，其他文档仍可使用。</p>
-                <ul>
-                  {state.listing.diagnostics.map((item, index) => (
-                    <li key={`${item.name}-${index}`}>
-                      <strong>{item.name}</strong>
-                      <p>{item.error}</p>
-                    </li>
-                  ))}
-                </ul>
-              </details>
+              <ConfirmationDisclosure>
+                <ConfirmationSummary>{state.listing.diagnostics.length} 项文件诊断</ConfirmationSummary>
+                <Confirmation>
+                  <FieldDescription>不可读文档不参与搜索，其他文档仍可使用。</FieldDescription>
+                  <ul>
+                    {state.listing.diagnostics.map((item, index) => (
+                      <li key={`${item.name}-${index}`}>
+                        <strong>{item.name}</strong>
+                        <p>{item.error}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </Confirmation>
+              </ConfirmationDisclosure>
             )}
           </div>
-          <div className="knowledge-trash-footer">
+          <div className="flex shrink-0">
             <Button
               type="button"
               size="sm"
               variant="ghost"
+              ref={trashButton}
               disabled={!ready}
-              onClick={() => showTrash(!trash)}
+              onClick={() => {
+                reveal.current = true;
+                showTrash(!trash);
+              }}
               aria-expanded={trash}
+              aria-pressed={trash}
             >
               <Trash2 aria-hidden /> 回收站
             </Button>
           </div>
         </ManagementNavigation>
-        <ManagementContent className="knowledge-document-pane">
-          {trash && !expanded && <KnowledgeHistoryPanel client={client} ready={ready} close={() => showTrash(false)} />}
+        <ManagementContent fullWidth={expanded} ref={content}>
+          {trash && !expanded && (
+            <KnowledgeHistoryPanel
+              client={client}
+              ready={ready}
+              close={() => {
+                showTrash(false);
+                trashButton.current?.focus();
+              }}
+            />
+          )}
           <div hidden={trash && !expanded}>
-            {state.documentError && (
-              <p role="alert" className="form-error">
-                {state.documentError}
-              </p>
-            )}
+            {state.documentError && <FormError>{state.documentError}</FormError>}
             {state.loadingDocument && !draft ? (
               <p role="status">正在读取内容…</p>
             ) : draft ? (
@@ -338,11 +385,9 @@ export function KnowledgePage({
                 onServiceCheck={onServiceCheck}
               />
             ) : (
-              <div className="knowledge-empty">
-                <Subheading>选择一篇文档</Subheading>
-                <p>选择文档浏览，或新建 Markdown 文档开始记录。</p>
-                <p className="muted">不自动加入 Agent 上下文，也不自动同步。</p>
-              </div>
+              <EmptyState title={<Subheading>选择一篇文档</Subheading>}>
+                选择文档浏览，或新建 Markdown 文档开始记录。不自动加入 Agent 上下文，也不自动同步。
+              </EmptyState>
             )}
           </div>
         </ManagementContent>
@@ -372,17 +417,16 @@ function KnowledgeFolders({
     children.set(parent, entries);
   }
   const tree = (parent: string) => (
-    <ul>
+    <ul className="grid min-w-0 grid-cols-1 gap-1 ps-3">
       {(children.get(parent) ?? []).map((path) => {
         const name = path.split("/").at(-1);
         const expanded = !collapsed.has(path);
         return (
           <li key={path}>
-            <div className="knowledge-folder-row">
+            <div className="flex min-w-0 items-center gap-1">
               {children.has(path) && (
                 <IconButton
-                  size="sm"
-                  className="knowledge-folder-toggle"
+                  size="icon-sm"
                   icon={expanded ? <ChevronDown /> : <ChevronRight />}
                   label={`${expanded ? "收起" : "展开"} ${name}`}
                   aria-expanded={expanded}
@@ -396,15 +440,21 @@ function KnowledgeFolders({
                   }
                 />
               )}
-              <button
-                type="button"
-                className={colorClasses.current}
+              <NavigationRow
+                icon={
+                  path === folder ? (
+                    <FolderOpen className="size-4 shrink-0" aria-hidden />
+                  ) : (
+                    <Folder className="size-4 shrink-0" aria-hidden />
+                  )
+                }
+                primary={name ?? path}
+                title={path}
+                className="min-w-0 flex-1"
+                data-selected={path === folder}
                 aria-current={path === folder ? "location" : undefined}
                 onClick={() => select(path)}
-              >
-                {path === folder ? <FolderOpen aria-hidden /> : <Folder aria-hidden />}
-                {name}
-              </button>
+              />
             </div>
             {expanded && children.has(path) && tree(path)}
           </li>
@@ -413,18 +463,19 @@ function KnowledgeFolders({
     </ul>
   );
   return (
-    <nav className="knowledge-folders" aria-label="知识库文件夹">
-      <div className="knowledge-root-row">
-        <button
-          type="button"
-          className={colorClasses.current}
+    <nav className="grid min-w-0 grid-cols-1 gap-1" aria-label="知识库文件夹">
+      <PanelHeader
+        actions={<IconButton size="icon-sm" icon={<Plus />} label="新建文档" disabled={!ready} onClick={onCreate} />}
+      >
+        <NavigationRow
+          icon={<Folder className="size-4 shrink-0" aria-hidden />}
+          primary="知识库根目录"
+          className="min-w-0 flex-1"
+          data-selected={folder === ""}
           aria-current={folder === "" ? "location" : undefined}
           onClick={() => select("")}
-        >
-          <Folder aria-hidden /> 知识库根目录
-        </button>
-        <IconButton size="sm" icon={<Plus />} label="新建文档" disabled={!ready} onClick={onCreate} />
-      </div>
+        />
+      </PanelHeader>
       {tree("")}
     </nav>
   );
@@ -461,6 +512,11 @@ function KnowledgeEditor({
   const latestId = useId();
   const [choosingReference, chooseReference] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const historyToggle = useRef<HTMLButtonElement>(null);
+  const closeHistory = () => {
+    setShowHistory(false);
+    historyToggle.current?.focus();
+  };
   const editing = draft.mode === "edit" || draft.mode === "split";
   const known = draft.latest ?? draft.base;
   const preview = useRef<HTMLDivElement>(null);
@@ -483,7 +539,7 @@ function KnowledgeEditor({
   }, [match, loading, draft.mode, draft.base?.title, draft.latest?.title, selectedLine]);
   return (
     <section
-      className="knowledge-editor"
+      className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere"
       onKeyDown={(event) => {
         if (expanded && event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
@@ -492,12 +548,12 @@ function KnowledgeEditor({
       }}
     >
       <PanelHeader
-        className="knowledge-editor-header"
+        className="flex-wrap @max-field-horizontal:flex-col @max-field-horizontal:items-start"
         actions={
-          <div className="segmented-control">
+          <div role="group" aria-label="文档查看方式" className="flex flex-wrap items-center gap-1">
             <Button
               type="button"
-              variant={draft.mode === "read" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-pressed={draft.mode === "read"}
               onClick={() => client.mode("read")}
             >
@@ -505,7 +561,7 @@ function KnowledgeEditor({
             </Button>
             <Button
               type="button"
-              variant={draft.mode === "preview" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-pressed={draft.mode === "preview"}
               onClick={() => client.mode("preview")}
             >
@@ -513,7 +569,7 @@ function KnowledgeEditor({
             </Button>
             <Button
               type="button"
-              variant={draft.mode === "edit" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-pressed={draft.mode === "edit"}
               onClick={() => client.mode("edit")}
             >
@@ -521,11 +577,11 @@ function KnowledgeEditor({
             </Button>
             <Button
               type="button"
-              variant={draft.mode === "split" ? "secondary" : "ghost"}
+              variant="ghost"
               aria-pressed={draft.mode === "split"}
               onClick={() => client.mode("split")}
             >
-              左右分屏
+              分屏
             </Button>
             {(draft.mode !== "read" || expanded) && (
               <Button type="button" variant="ghost" aria-pressed={expanded} onClick={() => onExpand(!expanded)}>
@@ -539,54 +595,53 @@ function KnowledgeEditor({
           <Heading tabIndex={-1} ref={heading}>
             {title ?? "新文档"}
           </Heading>
-          <span className="field-hint">
+          <FieldDescription>
             {draft.saving ? "正在保存…" : dirty ? (draft.base ? "有未保存的修改" : "尚未创建") : "已保存到当前设备"}
-          </span>
+          </FieldDescription>
         </div>
       </PanelHeader>
       {(draft.base || (pins && pinTargets)) && (
-        <details className="knowledge-document-info">
-          <summary>文档信息</summary>
-          {draft.base && (
-            <p className="knowledge-source">
-              <span className="knowledge-source-label">来源：</span>
-              <span>{draft.base.path}</span>
-            </p>
-          )}
-          {known?.historyKey && known.version && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
+        <ConfirmationDisclosure>
+          <ConfirmationSummary>文档信息</ConfirmationSummary>
+          <Confirmation>
+            {draft.base && <FieldDescription>来源：{draft.base.path}</FieldDescription>}
+            {known?.historyKey && known.version && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
 
-                size="sm"
-                aria-expanded={showHistory}
-                disabled={!ready || dirty || loading || !!draft.submitted}
-                onClick={() => setShowHistory(!showHistory)}
-              >
-                版本与管理
-              </Button>
-              {showHistory && !dirty && (
-                <KnowledgeHistoryPanel
-                  key={known.historyKey}
-                  client={client}
-                  ready={ready && !loading}
-                  current={{ key: known.historyKey, version: known.version, id: known.id }}
-                  close={() => setShowHistory(false)}
-                />
-              )}
-            </>
-          )}
-          {pins && pinTargets && (
-            <KnowledgePinControls
-              documentId={draft.id}
-              pins={pins}
-              targets={pinTargets}
-              client={client}
-              ready={ready}
-            />
-          )}
-        </details>
+                  size="sm"
+                  className="self-start"
+                  ref={historyToggle}
+                  aria-expanded={showHistory}
+                  disabled={!ready || dirty || loading || !!draft.submitted}
+                  onClick={() => setShowHistory(!showHistory)}
+                >
+                  版本与管理
+                </Button>
+                {showHistory && !dirty && (
+                  <KnowledgeHistoryPanel
+                    key={known.historyKey}
+                    client={client}
+                    ready={ready && !loading}
+                    current={{ key: known.historyKey, version: known.version, id: known.id }}
+                    close={closeHistory}
+                  />
+                )}
+              </>
+            )}
+            {pins && pinTargets && (
+              <KnowledgePinControls
+                documentId={draft.id}
+                pins={pins}
+                targets={pinTargets}
+                client={client}
+                ready={ready}
+              />
+            )}
+          </Confirmation>
+        </ConfirmationDisclosure>
       )}
       {draft.base &&
         draft.mode === "read" &&
@@ -604,54 +659,50 @@ function KnowledgeEditor({
             }}
           />
         ) : (
-          <Button type="button" variant="outline" size="sm" onClick={() => chooseReference(true)}>
+          <Button
+            className="justify-self-start"
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => chooseReference(true)}
+          >
             引用到会话
           </Button>
         ))}
-      {loading && (
-        <p role="status" className="field-hint">
-          正在核对最新文件…
-        </p>
-      )}
-      {draft.error && (
-        <p role="alert" className="form-error">
-          {draft.error}
-        </p>
-      )}
-      {draft.notice && (
-        <p role="status" className="field-hint">
-          {draft.notice}
-        </p>
-      )}
+      {loading && <FieldDescription role="status">正在核对最新文件…</FieldDescription>}
+      {draft.error && <FormError>{draft.error}</FormError>}
+      {draft.notice && <FieldDescription role="status">{draft.notice}</FieldDescription>}
       {draft.submitted && (
-        <div className="knowledge-conflict" role="status">
+        <Confirmation role="status">
           <p>原提交结果未确认。当前草稿已保留，核对前不会重复提交。</p>
-          <Button
-            type="button"
-            variant="outline"
+          <ConfirmationActions>
+            <Button
+              type="button"
+              variant="outline"
 
-            disabled={!ready || loading || draft.saving}
-            onClick={() => void client.reconcile()}
-          >
-            只读核对原文档
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
+              disabled={!ready || loading || draft.saving}
+              onClick={() => void client.reconcile()}
+            >
+              只读核对原文档
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
 
-            disabled={draft.saving}
-            onClick={() => client.abandonUnknown()}
-          >
-            放弃此编辑（不撤销原提交）
-          </Button>
-        </div>
+              disabled={draft.saving}
+              onClick={() => client.abandonUnknown()}
+            >
+              放弃此编辑（不撤销原提交）
+            </Button>
+          </ConfirmationActions>
+        </Confirmation>
       )}
       {draft.latest && !editing && (
-        <div className="knowledge-conflict">
+        <Confirmation>
           <p role="status">文件已变化，草稿已保留。请比较后选择保存基线。</p>
           <Label htmlFor={latestId}>文件中的最新内容</Label>
           <Textarea id={latestId} value={draft.latest.text} readOnly rows={6} />
-          <div className="knowledge-view-actions">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
               使用文件内容
             </Button>
@@ -659,7 +710,7 @@ function KnowledgeEditor({
               编辑与合并
             </Button>
           </div>
-        </div>
+        </Confirmation>
       )}
       {!editing ? (
         <div
@@ -677,20 +728,22 @@ function KnowledgeEditor({
         </div>
       ) : (
         <form
-          className="knowledge-edit-form"
+          className="grid min-w-0 grid-cols-1 gap-3"
           aria-label="编辑知识库文档"
           onSubmit={(event) => {
             event.preventDefault();
             void client.save().finally(onServiceCheck);
           }}
         >
-          {draft.latest && <p role="status">文件已变化。可以核对磁盘内容并编辑左侧草稿。</p>}
+          {draft.latest && <p role="status">文件已变化。可以核对磁盘内容并编辑草稿。</p>}
           <div
             className={
-              draft.latest ? "knowledge-compare" : draft.mode === "split" ? "knowledge-editor-split" : undefined
+              draft.latest || draft.mode === "split"
+                ? "grid min-w-0 grid-cols-1 items-start gap-3 @min-detail-standard:grid-cols-2"
+                : "grid min-w-0 grid-cols-1"
             }
           >
-            <div>
+            <div className="grid min-w-0 grid-cols-1 content-start gap-2">
               <Label htmlFor={markdownId}>Markdown 内容</Label>
               <Textarea
                 id={markdownId}
@@ -703,19 +756,23 @@ function KnowledgeEditor({
               />
             </div>
             {!draft.latest && draft.mode === "split" && (
-              <div className={`knowledge-preview ${colorClasses.inlineCode}`} role="region" aria-label="文档预览">
+              <div
+                className={`min-w-0 overflow-auto max-h-[65dvh] knowledge-preview ${colorClasses.inlineCode}`}
+                role="region"
+                aria-label="文档预览"
+              >
                 <MarkdownContent text={draft.text} headingOffset={headingLevel - 1} links={false} />
               </div>
             )}
             {draft.latest && (
-              <div>
+              <div className="grid min-w-0 grid-cols-1 content-start gap-2">
                 <Label htmlFor={latestId}>文件中的最新内容</Label>
                 <Textarea id={latestId} value={draft.latest.text} readOnly rows={18} />
               </div>
             )}
           </div>
           {draft.latest && (
-            <div className="knowledge-view-actions">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" onClick={() => client.useLatest(false)}>
                 使用文件内容
               </Button>
@@ -724,10 +781,10 @@ function KnowledgeEditor({
               </Button>
             </div>
           )}
-          <p id={`${markdownId}-hint`} className="field-hint">
+          <FieldDescription id={`${markdownId}-hint`}>
             标题取正文中的第一个一级标题。保存遇到外部修改时会保留草稿供比较。
-          </p>
-          <div className="knowledge-save-actions">
+          </FieldDescription>
+          <div className="flex justify-end">
             <Button
               type="submit"
               disabled={!ready || draft.saving || !!draft.submitted || !!draft.latest || !dirty || loading}

@@ -5,6 +5,13 @@ import type {
   KnowledgeVersion,
   KnowledgeVersionInfo,
 } from "@cwb/runtime-core";
+import { PanelHeader } from "../../components/ui/panel";
+import { Field } from "../../components/ui/field";
+import { FieldDescription } from "../../components/ui/field-description";
+import { FormError } from "../../components/ui/status";
+import { Confirmation, ConfirmationActions } from "../../components/ui/confirmation";
+import { Checkbox } from "../../components/ui/checkbox";
+import { ItemButton, ItemContent, ItemDescription, ItemTitle } from "../../components/ui/item";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -99,35 +106,37 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
   const blocked = !ready || busy;
   const keyInput = target && { key: target.key, expectedVersion: target.version };
   return (
-    <section className="knowledge-history" aria-labelledby={id}>
-      <header className="knowledge-view-actions">
+    <section className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere" aria-labelledby={id}>
+      <PanelHeader
+        actions={
+          <Button type="button" variant="ghost" onClick={close}>
+            关闭
+          </Button>
+        }
+      >
         <h3 id={id}>{current ? "文档版本" : "回收站"}</h3>
-        <Button type="button" variant="ghost" onClick={close}>
-          关闭
-        </Button>
-      </header>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {busy && <p role="status">正在处理…</p>}
+      </PanelHeader>
+      {error && <FormError>{error}</FormError>}
+      {busy && <FieldDescription role="status">正在处理…</FieldDescription>}
       {current ? (
         <form
+          className="grid min-w-0 grid-cols-1 gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (keyInput && stem(destination))
               void run({ action: "move", ...keyInput, destination: stem(destination) });
           }}
         >
-          <Label htmlFor={`${id}-move`}>移动到相对路径</Label>
-          <Input
-            id={`${id}-move`}
-            value={destination}
-            onChange={(event) => setDestination(event.target.value)}
-            placeholder={`${current.id}.md`}
-          />
-          <div className="knowledge-view-actions">
+          <Field>
+            <Label htmlFor={`${id}-move`}>移动到相对路径</Label>
+            <Input
+              id={`${id}-move`}
+              value={destination}
+              onChange={(event) => setDestination(event.target.value)}
+              placeholder={`${current.id}.md`}
+            />
+          </Field>
+          <ConfirmationActions>
             <Button type="submit" disabled={blocked || !stem(destination)}>
               移动文档
             </Button>
@@ -140,14 +149,14 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
             >
               移入回收站
             </Button>
-          </div>
+          </ConfirmationActions>
         </form>
       ) : (
         <>
           <Button
+            className="justify-self-start"
             type="button"
             variant="outline"
-
             disabled={blocked}
             onClick={() => void run({ action: "trash" })}
           >
@@ -155,41 +164,57 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
           </Button>
           {trash?.length === 0 && <p>回收站为空。</p>}
           {!!trash?.length && (
-            <ul className="knowledge-history-list">
-              {trash.map((item) => (
-                <li key={item.key}>
-                  <Button
-                    type="button"
-                    variant={entry?.key === item.key ? "secondary" : "ghost"}
-
-                    disabled={blocked}
-                    onClick={() => {
-                      setEntry(item);
-                      setVersions(undefined);
-                      setPreview(undefined);
-                      select([]);
-                      setSelecting(false);
-                      setDestination("");
-                      confirm(undefined);
-                    }}
-                  >
-                    {item.last.title || `${item.last.id}.md`}
-                  </Button>
-                  {item.last.title && <span className="muted">{item.last.id}.md</span>}
-                  <span>
-                    {new Date(item.deletedAt).toLocaleString()} ·{" "}
-                    {item.deletedBy === "external"
-                      ? "外部删除或改名"
-                      : item.deletedBy === "agent"
-                        ? `Agent ${item.deletedByAgentId}`
-                        : "用户删除"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div role="region" aria-label="回收站文档列表" tabIndex={0} className="min-w-0 max-h-64 overflow-auto">
+              <ul className="grid min-w-0 grid-cols-1 gap-1">
+                {trash.map((item, index) => (
+                  <li key={item.key}>
+                    <ItemButton
+                      size="compact"
+                      data-selected={entry?.key === item.key}
+                      aria-current={entry?.key === item.key ? "page" : undefined}
+                      aria-label={item.last.title || `${item.last.id}.md`}
+                      aria-describedby={`${id}-trash-description-${index}`}
+                      disabled={blocked}
+                      onClick={() => {
+                        setEntry(item);
+                        setVersions(undefined);
+                        setPreview(undefined);
+                        select([]);
+                        setSelecting(false);
+                        setDestination("");
+                        confirm(undefined);
+                      }}
+                    >
+                      <ItemContent>
+                        <ItemTitle title={item.last.title || `${item.last.id}.md`}>
+                          {item.last.title || `${item.last.id}.md`}
+                        </ItemTitle>
+                        <div id={`${id}-trash-description-${index}`} className="grid min-w-0 grid-cols-1 gap-1">
+                          {item.last.title && (
+                            <ItemDescription>
+                              <span className="truncate" title={`${item.last.id}.md`}>
+                                {item.last.id}.md
+                              </span>
+                            </ItemDescription>
+                          )}
+                          <ItemDescription>
+                            {new Date(item.deletedAt).toLocaleString()} ·{" "}
+                            {item.deletedBy === "external"
+                              ? "外部删除或改名"
+                              : item.deletedBy === "agent"
+                                ? `Agent ${item.deletedByAgentId}`
+                                : "用户删除"}
+                          </ItemDescription>
+                        </div>
+                      </ItemContent>
+                    </ItemButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {entry && keyInput && (
-            <div className="knowledge-history-restore">
+            <div className="grid min-w-0 grid-cols-1 gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -198,43 +223,51 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
               >
                 预览删除前的文档
               </Button>
-              <Label htmlFor={`${id}-trash-path`}>恢复位置</Label>
-              <Input
-                id={`${id}-trash-path`}
-                placeholder={`${entry.last.id}.md`}
-                value={destination}
-                onChange={(event) => setDestination(event.target.value)}
-              />
-              <p className="field-hint">留空恢复至原路径。原路径被占用时请输入其他位置。</p>
-              <Button
-                type="button"
-                disabled={blocked}
-                onClick={() =>
-                  void run({
-                    action: "restore",
-                    ...keyInput,
-                    version: entry.last.version,
-                    ...(stem(destination) ? { destination: stem(destination) } : {}),
-                  })
-                }
-              >
-                恢复文档
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
+              <Field>
+                <Label htmlFor={`${id}-trash-path`}>恢复位置</Label>
+                <Input
+                  id={`${id}-trash-path`}
+                  placeholder={`${entry.last.id}.md`}
+                  value={destination}
+                  aria-describedby={`${id}-trash-help`}
+                  onChange={(event) => setDestination(event.target.value)}
+                />
+                <FieldDescription id={`${id}-trash-help`}>
+                  留空恢复至原路径。原路径被占用时请输入其他位置。
+                </FieldDescription>
+              </Field>
+              <ConfirmationActions>
+                <Button
+                  type="button"
+                  disabled={blocked}
+                  onClick={() =>
+                    void run({
+                      action: "restore",
+                      ...keyInput,
+                      version: entry.last.version,
+                      ...(stem(destination) ? { destination: stem(destination) } : {}),
+                    })
+                  }
+                >
+                  恢复文档
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
 
-                disabled={blocked}
-                onClick={() => confirm({ action: "purge", ...keyInput })}
-              >
-                永久删除
-              </Button>
+                  disabled={blocked}
+                  onClick={() => confirm({ action: "purge", ...keyInput })}
+                >
+                  永久删除
+                </Button>
+              </ConfirmationActions>
             </div>
           )}
         </>
       )}
       {target && (
         <Button
+          className="justify-self-start"
           type="button"
           variant="outline"
 
@@ -249,8 +282,9 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
           {!versions.length && <p>没有已保留的快照。</p>}
           {!!versions.length && (
             <Button
+              className="justify-self-start"
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={() => {
                 setSelecting(!selecting);
@@ -260,42 +294,57 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
               {selecting ? "结束选择" : "选择要清理的版本"}
             </Button>
           )}
-          <ul className="knowledge-history-list">
-            {versions.map((info) => (
-              <li key={info.version}>
-                {selecting ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(info.version)}
-                      disabled={blocked}
-                      onChange={(event) =>
-                        select(
-                          event.target.checked
-                            ? [...selected, info.version]
-                            : selected.filter((item) => item !== info.version),
-                        )
-                      }
-                    />
-                    选择清理 {recognize(info)}
-                  </label>
-                ) : (
-                  <span>{recognize(info)}</span>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-
-                  disabled={blocked}
-                  onClick={() => void run({ action: "version", key: target.key, version: info.version })}
-                >
-                  查看版本
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <div role="region" aria-label="文档版本列表" tabIndex={0} className="min-w-0 max-h-64 overflow-auto">
+            <ul className="grid min-w-0 grid-cols-1 gap-2">
+              {versions.map((info, index) => (
+                <li key={info.version} className="flex min-w-0 flex-wrap items-center gap-2">
+                  {selecting ? (
+                    <div className="relative flex min-w-0 flex-1 items-center gap-2">
+                      <Checkbox
+                        id={`${id}-version-${index}`}
+                        checked={selected.includes(info.version)}
+                        disabled={blocked}
+                        onCheckedChange={(checked) =>
+                          select(
+                            checked === true
+                              ? [...selected, info.version]
+                              : selected.filter((item) => item !== info.version),
+                          )
+                        }
+                      />
+                      <Label htmlFor={`${id}-version-${index}`} className="min-w-0 wrap-anywhere">
+                        选择清理 {recognize(info)}
+                      </Label>
+                    </div>
+                  ) : (
+                    <ItemContent>
+                      <ItemTitle title={`${info.id}.md`}>{info.id}.md</ItemTitle>
+                      <ItemDescription>
+                        {new Date(info.at).toLocaleString()} ·{" "}
+                        {info.actor === "external"
+                          ? "外部观察"
+                          : info.actor === "agent"
+                            ? `Agent ${info.agentId}`
+                            : "用户"}
+                      </ItemDescription>
+                    </ItemContent>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={blocked}
+                    onClick={() => void run({ action: "version", key: target.key, version: info.version })}
+                  >
+                    查看版本
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
           {!!selected.length && (
             <Button
+              className="justify-self-start"
               type="button"
               variant="outline"
 
@@ -308,24 +357,31 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
         </>
       )}
       {preview && keyInput && (
-        <section className="knowledge-history-restore">
+        <section className="grid min-w-0 grid-cols-1 gap-2">
           <Label htmlFor={`${id}-preview`}>{recognize(preview)}</Label>
           <Textarea id={`${id}-preview`} value={preview.text} readOnly rows={10} />
           {current && (
-            <label>
-              <input
-                type="checkbox"
+            <div className="relative flex items-center gap-2">
+              <Checkbox
+                id={`${id}-restore-path`}
                 checked={originalPath}
-                onChange={(event) => setOriginalPath(event.target.checked)}
-              />{" "}
-              同时恢复该版本的路径
-            </label>
+                disabled={blocked}
+                onCheckedChange={(checked) => setOriginalPath(checked === true)}
+              />
+              <Label htmlFor={`${id}-restore-path`}>同时恢复该版本的路径</Label>
+            </div>
           )}
-          <label>
-            <input type="checkbox" checked={pins} onChange={(event) => setPins(event.target.checked)} />{" "}
-            同时恢复该版本的固定范围
-          </label>
+          <div className="relative flex items-center gap-2">
+            <Checkbox
+              id={`${id}-restore-pins`}
+              checked={pins}
+              disabled={blocked}
+              onCheckedChange={(checked) => setPins(checked === true)}
+            />
+            <Label htmlFor={`${id}-restore-pins`}>同时恢复该版本的固定范围</Label>
+          </div>
           <Button
+            className="justify-self-start"
             type="button"
             disabled={blocked}
             onClick={() =>
@@ -347,7 +403,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
         </section>
       )}
       {confirmation && (
-        <div className="knowledge-conflict">
+        <Confirmation>
           <p>
             {confirmation.action === "purge"
               ? "永久删除此文档及其全部版本，之后无法恢复。"
@@ -355,26 +411,26 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                 ? `永久清理选定的 ${confirmation.versions.length} 个快照。`
                 : "移入回收站后可恢复此文档。"}
           </p>
-          <Button
-            type="button"
-            variant="outline"
+          <ConfirmationActions>
+            <Button type="button" variant="destructive" disabled={blocked} onClick={() => void run(confirmation)}>
+              确认
+              {confirmation.action === "purge"
+                ? "永久删除"
+                : confirmation.action === "clear"
+                  ? "清理快照"
+                  : "移入回收站"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
 
-            disabled={blocked}
-            onClick={() => void run(confirmation)}
-          >
-            确认
-            {confirmation.action === "purge" ? "永久删除" : confirmation.action === "clear" ? "清理快照" : "移入回收站"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-
-            disabled={blocked}
-            onClick={() => confirm(undefined)}
-          >
-            取消
-          </Button>
-        </div>
+              disabled={blocked}
+              onClick={() => confirm(undefined)}
+            >
+              取消
+            </Button>
+          </ConfirmationActions>
+        </Confirmation>
       )}
     </section>
   );

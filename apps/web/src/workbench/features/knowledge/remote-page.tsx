@@ -55,6 +55,7 @@ export function RemoteKnowledge({
     <section className="remote-library-panel" aria-label={`${deviceLabel}的知识库`}>
       <BackButton label="返回远端会话" onBack={onClose} />
       <KnowledgePage
+        flow
         client={adapter.knowledge}
         ready={ready}
         headingLevel={2}

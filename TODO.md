@@ -45,7 +45,8 @@
 | [UI12 项目](docs/developer/requirements/UI12.md)             | 已关闭 | 项目表单、会话归属和读取失败已复核         |
 | [UI13 Agent](docs/developer/requirements/UI13.md)            | 已关闭 | 新建、资料草稿、跨设备隔离与菜单回焦已复核 |
 | [UI14 引擎配置](docs/developer/requirements/UI14.md)         | 已关闭 | 两级导航、原生导入和同级按钮已复核         |
-| [UI15 资源库](docs/developer/requirements/UI15.md)           | 待确认 | 导航、详情、草稿和辅助操作已独立复核       |
+| [UI15 资源库](docs/developer/requirements/UI15.md)           | 已关闭 | 导航、详情、草稿和辅助操作已独立复核       |
+| [UI16 知识库](docs/developer/requirements/UI16.md)           | 待确认 | 双端已复核，Markdown 排版与等宽规格待定    |
 | [UI22 客户端入口](docs/developer/requirements/UI22.md)       | 待开发 | 登录页外观、短窗与只读请求失败提示         |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
