@@ -1,0 +1,3 @@
+/* Shared Tailwind build entry includes the client-specific Dashboard bootstrap. */
+@import "./src/workbench/workbench.css";
+@source "./src/dashboard/**/*.tsx";

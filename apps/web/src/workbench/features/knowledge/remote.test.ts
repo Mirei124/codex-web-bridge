@@ -98,3 +98,38 @@ it("rejects late old-device reads and requires explicit CAS comparison", async (
   expect(f.client.getState().drafts.get(id)?.submitted).toBeUndefined();
   stop();
 });
+
+it.each([
+  {
+    command: { action: "delete", key: id, expectedVersion: id } as const,
+    correct: { action: "trash" } as const,
+    wrong: { action: "history", key: id } as const,
+    reply: { trash: [] },
+  },
+  {
+    command: { action: "move", key: id, expectedVersion: id, destination: "next" } as const,
+    correct: { action: "history", key: id } as const,
+    wrong: { action: "trash" } as const,
+    reply: { history: [] },
+  },
+])(
+  "does not redispatch an unknown Worker $command.action until its own source has been reread",
+  async ({ command, correct, wrong, reply }) => {
+    const f = fixture();
+    f.bridge.mutateRemoteKnowledgeHistory.mockRejectedValueOnce(Error("lost reply"));
+    await expect(f.client.history(command)).rejects.toThrow();
+    f.bridge.remoteKnowledgeHistory.mockResolvedValueOnce(wrong.action === "trash" ? { trash: [] } : { history: [] });
+    await f.client.history(wrong);
+    await expect(f.client.history(command)).rejects.toThrow("上次操作结果未确认");
+    expect(f.bridge.mutateRemoteKnowledgeHistory).toHaveBeenCalledOnce();
+    f.bridge.remoteKnowledgeHistory.mockResolvedValueOnce(reply);
+    await f.client.history(correct);
+    f.bridge.mutateRemoteKnowledgeHistory.mockImplementationOnce(async ({ requestId }) => ({
+      ...response(undefined),
+      result: {},
+      operation: { ...response(undefined).operation, requestId, action: "knowledgeHistory" },
+    }));
+    await f.client.history(command);
+    expect(f.bridge.mutateRemoteKnowledgeHistory).toHaveBeenCalledTimes(2);
+  },
+);

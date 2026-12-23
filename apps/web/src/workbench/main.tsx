@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { connectDesktopBridge } from "./desktop-bridge";
 import { Workbench } from "./Workbench";
 import { WorkbenchDesignProvider } from "./components/design-provider";
-import "./workbench.css";
+import "../../tailwind.css";
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <WorkbenchDesignProvider>

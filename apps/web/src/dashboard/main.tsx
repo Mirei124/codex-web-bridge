@@ -2,7 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { DashboardApp } from "./app";
 import { WorkbenchDesignProvider } from "../workbench/components/design-provider";
-import "../workbench/workbench.css";
+import "../../tailwind.css";
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <WorkbenchDesignProvider>

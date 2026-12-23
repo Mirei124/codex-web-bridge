@@ -1,3 +1,4 @@
+import { EmptyState } from "./components/ui/status";
 import { ResizableNavigation, useChromeViewport } from "./layout/resizable-navigation";
 import { useWorkbenchClients } from "./clients-context";
 import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
@@ -25,9 +26,8 @@ export function Workbench({
 }) {
   if (!bridge)
     return (
-      <main className="desktop-required">
-        <h1>工作台</h1>
-        <p>请通过桌面应用打开此工作区。</p>
+      <main className="flex min-h-dvh flex-col">
+        <EmptyState title={<h1>工作台</h1>}>请通过桌面应用打开此工作区。</EmptyState>
       </main>
     );
   return <ExecutionWorkbench bridge={bridge} clientKind={clientKind} />;

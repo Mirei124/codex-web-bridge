@@ -1,4 +1,5 @@
 import type { BaseWindow, BaseWindowConstructorOptions, WebContentsView, WebPreferences } from "electron";
+import { workbenchStartupBackground } from "./window-theme.js";
 import { BrowserViewLayer } from "./browser/view-layer.js";
 import { bounded } from "./browser/scoped-cdp.js";
 const owners = new Set<WorkbenchWindow>();
@@ -48,6 +49,7 @@ export class WorkbenchWindow {
         });
       });
       owner.view_ = new WebContentsView({ webPreferences: options.webPreferences });
+      owner.view_.setBackgroundColor(workbenchStartupBackground);
       owner.view_.webContents.on("did-finish-load", () => {
         owner.rendererAlive = true;
         owner.rendererLost = false;

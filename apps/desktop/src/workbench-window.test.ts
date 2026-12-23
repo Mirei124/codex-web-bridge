@@ -26,6 +26,7 @@ vi.mock("electron", () => ({
   },
   WebContentsView: class {
     setBounds = vi.fn();
+    setBackgroundColor = vi.fn();
     webContents = Object.assign(new EventEmitter(), {
       dead: false,
       mainFrame: { isDestroyed: () => false },
@@ -45,6 +46,7 @@ vi.mock("electron", () => ({
     constructor(public options: unknown) {}
   },
 }));
+import { workbenchStartupBackground } from "./window-theme.js";
 import { WorkbenchWindow } from "./workbench-window.js";
 afterEach(async () => {
   state.failClose = state.hangClose = state.failLayer = false;
@@ -60,6 +62,7 @@ const create = (onCleanupError?: (error: unknown) => void) =>
 it("always owns an explicit workbench WC with preload and resize even without a browser binary", async () => {
   const owner = await create();
   expect((owner.view as any).options.webPreferences.preload).toBe("/owned/preload.cjs");
+  expect(owner.view.setBackgroundColor).toHaveBeenCalledWith(workbenchStartupBackground);
   expect(owner.view.setBounds).toHaveBeenCalledWith({ x: 0, y: 0, width: 720, height: 560 });
   expect(owner.contents.isDestroyed()).toBe(false);
   await owner.closeContents();

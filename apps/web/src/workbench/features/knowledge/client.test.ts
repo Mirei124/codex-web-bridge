@@ -207,3 +207,142 @@ it("keeps a missing unknown create locked and permits explicitly abandoning only
   expect(bridge.createKnowledgeDocument).toHaveBeenCalledOnce();
   stop();
 });
+
+it.each([
+  {
+    command: { action: "delete", key: a, expectedVersion: b } as const,
+    correct: { action: "trash" } as const,
+    wrong: { action: "history", key: a } as const,
+    reply: { trash: [] },
+  },
+  {
+    command: { action: "move", key: a, expectedVersion: b, destination: "next" } as const,
+    correct: { action: "history", key: a } as const,
+    wrong: { action: "trash" } as const,
+    reply: { history: [] },
+  },
+])(
+  "requires a fresh matching read after an unknown $command.action operation",
+  async ({ command, correct, wrong, reply }) => {
+    const { bridge } = makeBridge(),
+      client = new KnowledgeClient(bridge);
+    const early = deferred<Awaited<ReturnType<typeof bridge.knowledgeHistory>>>();
+    bridge.knowledgeHistory.mockReturnValueOnce(early.promise).mockRejectedValueOnce(Error("lost reply"));
+    const oldRead = client.history(correct);
+    await expect(client.history(command)).rejects.toThrow("lost reply");
+    early.resolve(reply);
+    await oldRead;
+    await expect(client.history(command)).rejects.toThrow("上次操作结果未确认");
+    bridge.knowledgeHistory.mockResolvedValueOnce(wrong.action === "trash" ? { trash: [] } : { history: [] });
+    await client.history(wrong);
+    await expect(client.history(command)).rejects.toThrow("上次操作结果未确认");
+    bridge.knowledgeHistory.mockRejectedValueOnce(Error("read failed"));
+    await expect(client.history(correct)).rejects.toThrow("read failed");
+    await expect(client.history(command)).rejects.toThrow("上次操作结果未确认");
+    bridge.knowledgeHistory.mockResolvedValueOnce({});
+    await client.history(correct);
+    await expect(client.history(command)).rejects.toThrow("上次操作结果未确认");
+    bridge.knowledgeHistory.mockResolvedValueOnce(reply);
+    await client.history(correct);
+    bridge.knowledgeHistory.mockResolvedValueOnce({});
+    await client.history(command);
+    expect(bridge.knowledgeHistory.mock.calls.filter(([input]) => input.action === command.action)).toHaveLength(2);
+  },
+);
+
+it("checks a snapshot cleanup through version history even when the document is in the trash", async () => {
+  const { bridge } = makeBridge(),
+    client = new KnowledgeClient(bridge);
+  const trash = [
+    {
+      key: a,
+      last: {
+        id: a,
+        version: b,
+        hash: "a".repeat(64),
+        actor: "user" as const,
+        at: 1,
+        pins: { revision: 0, agentIds: [], projectIds: [], global: false },
+      },
+      deletedAt: 2,
+      deletedBy: "user" as const,
+    },
+  ];
+  bridge.knowledgeHistory.mockResolvedValueOnce({ trash });
+  await client.history({ action: "trash" });
+  const clear = { action: "clear", key: a, versions: [b] } as const;
+  bridge.knowledgeHistory.mockRejectedValueOnce(Error("lost reply"));
+  await expect(client.history({ ...clear, versions: [...clear.versions] })).rejects.toThrow("lost reply");
+  bridge.knowledgeHistory.mockResolvedValueOnce({ trash });
+  await client.history({ action: "trash" });
+  await expect(client.history({ ...clear, versions: [...clear.versions] })).rejects.toThrow("上次操作结果未确认");
+  bridge.knowledgeHistory.mockResolvedValueOnce({ history: [] });
+  await client.history({ action: "history", key: a });
+  bridge.knowledgeHistory.mockResolvedValueOnce({});
+  await client.history({ ...clear, versions: [...clear.versions] });
+  expect(bridge.knowledgeHistory.mock.calls.filter(([input]) => input.action === "clear")).toHaveLength(2);
+});
+
+it("remembers successful trash transitions and does not let an older trash response misclassify a later restore", async () => {
+  const { bridge } = makeBridge(),
+    client = new KnowledgeClient(bridge);
+  const restored = { ...document(a), historyKey: a, version: b };
+  const trash = [
+    {
+      key: a,
+      last: {
+        id: a,
+        version: b,
+        hash: restored.hash,
+        pins: { revision: 0, agentIds: [], projectIds: [], global: false },
+        actor: "user" as const,
+        at: 1,
+      },
+      deletedAt: 2,
+      deletedBy: "user" as const,
+    },
+  ];
+  bridge.knowledgeHistory.mockResolvedValueOnce({ trash });
+  await client.history({ action: "trash" });
+  const early = deferred<Awaited<ReturnType<typeof bridge.knowledgeHistory>>>();
+  bridge.knowledgeHistory.mockReturnValueOnce(early.promise);
+  const olderRead = client.history({ action: "trash" });
+  const restore = { action: "restore", key: a, expectedVersion: b, version: b } as const;
+  bridge.knowledgeHistory.mockResolvedValueOnce({ document: restored });
+  await client.history(restore);
+  early.resolve({ trash });
+  await olderRead;
+  bridge.knowledgeHistory.mockRejectedValueOnce(Error("lost restore response"));
+  await expect(client.history(restore)).rejects.toThrow("lost restore response");
+  expect(client.getState().unknownHistory.get(a)?.source).toBe("history");
+});
+
+it("uses the trash membership at restore dispatch even if an in-flight read later observes deletion from trash", async () => {
+  const { bridge } = makeBridge(),
+    client = new KnowledgeClient(bridge);
+  const trash = [
+    {
+      key: a,
+      last: {
+        id: a,
+        version: b,
+        hash: "a".repeat(64),
+        pins: { revision: 0, agentIds: [], projectIds: [], global: false },
+        actor: "user" as const,
+        at: 1,
+      },
+      deletedAt: 2,
+      deletedBy: "user" as const,
+    },
+  ];
+  bridge.knowledgeHistory.mockResolvedValueOnce({ trash });
+  await client.history({ action: "trash" });
+  const original = deferred<Awaited<ReturnType<typeof bridge.knowledgeHistory>>>();
+  bridge.knowledgeHistory.mockReturnValueOnce(original.promise);
+  const restore = client.history({ action: "restore", key: a, expectedVersion: b, version: b });
+  bridge.knowledgeHistory.mockResolvedValueOnce({ trash: [] });
+  await client.history({ action: "trash" });
+  original.reject(Error("lost reply"));
+  await expect(restore).rejects.toThrow("lost reply");
+  expect(client.getState().unknownHistory.get(a)?.source).toBe("trash");
+});

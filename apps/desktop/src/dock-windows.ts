@@ -1,4 +1,5 @@
 import { dialog, ipcMain, type BaseWindow, type BrowserWindow, type WebContents } from "electron";
+import { workbenchStartupBackground } from "./window-theme.js";
 import { trustedFrame } from "./bridge-policy.js";
 
 const shellUrl = "cwb://workbench/dock-window.html";
@@ -51,6 +52,7 @@ export function attachDockWindows(contents: WebContents, mainWindow: BaseWindow,
         minWidth: 400,
         minHeight: 320,
         autoHideMenuBar: true,
+        backgroundColor: workbenchStartupBackground,
         webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
       },
     };

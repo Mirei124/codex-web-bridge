@@ -198,3 +198,132 @@ it("classifies only project reads as retryable reads and retains the original wr
     transport.close();
   }
 });
+
+it("classifies main and Worker workspace and knowledge reads while preserving mixed history mutations", async () => {
+  const { transport, expired } = setup();
+  const remote = { hostId: "worker", instanceId: "instance" };
+  const key = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const reads = [undefined, remote].flatMap((remote) => {
+    const target = { conversationId: "c", remote };
+    const scoped = { ...target, scopeId: "scope" };
+    return [
+      () => transport.wire.workspaceScope(target),
+      () => transport.wire.workspaceEvents({ ...scoped, after: 0 }),
+      () => transport.wire.workspaceTree(scoped),
+      () => transport.wire.workspaceSearchPaths({ ...scoped, query: "text" }),
+      () => transport.wire.workspaceFile({ ...scoped, path: "file.md" }),
+      () => transport.wire.workspaceGitStatus(scoped),
+      () => transport.wire.workspaceGitHistory(scoped),
+      () => transport.wire.workspaceGitCommit({ ...scoped, commit: "a".repeat(40) }),
+      () => transport.wire.workspaceGitDiff({ ...scoped, path: "file.md", kind: "working" }),
+    ];
+  });
+  const knowledgeReads = [
+    () => transport.wire.state(),
+    () => transport.wire.snapshot(),
+    () => transport.wire.remoteSnapshot(remote),
+    () => transport.wire.knowledgeList(),
+    () => transport.wire.knowledgeDocument(key),
+    () => transport.wire.knowledgeHistory({ action: "history", key }),
+    () => transport.wire.knowledgeHistory({ action: "version", key, version: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }),
+    () => transport.wire.knowledgeHistory({ action: "trash" }),
+    () => transport.wire.remoteKnowledgeList(remote),
+    () => transport.wire.remoteKnowledgeDocument({ ...remote, documentId: key }),
+    () => transport.wire.remoteKnowledgeHistory({ ...remote, command: { action: "history", key } }),
+    () =>
+      transport.wire.remoteKnowledgeHistory({
+        ...remote,
+        command: { action: "version", key, version: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+      }),
+    () => transport.wire.remoteKnowledgeHistory({ ...remote, command: { action: "trash" } }),
+  ];
+  const mutation = { action: "delete" as const, key, expectedVersion: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" };
+  try {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error("connection lost"));
+    for (const read of [...reads, ...knowledgeReads])
+      expect(await read()).toEqual({ ok: false, message: "无法完成读取，请检查连接并重试。" });
+    expect(await transport.wire.knowledgeHistory(mutation)).toEqual({
+      ok: false,
+      message: "原操作结果未知，请只读核对；不会自动重发。",
+    });
+    expect(
+      await transport.wire.mutateRemoteKnowledgeHistory({ ...remote, requestId: "request", command: mutation }),
+    ).toEqual({
+      ok: false,
+      message: "原操作结果未知，请只读核对；不会自动重发。",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(reads.length + knowledgeReads.length + 2);
+    expect(expired).not.toHaveBeenCalled();
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, value: [] })));
+    expect(await transport.wire.remoteKnowledgeList(remote)).toEqual({ ok: true, value: [] });
+    fetcher.mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
+    expect(await transport.wire.knowledgeList()).toEqual({ ok: false, message: "无法完成读取，请检查连接并重试。" });
+    fetcher.mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
+    expect(await transport.wire.knowledgeHistory(mutation)).toEqual({
+      ok: false,
+      message: "原操作结果未知，请只读核对；不会自动重发。",
+    });
+    fetcher.mockResolvedValueOnce(new Response("conflict", { status: 409 }));
+    expect(await transport.wire.knowledgeHistory(mutation)).toEqual({
+      ok: false,
+      statusCode: 409,
+      message: "Dashboard 请求未完成，请核对状态。",
+    });
+    fetcher.mockResolvedValueOnce(new Response("expired", { status: 401 }));
+    expect(await transport.wire.remoteKnowledgeDocument({ ...remote, documentId: key })).toEqual({
+      ok: false,
+      statusCode: 401,
+      message: "登录已过期，请重新登录。",
+    });
+    expect(expired).toHaveBeenCalledOnce();
+  } finally {
+    transport.close();
+  }
+});
+
+it("uses confirmed explicit logout even if an in-flight read observes the invalidated session first", async () => {
+  const { transport, expired } = setup();
+  let reply!: (response: Response) => void;
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  try {
+    transport.wire.onState(vi.fn());
+    const quit = transport.wire.requestQuit();
+    fetcher.mockResolvedValueOnce(new Response("", { status: 401 }));
+    Source.all[0]!.onerror!();
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(expired).not.toHaveBeenCalled();
+    reply(new Response(JSON.stringify({ loggedOut: true })));
+    expect(await quit).toEqual({ ok: true, value: undefined });
+    expect(expired).toHaveBeenCalledExactlyOnceWith("logout");
+  } finally {
+    transport.close();
+  }
+});
+
+it("ends an invalidated session when logout fails without confirmed acknowledgement", async () => {
+  const { transport, expired } = setup();
+  let reply!: (response: Response) => void;
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
+  try {
+    const quit = transport.wire.requestQuit();
+    fetcher.mockResolvedValueOnce(new Response("", { status: 401 }));
+    await transport.wire.knowledgeList();
+    expect(expired).not.toHaveBeenCalled();
+    reply(new Response("unavailable", { status: 503 }));
+    expect((await quit).ok).toBe(false);
+    expect(expired).toHaveBeenCalledExactlyOnceWith("expired");
+  } finally {
+    transport.close();
+  }
+});

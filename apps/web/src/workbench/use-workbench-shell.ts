@@ -11,7 +11,7 @@ import { resolveRoute } from "./navigation/resolve";
 import type { PlainKind, WorkbenchRoute } from "./navigation/routes";
 import { useNavigation } from "./navigation/use-navigation";
 import { useAgentBinding, useWorkbenchSession } from "./use-workbench-session";
-import { applyWorkbenchTheme, readWorkbenchTheme, systemPrefersDark } from "./components/design-provider";
+import { useWorkbenchTheme } from "./components/design-provider";
 
 export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" | "dashboard") {
   const {
@@ -197,22 +197,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     if (route.kind === "devices" && route.groupId && desktop.status === "ready")
       void groupsClient.reload().catch(() => {});
   }, [route, groupsClient, desktop.status]);
-  const [theme, setTheme] = useState(readWorkbenchTheme);
-  const [nativeDark, setNativeDark] = useState(systemPrefersDark);
-  const dark = theme === "dark" || (theme === "system" && nativeDark);
-  const setDark = (enabled: boolean) => setTheme(enabled ? "dark" : "light");
-  useEffect(() => {
-    if (theme !== "system" || typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const refresh = () => setNativeDark(media.matches);
-    refresh();
-    media.addEventListener("change", refresh);
-    return () => media.removeEventListener("change", refresh);
-  }, [theme]);
-  useEffect(() => {
-    applyWorkbenchTheme(dark);
-    localStorage.setItem("cwb-workbench-theme", theme);
-  }, [dark, theme]);
+  const { theme, setTheme, dark, setDark } = useWorkbenchTheme();
   const agent = snapshot?.agents.find((value) => value.id === selectedAgent);
   const previousHomeDraft =
     previousHome.current?.instanceId === desktop.instanceId && previousHome.current

@@ -109,8 +109,12 @@ it("restores a selected Worker trash entry using an alternate path after an occu
       destination: "另选/笔记",
     },
   });
-  fireEvent.click(screen.getByRole("button", { name: "恢复文档" }));
-  expect(await screen.findByText("上次操作结果未确认，请先读取版本或回收站核对。")).toBeVisible();
+  expect(screen.getByText("原操作结果未知，请先读取回收站核对；不会自动重发。")).toBeVisible();
+  const restore = screen.getByRole("button", { name: "恢复文档" });
+  expect(restore).toBeDisabled();
+  fireEvent.click(restore);
   expect(bridge.mutateRemoteKnowledgeHistory).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "重新读取回收站" }));
+  await waitFor(() => expect(restore).toBeEnabled());
   expect(bridge.knowledgeHistory).not.toHaveBeenCalled();
 });

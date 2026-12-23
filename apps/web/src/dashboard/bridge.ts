@@ -5,7 +5,7 @@ import {
   type DesktopState,
   type RuntimeSnapshot,
 } from "@cwb/desktop-contracts";
-import type { RuntimeEventEnvelope } from "@cwb/runtime-core";
+import { isKnowledgeHistoryRead, isKnowledgeHistoryRequest, type RuntimeEventEnvelope } from "@cwb/runtime-core";
 const sourceReadOperations = new Set<string>([
   workbenchOperations.primarySourceList,
   workbenchOperations.remoteDirectoryList,
@@ -29,12 +29,40 @@ const sourceReadOperations = new Set<string>([
   workbenchOperations.remoteProjects,
   workbenchOperations.remoteProject,
   workbenchOperations.remoteProjectOperation,
+  workbenchOperations.state,
+  workbenchOperations.snapshot,
+  workbenchOperations.remoteSnapshot,
+  workbenchOperations.workspaceScope,
+  workbenchOperations.workspaceEvents,
+  workbenchOperations.workspaceTree,
+  workbenchOperations.workspaceSearchPaths,
+  workbenchOperations.workspaceFile,
+  workbenchOperations.workspaceGitStatus,
+  workbenchOperations.workspaceGitHistory,
+  workbenchOperations.workspaceGitCommit,
+  workbenchOperations.workspaceGitDiff,
+  workbenchOperations.knowledgeList,
+  workbenchOperations.knowledgeDocument,
+  workbenchOperations.remoteKnowledgeList,
+  workbenchOperations.remoteKnowledgeDocument,
+  workbenchOperations.remoteKnowledgeHistory,
 ]);
+
+function isReadOperation(operation: string, input: unknown) {
+  return (
+    sourceReadOperations.has(operation) ||
+    (operation === workbenchOperations.knowledgeHistory &&
+      isKnowledgeHistoryRequest(input) &&
+      isKnowledgeHistoryRead(input))
+  );
+}
 
 /** Browser credentials are a session cookie and ephemeral CSRF only, never Server credentials. */
 export class DashboardTransport {
   private csrfToken: string;
   private closed = false;
+  private logoutRequest?: Promise<void>;
+  private logoutUnauthorized = false;
   private controllers = new Set<AbortController>();
   private source?: EventSource;
   private checkingStream = false;
@@ -47,7 +75,7 @@ export class DashboardTransport {
   readonly wire: DesktopBridgeWire;
   constructor(
     csrfToken: string,
-    private readonly expired: () => void,
+    private readonly expired: (reason: "expired" | "logout") => void,
   ) {
     this.csrfToken = csrfToken;
     const methods = Object.fromEntries(
@@ -87,10 +115,16 @@ export class DashboardTransport {
     this.latest = state;
     for (const fn of this.states) fn(state);
   }
-  private endSession() {
+  private endSession(reason: "expired" | "logout") {
     if (this.closed) return;
     this.close();
-    this.expired();
+    this.expired(reason);
+  }
+  expire() {
+    // The gateway invalidates the session and closes its event stream before
+    // the explicit logout acknowledgement can arrive. Wait for that response.
+    if (this.logoutRequest) this.logoutUnauthorized = true;
+    else this.endSession("expired");
   }
   private async request(
     path: string,
@@ -108,7 +142,7 @@ export class DashboardTransport {
         redirect: "error",
         signal: controller.signal,
       });
-      const value: unknown = await response.json();
+      const value: unknown = response.ok ? await response.json() : undefined;
       return { status: response.status, ok: response.ok, json: async () => value };
     } finally {
       clearTimeout(timer);
@@ -127,16 +161,18 @@ export class DashboardTransport {
         body: JSON.stringify({ operation, ...(input === undefined ? {} : { input }) }),
       });
       if (response.status === 401) {
-        this.endSession();
+        this.expire();
         return { ok: false, statusCode: 401, message: "登录已过期，请重新登录。" };
       }
       if (!response.ok)
         return {
           ok: false,
           ...(response.status < 500 ? { statusCode: response.status } : {}),
-          message: sourceReadOperations.has(operation)
+          message: isReadOperation(operation, input)
             ? "无法完成读取，请检查连接并重试。"
-            : "Dashboard 请求未完成，请核对状态。",
+            : response.status >= 500
+              ? "原操作结果未知，请只读核对；不会自动重发。"
+              : "Dashboard 请求未完成，请核对状态。",
         };
       const value: unknown = await response.json();
       if (!value || typeof value !== "object" || !("ok" in value) || typeof value.ok !== "boolean")
@@ -145,7 +181,7 @@ export class DashboardTransport {
     } catch {
       return {
         ok: false,
-        message: sourceReadOperations.has(operation)
+        message: isReadOperation(operation, input)
           ? "无法完成读取，请检查连接并重试。"
           : "原操作结果未知，请只读核对；不会自动重发。",
       };
@@ -220,7 +256,7 @@ export class DashboardTransport {
     });
     void this.request("/api/session")
       .then((response) => {
-        if (response.status === 401) this.endSession();
+        if (response.status === 401) this.expire();
       })
       .catch(() => {})
       .finally(() => {
@@ -232,10 +268,21 @@ export class DashboardTransport {
           }, 500);
       });
   }
-  async logout() {
-    const response = await this.request("/api/logout", { method: "POST", headers: { "X-CWB-CSRF": this.csrfToken } });
-    if (!response.ok && response.status !== 401) throw Error("退出登录未确认，请重试。");
-    this.endSession();
+  logout() {
+    return (this.logoutRequest ??= this.performLogout().finally(() => {
+      this.logoutRequest = undefined;
+      this.logoutUnauthorized = false;
+    }));
+  }
+  private async performLogout() {
+    try {
+      const response = await this.request("/api/logout", { method: "POST", headers: { "X-CWB-CSRF": this.csrfToken } });
+      if (!response.ok && response.status !== 401) throw Error("退出登录未确认，请重试。");
+      this.endSession(response.status === 401 ? "expired" : "logout");
+    } catch (error) {
+      if (this.logoutUnauthorized) this.endSession("expired");
+      throw error;
+    }
   }
   close() {
     if (this.closed) return;

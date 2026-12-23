@@ -32,6 +32,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { BrowserPresenter } from "./browser/presenter.js";
 import { BrowserInputShield } from "./browser/input-shield.js";
 import { registerBrowserHandlers } from "./browser/handlers.js";
+import { workbenchStartupBackground } from "./window-theme.js";
 import { WorkbenchWindow } from "./workbench-window.js";
 import { BrowserHostController, browserExecutable } from "./browser/host-controller.js";
 import { RuntimeHost, LocalBrowserDetachError, isRemoteOnlyShutdownError } from "./runtime-host.js";
@@ -170,7 +171,7 @@ if (!app.requestSingleInstanceLock()) {
           minWidth: 720,
           minHeight: 560,
           title: "CWB Workbench",
-          backgroundColor: "#f7f7f8",
+          backgroundColor: workbenchStartupBackground,
         },
         webPreferences: {
           preload: resources?.preload ?? join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),

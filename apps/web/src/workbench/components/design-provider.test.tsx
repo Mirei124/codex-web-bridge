@@ -1,12 +1,18 @@
 import { StrictMode } from "react";
-import { afterEach, expect, it } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { applyWorkbenchTheme, PopoutDesignProvider, WorkbenchDesignProvider } from "./design-provider";
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import {
+  applyWorkbenchTheme,
+  PopoutDesignProvider,
+  WorkbenchDesignProvider,
+  useWorkbenchTheme,
+} from "./design-provider";
 import { WorkbenchAppearance } from "./appearance";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.removeItem("cwb-workbench-theme");
   applyWorkbenchTheme(false);
 });
@@ -70,4 +76,32 @@ it("applies current appearance only to the detached root on live settings change
   view.unmount();
   expect(target.documentElement).not.toHaveClass("workbench-popout");
   iframe.remove();
+});
+
+it("synchronizes shared theme consumers while respecting explicit choices and returning to system", () => {
+  localStorage.setItem("cwb-workbench-theme", "system");
+  const media = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => media),
+  );
+  const { result } = renderHook(useWorkbenchTheme, { wrapper: WorkbenchDesignProvider });
+  act(() => result.current.setTheme("dark"));
+  expect(result.current.dark).toBe(true);
+  act(() => {
+    media.matches = false;
+    media.dispatchEvent(new Event("change"));
+  });
+  expect(document.documentElement).toHaveClass("dark");
+  act(() => result.current.setTheme("light"));
+  expect(document.documentElement).not.toHaveClass("dark");
+  act(() => {
+    media.matches = true;
+    media.dispatchEvent(new Event("change"));
+  });
+  expect(document.documentElement).not.toHaveClass("dark");
+  act(() => result.current.setTheme("system"));
+  expect(result.current.dark).toBe(true);
+  expect(document.documentElement).toHaveClass("dark");
+  expect(localStorage.getItem("cwb-workbench-theme")).toBe("system");
 });

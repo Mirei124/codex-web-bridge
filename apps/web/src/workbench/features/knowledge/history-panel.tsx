@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from "react";
-import type {
-  KnowledgeHistoryRequest,
-  KnowledgeTrashEntry,
-  KnowledgeVersion,
-  KnowledgeVersionInfo,
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import {
+  isKnowledgeHistoryRead,
+  type KnowledgeHistoryRequest,
+  type KnowledgeTrashEntry,
+  type KnowledgeVersion,
+  type KnowledgeVersionInfo,
 } from "@cwb/runtime-core";
 import { PanelHeader } from "../../components/ui/panel";
 import { Field } from "../../components/ui/field";
@@ -46,13 +47,24 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const target = current ?? (entry && { key: entry.key, version: entry.last.version, id: entry.last.id });
+  const { unknownHistory } = useSyncExternalStore(client.subscribe, client.getState);
+  const pending = target
+    ? unknownHistory.get(target.key)
+    : [...unknownHistory.values()].find((item) => item.source === "trash");
+  useEffect(() => {
+    if (pending) confirm(undefined);
+  }, [pending]);
+  const updateTrash = (items: KnowledgeTrashEntry[]) => {
+    setTrash(items);
+    setEntry((previous) => previous && items.find((item) => item.key === previous.key));
+  };
   const run = async (input: KnowledgeHistoryRequest) => {
-    if (!ready || busy) return;
+    if (!ready || busy || (pending && !isKnowledgeHistoryRead(input))) return;
     setBusy(true);
     setError(undefined);
     try {
       const result = await client.history(input);
-      if (result.trash) setTrash(result.trash);
+      if (result.trash) updateTrash(result.trash);
       if (result.history) setVersions(result.history);
       if (result.version) {
         setPreview(result.version);
@@ -89,7 +101,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       .then(
         (result) => {
           if (!active) return;
-          setTrash(result.trash);
+          if (result.trash) updateTrash(result.trash);
           setVersions(result.history);
         },
         (failure) => {
@@ -104,6 +116,8 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
     };
   }, [client, ready, currentKey]);
   const blocked = !ready || busy;
+  const writeBlocked = blocked || !!pending;
+  const detail = pending && error === "原操作结果未知，请只读核对；不会自动重发。" ? undefined : error;
   const keyInput = target && { key: target.key, expectedVersion: target.version };
   return (
     <section className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere" aria-labelledby={id}>
@@ -116,7 +130,16 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       >
         <h3 id={id}>{current ? "文档版本" : "回收站"}</h3>
       </PanelHeader>
-      {error && <FormError>{error}</FormError>}
+      {(pending || detail) && (
+        <FormError>
+          {pending && (
+            <span className="block">
+              原操作结果未知，请先读取{pending.source === "trash" ? "回收站" : "版本"}核对；不会自动重发。
+            </span>
+          )}
+          {detail && <span className="block">{detail}</span>}
+        </FormError>
+      )}
       {busy && <FieldDescription role="status">正在处理…</FieldDescription>}
       {current ? (
         <form
@@ -137,14 +160,14 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
             />
           </Field>
           <ConfirmationActions>
-            <Button type="submit" disabled={blocked || !stem(destination)}>
+            <Button type="submit" disabled={writeBlocked || !stem(destination)}>
               移动文档
             </Button>
             <Button
               type="button"
               variant="outline"
 
-              disabled={blocked}
+              disabled={writeBlocked}
               onClick={() => keyInput && confirm({ action: "delete", ...keyInput })}
             >
               移入回收站
@@ -239,7 +262,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
               <ConfirmationActions>
                 <Button
                   type="button"
-                  disabled={blocked}
+                  disabled={writeBlocked}
                   onClick={() =>
                     void run({
                       action: "restore",
@@ -255,7 +278,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                   type="button"
                   variant="outline"
 
-                  disabled={blocked}
+                  disabled={writeBlocked}
                   onClick={() => confirm({ action: "purge", ...keyInput })}
                 >
                   永久删除
@@ -348,7 +371,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
               type="button"
               variant="outline"
 
-              disabled={blocked}
+              disabled={writeBlocked}
               onClick={() => target && confirm({ action: "clear", key: target.key, versions: selected })}
             >
               清理选定快照
@@ -383,7 +406,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
           <Button
             className="justify-self-start"
             type="button"
-            disabled={blocked}
+            disabled={writeBlocked}
             onClick={() =>
               void run({
                 action: "restore",
@@ -412,7 +435,7 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
                 : "移入回收站后可恢复此文档。"}
           </p>
           <ConfirmationActions>
-            <Button type="button" variant="destructive" disabled={blocked} onClick={() => void run(confirmation)}>
+            <Button type="button" variant="destructive" disabled={writeBlocked} onClick={() => void run(confirmation)}>
               确认
               {confirmation.action === "purge"
                 ? "永久删除"

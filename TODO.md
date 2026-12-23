@@ -51,8 +51,8 @@
 | [UI18 计划任务](docs/developer/requirements/UI18.md)         | 已关闭 | 双端已复核，含七列表格、长详情与运行确认   |
 | [UI19 设备管理](docs/developer/requirements/UI19.md)         | 已关闭 | 双端已复核，含设备连接、历史与远端工作区   |
 | [UI20 浏览器](docs/developer/requirements/UI20.md)           | 已关闭 | 双端已复核，含遮挡、接管和归还目标         |
-| [UI21 设置和本机服务](docs/developer/requirements/UI21.md)   | 待确认 | 双端已复核，含服务切换及回执核对           |
-| [UI22 客户端入口](docs/developer/requirements/UI22.md)       | 待开发 | 登录页外观、短窗与只读请求失败提示         |
+| [UI21 设置和本机服务](docs/developer/requirements/UI21.md)   | 已关闭 | 双端已复核，含服务切换及回执核对           |
+| [UI22 客户端入口](docs/developer/requirements/UI22.md)       | 待确认 | 登录、启动与读写失败提示已复核             |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

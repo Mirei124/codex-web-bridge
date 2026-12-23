@@ -42,6 +42,8 @@ export interface KnowledgeDraft {
   error?: string;
   notice?: string;
 }
+type HistoryCheck = { source: "history" | "trash" };
+
 export interface KnowledgeState {
   listing?: KnowledgeList;
   query: string;
@@ -52,6 +54,7 @@ export interface KnowledgeState {
   match?: { id: string; query: string };
   selectedId?: string;
   drafts: ReadonlyMap<string, KnowledgeDraft>;
+  unknownHistory: ReadonlyMap<string, HistoryCheck>;
   loadingList: boolean;
   loadingDocument: boolean;
   error?: string;
@@ -65,6 +68,7 @@ export class KnowledgeClient {
     offset: 0,
     folder: "",
     drafts: new Map(),
+    unknownHistory: new Map(),
     loadingList: false,
     loadingDocument: false,
   };
@@ -74,8 +78,8 @@ export class KnowledgeClient {
   private listGeneration = 0;
   private lifecycle = 0;
   private loads = new Map<string, number>();
-  private readonly unknownHistory = new Map<string, "history" | "trash">();
   private trashKeys = new Set<string>();
+  private trashRevision = 0;
   constructor(private readonly bridge: KnowledgeBridge) {}
   getState = () => this.state;
   subscribe = (listener: () => void) => {
@@ -200,7 +204,10 @@ export class KnowledgeClient {
     const lifecycle = this.lifecycle;
     const editing = !isKnowledgeHistoryRead(input) && "key" in input;
     const key = "key" in input ? input.key : undefined;
-    if (editing && key && this.unknownHistory.has(key)) throw Error("上次操作结果未确认，请先读取版本或回收站核对。");
+    const unknownAtStart = this.state.unknownHistory;
+    const wasInTrash = !!key && this.trashKeys.has(key);
+    const trashRead = input.action === "trash" ? ++this.trashRevision : undefined;
+    if (editing && key && unknownAtStart.has(key)) throw Error("上次操作结果未确认，请先读取版本或回收站核对。");
     let result;
     try {
       result = await this.bridge.knowledgeHistory(input);
@@ -210,20 +217,44 @@ export class KnowledgeClient {
         key &&
         !knownRejection(error) &&
         !(error && typeof error === "object" && "beforeDispatch" in error && error.beforeDispatch)
-      )
-        this.unknownHistory.set(
-          key,
-          input.action === "delete" || input.action === "purge" || this.trashKeys.has(key) ? "trash" : "history",
-        );
+      ) {
+        const unknownHistory = new Map(this.state.unknownHistory);
+        unknownHistory.set(key, {
+          source:
+            input.action === "delete" || input.action === "purge" || (input.action === "restore" && wasInTrash)
+              ? "trash"
+              : "history",
+        });
+        this.set({ unknownHistory });
+      }
       throw error;
     }
-    if (input.action === "history" && this.unknownHistory.delete(input.key)) {
-      const selected = this.selected();
-      if (selected?.base?.historyKey === input.key) await this.load(selected.id);
+    // Only a successful read started after the particular unknown write can clear its lock.
+    if (input.action === "history" && Array.isArray(result.history)) {
+      const pending = unknownAtStart.get(input.key);
+      if (pending?.source === "history" && this.state.unknownHistory.get(input.key) === pending) {
+        const unknownHistory = new Map(this.state.unknownHistory);
+        unknownHistory.delete(input.key);
+        this.set({ unknownHistory });
+        const selected = this.selected();
+        if (selected?.base?.historyKey === input.key) await this.load(selected.id);
+      }
     }
-    if (input.action === "trash") {
-      this.trashKeys = new Set(result.trash?.map(({ key }) => key));
-      for (const [pending, source] of this.unknownHistory) if (source === "trash") this.unknownHistory.delete(pending);
+    if (input.action === "trash" && Array.isArray(result.trash)) {
+      if (trashRead === this.trashRevision) this.trashKeys = new Set(result.trash.map(({ key }) => key));
+      const unknownHistory = new Map(this.state.unknownHistory);
+      for (const [key, pending] of unknownAtStart)
+        if (pending.source === "trash" && unknownHistory.get(key) === pending) unknownHistory.delete(key);
+      if (unknownHistory.size !== this.state.unknownHistory.size) this.set({ unknownHistory });
+    }
+    if (editing && key) {
+      if (input.action === "delete") {
+        ++this.trashRevision;
+        this.trashKeys.add(key);
+      } else if (input.action === "purge" || result.document) {
+        ++this.trashRevision;
+        this.trashKeys.delete(key);
+      }
     }
     if (!isKnowledgeHistoryRead(input) && this.active && lifecycle === this.lifecycle) {
       const document = result.document;

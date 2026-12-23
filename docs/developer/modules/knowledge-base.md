@@ -29,6 +29,8 @@
 
 打开「文档信息」中的「版本与管理」或回收站时，客户端自动读取相应列表。普通版本查询不刷新当前正文，以免正文刷新再次触发版本查询。只有核对未确认写入时才根据历史键重新读取仍被选中的正文。
 
+主服务和 Worker 共用[历史面板](../../../apps/web/src/workbench/features/knowledge/history-panel.tsx)。历史写入失去回执后，客户端按文档历史键限制再次提交并收起旧确认。删除、永久删除及恢复回收站条目需要核对回收站，移动、清理快照和恢复普通版本需要核对该文档的版本列表。只有在本次结果未知后发起、成功返回对应列表的查询才能解除限制。其他来源、较早发出的查询、单个版本预览及读取失败均不能代替核对。核对只更新可见状态，不重放写入。见[客户端测试](../../../apps/web/src/workbench/features/knowledge/client.test.ts)、[远端测试](../../../apps/web/src/workbench/features/knowledge/remote.test.ts)与[确认面板测试](../../../apps/web/src/workbench/features/knowledge/history-panel.test.tsx)。
+
 回收站使用删除前记录的标题、原路径和删除时间。旧记录缺标题时从前 4096 个字符提取，正文仅在选择预览时读取。
 
 用户可查看版本、软删、还原、清理指定快照或永久删除回收项。恢复的目标路径已被占用时返回冲突，可另选路径。扫描和读取会观察外部文件变化，应用记录观察到的版本，不能用作外部编辑器每一次写盘的完整日志。[历史服务](../../../apps/server/src/runtime/knowledge/history.ts) · [版本与回收站页面](../../../apps/web/src/workbench/features/knowledge/history-panel.tsx)
