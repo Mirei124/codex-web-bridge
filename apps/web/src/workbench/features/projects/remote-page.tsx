@@ -220,6 +220,7 @@ export function RemoteProjects({
               onChange={(event) => navigation.updateFilters({ search: event.target.value })}
             />
             <NavigationFilterBar
+              triggerId={`${prefix}-navigation-filter`}
               key={navigationScope}
               active={active}
               scope="projects"
@@ -231,6 +232,7 @@ export function RemoteProjects({
               }
             />
             <NavigationFilterSummary
+              triggerId={`${prefix}-navigation-filter`}
               {...navigation}
               agents={[]}
               projects={state.projects}

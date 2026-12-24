@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { FieldDescription } from "../components/ui/field-description";
 import { X, Users, Folder, Tags } from "lucide-react";
 import type { Agent, Project } from "@cwb/runtime-core";
@@ -6,6 +7,7 @@ import { type NavigationFilters, projectFilterKey, projectGroupKey } from "./fil
 
 export function NavigationFilterSummary({
   filters,
+  triggerId,
   updateFilters,
   resetFilters,
   agents,
@@ -15,6 +17,7 @@ export function NavigationFilterSummary({
   compact = false,
 }: {
   filters: NavigationFilters;
+  triggerId: string;
   updateFilters(patch: Partial<NavigationFilters>): void;
   resetFilters(): void;
   agents: readonly Agent[];
@@ -23,6 +26,17 @@ export function NavigationFilterSummary({
   compact?: boolean;
   scope?: "all" | "conversations" | "projects";
 }) {
+  const removal = useRef<{ removed: HTMLButtonElement; neighbor?: HTMLButtonElement }>(undefined);
+  useLayoutEffect(() => {
+    const pending = removal.current;
+    if (!pending) return;
+    removal.current = undefined;
+    const { removed, neighbor } = pending;
+    const owner = removed.ownerDocument;
+    if (removed.isConnected || (owner.activeElement && owner.activeElement !== owner.body)) return;
+    if (neighbor?.isConnected) neighbor.focus();
+    else owner.getElementById(triggerId)?.focus();
+  });
   const items: { key: string; label: string; short: string; icon?: React.ReactNode; remove(): void }[] = [];
   const search = filters.search.trim();
   if (search)
@@ -93,7 +107,19 @@ export function NavigationFilterSummary({
           className="min-w-0 max-w-full"
           title={item.label}
           aria-label={`${item.label} 移除筛选`}
-          onClick={item.remove}
+          data-filter-chip
+          onClick={(event) => {
+            const removed = event.currentTarget;
+            if (removed.ownerDocument.activeElement === removed) {
+              const neighbor = removed.nextElementSibling?.matches("[data-filter-chip]")
+                ? removed.nextElementSibling
+                : removed.previousElementSibling?.matches("[data-filter-chip]")
+                  ? removed.previousElementSibling
+                  : undefined;
+              removal.current = { removed, neighbor: neighbor as HTMLButtonElement | undefined };
+            }
+            item.remove();
+          }}
         >
           {compact && item.icon}
           <span className="min-w-0 truncate">{compact ? item.short : item.label}</span>

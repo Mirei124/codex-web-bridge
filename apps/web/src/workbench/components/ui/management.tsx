@@ -28,13 +28,27 @@ export function ManagementTabs({ className, ...props }: Omit<ComponentPropsWitho
     const node = root.current;
     const view = node?.ownerDocument.defaultView;
     if (!node || !view) return;
+    const container = node.parentElement ?? node;
     const update = () => {
       const flow = view.getComputedStyle(node).getPropertyValue("--management-tabs-flow").trim();
       setOrientation(flow === "horizontal" ? "horizontal" : "vertical");
     };
     update();
-    const observer = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(update) : undefined;
-    observer?.observe(node.parentElement ?? node);
+    let { clientWidth: width, clientHeight: height } = container;
+    const observer =
+      typeof view.ResizeObserver === "function"
+        ? new view.ResizeObserver(() => {
+            const { clientWidth, clientHeight } = container;
+            if (clientWidth === width && clientHeight === height) return;
+            width = clientWidth;
+            height = clientHeight;
+            update();
+            const active = node.ownerDocument.activeElement;
+            if (active instanceof view.HTMLElement && node.contains(active))
+              active.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          })
+        : undefined;
+    observer?.observe(container);
     return () => observer?.disconnect();
   }, []);
   return (

@@ -386,6 +386,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                 <>
                   <div className="flex min-h-[var(--control-compact-size)] min-w-0 flex-col px-2">
                     <NavigationFilterBar
+                      triggerId={`${prefix}-navigation-filter`}
                       compact
                       key={JSON.stringify([desktop.instanceId, section])}
                       active={shell.workspaceMode && !sidebarCollapsed}
@@ -446,6 +447,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                       )}
                       collapsedContent={
                         <NavigationFilterSummary
+                          triggerId={`${prefix}-navigation-filter`}
                           filters={filters}
                           updateFilters={updateFilters}
                           resetFilters={resetFilters}

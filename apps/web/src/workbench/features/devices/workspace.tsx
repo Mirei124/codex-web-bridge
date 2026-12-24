@@ -255,6 +255,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           onChange={(event) => navigation.updateFilters({ search: event.target.value })}
         />
         <NavigationFilterBar
+          triggerId={`${workspaceId}-navigation-filter`}
           key={navigationScope}
           active={visible}
           scope="conversations"
@@ -266,6 +267,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           }
         />
         <NavigationFilterSummary
+          triggerId={`${workspaceId}-navigation-filter`}
           {...navigation}
           agents={snapshot.agents}
           projects={snapshot.projects ?? []}

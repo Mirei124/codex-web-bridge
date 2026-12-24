@@ -28,7 +28,7 @@ export function WorkbenchRail({
   return (
     <WorkbenchRailSurface id="workbench-functions" expanded={expanded}>
       <div
-        className={`workbench-rail-content flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain [&>*]:shrink-0 ${expanded ? "items-stretch px-2" : ""}`}
+        className={`workbench-rail-content flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain [&>*]:shrink-0 ${expanded ? "items-stretch px-2" : ""}`}
       >
         <BrandMark>
           <Sparkles className="size-[var(--brand-icon-size)]" />

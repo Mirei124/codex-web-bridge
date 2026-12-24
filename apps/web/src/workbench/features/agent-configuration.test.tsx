@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ResourceClient } from "./resources/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AgentDocumentsClient } from "./agent-documents/client";
 import { AgentConfiguration } from "./agent-configuration";
 import { makeBridge } from "../test-bridge";
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 const agent = { id: "a", engine: "codex", name: "研究助理" };
 describe("authoritative Agent document editors", () => {
   it("preserves a draft on external conflict and requires comparison before saving with a new hash", async () => {
@@ -117,4 +121,73 @@ it("saves independent memory settings through the shared Agent detail", async ()
       text: '{"memory":false,"recent":true}',
     }),
   );
+});
+
+it("reveals the still-focused Memory draft when management tabs resize, even in the same orientation", async () => {
+  const observers = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private callback: () => void) {}
+      observe(target: Element) {
+        observers.set(target, this.callback);
+      }
+      unobserve(target: Element) {
+        observers.delete(target);
+      }
+      disconnect() {}
+    },
+  );
+  const { bridge } = makeBridge();
+  const { container } = render(
+    <AgentConfiguration
+      client={new AgentDocumentsClient(bridge)}
+      agent={agent}
+      resources={new ResourceClient(bridge)}
+      onManageResources={() => {}}
+    />,
+  );
+  const tabs = screen.getByRole("tablist", { name: "Agent 设置" });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "提示词与记忆" }), { button: 0 });
+  const memory = await screen.findByLabelText("Memory");
+  fireEvent.change(memory, { target: { value: "未提交记忆" } });
+  memory.focus();
+  const reveal = vi.fn();
+  memory.scrollIntoView = reveal;
+  const layout = container.querySelector<HTMLElement>(".management-layout")!;
+  const host = layout.parentElement!;
+  const resize = observers.get(host)!;
+  const dimensions = { width: 620, height: 560 };
+  Object.defineProperties(host, {
+    clientWidth: { get: () => dimensions.width },
+    clientHeight: { get: () => dimensions.height },
+  });
+  layout.style.setProperty("--management-tabs-flow", "horizontal");
+  act(resize);
+  expect(tabs).toHaveAttribute("aria-orientation", "horizontal");
+  expect(memory).toHaveFocus();
+  expect(memory).toHaveValue("未提交记忆");
+  expect(reveal).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  dimensions.width = 540;
+  dimensions.height = 355;
+  act(resize);
+  expect(tabs).toHaveAttribute("aria-orientation", "horizontal");
+  expect(memory).toHaveFocus();
+  expect(memory).toHaveValue("未提交记忆");
+  expect(reveal).toHaveBeenCalledTimes(2);
+  act(resize);
+  expect(reveal).toHaveBeenCalledTimes(2);
+
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  try {
+    outside.focus();
+    dimensions.width = 800;
+    layout.style.setProperty("--management-tabs-flow", "vertical");
+    act(resize);
+    expect(outside).toHaveFocus();
+    expect(reveal).toHaveBeenCalledTimes(2);
+  } finally {
+    outside.remove();
+  }
 });

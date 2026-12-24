@@ -171,6 +171,7 @@ if (!app.requestSingleInstanceLock()) {
           minWidth: 720,
           minHeight: 560,
           title: "CWB Workbench",
+          ...(process.platform === "linux" ? { autoHideMenuBar: true, show: false } : {}),
           backgroundColor: workbenchStartupBackground,
         },
         webPreferences: {
@@ -687,6 +688,10 @@ if (!app.requestSingleInstanceLock()) {
           { role: "editMenu", label: "编辑" },
         ]),
       );
+      if (process.platform === "linux") {
+        window.setMenuBarVisibility(false);
+        window.show();
+      }
       browserLayer.syncViewport();
       await contents.loadURL(applicationUrl);
       if (connectionDescriptor && !selectionError) await savePrimarySelection(selectionPath, selection);

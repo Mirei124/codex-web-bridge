@@ -19,7 +19,7 @@ export function WorkbenchMain(props: ComponentProps<"main">) {
     <main
       {...props}
       className={cn(
-        "workspace-body flex min-h-0 min-w-0 flex-1 flex-col overflow-clip in-[.workbench:not([data-native-browser-layout])]:rounded-[var(--workspace-frame-radius)] in-[.workbench:not([data-native-browser-layout])]:border in-[.workbench:not([data-native-browser-layout])]:border-border in-[.workbench:not([data-native-browser-layout])]:bg-background max-workbench-narrow:in-[.workbench:not([data-native-browser-layout])]:rounded-xl in-[[data-navigation-only=true]]:hidden",
+        "workspace-body flex min-h-0 min-w-0 flex-1 flex-col overflow-clip in-[.workbench:not([data-native-browser-layout])]:border in-[.workbench:not([data-native-browser-layout])]:border-border in-[.workbench:not([data-native-browser-layout])]:bg-background in-[[data-navigation-only=true]]:hidden",
         props.className,
       )}
     />
@@ -44,9 +44,9 @@ export function WorkbenchRailSurface({ expanded, className, ...props }: Componen
     <div
       {...props}
       className={cn(
-        "workbench-rail flex h-full w-full min-h-0 min-w-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-e border-border py-3 in-[[data-native-browser-layout]]:bg-rail",
+        "workbench-rail flex h-full w-full min-h-0 min-w-0 flex-1 flex-col items-center gap-1.5 overflow-x-hidden overscroll-contain border-e border-border py-3 in-[[data-native-browser-layout]]:bg-rail",
         colorClasses.sidebar,
-        expanded && "items-stretch",
+        expanded ? "items-stretch" : "[scrollbar-width:none] [&_.workbench-rail-content]:[scrollbar-width:none]",
         className,
       )}
     />

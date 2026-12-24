@@ -1,5 +1,4 @@
 @theme inline {
-  --breakpoint-workbench-narrow: 760px;
   --breakpoint-workbench-compact: 900px;
   --breakpoint-workbench-medium: 1100px;
   --breakpoint-workbench-small: 560px;
@@ -97,7 +96,6 @@
   --workbench-base-font-size: 14px;
   --workbench-line-height: 1.55;
   --workbench-min-width: 360px;
-  --workspace-frame-radius: 15px;
   --brand-mark-size: 30px;
   --brand-mark-radius: 9px;
   --brand-mark-shadow: 0 2px 6px var(--workbench-mark-shadow);

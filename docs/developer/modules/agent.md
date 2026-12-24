@@ -1,6 +1,6 @@
 # Agent 配置与记忆
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-24
 >
 > 对应代码：`apps/web/src/workbench/features/agent-configuration.tsx`, `apps/web/src/workbench/features/agent-documents`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/agent-resources.tsx`, `apps/web/src/workbench/features/create-forms.tsx`, `packages/runtime-core/src/execution-preferences.ts`, `apps/server/src/runtime/execution-preferences/service.ts`, `packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
 >
@@ -12,7 +12,7 @@
 
 新建和详情共用 [AgentAvatarPicker](../../../apps/web/src/workbench/features/agent-profile.tsx)。上方预览当前选择，下方首项按名称生成首字头像，其后是八张动物图。署名和许可链接保留在详情的「基本设置」。首字随名称变化，无需保存图片。在[创建表单](../../../apps/web/src/workbench/features/create-forms.tsx)中选择首字会清除可选的 `AgentSetupInput.avatar`，在详情保存时则用 `avatar: null` 清除原头像。主服务与 Worker 采用同一套 `isAgentAvatar` 校验。
 
-Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称头像、引擎连接和文档仍分别保存。[Agent 详情](../../../apps/web/src/workbench/features/agent-configuration.tsx)用 [ManagementTabs](../../../apps/web/src/workbench/components/ui/management.tsx) 同步导航方向和键盘操作，宽栏上下切换，窄栏左右切换。
+Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称头像、引擎连接和文档仍分别保存。[Agent 详情](../../../apps/web/src/workbench/features/agent-configuration.tsx)用 [ManagementTabs](../../../apps/web/src/workbench/components/ui/management.tsx) 同步导航方向和键盘操作，宽栏上下切换，窄栏左右切换。容器宽高改变时，只将标签页中仍持有焦点的控件滚到就近的可见位置，保留编辑选区与未保存内容。焦点在面板外时不移动。
 
 [创建](../../../apps/web/src/workbench/features/create-forms.tsx)与[配置](../../../apps/web/src/workbench/features/agent-configuration.tsx)都区分执行设备。主服务从[工作台路由](../../../apps/web/src/workbench/workbench-content.tsx)传入客户端，Worker 从[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)传入当前来源的适配器。不能仅用 Agent ID 区分不同设备。新建时可先不绑定连接，未绑定时不能发送消息。创建回执丢失后按原请求核对，不能重复创建。
 

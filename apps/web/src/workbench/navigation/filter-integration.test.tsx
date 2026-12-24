@@ -108,3 +108,29 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   expect(bridge.changeDirectory).not.toHaveBeenCalled();
   expect(bridge.sendMessage).not.toHaveBeenCalled();
 });
+
+it("moves focus through removed filter chips and falls back to this tab's filter button", async () => {
+  const agents = ["Alpha", "Beta", "Gamma"].map((name) => ({ id: name, name, engine: "codex" }));
+  const { bridge } = makeBridge({ ...emptySnapshot(), agents });
+  window.history.replaceState(null, "", "#/welcome");
+  render(<Workbench bridge={bridge} />);
+  const sidebar = within(await screen.findByRole("complementary", { name: "工作区导航" }));
+  fireEvent.mouseDown(sidebar.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
+  const trigger = sidebar.getByRole("button", { name: "筛选列表" });
+  fireEvent.click(trigger);
+  fireEvent.keyDown(await sidebar.findByRole("button", { name: "会话 Agent" }), { key: "Enter" });
+  for (const { name } of agents) fireEvent.click(await screen.findByRole("menuitemcheckbox", { name }));
+  fireEvent.click(trigger);
+  const summary = within(await sidebar.findByRole("group", { name: "当前列表筛选" }));
+  const alpha = summary.getByRole("button", { name: "会话 Agent：Alpha 移除筛选" });
+  const beta = summary.getByRole("button", { name: "会话 Agent：Beta 移除筛选" });
+  const gamma = summary.getByRole("button", { name: "会话 Agent：Gamma 移除筛选" });
+  beta.focus();
+  fireEvent.click(beta);
+  expect(gamma).toHaveFocus();
+  fireEvent.click(gamma);
+  expect(alpha).toHaveFocus();
+  fireEvent.click(alpha);
+  expect(trigger).toHaveFocus();
+  expect(sidebar.queryByRole("group", { name: "当前列表筛选" })).toBeNull();
+});

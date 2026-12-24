@@ -26,6 +26,7 @@ export function MultiFilterBar({
   dimensions,
   clear,
   clearInHeader,
+  triggerId,
   compact,
   className,
   label = "筛选列表",
@@ -37,6 +38,7 @@ export function MultiFilterBar({
   dimensions: readonly FilterDimension[];
   clear?: () => void;
   clearInHeader?: boolean;
+  triggerId?: string;
   compact?: boolean;
   className?: string;
   label?: string;
@@ -62,6 +64,7 @@ export function MultiFilterBar({
       label={label}
       icon={<Filter aria-hidden />}
       ref={trigger}
+      id={triggerId}
       aria-expanded={open}
       aria-controls={id}
       onClick={toggleFilters}
@@ -73,6 +76,7 @@ export function MultiFilterBar({
       size={compact ? "icon-sm" : "sm"}
       className="flex-none"
       ref={trigger}
+      id={triggerId}
       aria-label={label}
       aria-expanded={open}
       aria-controls={id}

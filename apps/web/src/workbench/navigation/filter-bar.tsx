@@ -4,6 +4,7 @@ import { groupNavigationProjects, projectFilterKey, projectGroupKey, type Naviga
 
 export function NavigationFilterBar({
   active = true,
+  triggerId,
   compact,
   scope = "all",
   filters,
@@ -18,6 +19,7 @@ export function NavigationFilterBar({
   projectDevice,
 }: {
   active?: boolean;
+  triggerId?: string;
   compact?: boolean;
   scope?: "all" | "conversations" | "projects";
   filters: NavigationFilters;
@@ -97,6 +99,7 @@ export function NavigationFilterBar({
           : resetFilters
       }
       compact={compact}
+      triggerId={triggerId}
       renderHeader={renderHeader}
       collapsedContent={collapsedContent}
       preparePresentation={preparePresentation}

@@ -8,7 +8,7 @@
 
 ## 职责与行为
 
-主窗口的普通工作台贴合视口，圆角只用于内容面板，外层不留装饰间隙。原生浏览器沿用窗口坐标，避免装饰边距导致网页与操作区域错位。默认设置沿用管理页布局，导航与表单按可用宽度排列。图标操作使用基于 `Button` 的 `IconButton`，同时提供可访问名称和悬停提示。
+主窗口的普通工作台贴合视口，中央面板在宽窄布局均以直角边缘紧贴导航，内部卡片与表单保留各自的圆角。原生浏览器沿用窗口坐标，避免装饰边距导致网页与操作区域错位。默认设置沿用管理页布局，导航与表单按可用宽度排列。图标操作使用基于 `Button` 的 `IconButton`，同时提供可访问名称和悬停提示。
 
 [管理页容器](../../../apps/web/src/workbench/components/ui/management.tsx)根据所在面板的可用宽度安排导航与正文。资源库、引擎配置和默认设置等页面在空间充足时左右排列，狭窄时导航移到上方并限制高度，正文仍可单独滚动。Radix 标签页通过 `asChild` 直接复用容器，保留原标签关系和键盘行为。知识库全屏编辑通过 `ManagementContent` 的 `fullWidth` 展开正文，退出后恢复管理页宽度。嵌套的[折叠区](../../../apps/web/src/workbench/components/ui/confirmation.tsx)各自根据自身开合状态显示箭头方向。
 
@@ -40,13 +40,17 @@
 
 [快速导航](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)由侧栏「搜索工作区」、功能栏「快速导航」或 ⌘K（其他平台 Ctrl+K）打开。普通检索按项目、会话、Agent、知识库文档和功能页面分组。范围默认是当前设备，选「全部设备」时仍按来源路由同名结果。文档按页查询，离线设备不自动重连。输入 `>` 切换到操作模式。焦点从输入框进入结果后可用上下方向键跨组移动，回车打开，Esc 取消。输入法选词时不触发回车跳转。
 
+Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐藏菜单栏，再显示窗口并同步网页区域。主窗与独立窗口均启用菜单自动隐藏。保留「编辑」菜单命令、Ctrl+K 快速导航和 Ctrl+Q 退出确认。macOS 继续使用系统菜单。
+
 [快捷键处理](../../../apps/web/src/workbench/navigation/quick-navigation-shortcut.ts)在主窗口和[独立窗口](../../../apps/web/src/workbench/components/design-provider.tsx)分别监听键盘事件。Electron 应用菜单经 `workbench:quick-navigation` 通知主渲染进程，工作台按最近获得焦点的窗口挂载弹层。菜单和键盘同时命中只打开一次。弹窗显示前先遮挡原生网页，若来源窗口在等待期间关闭，迟到的遮挡回执仍须释放。
 
 快速导航的主窗口使用 Radix，独立窗口通过[共享弹窗组件](../../../apps/web/src/workbench/components/ui/dialog.tsx)的原生 `showModal()` 打开。两者共用搜索内容和外观。这里的窗口区别影响键盘操作。当前 Radix FocusScope 检查结果节点删除和 Tab 时读取主文档的焦点，跨窗口检索会让输入框丢失焦点。升级后应在独立窗口逐字输入、切换范围、按方向键和 Tab，再检查 Esc 后草稿与光标。
 
 工作区搜索单独占一行。各分类的筛选按钮紧挨标题行加号左侧，项目刷新按钮位于筛选左侧。筛选与加号共用无框图标按钮，展开筛选后也不保留背景色。筛选项和已选条件在标题与结果列表之间展示，仅作用于当前设备的列表。同一栏多选取并集，多栏同时设置取交集。项目设备、项目分组、归档状态都由 `MultiFilterBar` 呈现。设备维度单选，选择远端会打开对应设备的项目工作区。其余维度保留多选。
 
-[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。上方入口独立滚动，底部保留主题切换、Electron 退出确认和会话页导航开关。导航开关只控制相邻列表，「Agent 设置」提供 Agent 管理和引擎配置入口。
+用键盘移除[已选条件](../../../apps/web/src/workbench/navigation/filter-summary.tsx)时，焦点依次优先落到下一项、上一项、同一列表的筛选按钮。按钮标识按工作区区分，在所属窗口查找。外部刷新条件或焦点已经移走时不重新聚焦。
+
+[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。图标模式隐藏会挤占按钮宽度的滚动条，上方入口仍可用滚轮或键盘纵向滚动，底部保留主题切换、Electron 退出确认和会话页导航开关。导航开关只控制相邻列表，「Agent 设置」提供 Agent 管理和引擎配置入口。
 
 [分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。普通页面直接调整，原生网页可能覆盖分隔线，因此显示原生网页时先进入「调整布局」临时隐藏网页。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
