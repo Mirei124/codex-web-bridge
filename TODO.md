@@ -49,8 +49,8 @@
 | [R34 公开下载入口](docs/developer/requirements/R34.md)               | 待决策 | 等待发布地址及可公开产物                       |
 | [R35 日志位置与故障反馈](docs/developer/requirements/R35.md)         | 已关闭 | 已区分桌面、独立前台和后台服务输出             |
 | [R36 未发布变更记录](docs/developer/requirements/R36.md)             | 已关闭 | 已补齐 alpha1 后的 Unreleased                  |
-| [R37 Hypha 验收记录同步](docs/developer/requirements/R37.md)         | 待核对 | 逐条核实旧意图中的五项验收                     |
-| [R38 双平台候选包验收](docs/developer/requirements/R38.md)           | 开发中 | 386f1277 同源双端构建与实机验证                |
+| [R37 Hypha 验收记录同步](docs/developer/requirements/R37.md)         | 已关闭 | 正式记录已读回，桌面完整人工验收保持未勾选     |
+| [R38 双平台候选包验收](docs/developer/requirements/R38.md)           | 已关闭 | 双端六包运行、退出及校验通过，仅本地候选       |
 | [R39 主服务知识库未确认提示](docs/developer/requirements/R39.md)     | 开发中 | 区分已锁定的未知写和主动读取错误               |
 | [R40 知识库历史按标识核对](docs/developer/requirements/R40.md)       | 已关闭 | 固定范围、重名与历史身份独立验证 196 项通过    |
 | [R41 拆分计划新建和编辑工具](docs/developer/requirements/R41.md)     | 已关闭 | 兼容原入口，真实模型正确选择新建与编辑         |

@@ -30,6 +30,8 @@ pnpm package:dashboard --platform mac-arm64
 
 ## 发布记录
 
+- [2026-12-25 双平台候选验收](records/2026-12-25-386f1277-candidate.md)
+
 - [2026-12-10-fb283c6-test-release](records/2026-12-10-fb283c6-test-release.md)
 - [2026-12-10-s7-linux-release](records/2026-12-10-s7-linux-release.md)
 - [2026-12-10-s7-macos-release](records/2026-12-10-s7-macos-release.md)

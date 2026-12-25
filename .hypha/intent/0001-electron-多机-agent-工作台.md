@@ -11,11 +11,11 @@ status: in_progress
 
 ## Acceptance
 
-- [ ] 用户确认对象关系、协作、记忆、运行与退出等关键语义及首批 Demo 验收范围。
-- [ ] Web Demo 跑通已确认流程，并由用户确认交互细节。
-- [ ] Codex/Claude、本机与远端服务、自有配置与初始化导入、持久化与恢复落实并通过相关验证。
+- [x] 用户确认对象关系、协作、记忆、运行与退出等关键语义及首批 Demo 验收范围。
+- [x] Web Demo 跑通已确认流程，并由用户确认交互细节。
+- [x] Codex/Claude、本机与远端服务、自有配置与初始化导入、持久化与恢复落实并通过相关验证。
 - [ ] Electron Linux x64/macOS arm64 交付完成人工验收，明确安装格式和平台能力边界。
-- [ ] Server CLI 独立部署与 Dashboard 浏览器工作台按确认方案实现，认证、连接、多客户端会话隔离、同机 Electron 浏览器绑定及服务退出归属通过相关验收。
+- [x] Server CLI 独立部署与 Dashboard 浏览器工作台按确认方案实现，认证、连接、多客户端会话隔离、同机 Electron 浏览器绑定及服务退出归属通过相关验收。
 
 ## Evidence
 
@@ -65,11 +65,16 @@ status: in_progress
 
 - docs/implementation/delivery-runtime.md：三交付物方案、单文件原型、服务归属和Dashboard源码WebUI实际验收及平台边界。
 
+### 2026-12-25 对照
+
+- 第 1、2 项。首批流程和交互取舍见 docs/developer/archive/product/demo-implementation.md、decisions-2026-11-04.md 和 2026-11-24-confirmed-workbench.md。用户确认了会话侧栏、Agent 页面、工作目录等交互并授权进入正式实现。仅核对 Demo 流程和已确认的细节，不代表后续所有界面都经用户签收。当前约束见 docs/developer/decisions/ 与 docs/developer/modules/。
+- 第 3 项。引擎、原生导入与设备服务见 docs/developer/modules/engines.md、remote-worker.md，恢复与真实模型证据见 docs/developer/release/records/2026-12-10-fb283c6-test-release.md、docs/developer/requirements/R44.md。
+- 第 4 项。Linux AppImage、macOS DMG 与两个平台的 CLI 见 docs/developer/release/records/2026-12-25-386f1277-candidate.md。docs/developer/requirements/R05.md 的物理交互尚未全部验证，保留未完成。
+- 第 5 项。独立部署、临时口令、退出归属见同一候选记录。多客户端授权隔离见 apps/dashboard/src/gateway.test.ts，同机绑定、切换和接管证据见 docs/developer/archive/implementation/2026-12-10-primary-server-switch.md 与 2026-12-10-browser-handoff-verification.md。当前接口见 docs/developer/modules/dashboard.md、browser.md。
+
 ## Next Step
 
-用户已授权按 `细节优化TODO.md` 开始实际优化，覆盖文件中此前暂缓备注。继续按 docs/implementation/trial-refinement.md 串行完成首次引导/默认 Agent 和目录、直接首聊及首轮后独立模型标题、资源发现/MCP 导入与 Agent 启动提示词管理、消息轨迹、Linux 远端安装和服务控制、同机浏览器多标签。A批主Server默认设置/首次引导、原子Agent初始化、直接首聊/手动CAS及首轮独立模型标题已完成源码与独立HTTP、Dashboard、双原生受控验收（f34cf06为标题检查点）。设备worker的旧首聊入口仍列入D，B资源库/C消息轨迹/D安装控制/E浏览器多标签继续实施，不把后批报告为完成。用户确认首轮回复后总结名称，人工改名后不覆盖。
-
-Linux Server/Dashboard 单文件与 Electron AppImage 的既有交付证据归 delivery-runtime.md；旧产物不含本轮后续源码修改。macOS arm64 CI 预检已准备但未推送/触发，macOS CLI/DMG、签名/公证与原生 Mac 验收仍待后续。保持 Server 负责业务、HTTP 直连/用户 TLS 反代、仅可信同机 Electron 浏览器、未知不重放、严格串行与退出归属。Memory 整理和额外上下文注入仍到提示词精调时讨论，子话题仍后置，整体 Acceptance 不变。
+按 TODO.md 和 docs/developer/collaboration.md 继续。优先补齐 R05 的 Mac 实体拖动、Dock、输入法和剩余交互，核对 UI24、UI25 的用户反馈。R34 等待公开下载地址，未经授权不对外发布。R28–R32 延期。
 
 ## Change History
 
@@ -222,3 +227,5 @@ Linux Server/Dashboard 单文件与 Electron AppImage 的既有交付证据归 d
 - 2026-11-16：用户要求“根据 细节优化TODO.md 做优化”，开始执行原暂缓的十项细节清单；随后确认“首轮回复后总结，手动更改后不覆盖”。分批实施与证据归trial-refinement.md，原始TODO保留。macOS CI未运行/DMG待办与Memory等既定后置范围由原任务继续承接，Acceptance不因当前局部优化勾选。
 
 - 2026-11-16：试用优化A批主Server入口完成：默认设置/首次提示、原子Agent初始化和首聊、手动改名及独立原生标题；代码及独立验收归trial-refinement.md。用户进一步确认E支持网页新标签/登录弹窗、人工期间Agent可做其他工作但不可操作浏览器、交还后系统通知当前执行会话或最近会话并普通排队。其余批次继续，worker首聊联通仍在D，旧交付包未重打，Acceptance不变。
+
+- 2026-12-25：用户要求按工单处理遗留与交付工作，恢复 Mac 验收。按已有决定与实测补录第 1、2、3、5 项，保留第 4 项和原条件。当前 Agent 可独立开启主动记忆整理，默认关闭，只保留每条记忆的上一版本供撤销，按用户决定由模型判断长期性。见 docs/developer/requirements/R27.md。
