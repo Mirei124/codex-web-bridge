@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DevicesClient } from "./client";
 import { makeBridge, deferred, emptySnapshot } from "../../test-bridge";
-import type { RemoteHost, RemoteState } from "@cwb/runtime-core";
+import type { EngineConfigurationSummary, RemoteHost, RemoteState } from "@cwb/runtime-core";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 const target = { hostId: "host", instanceId: "instance" };
 const connected: RemoteState = {
@@ -16,6 +16,115 @@ function fixtureClient(bridge: DesktopBridge) {
   client.setState(connected);
   return client;
 }
+const profile: EngineConfigurationSummary = {
+  id: "configuration",
+  revision: 1,
+  engine: "codex",
+  name: "配置",
+  model: "test-model",
+  endpointOrigin: "http://localhost:1234",
+  authentication: "none",
+};
+function workerSnapshot(agentCount: number) {
+  return {
+    ...target,
+    snapshot: {
+      ...emptySnapshot(),
+      agents: Array.from({ length: agentCount }, (_, index) => ({
+        id: `agent-${index}`,
+        engine: "codex" as const,
+      })),
+    },
+  };
+}
+
+it.each([0, 1, 5])("reads current Worker bindings with two calls for %i agents", async (agentCount) => {
+  const { bridge } = makeBridge();
+  const client = fixtureClient(bridge);
+  const snapshot = workerSnapshot(agentCount);
+  bridge.remoteSnapshot.mockResolvedValue(snapshot);
+  bridge.remoteEngineConfigurations.mockResolvedValue([
+    { ...profile, boundAgents: agentCount ? [{ id: "agent-0" }] : [] },
+  ]);
+  bridge.remoteAgentEngineConfiguration.mockImplementation(async ({ agentId }) => ({
+    agentId,
+    configurationId: agentId === "agent-0" ? profile.id : null,
+  }));
+  expect(await client.refresh(target)).toBe(true);
+  expect(client.getSnapshot().workspaces.host?.bindings).toEqual(
+    Object.fromEntries(snapshot.snapshot.agents.map(({ id }, index) => [id, index === 0 ? profile.id : null])),
+  );
+  expect(bridge.remoteSnapshot.mock.calls).toEqual([[target]]);
+  expect(bridge.remoteEngineConfigurations.mock.calls).toEqual([[target]]);
+  expect(bridge.remoteAgentEngineConfiguration).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["empty", []],
+  ["legacy metadata", [{ ...profile }]],
+  [
+    "conflicting binding",
+    [
+      { ...profile, boundAgents: [{ id: "agent-0" }] },
+      { ...profile, id: "other", boundAgents: [{ id: "agent-0" }] },
+    ],
+  ],
+  ["wrong engine", [{ ...profile, engine: "claude", boundAgents: [{ id: "agent-0" }] }]],
+  ["unknown Agent", [{ ...profile, boundAgents: [{ id: "different-agent" }] }]],
+] satisfies [string, EngineConfigurationSummary[]][])(
+  "uses individual reads for %s configuration data",
+  async (_, profiles) => {
+    const { bridge } = makeBridge();
+    const client = fixtureClient(bridge);
+    bridge.remoteSnapshot.mockResolvedValue(workerSnapshot(2));
+    bridge.remoteEngineConfigurations.mockResolvedValue(profiles);
+    bridge.remoteAgentEngineConfiguration.mockImplementation(async ({ agentId }) => ({
+      agentId,
+      configurationId: agentId === "agent-0" ? null : profile.id,
+    }));
+    expect(await client.refresh(target)).toBe(true);
+    expect(client.getSnapshot().workspaces.host?.bindings).toEqual({ "agent-0": null, "agent-1": profile.id });
+    expect(bridge.remoteAgentEngineConfiguration.mock.calls).toEqual([
+      [{ ...target, agentId: "agent-0" }],
+      [{ ...target, agentId: "agent-1" }],
+    ]);
+  },
+);
+
+it("replaces a previous binding with a rebind or unbound result without merging metadata", async () => {
+  const { bridge } = makeBridge();
+  const client = fixtureClient(bridge);
+  bridge.remoteSnapshot.mockResolvedValue(workerSnapshot(2));
+  bridge.remoteEngineConfigurations
+    .mockResolvedValueOnce([{ ...profile, boundAgents: [{ id: "agent-0" }] }])
+    .mockResolvedValueOnce([{ ...profile, id: "replacement", boundAgents: [{ id: "agent-1" }] }]);
+  await client.refresh(target);
+  expect(client.getSnapshot().workspaces.host?.bindings).toEqual({ "agent-0": profile.id, "agent-1": null });
+  await client.refresh(target);
+  expect(client.getSnapshot().workspaces.host?.bindings).toEqual({ "agent-0": null, "agent-1": "replacement" });
+  expect(bridge.remoteAgentEngineConfiguration).not.toHaveBeenCalled();
+});
+
+it.each(["wrong Agent", "failed lookup", "changed instance"] as const)(
+  "does not publish partial compatibility reads after a %s",
+  async (failure) => {
+    const { bridge } = makeBridge();
+    const client = fixtureClient(bridge);
+    bridge.remoteSnapshot.mockResolvedValue(workerSnapshot(2));
+    bridge.remoteHostState.mockResolvedValue(connected);
+    bridge.remoteEngineConfigurations.mockResolvedValue([{ ...profile }]);
+    bridge.remoteAgentEngineConfiguration.mockImplementation(async ({ agentId }) => {
+      if (agentId === "agent-0") return { agentId, configurationId: profile.id };
+      if (failure === "failed lookup") throw new Error("test read failure");
+      if (failure === "changed instance")
+        client.setState({ ...connected, runtime: { ...connected.runtime!, instanceId: "new" } });
+      return { agentId: failure === "wrong Agent" ? "different-agent" : agentId, configurationId: null };
+    });
+    await expect(client.refresh(target)).rejects.toThrow();
+    expect(client.getSnapshot().workspaces.host).toBeUndefined();
+    expect(bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(2);
+  },
+);
 describe("device client captured async boundaries", () => {
   it("waits for a background snapshot before submitting without disabling editing", async () => {
     const { bridge } = makeBridge();

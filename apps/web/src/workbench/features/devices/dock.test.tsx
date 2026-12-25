@@ -6,7 +6,7 @@ import { RemoteWorkspace } from "./workspace";
 import { conversationDock } from "../../layout/conversation-dock";
 import { dockGroups } from "../../layout/dock-model";
 import { remoteSourceKey } from "./source-scope";
-import { emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
+import { deferred, emptySnapshot, makeBridge, makeDevicesClient } from "../../test-bridge";
 import type { StoredExecution } from "@cwb/runtime-core";
 import {
   latestOffset,
@@ -227,6 +227,45 @@ it("keeps an offline Worker's ordinary draft while switching tabs and discards i
   f.view.rerender(<RemoteWorkspace {...f.props} connectionGeneration={2} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("edited before reconnect");
+  expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
+});
+it("rechecks a visible Worker conversation only when its binding changes and ignores late replies", async () => {
+  const f = fixture();
+  const update = (a: string | null, b = "b-profile") =>
+    f.view.rerender(<RemoteWorkspace {...f.props} workspace={{ ...f.props.workspace, bindings: { a, b } }} />);
+  update("a-profile");
+  f.choose("one");
+  const message = await screen.findByRole("textbox", { name: "消息" });
+  fireEvent.change(message, { target: { value: "待发送草稿" } });
+  const send = screen.getByRole("button", { name: "发送" });
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(1);
+  update("a-profile");
+  update("a-profile", "other-profile");
+  expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(1);
+  expect(send).toBeEnabled();
+
+  f.bridge.remoteAgentEngineConfiguration.mockResolvedValueOnce({ agentId: "a", configurationId: null });
+  update(null);
+  expect(send).toBeDisabled();
+  await screen.findByText("此Agent尚未选择连接配置。");
+  expect(message).toHaveValue("待发送草稿");
+
+  const late = deferred<{ agentId: string; configurationId: string | null }>();
+  const latest = deferred<{ agentId: string; configurationId: string | null }>();
+  f.bridge.remoteAgentEngineConfiguration.mockReturnValueOnce(late.promise).mockReturnValueOnce(latest.promise);
+  update("temporary-profile");
+  await waitFor(() => expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(3));
+  update("new-profile");
+  await act(async () => late.resolve({ agentId: "a", configurationId: "temporary-profile" }));
+  await waitFor(() => expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(4));
+  expect(send).toBeDisabled();
+  expect(message).toHaveValue("待发送草稿");
+  await act(async () => latest.resolve({ agentId: "a", configurationId: "new-profile" }));
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(message).toHaveValue("待发送草稿");
+  update("new-profile");
+  expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(4);
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
 it("poll title changes do not reopen closed remote tabs; explicit same-ID navigation does", async () => {

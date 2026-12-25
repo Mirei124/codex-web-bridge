@@ -39,14 +39,13 @@ export function RemoteConversationPane({
   const agent = workspace.snapshot.agents.find((value) => value.id === conversation?.agentId);
   const engine = workspace.snapshot.engines.find((value) => value.id === agent?.engine);
   const availability = remotePaneAvailability(source);
-  const [bindingRead, setBindingRead] = useState(false);
-  const [configurationId, setConfigurationId] = useState<string | null>();
+  const observedBinding = agent ? workspace.bindings[agent.id] : undefined;
+  const [binding, setBinding] = useState<{ observed: typeof observedBinding; configurationId: string | null }>();
   const [bindingError, setBindingError] = useState<string>();
   useEffect(() => {
     let live = true;
-    setBindingRead(false);
     setBindingError(undefined);
-    setConfigurationId(undefined);
+    setBinding(undefined);
     if (active && availability.ready && agent?.id) {
       void registry
         .read(origin, () => client.bridge.remoteAgentEngineConfiguration({ ...target, agentId: agent.id }))
@@ -57,8 +56,7 @@ export function RemoteConversationPane({
                 setBindingError("配置绑定不属于当前Agent。");
                 return;
               }
-              setConfigurationId(value.configurationId);
-              setBindingRead(true);
+              setBinding({ observed: observedBinding, configurationId: value.configurationId });
             }
           },
           () => {
@@ -69,7 +67,7 @@ export function RemoteConversationPane({
     return () => {
       live = false;
     };
-  }, [client, registry, origin, target, agent?.id, active, availability.ready, source.epoch]);
+  }, [client, registry, origin, target, agent?.id, observedBinding, active, availability.ready, source.epoch]);
   const read = useMemo(
     () =>
       <T,>(work: () => Promise<T>) =>
@@ -131,7 +129,8 @@ export function RemoteConversationPane({
     [read, client, target],
   );
   if (!conversation || !agent) return <p role="status">此设备的普通会话尚未读取或已不可用。</p>;
-  const bound = bindingRead && !!configurationId;
+  const bindingRead = !!binding && binding.observed === observedBinding;
+  const bound = bindingRead && !!binding.configurationId;
   return (
     <div className="source-conversation-pane flex h-full min-h-0 min-w-0 flex-col overflow-hidden max-remote-dock-narrow:in-[.remote-dock-region]:overflow-y-auto">
       <AgentPauseNotice agent={agent} onConfigure={source.configure} />

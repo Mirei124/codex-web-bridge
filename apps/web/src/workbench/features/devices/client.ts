@@ -35,6 +35,25 @@ export interface DeviceWorkspace {
   bindings: Record<string, string | null>;
   observedAt?: number;
 }
+
+function bindingsFromProfiles(agents: RuntimeSnapshot["agents"], profiles: EngineConfigurationSummary[]) {
+  // An empty list cannot establish whether the Worker includes binding metadata.
+  if (!profiles.length) return;
+  const engines = new Map(agents.map((agent) => [agent.id, agent.engine]));
+  if (engines.size !== agents.length) return;
+  const bindings = new Map<string, string | null>(agents.map((agent) => [agent.id, null]));
+  const configurations = new Set<string>();
+  for (const profile of profiles) {
+    if (!Array.isArray(profile.boundAgents) || configurations.has(profile.id)) return;
+    configurations.add(profile.id);
+    for (const { id } of profile.boundAgents) {
+      if (engines.get(id) !== profile.engine || bindings.get(id) !== null) return;
+      bindings.set(id, profile.id);
+    }
+  }
+  return Object.fromEntries(bindings);
+}
+
 export interface DevicesState {
   hosts: RemoteHost[];
   inventoryReadState?: "loading" | "ready" | "failed";
@@ -393,12 +412,16 @@ export class DevicesClient {
           assertRemoteSnapshot(result, target);
           const profiles = await this.bridge.remoteEngineConfigurations(target);
           this.sources.assert(scope);
-          const bindings: Record<string, string | null> = {};
-          for (const agent of result.snapshot.agents) {
-            const binding = await this.bridge.remoteAgentEngineConfiguration({ ...target, agentId: agent.id });
-            this.sources.assert(scope);
-            if (binding.agentId !== agent.id) throw new Error("Agent 配置不属于读取的目标。");
-            bindings[agent.id] = binding.configurationId;
+          let bindings = bindingsFromProfiles(result.snapshot.agents, profiles);
+          if (!bindings) {
+            const verified = new Map<string, string | null>();
+            for (const agent of result.snapshot.agents) {
+              const binding = await this.bridge.remoteAgentEngineConfiguration({ ...target, agentId: agent.id });
+              this.sources.assert(scope);
+              if (binding.agentId !== agent.id) throw new Error("Agent 配置不属于读取的目标。");
+              verified.set(agent.id, binding.configurationId);
+            }
+            bindings = Object.fromEntries(verified);
           }
           if (ticket !== this.reads.get(target.hostId)) return false;
           const previous = this.value.workspaces[target.hostId];

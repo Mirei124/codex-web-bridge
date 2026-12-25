@@ -2,7 +2,7 @@ import { PendingFocusContext } from "./pending/focus";
 import { requestKey, workerPendingSource } from "./pending/target";
 import { DevicesClient } from "./devices/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../Workbench";
 import { DevicesPage } from "./devices-page";
 import { RemoteWorkspace } from "./devices/workspace";
@@ -197,6 +197,92 @@ describe("remote device workbench", () => {
   });
   it("loads an already-connected workspace after reload using readonly requests without reconnecting or starting", async () => {
     const { bridge, client } = fixture();
+    const diagnostics = deferred<Awaited<ReturnType<typeof bridge.engineDiagnostics>>>();
+    bridge.engineDiagnostics.mockReturnValue(diagnostics.promise);
+    render(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        onLocal={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+    await waitFor(() => expect(client.getSnapshot().states.host?.phase).toBe("connected"));
+    await waitFor(() => expect(bridge.engineDiagnostics).toHaveBeenCalledWith(expect.objectContaining({ target })));
+    fireEvent.click(screen.getByRole("button", { name: "打开远端工作区" }));
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "正在读取工作区…" })).toBeDisabled();
+    expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+    diagnostics.resolve({ programs: [], modelChecks: [] });
+    await screen.findByLabelText("远端 Agent");
+    expect(bridge.remoteSnapshot.mock.calls).toEqual([[target]]);
+    expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+    expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+    expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "先连接此设备" })).not.toBeInTheDocument();
+  });
+  it.each(["switch device", "leave page", "offline", "new instance", "reconnected"] as const)(
+    "cancels a pending workspace open when users %s",
+    async (change) => {
+      const { bridge, client } = fixture();
+      const diagnostics = deferred<Awaited<ReturnType<typeof bridge.engineDiagnostics>>>();
+      const second = { ...host, id: "other", name: "另一设备" };
+      const offline: RemoteState = { hostId: host.id, phase: "disconnected" };
+      bridge.remoteHosts.mockResolvedValue([host, second]);
+      bridge.remoteHostState.mockImplementation(async (id) =>
+        id === host.id ? connected : { hostId: id, phase: "disconnected" },
+      );
+      bridge.engineDiagnostics.mockImplementation((input) =>
+        input.target?.hostId === target.hostId
+          ? diagnostics.promise
+          : Promise.resolve({ programs: [], modelChecks: [] }),
+      );
+      const page = (active: boolean) => (
+        <DevicesPage
+          client={client}
+          desktop={{ status: "ready", instanceId: "test-runtime" }}
+          active={active}
+          onLocal={() => {}}
+        />
+      );
+      const view = render(page(true));
+      fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
+      await waitFor(() => expect(bridge.engineDiagnostics).toHaveBeenCalledWith(expect.objectContaining({ target })));
+      fireEvent.click(screen.getByRole("button", { name: "打开远端工作区" }));
+      expect(screen.getByRole("button", { name: "正在读取工作区…" })).toBeDisabled();
+      if (change === "switch device") {
+        fireEvent.click(screen.getByRole("button", { name: /另一设备/ }));
+      } else if (change === "leave page") {
+        view.rerender(page(false));
+      } else {
+        await act(async () => {
+          client.setState(
+            change === "new instance"
+              ? { ...connected, runtime: { ...connected.runtime!, instanceId: "replacement" } }
+              : offline,
+          );
+          if (change === "reconnected") client.setState(connected);
+        });
+      }
+      await act(async () => diagnostics.resolve({ programs: [], modelChecks: [] }));
+      if (change === "leave page") view.rerender(page(true));
+      if (change === "switch device") expect(screen.getByRole("heading", { name: second.name })).toBeVisible();
+      expect(screen.getByRole("button", { name: "打开远端工作区" })).toBeEnabled();
+      expect(screen.queryByRole("combobox", { name: "远端 Agent" })).not.toBeInTheDocument();
+      expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
+      expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
+      expect(bridge.startRemoteHost).not.toHaveBeenCalled();
+    },
+  );
+  it("does not open a workspace from a late snapshot after switching devices", async () => {
+    const { bridge, client } = fixture();
+    const snapshot = deferred<Awaited<ReturnType<typeof bridge.remoteSnapshot>>>();
+    bridge.remoteSnapshot.mockReturnValueOnce(snapshot.promise);
+    bridge.remoteHosts.mockResolvedValue([host, { ...host, id: "other", name: "另一设备" }]);
+    bridge.remoteHostState.mockImplementation(async (id) =>
+      id === host.id ? connected : { hostId: id, phase: "disconnected" },
+    );
     render(
       <DevicesPage
         client={client}
@@ -208,12 +294,51 @@ describe("remote device workbench", () => {
     fireEvent.click(await screen.findByRole("button", { name: /工作设备/ }));
     await waitFor(() => expect(client.getSnapshot().states.host?.phase).toBe("connected"));
     fireEvent.click(screen.getByRole("button", { name: "打开远端工作区" }));
-    await screen.findByLabelText("远端 Agent");
-    expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target);
-    expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
-    expect(bridge.startRemoteHost).not.toHaveBeenCalled();
-    expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "先连接此设备" })).not.toBeInTheDocument();
+    await waitFor(() => expect(bridge.remoteSnapshot).toHaveBeenCalledWith(target));
+    fireEvent.click(screen.getByRole("button", { name: /另一设备/ }));
+    await act(async () => snapshot.resolve({ ...target, snapshot: emptySnapshot() }));
+    expect(screen.getByRole("heading", { name: "另一设备" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "打开远端工作区" })).toBeEnabled();
+    expect(screen.queryByRole("combobox", { name: "远端 Agent" })).not.toBeInTheDocument();
+    expect(bridge.remoteSnapshot.mock.calls).toEqual([[target]]);
+  });
+  it("keeps the direct connection notice without opening a requested workspace from a replacement instance", async () => {
+    const { bridge, client } = fixture();
+    const disconnected: RemoteState = { hostId: host.id, phase: "disconnected" };
+    client.setState(disconnected);
+    bridge.remoteHosts.mockResolvedValue([
+      {
+        id: host.id,
+        kind: "direct",
+        name: host.name,
+        apiOrigin: host.apiOrigin,
+        revision: 1,
+        instanceId: target.instanceId,
+      },
+    ]);
+    bridge.remoteHostState.mockResolvedValue(disconnected);
+    bridge.connectDirectRemoteHost.mockResolvedValue({
+      ...connected,
+      runtime: { ...connected.runtime!, instanceId: "replacement" },
+    });
+    render(
+      <DevicesPage
+        client={client}
+        desktop={{ status: "ready", instanceId: "test-runtime" }}
+        active
+        requested={{ ...target, view: "projects", nonce: 1 }}
+        onLocal={() => {}}
+      />,
+    );
+    await screen.findByText("请先显式连接此执行设备，再查看项目。");
+    fireEvent.change(screen.getByLabelText("Worker 连接凭据"), { target: { value: "test-only" } });
+    fireEvent.click(screen.getByRole("button", { name: "重新验证连接" }));
+    expect(await screen.findByText("业务连接已重新验证。")).toBeVisible();
+    expect(screen.getByText("设备实例已变化，请核对目标后再打开记录。")).toBeVisible();
+    expect(screen.getByRole("button", { name: "打开远端工作区" })).toBeEnabled();
+    expect(screen.queryByRole("region", { name: "远端项目" })).not.toBeInTheDocument();
+    expect(bridge.connectDirectRemoteHost).toHaveBeenCalledTimes(1);
+    expect(bridge.remoteSnapshot).not.toHaveBeenCalled();
   });
   it("allows recovery connection/stop after local shutdown failed, but gates new work", async () => {
     const { client } = fixture();
@@ -375,11 +500,26 @@ describe("remote device workbench", () => {
       operation: { ...operation("unknown", input.requestId), action: "sendMessage" },
       state: connected,
     }));
+    bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot });
+    bridge.remoteEngineConfigurations.mockResolvedValue([
+      {
+        id: "configuration",
+        engine: "codex",
+        revision: 1,
+        name: "测试配置",
+        model: "test-model",
+        endpointOrigin: "http://localhost:1234",
+        authentication: "none",
+        boundAgents: [{ id: "agent" }],
+      },
+    ]);
     bridge.remoteAgentEngineConfiguration.mockResolvedValue({ agentId: "agent", configurationId: "configuration" });
+    expect(await client.refresh(target)).toBe(true);
+    expect(bridge.remoteAgentEngineConfiguration).not.toHaveBeenCalled();
     render(
       <RemoteWorkspace
         client={client}
-        workspace={{ target, snapshot, profiles: [], bindings: { agent: "configuration" } }}
+        workspace={client.getSnapshot().workspaces.host!}
         connected
         connectionGeneration={1}
         writable

@@ -83,6 +83,8 @@ export function DevicesPage({
   };
 }) {
   const viewGeneration = useRef(0);
+  const workspaceReadGeneration = useRef(0);
+  const committedWorkspaceView = useRef<object>(undefined);
   const releaseCover = useRef<() => void>(undefined);
   const [sources, setSources] = useState<Awaited<ReturnType<DesktopBridge["remoteDeviceHistory"]>>["sources"]>([]);
   const [history, setHistory] = useState<Awaited<ReturnType<DesktopBridge["remoteDeviceHistory"]>>>();
@@ -165,6 +167,10 @@ export function DevicesPage({
     ((desktop.status === "ready" && desktop.serviceOnline !== false) || desktop.serviceOnline === true);
   const writable = !!desktop.instanceId && desktop.status === "ready" && !desktop.remoteRecoveryOnly;
   const busy = !!(selected && state.busy[selected]);
+  const workspaceView = useMemo(
+    () => ({}),
+    [active, client, selected, desktop.instanceId, online, requested?.nonce, detailClosed, register, installing],
+  );
   // A standalone/resident child may run its effects before the session owner.
   // Initialize from the actual desktop identity before inventory/inspection IO.
   useEffect(() => {
@@ -303,6 +309,14 @@ export function DevicesPage({
     if (!active) setPassword("");
   }, [active, selected, desktop.instanceId]);
   useEffect(() => {
+    committedWorkspaceView.current = workspaceView;
+    setReadingWorkspace(false);
+    return () => {
+      committedWorkspaceView.current = undefined;
+      workspaceReadGeneration.current++;
+    };
+  }, [workspaceView]);
+  useEffect(() => {
     closeDecision();
     return () => releaseCover.current?.();
   }, [active, desktop.instanceId, selected]);
@@ -342,6 +356,28 @@ export function DevicesPage({
             : "操作结果或连接状态未确认。请显式重新连接并核对，不会自动重试。",
         );
       if (selected) await client.inspect(selected).catch(() => {});
+    }
+  };
+  const readWorkspace = async (target: Parameters<DevicesClient["refreshWhenIdle"]>[0]) => {
+    const generation = viewGeneration.current;
+    const request = ++workspaceReadGeneration.current;
+    const current = () => generation === viewGeneration.current && request === workspaceReadGeneration.current;
+    setReadingWorkspace(true);
+    setError(undefined);
+    try {
+      const loaded = await client.refreshWhenIdle(target, current);
+      if (!current()) return;
+      if (loaded) setWorkspaceOpen(true);
+      else setError("远端工作区尚未读取，请稍后重试。");
+    } catch (failure) {
+      if (current())
+        setError(
+          knownRejection(failure)
+            ? errorMessage(failure, "无法读取远端工作区，请核对连接后重试。")
+            : "无法读取远端工作区，请核对连接后重试。",
+        );
+    } finally {
+      if (current()) setReadingWorkspace(false);
     }
   };
   const lifecycle = async (current: () => boolean, instanceId?: string) => {
@@ -708,7 +744,7 @@ export function DevicesPage({
           )}
           <div className="@container flex min-w-0 flex-1 flex-col gap-3 p-3">
             {state.error && <FormError>{state.error}</FormError>}
-            {error && !decision && <FormError>{error}</FormError>}
+            {error && error !== state.error && !decision && <FormError>{error}</FormError>}
             {notice && <ConnectionNotice role="status">{notice}</ConnectionNotice>}
             {installing ? (
               <ServerInstallPage
@@ -775,19 +811,8 @@ export function DevicesPage({
                             setWorkspaceOpen(true);
                             return;
                           }
-                          setReadingWorkspace(true);
-                          void act(async (current) => {
-                            try {
-                              const loaded = await client.refresh({
-                                hostId: host.id,
-                                instanceId: remote.runtime!.instanceId,
-                              });
-                              if (!loaded) throw new Error("远端工作区尚未读取，请稍后重试。");
-                              if (current()) setWorkspaceOpen(true);
-                            } finally {
-                              if (current()) setReadingWorkspace(false);
-                            }
-                          });
+                          setNotice(undefined);
+                          void readWorkspace({ hostId: host.id, instanceId: remote.runtime.instanceId });
                         }}
                       >
                         {readingWorkspace ? "正在读取工作区…" : workspaceOpen ? "设备连接与记录" : "打开远端工作区"}
@@ -851,20 +876,21 @@ export function DevicesPage({
                     client={client}
                     ready={writable}
                     onConnected={() => {
+                      if (!active || committedWorkspaceView.current !== workspaceView) return;
                       setNotice("业务连接已重新验证。");
-                      const target = client.getSnapshot().states[host.id]?.runtime;
-                      if (requested?.view && target) {
-                        const generation = viewGeneration.current;
-                        void client
-                          .refresh({ hostId: host.id, instanceId: target.instanceId })
-                          .then(() => {
-                            if (generation === viewGeneration.current) setWorkspaceOpen(true);
-                          })
-                          .catch((error) => {
-                            if (generation === viewGeneration.current)
-                              setError(errorMessage(error, "无法读取设备项目。"));
-                          });
+                      const runtime = client.getSnapshot().states[host.id]?.runtime;
+                      if (
+                        requested?.hostId !== host.id ||
+                        !requested.view ||
+                        requested.openWorkspace === false ||
+                        !runtime
+                      )
+                        return;
+                      if (requested.instanceId && requested.instanceId !== runtime.instanceId) {
+                        setError("设备实例已变化，请核对目标后再打开记录。");
+                        return;
                       }
+                      void readWorkspace({ hostId: host.id, instanceId: runtime.instanceId });
                     }}
                   />
                 )}

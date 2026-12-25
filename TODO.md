@@ -29,9 +29,9 @@
 | [R14 组件与主题来源](docs/developer/requirements/R14.md)         | 已关闭 | 选型与原始色表已核实                       |
 | [R15 全仓前端重构规划](docs/developer/requirements/R15.md)       | 已关闭 | 已核对逐文件清单，按迁移计划推进           |
 | [R16 本机服务回执并发读取](docs/developer/requirements/R16.md)   | 已关闭 | 回执并发读写与活动状态已独立复验           |
-| [R17 远端工作区打开](docs/developer/requirements/R17.md)         | 开发中 | 复现设备诊断与工作区打开争用               |
-| [R18 Worker 刷新请求量](docs/developer/requirements/R18.md)      | 待核对 | 测量多 Agent 刷新，减少重复读取            |
-| [R19 远端知识库删除回执提示](docs/developer/requirements/R19.md) | 待开发 | 区分删除核对和后台读取失败                 |
+| [R17 远端工作区打开](docs/developer/requirements/R17.md)         | 已关闭 | 同一设备等待读取与重连隔离已复验           |
+| [R18 Worker 刷新请求量](docs/developer/requirements/R18.md)      | 已关闭 | 完整列表刷新两次请求，已验解绑与重绑       |
+| [R19 远端知识库删除回执提示](docs/developer/requirements/R19.md) | 开发中 | 核对未知删除后后台读取提示                 |
 | [R20 Agent 分类混合输入焦点](docs/developer/requirements/R20.md) | 待开发 | 鼠标切换后可直接用键盘继续                 |
 | [R21 分屏阅读测试稳定性](docs/developer/requirements/R21.md)     | 待核对 | 定位原 5 秒超时，保留断言                  |
 | [R22 超窄窗口支持边界](docs/developer/requirements/R22.md)       | 待决策 | 确定是否支持 320 像素宽度                  |
