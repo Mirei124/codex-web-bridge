@@ -572,6 +572,30 @@ it("registers and reads a real tool request, requires trusted control, and withd
     clientInfo: { name: "fixture", version: "1" },
   });
   expect((await call(1, "snapshot", { requestId: "read" })).result.isError).not.toBe(true);
+  for (const [name, arguments_, field] of [
+    ["request_takeover", { requestId: "private marker!", reason: "reason" }, "requestId"],
+    ["request_takeover", { requestId: "bad-reason", reason: " " }, "reason"],
+    ["navigate", { requestId: "bad-url", url: "https://user:private-marker@example.invalid" }, "url"],
+    ["click", { ref: "@e1" }, "requestId"],
+    ["click", { requestId: "no-snapshot", ref: "@e1" }, "snapshotId"],
+    ["fill", { requestId: "bad-fill", ref: "@e1", snapshotId: "a".repeat(36), text: "-private-marker" }, "text"],
+    ["fill", { requestId: "nul-fill", ref: "@e1", snapshotId: "a".repeat(36), text: "private-marker\0" }, "text"],
+  ] as const) {
+    const { result } = await call(10, name, arguments_);
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({
+      state: "not-sent",
+      message: expect.stringContaining(field),
+    });
+    expect(result.content[0].text).not.toMatch(/private[- ]marker/);
+  }
+  expect(runCommand).toHaveBeenCalledOnce();
+  const reused = await call(11, "request_takeover", { requestId: "read", reason: "请核实当前网页" });
+  expect(reused.result.isError).toBe(true);
+  expect(JSON.parse(reused.result.content[0].text)).toMatchObject({
+    state: "not-sent",
+    message: expect.stringContaining("requestId"),
+  });
   const values = { requestId: "human-request", reason: "请核实当前网页" };
   expect((await call(2, "request_takeover", values)).result.content[0].text).toBe(
     JSON.stringify({ requestId: values.requestId, state: "pending" }),
@@ -579,7 +603,21 @@ it("registers and reads a real tool request, requires trusted control, and withd
   expect((await call(3, "receipt", { requestId: values.requestId })).result.content[0].text).toBe(
     JSON.stringify({ requestId: values.requestId, state: "pending" }),
   );
-  await call(4, "request_takeover", values);
+  expect((await call(4, "request_takeover", values)).result.content[0].text).toBe(
+    JSON.stringify({ requestId: values.requestId, state: "pending" }),
+  );
+  for (const conflicting of [
+    { ...values, requestId: "other-id" },
+    { ...values, reason: "private-marker" },
+  ]) {
+    const { result } = await call(12, "request_takeover", conflicting);
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({
+      state: "not-sent",
+      message: expect.stringContaining("requestId"),
+    });
+    expect(result.content[0].text).not.toContain("private-marker");
+  }
   expect((await call(5, "snapshot", { requestId: "new-read" })).result.isError).toBe(true);
   await call(6, "snapshot", { requestId: "read" });
   expect(runCommand).toHaveBeenCalledOnce();

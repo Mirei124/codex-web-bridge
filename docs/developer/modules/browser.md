@@ -14,6 +14,8 @@
 
 ## 边界与故障处理
 
+[浏览器工具](../../../apps/server/src/runtime/browser/tools.ts)先核对 requestId、必需字段、快照引用及命令取值。无效接管理由或格式错误的标识在派发前返回 not-sent。真实派发后的结果不确定仍须按原回执核对，不因校验调整而重放。
+
 [浏览器页面](../../../apps/web/src/workbench/features/browser/page.tsx)在工具栏上方放置接管和归还操作。标签选择与关闭是独立按钮，选择按钮用 `aria-pressed` 表达当前项。切页会向宿主发命令，所以键盘聚焦不切页。新建按钮留在滚动区外。切换和尺寸变化时让当前标签可见，普通状态轮询保留用户的横滚位置。地址草稿与当前网页分开，组合输入期间回车不导航。导航须带当前手动浏览或接管的标识和版本。
 
 原生网页独立于渲染层。浏览器页从主进程规定的网页上边界扣除工作区标签等已占高度，按实际缩放计算工具栏高度。工具栏换行、展开备注和缩放后重新测量可用视口，主进程按[布局约束](../../../packages/desktop-contracts/src/browser-chrome.ts)校验它。浮层通过 [BrowserClient.coverPresentation](../../../apps/web/src/workbench/features/browser/client.ts) 等待网页让出显示区域。调整布局时也先隐藏网页，完成或恢复后重新确认边界。隐藏只影响展示，不能据此判断控制权已经释放。自动操作期间由[输入遮罩](../../../apps/desktop/src/browser/input-shield.ts)阻断人工输入。

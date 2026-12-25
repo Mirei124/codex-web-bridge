@@ -28,6 +28,9 @@ interface Options {
   assertWritable(): void;
   write<T>(operation: () => T): T;
 }
+/** Filesystem diagnostics can contain private paths and must stay out of Agent tool replies. */
+export class KnowledgeFileError extends RuntimeServiceError {}
+
 export class KnowledgeService {
   private readonly files: KnowledgeFiles;
   private readonly history: KnowledgeHistory;
@@ -361,6 +364,21 @@ export class KnowledgeService {
   toolHead(key: string) {
     return this.history.toolHead(key);
   }
+  toolHistoryPins(key: string) {
+    this.history.recover();
+    const ledger = this.options.store.knowledgeHistory;
+    const head = ledger.byKey(key);
+    if (!head || head.deleted) return head?.last.pins;
+    try {
+      const document = this.read(head.last.id);
+      return document.historyKey === key ? document.pins : undefined;
+    } catch (error) {
+      if (!(error instanceof RuntimeServiceError) || error.statusCode !== 404) throw error;
+      // An externally removed file is observed as trash. Use the identified entry, not pins on its old path.
+      const observed = ledger.byKey(key);
+      return observed?.deleted ? observed.last.pins : undefined;
+    }
+  }
   historyCommand(input: unknown, writer: KnowledgeActor = { actor: "user" }) {
     try {
       return this.history.command(input, () => this.options.assertWritable(), writer);
@@ -378,7 +396,7 @@ export class KnowledgeService {
       throw new RuntimeServiceError("Markdown document exceeds the size limit", 400);
   }
   private fileError(error: unknown): RuntimeServiceError {
-    return new RuntimeServiceError(
+    return new KnowledgeFileError(
       error instanceof Error ? error.message : "知识库不可读取",
       (error as NodeJS.ErrnoException)?.code === "ENOENT" ? 404 : 422,
     );

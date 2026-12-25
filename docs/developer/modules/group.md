@@ -1,6 +1,6 @@
 # 群聊与成员通信
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
@@ -23,6 +23,8 @@
 主 Server 协调成员、公开消息、投递与回执；每个成员使用群内专属会话。运行前补上自上次消费以来可见的群消息。离群后再入群按新成员身份处理，显示名变化不改变原成员身份。
 
 ## 边界与故障处理
+
+[群工具](../../../apps/server/src/runtime/groups/tools.ts)对照本轮成员名单校验目标，按 UTF-8 字节限制正文。历史查询要求起点不晚于终点，带关键词时游标偏移须为零。页码游标落在查询范围外仍按[历史读取](../../../apps/server/src/runtime/groups/history.ts)取交集或返回空页。参数错误指出字段，不在错误里回显消息原文。
 
 输入 `@` 时，[群聊选择器](../../../apps/web/src/workbench/features/group-path-picker.tsx)在文本框上方显示成员和工作目录，沿用[会话浮层](conversations.md)。选择目录只限定路径搜索，点选成员才会加入明确收件人。
 

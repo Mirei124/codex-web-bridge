@@ -22,22 +22,29 @@ const bodyUnits = 4096;
 const scanLimit = 32;
 const pageLimit = 8;
 
+export function groupHistoryQueryError(value: unknown): string | undefined {
+  if (!object(value) || Object.keys(value).some((key) => !["from", "through", "keyword", "cursor"].includes(key)))
+    return "群历史只接受 from、through、keyword 和 cursor。";
+  const { from, through, keyword, cursor } = value;
+  if (from !== undefined && !integer(from, 1)) return "from 必须是正整数。";
+  if (through !== undefined && !integer(through, 1)) return "through 必须是正整数。";
+  if (integer(from, 1) && integer(through, 1) && from > through) return "from 不能大于 through。";
+  if (keyword !== undefined && (typeof keyword !== "string" || keyword.length > 200 || !keyword.trim()))
+    return "keyword 必须是非空白字符串，最多 200 字符。";
+  if (cursor !== undefined) {
+    if (
+      !object(cursor) ||
+      Object.keys(cursor).length !== 2 ||
+      !integer(cursor.sequence, 1) ||
+      !integer(cursor.offset, 0)
+    )
+      return "cursor 必须包含正整数 sequence 和非负整数 offset。";
+    if (keyword !== undefined && cursor.offset !== 0) return "按 keyword 搜索时 cursor.offset 必须为 0。";
+  }
+}
+
 export function isGroupHistoryQuery(value: unknown): value is GroupHistoryQuery {
-  return (
-    object(value) &&
-    Object.keys(value).every((key) => ["from", "through", "keyword", "cursor"].includes(key)) &&
-    (value.from === undefined || integer(value.from, 1)) &&
-    (value.through === undefined || integer(value.through, 1)) &&
-    (value.from === undefined || value.through === undefined || value.from <= value.through) &&
-    (value.keyword === undefined ||
-      (typeof value.keyword === "string" && value.keyword.length <= 200 && !!value.keyword.trim())) &&
-    (value.cursor === undefined ||
-      (object(value.cursor) &&
-        Object.keys(value.cursor).length === 2 &&
-        integer(value.cursor.sequence, 1) &&
-        integer(value.cursor.offset, 0) &&
-        (value.keyword === undefined || value.cursor.offset === 0)))
-  );
+  return groupHistoryQueryError(value) === undefined;
 }
 
 export function isGroupHistoryRequest(value: unknown): value is GroupHistoryRequest {

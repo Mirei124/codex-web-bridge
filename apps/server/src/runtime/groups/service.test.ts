@@ -745,6 +745,16 @@ describe("local persistent group coordination", () => {
     const rpc = await client(entry);
     const call = async (rpc: Awaited<ReturnType<typeof client>>, args: object) =>
       JSON.parse((await rpc("tools/call", { name: "history", arguments: args })).result.content[0].text);
+    for (const [arguments_, field] of [
+      [{ from: 2, through: 1 }, "through"],
+      [{ keyword: " " }, "keyword"],
+      [{ keyword: "private-marker", cursor: { sequence: 2, offset: 1 } }, "cursor.offset"],
+    ] as const) {
+      const { result } = await rpc("tools/call", { name: "history", arguments: arguments_ });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(field);
+      expect(result.content[0].text).not.toContain("private-marker");
+    }
     expect(await call(rpc, { from: old.sequence, through: old.sequence })).toEqual({ messages: [] });
     expect(await call(rpc, { keyword: "secret tail" })).toEqual({ messages: [] });
     expect(await call(rpc, { keyword: "shared" })).toMatchObject({
@@ -1332,6 +1342,16 @@ describe("local persistent group coordination", () => {
       name: "send_to_members",
       arguments: { requestId: "stable", text: "please check", memberIds: ["other"], quoteMessageId: "source" },
     };
+    for (const [patch, field] of [
+      [{ requestId: "private-marker!" }, "requestId"],
+      [{ memberIds: ["other", "other"] }, "memberIds"],
+      [{ text: "密".repeat(22000) }, "text"],
+    ] as const) {
+      const { body } = await rpc("tools/call", { ...action, arguments: { ...action.arguments, ...patch } });
+      expect(body.result.isError).toBe(true);
+      expect(body.result.content[0].text).toContain(field);
+      expect(body.result.content[0].text).not.toContain("private-marker");
+    }
     await f.message("later-unread", []);
     expect(
       (

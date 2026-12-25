@@ -45,6 +45,7 @@
 - 入队只保存路径，实际执行前读取已保存正文。因此文件移走后引用可能缺失，原路径被复用时读取新文件。历史消息中的引用同样打开当前路径。执行时缺失的文件会以不可读提示传给 Agent，其余任务继续；正文总预算最多 128,000 个 UTF-16 单元，还受剩余输入预算限制。[执行时展开](../../../apps/server/src/runtime/knowledge-execution.ts)
 - Agent 的 `search` 支持 RE2 正则、字面量、忽略大小写、整词和文件 glob，结果按路径与行号定位；`read` 可按行读。默认范围是当前会话匹配的固定文档，显式 `scope=all` 可扩到本设备未固定文档。命名空间因此适合组织资料，不应作为保密边界。[搜索与读取工具](../../../apps/server/src/runtime/knowledge/agent-search.ts)
 - 真人明确交办后，Agent 可用 `write` 创建、更新、移动、软删、恢复或调整固定。普通创建默认固定到执行 Agent。Server 按实际执行来源校验写资格，Cron、系统来源及群投递不能借用真人消息的写资格。Agent 可用 `history` 查询历史，无永久删除或清理快照工具。[来源校验](../../../apps/server/src/runtime/knowledge/authorization.ts) · [工具注册与调度](../../../apps/server/src/runtime/knowledge/tools.ts)
+- [Agent 历史工具](../../../apps/server/src/runtime/knowledge/agent-write.ts)查询版本列表或单版正文时，当前文档可按 `key` 或相对 `path` 定位，两者同传必须一致。默认用当前文档的固定信息核对范围。移入回收站后按原 `key` 和删除前的固定信息核对，不能借同路径新文档的固定关系读取旧版本。显式 `scope=all` 仍仅覆盖当前执行设备。
 - 只要求改某个项目、却会改动共享正文时，提交带版本、专用副本路径和稳定请求 ID 的提案；真人在原会话选择更新共享原文、建立项目副本或取消。明确交办更新共享原文可直接执行。回执丢失时用原 ID 调 `write_status`；不能用另一个 ID 重放写入。[写工具契约](../../../apps/server/src/runtime/knowledge/agent-write.ts) · [提案处理](../../../apps/server/src/runtime/knowledge/proposals.ts)
 
 ## 对外接口

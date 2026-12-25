@@ -15,7 +15,7 @@ import { ensurePrivateDirectory, readMarkdown } from "../markdown-files.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-mcp-http.js";
 import { BrowserToolCommands, type BrowserToolScope } from "./tool-commands.js";
-import type { BrowserService } from "./service.js";
+import { BrowserTakeoverRequestConflict, type BrowserService } from "./service.js";
 const MCP_NAME = "cwb_internal_browser",
   SKILL_NAME = "cwb-browser",
   PLUGIN_NAME = "cwb-internal-browser";
@@ -40,6 +40,23 @@ const object = (value: unknown, keys: readonly string[]): value is Record<string
   record(value) &&
   Object.keys(value).every((key) => keys.includes(key)) &&
   keys.every((key) => Object.hasOwn(value, key));
+const requestIdPattern = "^[A-Za-z0-9_-]{1,100}$";
+const validRequestId = (value: unknown): value is string =>
+  typeof value === "string" && new RegExp(requestIdPattern).test(value);
+const commandParameterHelp = {
+  tabs_list: "",
+  tabs_create: "url 必须是无内嵌凭据的 HTTP/HTTPS 地址，最多 8192 字符。",
+  tabs_select: "tabId 必须使用 tabs_list 返回的标识。",
+  tabs_close: "tabId 必须使用 tabs_list 返回的标识。",
+  snapshot: "",
+  navigate: "url 必须是无内嵌凭据的 HTTP/HTTPS 地址，最多 8192 字符。",
+  click: "ref 与 snapshotId 必须来自同一次最新快照。",
+  fill: "ref 与 snapshotId 必须来自同一次最新快照。text 最多 32768 字符，不得包含 NUL 或以减号开头。",
+  press: "key 必须是 Enter、Tab、Escape、Backspace、ArrowDown 或 ArrowUp。",
+  scroll: "direction 必须是 up 或 down，pixels 必须是 1 到 3000 的整数。",
+  screenshot: "",
+} satisfies Record<BrowserCommand["kind"], string>;
+
 const text = (value: unknown, isError = false): LocalMcpResult => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
   ...(isError ? { isError: true } : {}),
@@ -212,7 +229,7 @@ export class BrowserTools {
   private tools(): unknown[] {
     const requestId = {
       type: "string",
-      pattern: "^[A-Za-z0-9_-]{1,100}$",
+      pattern: requestIdPattern,
       description: "Keep the same ID for this action and use it with receipt if the result is missing.",
     };
     const fields: Record<string, object> = {
@@ -223,11 +240,24 @@ export class BrowserTools {
         maxLength: 1000,
         description: "User-visible explanation of what requires their action. Omit credentials and form contents.",
       },
-      url: { type: "string", maxLength: 8192 },
+      url: {
+        type: "string",
+        minLength: 1,
+        maxLength: 8192,
+        description: "Absolute HTTP/HTTPS URL without embedded credentials.",
+      },
       tabId: { type: "string", pattern: "^[0-9a-f-]{36}$" },
       ref: { type: "string", pattern: "^@e[1-9][0-9]{0,6}$" },
-      snapshotId: { type: "string", minLength: 36, maxLength: 36 },
-      text: { type: "string", maxLength: 32768 },
+      snapshotId: {
+        type: "string",
+        pattern: "^[0-9a-f-]{36}$",
+        description: "Pass the ID from the same latest snapshot as ref.",
+      },
+      text: {
+        type: "string",
+        maxLength: 32768,
+        description: "Literal text. Empty text is allowed. NUL and a leading hyphen are not supported.",
+      },
       key: { type: "string", enum: ["Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp"] },
       direction: { type: "string", enum: ["up", "down"] },
       pixels: { type: "integer", minimum: 1, maximum: 3000 },
@@ -277,46 +307,45 @@ export class BrowserTools {
       return this.commands!.status(capability);
     }
     if (name === "receipt") {
-      if (
-        !object(args, ["requestId"]) ||
-        typeof args.requestId !== "string" ||
-        !/^[A-Za-z0-9_-]{1,100}$/.test(args.requestId)
-      )
+      if (!object(args, ["requestId"]) || !validRequestId(args.requestId))
         return text({ state: "not-sent", message: "receipt 只接受原 requestId。" }, true);
       const request = this.options.store.browsers.takeoverRequest(capability.leaseId);
       if (request?.id === args.requestId) return text({ requestId: request.id, state: request.state });
       return this.commands!.receipt(capability, args.requestId);
     }
     if (name === "request_takeover") {
-      if (
-        !object(args, ["requestId", "reason"]) ||
-        typeof args.requestId !== "string" ||
-        typeof args.reason !== "string" ||
-        !args.reason.trim() ||
-        args.reason.length > 1000
-      )
-        return text({ state: "not-sent", message: "接管需要稳定的 requestId 和简短原因。" }, true);
-      const request = this.options.browsers.requestTakeover(
-        capability.agentId,
-        capability,
-        args.requestId,
-        this.options.safeReason(capability.executionId, args.reason).trim(),
-      );
-      return text({ requestId: request.id, state: request.state });
+      if (!record(args) || Object.keys(args).some((key) => key !== "requestId" && key !== "reason"))
+        return text({ state: "not-sent", message: "request_takeover 只接受 requestId 和 reason。" }, true);
+      if (!validRequestId(args.requestId))
+        return text({ state: "not-sent", message: "requestId 必须由 1 到 100 个字母、数字、下划线或减号组成。" }, true);
+      if (typeof args.reason !== "string" || !args.reason.trim() || args.reason.length > 1000)
+        return text({ state: "not-sent", message: "reason 必须是非空白的接管理由，最多 1000 字符。" }, true);
+      const reason = this.options.safeReason(capability.executionId, args.reason).trim();
+      if (!reason || reason.length > 1000)
+        return text({ state: "not-sent", message: "reason 脱敏后须为非空且不超过 1000 字符。" }, true);
+      try {
+        const request = this.options.browsers.requestTakeover(capability.agentId, capability, args.requestId, reason);
+        return text({ requestId: request.id, state: request.state });
+      } catch (error) {
+        if (!(error instanceof BrowserTakeoverRequestConflict)) throw error;
+        return text({ state: "not-sent", message: error.message }, true);
+      }
     }
     if (!Object.hasOwn(browserCommandKeys, name) || !record(args))
       return text({ state: "not-sent", message: "不支持此网页工具。" }, true);
     const { requestId, ...values } = args;
+    const command = { ...values, kind: name };
+    if (!validRequestId(requestId))
+      return text({ state: "not-sent", message: "requestId 必须由 1 到 100 个字母、数字、下划线或减号组成。" }, true);
     if (this.options.store.browsers.takeoverRequest(capability.leaseId)?.id === requestId)
       return text({ state: "not-sent", message: "原 requestId 已用于接管请求。" }, true);
-    const command = { ...values, kind: name };
-    if (
-      typeof requestId !== "string" ||
-      !/^[A-Za-z0-9_-]{1,100}$/.test(requestId) ||
-      Object.hasOwn(values, "kind") ||
-      !isBrowserCommand(command)
-    )
-      return text({ state: "not-sent", message: "网页操作参数无效，不接受 Agent、执行、设备或原生命令参数。" }, true);
+    const kind = name as BrowserCommand["kind"];
+    const fields = browserCommandKeys[kind].filter((key) => key !== "kind");
+    if (Object.keys(values).some((key) => !fields.includes(key)))
+      return text({ state: "not-sent", message: "网页工具不接受未声明的字段。" }, true);
+    const missing = fields.find((key) => !Object.hasOwn(values, key));
+    if (missing) return text({ state: "not-sent", message: `缺少 ${missing}。` }, true);
+    if (!isBrowserCommand(command)) return text({ state: "not-sent", message: commandParameterHelp[kind] }, true);
     return this.commands!.command(capability, requestId, command, rpcId);
   }
 }

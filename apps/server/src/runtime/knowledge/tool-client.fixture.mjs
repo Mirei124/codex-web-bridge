@@ -31,14 +31,20 @@ export async function callKnowledgeFixture(url, headers, input) {
   });
   if (input.startsWith("每天早上 9 点")) {
     const args = { id: "fixture-daily", name: "检查部署", input: "请检查部署状态", expression: "0 9 * * *" };
-    const original = await call("cron_save", args);
-    const repeated = await call("cron_save", args);
+    const original = await call("cron_create", args);
+    const repeated = await call("cron_create", args);
     if (
       original.output.action?.payload?.conversationId !== "c" ||
       JSON.stringify(original.output) !== JSON.stringify(repeated.output)
     )
       throw Error("Daily reminder was not bound or was replayed differently");
-    return [original];
+    const edited = await call("cron_edit", {
+      id: args.id,
+      expectedRevision: original.output.revision,
+      name: "检查部署状态",
+    });
+    if (edited.output.revision !== 2) throw Error("Daily reminder edit did not preserve its identity");
+    return [original, edited];
   }
   if (input.startsWith("把本项目的部署步骤")) {
     const found = await call("search", { pattern: "部署步骤", literal: true });

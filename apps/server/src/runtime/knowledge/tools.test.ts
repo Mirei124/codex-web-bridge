@@ -276,7 +276,8 @@ it.each([
   expect(f.store.cronPlans()).toMatchObject([
     {
       id: "fixture-daily",
-      revision: 1,
+      name: "检查部署状态",
+      revision: 2,
       expression: "0 9 * * *",
       action: { type: "agent.message", payload: { conversationId: "c", input: "请检查部署状态" } },
     },
@@ -394,6 +395,46 @@ it.each(["primary", "worker"] as const)(
       })
     ).value.document;
     expect(moved.key).toBe(created.key);
+    const movedHistory = await call("history", { action: "versions", path: moved.path });
+    expect(movedHistory.error).toBe(false);
+    expect(await call("history", { action: "versions", key: moved.key })).toEqual(movedHistory);
+    expect(await call("history", { action: "versions", key: moved.key, path: moved.path })).toEqual(movedHistory);
+    const movedVersion = await call("history", { action: "version", path: moved.path, version: created.version });
+    expect(movedVersion.value.version.text).toBe("# Created");
+    expect(await call("history", { action: "version", key: moved.key, version: created.version })).toEqual(
+      movedVersion,
+    );
+    expect(
+      (await call("history", { action: "version", key: moved.key, version: created.version, path: created.path }))
+        .error,
+    ).toBe(true);
+    expect((await call("history", { action: "version", key: moved.key, version: randomUUID() })).error).toBe(true);
+    expect((await call("history", { action: "versions", key: randomUUID() })).error).toBe(true);
+    expect((await call("history", { action: "versions", key: moved.key, hostId: "another-device" })).error).toBe(true);
+    const unrelated = f.service.knowledge.read("unpinned");
+    expect((await call("history", { action: "versions", key: unrelated.historyKey })).error).toBe(true);
+    expect((await call("history", { action: "versions", path: "unpinned.md" })).error).toBe(true);
+    expect((await call("history", { action: "versions", key: unrelated.historyKey, scope: "all" })).error).toBe(false);
+    expect(
+      (await call("history", { action: "versions", key: unrelated.historyKey, path: moved.path, scope: "all" })).error,
+    ).toBe(true);
+    f.service.createAgent({ id: "foreign", engine: "codex" });
+    const pins = {
+      id: unrelated.id,
+      agentIds: ["foreign"],
+      projectIds: [],
+      global: false,
+    };
+    const foreignPins = f.service.knowledge.pin({ ...pins, expectedRevision: 0 });
+    expect((await call("history", { action: "versions", key: unrelated.historyKey })).error).toBe(true);
+    const globalPins = f.service.knowledge.pin({
+      ...pins,
+      global: true,
+      expectedRevision: foreignPins.revision,
+    });
+    expect((await call("history", { action: "versions", key: unrelated.historyKey })).error).toBe(false);
+    f.service.knowledge.pin({ ...pins, expectedRevision: globalPins.revision });
+    expect((await call("history", { action: "versions", key: unrelated.historyKey })).error).toBe(true);
     expect(
       (await write({ action: "delete", path: moved.path, expectedVersion: moved.version, intent: "project" })).value
         .state,
@@ -401,6 +442,10 @@ it.each(["primary", "worker"] as const)(
     expect((await call("history", { action: "trash" })).value.trash).toMatchObject([
       { key: moved.key, deletedBy: "agent", deletedByAgentId: "a" },
     ]);
+    expect((await call("history", { action: "versions", path: moved.path })).error).toBe(true);
+    expect(
+      (await call("history", { action: "version", key: moved.key, version: created.version })).value.version.text,
+    ).toBe("# Created");
     expect(
       (await write({ action: "purge", key: moved.key, expectedVersion: moved.version, intent: "explicit" })).error,
     ).toBe(true);
@@ -418,6 +463,40 @@ it.each(["primary", "worker"] as const)(
     expect((await call("history", { action: "versions", path: moved.path })).value.versions).toEqual(
       expect.arrayContaining([expect.objectContaining({ actor: "agent", agentId: "a", version: restored.version })]),
     );
+    const beforeReuse = (
+      await write({ action: "create", path: "同名.md", text: "# Original identity", intent: "explicit" })
+    ).value.document;
+    await rm(join(f.files, beforeReuse.path));
+    expect(
+      (await call("history", { action: "version", key: beforeReuse.key, version: beforeReuse.version })).value.version
+        .text,
+    ).toBe("# Original identity");
+    expect((await call("history", { action: "trash" })).value.trash).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: beforeReuse.key, deletedBy: "external" })]),
+    );
+    await writeFile(join(f.files, beforeReuse.path), "# Replacement identity");
+    const replacement = f.service.knowledge.read("同名");
+    expect(replacement.historyKey).not.toBe(beforeReuse.key);
+    expect((await call("history", { action: "versions", key: beforeReuse.key, path: beforeReuse.path })).error).toBe(
+      true,
+    );
+    expect((await call("history", { action: "versions", path: beforeReuse.path })).error).toBe(true);
+    expect((await call("history", { action: "versions", key: replacement.historyKey })).error).toBe(true);
+    expect(
+      (await call("history", { action: "version", key: beforeReuse.key, version: beforeReuse.version })).value.version
+        .text,
+    ).toBe("# Original identity");
+    expect(
+      (
+        await call("history", {
+          action: "version",
+          key: replacement.historyKey,
+          path: beforeReuse.path,
+          version: replacement.version,
+          scope: "all",
+        })
+      ).value.version.text,
+    ).toBe("# Replacement identity");
 
     const shared = f.service.knowledge.read("pinned");
     const requestId = randomUUID();
@@ -430,6 +509,33 @@ it.each(["primary", "worker"] as const)(
       copyPath: "项目专用.md",
       requestId,
     };
+    for (const [patch, field] of [
+      [{ expectedVersion: null }, "expectedVersion"],
+      [{ text: null }, "text"],
+      [{ requestId: null }, "requestId"],
+      [{ copyPath: undefined }, "copyPath"],
+      [{ copyPath: "../private-marker.md" }, "copyPath"],
+    ] as const) {
+      const result = await write({ ...proposal, ...patch });
+      expect(result).toMatchObject({ error: true, value: { message: expect.stringContaining(field) } });
+      expect(result.value.message).not.toContain("private-marker");
+    }
+    expect(await call("history", { action: "version", key: shared.historyKey })).toMatchObject({
+      error: true,
+      value: { message: expect.stringContaining("version") },
+    });
+    const missingPath = "private-path-marker.md";
+    for (const [tool, args] of [
+      ["history", { action: "versions", path: missingPath }],
+      ["write", { action: "delete", intent: "explicit", path: missingPath, expectedVersion: shared.version }],
+    ] as const) {
+      const result = await call(tool, args);
+      expect(result).toMatchObject({ error: true, value: { message: "知识库文档或目录不存在。" } });
+      expect(result.value.message).not.toContain(missingPath);
+    }
+    const extra = await write({ action: "delete", intent: "explicit", path: "pinned.md", destination: "ignored.md" });
+    expect(extra).toMatchObject({ error: true, value: { message: expect.stringContaining("expectedVersion") } });
+    expect(extra.value.message.match(/intent/g)).toHaveLength(1);
     expect((await write({ ...proposal, confirmed: true })).error).toBe(true);
     expect((await write(proposal)).value).toMatchObject({ state: "pending", requestId });
     expect((await write(proposal)).value.state).toBe("pending");
@@ -665,7 +771,9 @@ it.each([true, false])(
       capabilities: {},
       clientInfo: { name: "test", version: "1" },
     });
-    expect((await rpc("tools/list", {})).tools.map(({ name }: { name: string }) => name)).toContain("cron_save");
+    expect((await rpc("tools/list", {})).tools.map(({ name }: { name: string }) => name)).toEqual(
+      expect.arrayContaining(["cron_create", "cron_edit", "cron_save"]),
+    );
     const call = async (name: string, args: unknown) => {
       const result = await rpc("tools/call", { name, arguments: args });
       return { error: result.isError === true, value: JSON.parse(result.content[0].text) };
@@ -692,6 +800,39 @@ it.each([true, false])(
       "msg",
       "own-msg",
     ]);
+    const create = (args: object) => call("cron_create", args);
+    const edit = (args: object) => call("cron_edit", args);
+    const original = { ...reminder, id: "split-message" };
+    const created = await create(original);
+    expect(created.error).toBe(false);
+    expect(await create(original)).toEqual(created);
+    expect((await create({ ...original, name: "changed" })).error).toBe(true);
+    expect((await create({ ...original, expectedRevision: 1 })).error).toBe(true);
+    expect((await create({ ...original, id: "both-time", localAt: "2099-01-01T10:00" })).error).toBe(true);
+    expect((await create({ ...original, id: "both-action", bash: { command: "printf fixture" } })).error).toBe(true);
+    expect((await create({ id: "missing", name: "Missing" })).error).toBe(true);
+    expect((await create({ ...original, id: "wrong-target", conversationId: "other-chat", scope: "all" })).error).toBe(
+      true,
+    );
+    expect((await edit({ ...original, id: "missing", expectedRevision: 1 })).error).toBe(true);
+    expect((await edit({ id: original.id, name: "No revision" })).error).toBe(true);
+    expect((await edit({ id: original.id, expectedRevision: 1 })).error).toBe(true);
+    expect((await edit({ id: original.id, expectedRevision: 1, name: original.name })).error).toBe(true);
+    for (const patch of [
+      { name: null, input: "Changed" },
+      { input: null, name: "Changed" },
+      { name: "Changed", proposalId: null },
+    ])
+      expect((await edit({ id: original.id, expectedRevision: 1, ...patch })).error).toBe(true);
+    expect(await edit({ id: original.id, expectedRevision: 1, name: "Changed" })).toMatchObject({
+      error: false,
+      value: { revision: 2, name: "Changed", expression: original.expression },
+    });
+    expect((await edit({ id: original.id, expectedRevision: 1, name: "Stale" })).error).toBe(true);
+    expect((await create(original)).error).toBe(true);
+    expect((await call("cron_set_state", { id: original.id, state: "delete" })).error).toBe(false);
+    expect((await edit({ id: original.id, expectedRevision: 2, name: "Deleted" })).error).toBe(true);
+    expect((await create(original)).error).toBe(true);
     const propose = { id: "shell", name: "Shell", expression: "0 9 * * *", bash: { command: "printf visible" } };
     expect((await save({ ...propose, proposalId: "declined", approved: true })).error).toBe(true);
     expect((await save({ ...propose, proposalId: "declined" })).value.state).toBe("pending");
@@ -713,6 +854,26 @@ it.each([true, false])(
           answers: { choice: [choice], ...(reason ? { reason: [reason] } : {}) },
         },
       });
+    const splitBash = { ...propose, id: "split-shell", proposalId: "split-create" };
+    expect((await create({ ...splitBash, proposalId: undefined })).value).toMatchObject({
+      message: expect.stringContaining("proposalId"),
+    });
+    const pending = await create(splitBash);
+    expect(pending.value.state).toBe("pending");
+    expect(await create(splitBash)).toEqual(pending);
+    expect((await create({ ...splitBash, bash: { command: "printf changed" } })).error).toBe(true);
+    expect(f.store.cronPlans().find((plan) => plan.id === splitBash.id)).toBeUndefined();
+    expect((await respond("split-create", "approve")).statusCode).toBeLessThan(300);
+    expect((await create(splitBash)).value.state).toBe("approved");
+    const bashEdit = { id: splitBash.id, expectedRevision: 1, bash: { command: "printf changed" } };
+    expect((await edit(bashEdit)).value).toMatchObject({ message: expect.stringContaining("proposalId") });
+    expect((await edit({ ...bashEdit, proposalId: "split-edit" })).value.state).toBe("pending");
+    expect(f.store.cronPlans().find((plan) => plan.id === splitBash.id)?.action.payload.command).toBe("printf visible");
+    expect((await respond("split-edit", "approve")).statusCode).toBeLessThan(300);
+    expect(f.store.cronPlans().find((plan) => plan.id === splitBash.id)).toMatchObject({
+      revision: 2,
+      action: { payload: { command: "printf changed" } },
+    });
     expect((await respond("declined", "approve", "wrong")).statusCode).toBe(400);
     expect((await respond("declined", "decline", "try again")).statusCode).toBeLessThan(300);
     expect((await call("cron_proposal_status", { id: "declined" })).value).toMatchObject({

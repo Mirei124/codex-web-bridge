@@ -5,7 +5,7 @@ import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-
 import { rememberTool } from "../agent-memory.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { KnowledgePathOccupied } from "../knowledge-files.js";
-import type { KnowledgeService } from "../knowledge-service.js";
+import { KnowledgeFileError, type KnowledgeService } from "../knowledge-service.js";
 import { canWriteKnowledgeFromMessage } from "./authorization.js";
 import { cronTools } from "../cron/tools.js";
 import { KnowledgeProposals } from "./proposals.js";
@@ -199,6 +199,13 @@ export class KnowledgeTools {
       check();
       return reply(result);
     } catch (error) {
+      if (error instanceof KnowledgeFileError)
+        return reply(
+          {
+            message: error.statusCode === 404 ? "知识库文档或目录不存在。" : "无法访问知识库文档或目录，请核对后重试。",
+          },
+          true,
+        );
       return reply(
         {
           message:

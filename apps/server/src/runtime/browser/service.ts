@@ -41,6 +41,9 @@ interface Options {
 }
 const validId = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 /** IDs correlate proofs; none are bearer capabilities. Host authorization is trusted injection only. */
+/** The request was refused before a new takeover could be recorded. */
+export class BrowserTakeoverRequestConflict extends RuntimeServiceError {}
+
 export class BrowserService {
   readonly providers: BrowserProviderRegistry;
   private sealed = false;
@@ -661,11 +664,12 @@ export class BrowserService {
       throw new RuntimeServiceError("接管请求必须来自当前浏览器执行。", 409);
     const old = ledger.takeoverRequest(owner.leaseId);
     if (old) {
-      if (old.id !== id || old.reason !== reason) throw new RuntimeServiceError("原浏览器执行已登记接管请求。", 409);
+      if (old.id !== id || old.reason !== reason)
+        throw new BrowserTakeoverRequestConflict("原浏览器执行已登记接管请求，请使用原 requestId 核对。", 409);
       return old;
     }
     if (ledger.commandIntent(owner.executionId, owner.attempt, id))
-      throw new RuntimeServiceError("原 requestId 已用于网页操作。", 409);
+      throw new BrowserTakeoverRequestConflict("原 requestId 已用于网页操作。", 409);
     this.freeFlight(agentId);
     if (state.phase !== "leased" || !state.generation)
       throw new RuntimeServiceError("当前浏览器占用不可申请接管。", 409);

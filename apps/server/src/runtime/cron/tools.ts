@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   cronBashDefaults,
   validCronBashInput,
@@ -33,6 +34,49 @@ const tool = (name: string, description: string, properties: Record<string, unkn
   description,
   inputSchema: { type: "object", properties, required, additionalProperties: false },
 });
+const { expectedRevision, ...createFields } = {
+  scope: scopeSchema,
+  conversationId: {
+    ...identifier,
+    description:
+      "Omit to target this conversation. Only provide an existing permitted conversation ID when the user asks for a different destination.",
+  },
+  id: {
+    ...identifier,
+    description:
+      "Stable new plan ID, or an existing ID from cron_list. After an uncertain create, reuse this ID and the exact original inputs.",
+  },
+  proposalId: {
+    ...identifier,
+    description:
+      "Stable identity of the Bash approval proposal. Use as cron_proposal_status.id to check before any retry.",
+  },
+  name: { type: "string", minLength: 1, maxLength: 200, description: "Human-readable name for a new plan." },
+  expectedRevision: {
+    type: "integer",
+    minimum: 1,
+    description: "Required for edits; use the revision returned by cron_list. Omit on create.",
+  },
+  input: {
+    type: "string",
+    minLength: 1,
+    description: "Reminder message sent to the bound conversation. Omit bash when using input.",
+  },
+  bash: {
+    type: "object",
+    properties: {
+      command: { type: "string", minLength: 1, maxLength: 32_000 },
+      timeoutSeconds: { type: "integer", minimum: 1, maximum: 86_400 },
+      retries: { type: "integer", minimum: 0, maximum: 3 },
+      failure: { type: "string", enum: ["pause", "continue"] },
+      notify: { type: "string", enum: ["none", "failure", "always"] },
+    },
+    additionalProperties: false,
+  },
+  ...cadenceSchema,
+};
+const editFields = { ...createFields, expectedRevision };
+const editChanges = ["name", "expression", "localAt", "input", "bash"] as const;
 export const cronTools = [
   tool(
     "cron_list",
@@ -43,49 +87,21 @@ export const cronTools = [
     },
   ),
   tool(
+    "cron_create",
+    "新建本设备的计划。用稳定的 id、name，选择 expression 或 localAt，并选择 input 或 bash。不传 conversationId 时绑定当前会话。自然语言提醒用 input，时间使用执行设备时区。Bash 要提供 proposalId 和命令，等真人批准。结果未知时使用同样的 id 和原参数核对，Bash 用 cron_proposal_status。",
+    createFields,
+    ["id", "name"],
+  ),
+  tool(
+    "cron_edit",
+    "编辑已存在的本设备计划。先从 cron_list 读取 id 和 revision，将 revision 作为 expectedRevision，至少提交一项名称、时间或动作的改动。不会改变目标会话。Bash 新动作、改命令或改时间需要 proposalId 和真人批准；用 cron_proposal_status 核对原提案。",
+    editFields,
+    ["id", "expectedRevision"],
+  ),
+  tool(
     "cron_save",
-    "建立定时提醒或按用户交办更新计划。普通「每天 9 点在这里提醒我」用 input 和 expression=0 9 * * *，省略 conversationId，绑定当前会话，勿用 Bash、临时计时或新建会话。默认执行设备时区，不确定时用 cron_list 核对。新建用稳定 id、name、唯一时间字段和动作。编辑先 cron_list 查原 id 和 expectedRevision。消息计划保存直接生效；Bash 新建、改命令或改频率返回 pending，等真人批准，丢回执用原 proposalId 查询 cron_proposal_status。",
-    {
-      scope: scopeSchema,
-      conversationId: {
-        ...identifier,
-        description:
-          "Omit to target this conversation. Only provide an existing permitted conversation ID when the user asks for a different destination.",
-      },
-      id: {
-        ...identifier,
-        description:
-          "Stable new plan ID, or an existing ID from cron_list. After an uncertain create, reuse this ID and the exact original inputs.",
-      },
-      proposalId: {
-        ...identifier,
-        description:
-          "Stable identity of the Bash approval proposal. Use as cron_proposal_status.id to check before any retry.",
-      },
-      name: { type: "string", minLength: 1, maxLength: 200, description: "Human-readable name for a new plan." },
-      expectedRevision: {
-        type: "integer",
-        minimum: 1,
-        description: "Required for edits; use the revision returned by cron_list. Omit on create.",
-      },
-      input: {
-        type: "string",
-        minLength: 1,
-        description: "Reminder message sent to the bound conversation. Omit bash when using input.",
-      },
-      bash: {
-        type: "object",
-        properties: {
-          command: { type: "string" },
-          timeoutSeconds: { type: "integer" },
-          retries: { type: "integer" },
-          failure: { type: "string", enum: ["pause", "continue"] },
-          notify: { type: "string", enum: ["none", "failure", "always"] },
-        },
-        additionalProperties: false,
-      },
-      ...cadenceSchema,
-    },
+    "兼容旧调用。新的建立或编辑计划请分别用 cron_create 或 cron_edit。普通「每天 9 点在这里提醒我」用 input 和 expression=0 9 * * *，省略 conversationId，绑定当前会话，勿用 Bash、临时计时或新建会话。默认执行设备时区，不确定时用 cron_list 核对。新建用稳定 id、name、唯一时间字段和动作。编辑先 cron_list 查原 id 和 expectedRevision。消息计划保存直接生效；Bash 新建、改命令或改频率返回 pending，等真人批准，丢回执用原 proposalId 查询 cron_proposal_status。",
+    editFields,
     ["id"],
   ),
   tool(
@@ -165,7 +181,24 @@ export class CronManagement {
   call(execution: StoredExecution, name: string, raw: unknown) {
     const descriptor = cronTools.find((tool) => tool.name === name);
     if (!descriptor) return fail("未知计划工具。");
-    const args = object(raw, Object.keys(descriptor.inputSchema.properties));
+    const creating = name === "cron_create";
+    const editing = name === "cron_edit";
+    const args = object(raw, Object.keys(creating ? editFields : descriptor.inputSchema.properties));
+    if (creating) {
+      if (args.expectedRevision !== undefined) return fail("新建计划不接受 expectedRevision，请使用 cron_edit。");
+      if ((args.expression === undefined) === (args.localAt === undefined))
+        return fail("新建计划只接受 expression 或 localAt 其中一种时间。");
+      if ((args.input === undefined) === (args.bash === undefined))
+        return fail("新建计划只接受 input 或 bash 其中一种动作。");
+    }
+    if (creating || editing) {
+      if (args.name !== undefined && typeof args.name !== "string") return fail("name 必须是计划名称。");
+      if (args.input !== undefined && typeof args.input !== "string") return fail("input 必须是计划消息。");
+      if (args.proposalId !== undefined) id(args.proposalId);
+    }
+    if (editing && !editChanges.some((field) => args[field] !== undefined))
+      return fail("请至少提供一项要修改的名称、时间或动作。");
+    if (editing && args.input !== undefined && args.bash !== undefined) return fail("请仅提交一种动作。");
     if (name === "cron_proposal_status") return this.proposals.status(execution, id(args.id));
     const plans = this.store.cronPlans().filter((plan) => !plan.deletedAt);
     if (name === "cron_copy") {
@@ -203,9 +236,10 @@ export class CronManagement {
       };
     }
     const planId = id(args.id);
-    const existing = plans.find((plan) => plan.id === planId);
-    if (existing && !allowed(existing.action.payload.conversationId))
-      return fail("计划不属于当前 Agent 或请求范围。", 403);
+    const stored = plans.find((plan) => plan.id === planId);
+    if (stored && !allowed(stored.action.payload.conversationId)) return fail("计划不属于当前 Agent 或请求范围。", 403);
+    if (editing && !stored) return fail("计划不存在或已删除，不能通过编辑新建。", 404);
+    const existing = creating ? undefined : stored;
     if (name === "cron_set_state") {
       if (!existing) return fail("计划不存在。", 404);
       if (args.state === "delete") {
@@ -218,6 +252,7 @@ export class CronManagement {
     // Only the original complete message-create request may be replayed without a revision.
     // Resolve its target again from the caller instead of borrowing the stored plan's target.
     if (
+      !editing &&
       existing &&
       args.expectedRevision === undefined &&
       args.bash === undefined &&
@@ -264,6 +299,11 @@ export class CronManagement {
     const planName = args.name ?? existing?.name;
     if (typeof planName !== "string" || !planName.trim() || planName.length > 200) return fail("请填写计划名称。");
     const before = existing?.action.payload;
+    const sameDetails =
+      editing &&
+      existing?.name === planName &&
+      existing?.expression === cadence.expression &&
+      existing?.once?.localAt === cadence.localAt;
     const changeBash = args.bash !== undefined || (existing?.action.type === "bash" && args.input === undefined);
     if (changeBash) {
       if (args.input !== undefined) return fail("请仅提交一种动作。");
@@ -272,6 +312,8 @@ export class CronManagement {
       const { conversationId: _, ...original } = existing?.action.type === "bash" ? before! : {};
       const bash = { ...cronBashDefaults, ...original, ...settings };
       if (!validCronBashInput(bash)) return fail("完整的非交互 Bash 命令或设置无效。");
+      if (sameDetails && existing?.action.type === "bash" && isDeepStrictEqual(original, bash))
+        return fail("没有需要保存的修改。");
       const action = { type: "bash", payload: { conversationId, ...bash } };
       const intent: CronPlanCreate = { id: planId, name: planName, ...cadence, action };
       if (
@@ -280,6 +322,8 @@ export class CronManagement {
         existing.expression !== cadence.expression ||
         existing.once?.localAt !== cadence.localAt
       ) {
+        if ((creating || editing) && args.proposalId === undefined)
+          return fail("需要 proposalId 以提交 Bash 审批提案。");
         return this.proposals.propose(execution, id(args.proposalId), intent, expectedRevision);
       }
       return this.publicPlan(
@@ -289,6 +333,7 @@ export class CronManagement {
     if (existing?.action.type === "bash") return fail("请保留已批准的 Bash 动作或删除后新建消息计划。");
     const input = args.input ?? before?.input;
     if (typeof input !== "string" || !input.trim()) return fail("请填写计划消息。");
+    if (sameDetails && before?.input === input) return fail("没有需要保存的修改。");
     return this.publicPlan(
       existing
         ? this.cron.edit(planId, { name: planName, ...cadence, input, expectedRevision: expectedRevision! }, true)

@@ -14,12 +14,14 @@ import { ensurePrivateDirectory, readMarkdown } from "../markdown-files.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { checkToolContext, contextHash } from "./context.js";
 import { groupActionHash, groupRejection } from "./publication.js";
-import { GroupHistoryRelay, groupHistoryPage, isGroupHistoryQuery } from "./history.js";
+import { GroupHistoryRelay, groupHistoryPage, groupHistoryQueryError, isGroupHistoryQuery } from "./history.js";
 const MCP_NAME = "cwb_internal_group",
   SKILL_NAME = "cwb-group",
   PLUGIN_NAME = "cwb-internal-group";
 const versions = new Set(["2025-06-18", "2025-11-25"]);
-const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+const idField = { type: "string", pattern: "^[A-Za-z0-9_-]{1,100}$" };
+const idPattern = new RegExp(idField.pattern);
+const id = (value: unknown): value is string => typeof value === "string" && idPattern.test(value);
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -359,7 +361,7 @@ export class GroupTools {
                 type: "object",
                 properties: {
                   requestId: {
-                    type: "string",
+                    ...idField,
                     description:
                       "One stable identity for this routing decision; reuse it with receipt after a lost result.",
                   },
@@ -369,7 +371,7 @@ export class GroupTools {
                   },
                   memberIds: {
                     type: "array",
-                    items: { type: "string" },
+                    items: idField,
                     minItems: 1,
                     maxItems: 20,
                     uniqueItems: true,
@@ -388,7 +390,7 @@ export class GroupTools {
             {
               name: "history",
               description:
-                "Read the frozen public group history by message number or literal keyword. Return next as cursor with the same filters to continue.",
+                "Read the frozen public group history by message number or literal keyword. Both bounds are inclusive; from must not exceed through. keyword must not be blank. Pass next as cursor with unchanged filters; keyword searches use offset=0.",
               inputSchema: {
                 type: "object",
                 properties: {
@@ -420,7 +422,7 @@ export class GroupTools {
         description: "Read the recorded action for a stable requestId in this execution",
         inputSchema: {
           type: "object",
-          properties: { requestId: { type: "string" } },
+          properties: { requestId: idField },
           required: ["requestId"],
           additionalProperties: false,
         },
@@ -436,10 +438,15 @@ export class GroupTools {
               inputSchema: {
                 type: "object",
                 properties: {
-                  requestId: { type: "string" },
-                  text: { type: "string" },
-                  quoteMessageId: { type: "string" },
-                  memberIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20, uniqueItems: true },
+                  requestId: idField,
+                  text: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 64000,
+                    description: "Nonblank public message; maximum 64000 UTF-8 bytes.",
+                  },
+                  quoteMessageId: idField,
+                  memberIds: { type: "array", items: idField, minItems: 1, maxItems: 20, uniqueItems: true },
                 },
                 required: ["requestId", "text", "memberIds"],
                 additionalProperties: false,
@@ -452,8 +459,8 @@ export class GroupTools {
   private async call(capability: Capability, name: string, args: unknown, signal: AbortSignal) {
     if (!record(args)) throw new RuntimeServiceError("群工具参数必须是对象。", 400);
     if (name === "history") {
-      if (!capability.context.history || !isGroupHistoryQuery(args))
-        throw new RuntimeServiceError("群历史范围或参数无效。", 400);
+      if (!capability.context.history) throw new RuntimeServiceError("当前执行没有可读的群历史范围。", 400);
+      if (!isGroupHistoryQuery(args)) throw new RuntimeServiceError(groupHistoryQueryError(args)!, 400);
       if (capability.bindingId)
         return this.history.read(
           capability.bindingId,
@@ -485,7 +492,7 @@ export class GroupTools {
     }
     if (name === "receipt") {
       if (Object.keys(args).some((key) => key !== "requestId") || !id(args.requestId))
-        throw new RuntimeServiceError("回执请求无效。", 400);
+        throw new RuntimeServiceError("回执只接受由 1 到 100 个字母、数字、下划线或减号组成的 requestId。", 400);
       const requestId = args.requestId;
       let entry = this.options.write(() =>
         this.options.store.groups.outboxForRequest(capability.executionId, requestId),
@@ -499,18 +506,23 @@ export class GroupTools {
       return entry ? this.receipt(entry) : { recorded: false, requestId: args.requestId };
     }
     const dispatch = name === "dispatch" && capability.context.purpose === "router";
+    if (!dispatch && (name !== "send_to_members" || capability.context.purpose === "summary"))
+      throw new RuntimeServiceError("当前执行不能使用此群工具。", 400);
+    const fields = dispatch
+      ? ["requestId", "memberIds", "summarize"]
+      : ["requestId", "text", "memberIds", "quoteMessageId"];
+    if (Object.keys(args).some((key) => !fields.includes(key)))
+      throw new RuntimeServiceError("群工具不接受未声明的字段。", 400);
+    if (!id(args.requestId))
+      throw new RuntimeServiceError("requestId 必须由 1 到 100 个字母、数字、下划线或减号组成。", 400);
+    if (dispatch && args.summarize !== undefined && typeof args.summarize !== "boolean")
+      throw new RuntimeServiceError("summarize 必须是布尔值。", 400);
     if (
-      (!dispatch && (name !== "send_to_members" || capability.context.purpose === "summary")) ||
-      Object.keys(args).some(
-        (key) =>
-          !(
-            dispatch ? ["requestId", "memberIds", "summarize"] : ["requestId", "text", "memberIds", "quoteMessageId"]
-          ).includes(key),
-      ) ||
-      !id(args.requestId) ||
-      (dispatch && args.summarize !== undefined && typeof args.summarize !== "boolean") ||
-      (!dispatch &&
-        (typeof args.text !== "string" || !args.text.trim() || Buffer.byteLength(args.text, "utf8") > 64000)) ||
+      !dispatch &&
+      (typeof args.text !== "string" || !args.text.trim() || Buffer.byteLength(args.text, "utf8") > 64000)
+    )
+      throw new RuntimeServiceError("text 必须是非空白公开消息，UTF-8 大小不能超过 64000 字节。", 400);
+    if (
       !Array.isArray(args.memberIds) ||
       args.memberIds.length < 1 ||
       args.memberIds.length > 20 ||
@@ -520,7 +532,7 @@ export class GroupTools {
         (id) => id === capability.context.memberId || !capability.context.roster.some((peer) => peer.id === id),
       )
     )
-      throw new RuntimeServiceError("群发送参数无效，目标必须是其他群成员。", 400);
+      throw new RuntimeServiceError("memberIds 必须是 1 到 20 个不重复的其他当前群成员 ID。", 400);
     if (
       args.quoteMessageId !== undefined &&
       (!id(args.quoteMessageId) || !capability.context.readableMessageIds?.includes(args.quoteMessageId))
