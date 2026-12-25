@@ -28,13 +28,17 @@ const envelope = {
 };
 it("strictly validates command fields without inheriting prototype method names", () => {
   expect(isBrowserCommand(request.command)).toBe(true);
+  for (const text of ["-1", "-", "--help", "", " ", "中文"]) {
+    const command = { kind: "fill", ref: "@e1", snapshotId: "a".repeat(36), text };
+    expect(isBrowserCommandIpc({ ...envelope, request: { ...request, command } })).toBe(true);
+  }
   for (const command of [
     { kind: "toString" },
     { kind: "__proto__" },
     { kind: "snapshot", owner: "other" },
     { kind: "navigate", url: "javascript:alert(1)" },
     { kind: "navigate", url: "https://name:secret@example.com" },
-    { kind: "fill", ref: "@e1", snapshotId: "a".repeat(36), text: "--raw" },
+    { kind: "fill", ref: "@e1", snapshotId: "a".repeat(36), text: "a\0b" },
     { kind: "scroll", direction: "up", pixels: Infinity },
   ])
     expect(isBrowserCommand(command)).toBe(false);

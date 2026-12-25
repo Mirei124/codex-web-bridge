@@ -35,7 +35,10 @@ async function setup(withHost = true, withCommands = false) {
     id: request.id,
     generation: request.generation,
     state: "applied",
-    result: { kind: "json", data: { refs: {} }, snapshotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" },
+    result:
+      request.command.kind === "fill"
+        ? { kind: "json", data: { filled: request.command.ref } }
+        : { kind: "json", data: { refs: {} }, snapshotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" },
   }));
   const inspectCommand = vi.fn(async (request: BrowserCommandRequest): Promise<BrowserCommandReceipt> => ({
     id: request.id,
@@ -549,8 +552,7 @@ it("authorizes independent manual controls and rejects unknown fields before coe
   expect(f.host.grant).not.toHaveBeenCalled();
 });
 
-it("registers and reads a real tool request, requires trusted control, and withdraws the original completed execution demand", async () => {
-  const { service, app, host, starts, store, runCommand } = await setup(true, true);
+async function openBrowserTools({ service, starts }: Awaited<ReturnType<typeof setup>>) {
   await service.browserTools.start();
   service.submit({ id: "original", conversationId: "c1", input: "request" });
   await vi.waitFor(() => expect(starts).toHaveLength(1));
@@ -571,6 +573,37 @@ it("registers and reads a real tool request, requires trusted control, and withd
     capabilities: {},
     clientInfo: { name: "fixture", version: "1" },
   });
+  return call;
+}
+
+it("dispatches a literal flag-shaped fill through MCP and keeps its text out of replies", async () => {
+  const fixture = await setup(true, true);
+  const { runCommand } = fixture;
+  const call = await openBrowserTools(fixture);
+  expect((await call(1, "snapshot", { requestId: "read" })).result.isError).not.toBe(true);
+  const fillArgs = {
+    requestId: "literal-fill",
+    ref: "@e1",
+    snapshotId: "a".repeat(36),
+    text: "--literal-private-marker",
+  };
+  const fill = await call(13, "fill", fillArgs);
+  expect(fill.result.isError).not.toBe(true);
+  expect(runCommand).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      command: { kind: "fill", ref: fillArgs.ref, snapshotId: fillArgs.snapshotId, text: fillArgs.text },
+    }),
+  );
+  expect(fill.result.content[0].text).not.toContain(fillArgs.text);
+  const fillReceipt = await call(14, "receipt", { requestId: fillArgs.requestId });
+  expect(fillReceipt.result.content[0].text).not.toContain(fillArgs.text);
+  expect(runCommand).toHaveBeenCalledTimes(2);
+});
+
+it("registers and reads a real tool request, requires trusted control, and withdraws the original completed execution demand", async () => {
+  const fixture = await setup(true, true);
+  const { service, app, host, starts, store, runCommand } = fixture;
+  const call = await openBrowserTools(fixture);
   expect((await call(1, "snapshot", { requestId: "read" })).result.isError).not.toBe(true);
   for (const [name, arguments_, field] of [
     ["request_takeover", { requestId: "private marker!", reason: "reason" }, "requestId"],
@@ -578,7 +611,7 @@ it("registers and reads a real tool request, requires trusted control, and withd
     ["navigate", { requestId: "bad-url", url: "https://user:private-marker@example.invalid" }, "url"],
     ["click", { ref: "@e1" }, "requestId"],
     ["click", { requestId: "no-snapshot", ref: "@e1" }, "snapshotId"],
-    ["fill", { requestId: "bad-fill", ref: "@e1", snapshotId: "a".repeat(36), text: "-private-marker" }, "text"],
+    ["fill", { requestId: "long-fill", ref: "@e1", snapshotId: "a".repeat(36), text: "x".repeat(32769) }, "text"],
     ["fill", { requestId: "nul-fill", ref: "@e1", snapshotId: "a".repeat(36), text: "private-marker\0" }, "text"],
   ] as const) {
     const { result } = await call(10, name, arguments_);

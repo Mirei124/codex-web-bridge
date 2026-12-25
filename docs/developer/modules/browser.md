@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-25
 >
-> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`, `apps/web/src/workbench/features/browser/page.tsx`, `apps/web/src/workbench/features/browser/client.ts`, `apps/web/src/workbench/features/browser/return-controls.tsx`, `apps/desktop/src/browser/presenter.ts`, `apps/desktop/src/browser/view-layer.ts`, `packages/desktop-contracts/src/browser-chrome.ts`
+> 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`, `apps/web/src/workbench/features/browser/page.tsx`, `apps/web/src/workbench/features/browser/client.ts`, `apps/web/src/workbench/features/browser/return-controls.tsx`, `apps/desktop/src/browser/presenter.ts`, `apps/desktop/src/browser/view-layer.ts`, `packages/desktop-contracts/src/browser-chrome.ts`, `apps/desktop/src/browser/agent-browser-driver.ts`, `packages/runtime-core/src/browser-commands.ts`
 >
 > 历史记录：[embedded-browser.md](../archive/implementation/embedded-browser.md)
 
@@ -15,6 +15,8 @@
 ## 边界与故障处理
 
 [浏览器工具](../../../apps/server/src/runtime/browser/tools.ts)先核对 requestId、必需字段、快照引用及命令取值。无效接管理由或格式错误的标识在派发前返回 not-sent。真实派发后的结果不确定仍须按原回执核对，不因校验调整而重放。
+
+填写表单时，[桌面驱动](../../../apps/desktop/src/browser/agent-browser-driver.ts)通过 agent-browser 0.38.2 的 `batch --bail --json` 接口把一条 fill 命令作为 JSON 写入标准输入。文本可以为空或以减号开头，不进入进程参数。原生助手会回显整条命令，驱动只返回已确认的元素引用。传输中断、超时或无法核实回执时按结果未知处理。该边界不限制网页本身读取表单内容。
 
 [浏览器页面](../../../apps/web/src/workbench/features/browser/page.tsx)在工具栏上方放置接管和归还操作。标签选择与关闭是独立按钮，选择按钮用 `aria-pressed` 表达当前项。切页会向宿主发命令，所以键盘聚焦不切页。新建按钮留在滚动区外。切换和尺寸变化时让当前标签可见，普通状态轮询保留用户的横滚位置。地址草稿与当前网页分开，组合输入期间回车不导航。导航须带当前手动浏览或接管的标识和版本。
 

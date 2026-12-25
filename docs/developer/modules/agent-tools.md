@@ -43,7 +43,7 @@
 
 - status 不传参数，receipt 用 requestId，只读状态和回执，不认领页面。先用 snapshot 认领，再申请接管。unknown 或 resultAvailable 为 false 不代表操作未执行。操作结果未知时只核对原请求，不换 ID 重放，按 needsHumanReview 提示处理。
 - [页面命令](../../../packages/runtime-core/src/browser-commands.ts)均传 requestId。snapshot 获取页面、引用和 snapshotId，screenshot 获取 image/png 图像，tabs_list 获取标签。tabs_create、navigate 传 url，tabs_select、tabs_close 传 tabId。
-- click 和 fill 传 ref 与 snapshotId，fill 另传 text。press 传 key，scroll 传 direction 和 pixels。旧页面引用不能复用。request_takeover 传 requestId 和 reason，交给用户后等待归还。
+- click 和 fill 传 ref 与 snapshotId，fill 另传 text，允许空串和前导减号，不允许 NUL，最多 32768 个 UTF-16 码元。press 传 key，scroll 传 direction 和 pixels。旧页面引用不能复用。request_takeover 传 requestId 和 reason，交给用户后等待归还。
 
 [浏览器结果](../../../apps/server/src/runtime/browser/tool-commands.ts)用 state 表示命令状态，成功时可带 data 或 snapshotId。群聊和浏览器的 receipt 分属不同服务，请求 ID 和结果不能混用。群工具使用独立的 HTTP 入口，知识库和浏览器使用 [LocalMcpHttp](../../../apps/server/src/runtime/local-mcp-http.ts)，不能假定取消通知在三者中的效果完全相同。
 

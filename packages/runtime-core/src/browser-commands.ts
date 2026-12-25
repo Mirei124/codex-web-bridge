@@ -60,10 +60,7 @@ export function isBrowserCommand(value: unknown): value is BrowserCommand {
       typeof item.snapshotId === "string" &&
       /^[0-9a-f-]{36}$/.test(item.snapshotId) &&
       (item.kind === "click" ||
-        (typeof item.text === "string" &&
-          item.text.length <= 32768 &&
-          !item.text.includes("\0") &&
-          !item.text.startsWith("-")))
+        (typeof item.text === "string" && item.text.length <= 32768 && !item.text.includes("\0")))
     );
   if (item.kind === "press")
     return ["Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp"].includes(item.key as string);

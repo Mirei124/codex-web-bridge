@@ -8,6 +8,7 @@ import type { ScopedCdp } from "./scoped-cdp.js";
 const control = vi.hoisted(() => ({
   calls: [] as { args: string[]; options: any }[],
   mode: "normal",
+  inputs: [] as string[],
   pid: 100000,
   nativeAlive: false,
   directory: "",
@@ -16,16 +17,49 @@ const control = vi.hoisted(() => ({
 vi.mock("node:child_process", () => ({
   spawn: vi.fn((_exe: string, args: string[], options: any) => {
     const child = Object.assign(new EventEmitter(), {
+      stdin: new PassThrough(),
       stdout: new PassThrough(),
       stderr: new PassThrough(),
       pid: ++control.pid,
       kill: vi.fn(),
     });
     child.kill.mockImplementation(() => {
-      queueMicrotask(() => child.emit("exit", null, "SIGTERM"));
+      queueMicrotask(() => {
+        child.emit("exit", null, "SIGTERM");
+        child.emit("close", null, "SIGTERM");
+      });
       return true;
     });
     control.calls.push({ args, options });
+    if (args.includes("batch")) {
+      let input = "";
+      child.stdin.on("data", (data) => (input += data.toString()));
+      child.stdin.on("end", () => {
+        control.inputs.push(input);
+        const command = JSON.parse(input)[0];
+        if (control.mode === "fill-pipe") {
+          child.stdin.emit("error", Object.assign(Error(command[2]), { code: "EPIPE" }));
+          return;
+        }
+        if (control.mode === "fill-hold") return;
+        if (control.mode === "fill-malformed") child.stdout.write(command[2]);
+        else
+          child.stdout.write(
+            JSON.stringify([
+              {
+                command,
+                error: control.mode === "fill-rejected" ? command[2] : null,
+                result: { filled: command[1], rawText: command[2] },
+                success: control.mode !== "fill-rejected",
+              },
+            ]),
+          );
+        const code = control.mode === "fill-exit" ? 1 : 0;
+        child.emit("exit", code);
+        child.emit("close", code);
+      });
+      return child;
+    }
     queueMicrotask(() => {
       if (args.includes("connect")) {
         control.nativeAlive = true;
@@ -86,6 +120,7 @@ const drivers: AgentBrowserDriver[] = [];
 afterEach(async () => {
   for (const driver of drivers.splice(0)) await driver.close();
   control.calls.length = 0;
+  control.inputs.length = 0;
   control.mode = "normal";
   vi.restoreAllMocks();
 });
@@ -130,6 +165,49 @@ describe("owned native agent-browser driver", () => {
       expect(call.options.env.AGENT_BROWSER_PROVIDER).toBeUndefined();
     }
   });
+  it.each(["-1", "-", "--help", "", " ", "quotes ' and 中文 $(literal)\nline two"])(
+    "sends literal fill %j through one JSON stdin command without forwarding the native echo",
+    async (text) => {
+      const { driver } = await fixture();
+      const snapshot = await driver.run("generation", { kind: "snapshot" });
+      const command = {
+        kind: "fill",
+        ref: "@e1",
+        snapshotId: "snapshotId" in snapshot ? snapshot.snapshotId! : "",
+        text,
+      } as const;
+      await expect(driver.run("generation", command)).resolves.toEqual({
+        generation: "generation",
+        data: { filled: "@e1" },
+      });
+      const launches = control.calls.filter(({ args }) => args.includes("batch"));
+      expect(launches).toHaveLength(1);
+      expect(launches[0]?.args.slice(6)).toEqual(["batch", "--bail", "--json"]);
+      expect(launches[0]?.options.stdio).toEqual(["pipe", "pipe", "pipe"]);
+      expect(control.inputs).toEqual([JSON.stringify([["fill", "@e1", text]])]);
+      expect(() => driver.run("generation", command)).toThrow(/引用/);
+    },
+  );
+  it.each(["fill-pipe", "fill-rejected", "fill-malformed", "fill-exit", "fill-hold"])(
+    "treats %s as unknown without retrying or exposing fill text",
+    async (mode) => {
+      const { driver } = await fixture();
+      const snapshot = await driver.run("generation", { kind: "snapshot" });
+      control.mode = mode;
+      const command = {
+        kind: "fill",
+        ref: "@e1",
+        snapshotId: "snapshotId" in snapshot ? snapshot.snapshotId! : "",
+        text: "synthetic-private-marker",
+      } as const;
+      const result = driver.run("generation", command);
+      await expect(result).rejects.toMatchObject({ outcome: "unknown" });
+      await expect(result).rejects.not.toThrow(command.text);
+      expect(control.inputs).toHaveLength(1);
+      expect(control.calls.filter(({ args }) => args.includes("batch"))).toHaveLength(1);
+      expect(() => driver.run("generation", command)).toThrow(/引用/);
+    },
+  );
   it("binds references to the latest snapshot ticket, even when native e1 is reused", async () => {
     const { driver } = await fixture();
     const first = await driver.run("generation", { kind: "snapshot" });

@@ -51,7 +51,7 @@ const commandParameterHelp = {
   snapshot: "",
   navigate: "url 必须是无内嵌凭据的 HTTP/HTTPS 地址，最多 8192 字符。",
   click: "ref 与 snapshotId 必须来自同一次最新快照。",
-  fill: "ref 与 snapshotId 必须来自同一次最新快照。text 最多 32768 字符，不得包含 NUL 或以减号开头。",
+  fill: "ref 与 snapshotId 必须来自同一次最新快照。text 最多 32768 字符，不得包含 NUL。",
   press: "key 必须是 Enter、Tab、Escape、Backspace、ArrowDown 或 ArrowUp。",
   scroll: "direction 必须是 up 或 down，pixels 必须是 1 到 3000 的整数。",
   screenshot: "",
@@ -256,7 +256,7 @@ export class BrowserTools {
       text: {
         type: "string",
         maxLength: 32768,
-        description: "Literal text. Empty text is allowed. NUL and a leading hyphen are not supported.",
+        description: "Literal text. Empty text and a leading hyphen are allowed. NUL is not supported.",
       },
       key: { type: "string", enum: ["Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp"] },
       direction: { type: "string", enum: ["up", "down"] },

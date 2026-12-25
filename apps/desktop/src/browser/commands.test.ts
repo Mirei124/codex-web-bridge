@@ -3,14 +3,11 @@ import { commandArgs, browserUrl, type BrowserCommand } from "./commands.js";
 import { agentPartition, validateBounds } from "./view-host.js";
 const snapshotId = "4b531b00-bbf3-4111-a052-fbd61fa9c825";
 describe("browser command boundary", () => {
-  it("rejects flag-shaped fill values that native global option parsing could consume", () => {
-    for (const text of ["--cdp", "--session=other", "--profile", "--config", "-h"])
+  it("uses fixed batch arguments for all fill values and still rejects invalid text", () => {
+    for (const text of ["-1", "-", "--help", "", " ", "quotes ' and 中文 $()"])
+      expect(commandArgs({ kind: "fill", ref: "@e1", snapshotId, text })).toEqual(["batch", "--bail"]);
+    for (const text of ["a\0b", "x".repeat(32769)])
       expect(() => commandArgs({ kind: "fill", ref: "@e1", snapshotId, text })).toThrow();
-    expect(commandArgs({ kind: "fill", ref: "@e1", snapshotId, text: "quotes ' and 中文 $()" })).toEqual([
-      "fill",
-      "@e1",
-      "quotes ' and 中文 $()",
-    ]);
   });
   it("accepts only http endpoints and structured ref actions without selectors or free paths", () => {
     for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:secret@example.com"])

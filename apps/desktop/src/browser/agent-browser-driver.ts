@@ -128,7 +128,10 @@ export class AgentBrowserDriver {
       const screenshot = join(this.directory!, `capture-${randomUUID()}.png`);
       try {
         dispatched = true;
-        const response = await this.cli(command.kind === "screenshot" ? ["screenshot", screenshot] : args);
+        const response =
+          command.kind === "fill"
+            ? await this.fill(args, command)
+            : await this.cli(command.kind === "screenshot" ? ["screenshot", screenshot] : args);
         this.transport.assertGeneration(generation);
         if (command.kind === "screenshot") {
           const png = await readFile(screenshot);
@@ -204,11 +207,11 @@ export class AgentBrowserDriver {
     env.AGENT_BROWSER_IDLE_TIMEOUT_MS = "0";
     return env;
   }
-  private launch(args: string[]): Owned {
+  private launch(args: string[], pipeInput: boolean): Owned {
     const child = spawn(this.options.executable, args, {
       cwd: this.directory ?? tmpdir(),
       env: this.environment(),
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [pipeInput ? "pipe" : "ignore", "pipe", "pipe"],
       windowsHide: true,
     });
     let resolve!: () => void;
@@ -229,26 +232,34 @@ export class AgentBrowserDriver {
     child.once("error", finish);
     return owned;
   }
-  private async execute(args: string[]): Promise<string> {
-    const owned = this.launch(args);
-    let stdout = "",
-      bytes = 0;
+  private async execute(args: string[], input?: string): Promise<string> {
+    const owned = this.launch(args, input !== undefined);
+    const stdout: Buffer[] = [];
+    let bytes = 0;
     const result = new Promise<string>((resolve, reject) => {
       owned.child.once("error", () => reject(new BrowserHostError("无法启动浏览器 CLI。")));
       owned.child.stdout!.on("data", (data) => {
         bytes += data.length;
-        if (bytes <= this.limit) stdout += data.toString();
+        if (bytes <= this.limit) stdout.push(data);
         else owned.child.kill("SIGTERM");
       });
       owned.child.stderr!.on("data", (data) => {
         bytes += data.length;
         if (bytes > this.limit) owned.child.kill("SIGTERM");
       });
-      owned.child.once("exit", (code) =>
+      owned.child.once(input === undefined ? "exit" : "close", (code) =>
         code === 0 && bytes <= this.limit
-          ? resolve(stdout)
+          ? resolve(Buffer.concat(stdout).toString("utf8"))
           : reject(new BrowserHostError("浏览器 CLI 操作未能确认。", "unknown")),
       );
+      if (input !== undefined) {
+        const failInput = () => reject(new BrowserHostError("浏览器 CLI 填写请求传输未确认。", "unknown"));
+        const stdin = owned.child.stdin!;
+        stdin.on("error", failInput);
+        stdin.end(input, "utf8", (error?: Error | null) => {
+          if (error) failInput();
+        });
+      }
     });
     try {
       return await bounded(result, this.timeout, "浏览器 CLI 超时，操作结果尚未确认。");
@@ -391,18 +402,33 @@ export class AgentBrowserDriver {
     );
     this.daemonStopped = true;
   }
-  private async cli(args: string[]): Promise<{ data?: unknown }> {
+  private cliOutput(args: string[], input?: string): Promise<string> {
     if (!this.endpoint || !this.configuration) throw new BrowserHostError("浏览器 CLI 尚未配置。");
-    const output = await this.execute([
-      "--config",
-      this.configuration,
-      "--session",
-      this.session,
-      "--cdp",
-      this.endpoint,
-      ...args,
-      "--json",
-    ]);
+    return this.execute(
+      ["--config", this.configuration, "--session", this.session, "--cdp", this.endpoint, ...args, "--json"],
+      input,
+    );
+  }
+  private async fill(args: string[], { ref, text }: Extract<BrowserCommand, { kind: "fill" }>) {
+    // The native batch result echoes the input. Never expose it as a browser result.
+    const output = await this.cliOutput(args, JSON.stringify([["fill", ref, text]]));
+    try {
+      const batch: unknown = JSON.parse(output);
+      if (
+        Array.isArray(batch) &&
+        batch.length === 1 &&
+        batch[0]?.success === true &&
+        batch[0]?.error === null &&
+        batch[0]?.result?.filled === ref
+      )
+        return { data: { filled: ref } };
+    } catch {
+      // Parse errors may quote input. Only send the fixed diagnostic below.
+    }
+    throw new BrowserHostError("浏览器 CLI 回执未能确认，请检查页面状态。", "unknown");
+  }
+  private async cli(args: string[]): Promise<{ data?: unknown }> {
+    const output = await this.cliOutput(args);
     try {
       const response = JSON.parse(output) as { success?: unknown; data?: unknown };
       if (response.success !== true) throw new Error("rejected");
