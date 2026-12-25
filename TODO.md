@@ -45,13 +45,13 @@
 | [R30 整机控制](docs/developer/requirements/R30.md)                   | 延期   | 待用户恢复范围后再设计                         |
 | [R31 第三方插件](docs/developer/requirements/R31.md)                 | 延期   | 待用户恢复范围后再设计                         |
 | [R32 整套 Agent 分享](docs/developer/requirements/R32.md)            | 延期   | 待用户恢复范围后再设计                         |
-| [R33 用户文档截图](docs/developer/requirements/R33.md)               | 待开发 | 用隔离数据补齐三处截图                         |
+| [R33 用户文档截图](docs/developer/requirements/R33.md)               | 已关闭 | 三张真实桌面截图已脱敏复核                     |
 | [R34 公开下载入口](docs/developer/requirements/R34.md)               | 待决策 | 等待发布地址及可公开产物                       |
-| [R35 日志位置与故障反馈](docs/developer/requirements/R35.md)         | 待核对 | 核实桌面端是否有统一日志文件                   |
-| [R36 未发布变更记录](docs/developer/requirements/R36.md)             | 待开发 | 整理 alpha1 后的用户可见变化                   |
+| [R35 日志位置与故障反馈](docs/developer/requirements/R35.md)         | 已关闭 | 已区分桌面、独立前台和后台服务输出             |
+| [R36 未发布变更记录](docs/developer/requirements/R36.md)             | 已关闭 | 已补齐 alpha1 后的 Unreleased                  |
 | [R37 Hypha 验收记录同步](docs/developer/requirements/R37.md)         | 待核对 | 逐条核实旧意图中的五项验收                     |
-| [R38 双平台候选包验收](docs/developer/requirements/R38.md)           | 待开发 | 同版构建三种产物并核对分发内容                 |
-| [R39 主服务知识库未确认提示](docs/developer/requirements/R39.md)     | 待开发 | R19 复核发现，后续统一中文核对提示             |
+| [R38 双平台候选包验收](docs/developer/requirements/R38.md)           | 开发中 | 386f1277 同源双端构建与实机验证                |
+| [R39 主服务知识库未确认提示](docs/developer/requirements/R39.md)     | 开发中 | 区分已锁定的未知写和主动读取错误               |
 | [R40 知识库历史按标识核对](docs/developer/requirements/R40.md)       | 已关闭 | 固定范围、重名与历史身份独立验证 196 项通过    |
 | [R41 拆分计划新建和编辑工具](docs/developer/requirements/R41.md)     | 已关闭 | 兼容原入口，真实模型正确选择新建与编辑         |
 | [R42 统一工具声明和运行时校验](docs/developer/requirements/R42.md)   | 已关闭 | 校验与回执复验 206 项，Server 544 项通过       |
