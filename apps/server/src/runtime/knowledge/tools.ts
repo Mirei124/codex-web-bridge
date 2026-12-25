@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { EngineStartRequest, NativeMcpServer, StoredExecution, Conversation } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { LocalMcpHttp, type LocalMcpScope, type LocalMcpResult } from "../local-mcp-http.js";
-import { rememberTool } from "../agent-memory.js";
+import { proactiveRememberTool, rememberTool } from "../agent-memory.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { KnowledgePathOccupied } from "../knowledge-files.js";
 import { KnowledgeFileError, type KnowledgeService } from "../knowledge-service.js";
@@ -45,6 +45,7 @@ export class KnowledgeTools {
       store: RuntimeStorage;
       assertReadable(): void;
       canRemember(conversation: Conversation, execution: StoredExecution): boolean;
+      canRememberProactively(conversation: Conversation, execution: StoredExecution): boolean;
       remember(conversation: Conversation, execution: StoredExecution, args: unknown): unknown;
       cron?(execution: StoredExecution, name: string, args: unknown): unknown;
       active(executionId: string, attempt: number): boolean;
@@ -63,14 +64,18 @@ export class KnowledgeTools {
       check: (scope) => {
         this.conversation(scope);
       },
-      tools: (scope) => [
-        ...tools,
-        ...writeTools,
-        ...(options.cron ? cronTools : []),
-        ...(options.canRemember(this.conversation(scope), options.store.execution(scope.executionId)!)
-          ? [rememberTool]
-          : []),
-      ],
+      tools: (scope) => {
+        const conversation = this.conversation(scope);
+        const execution = options.store.execution(scope.executionId)!;
+        return [
+          ...tools,
+          ...writeTools,
+          ...(options.cron ? cronTools : []),
+          ...(options.canRemember(conversation, execution)
+            ? [options.canRememberProactively(conversation, execution) ? proactiveRememberTool : rememberTool]
+            : []),
+        ];
+      },
       call: (scope, name, args, id) => this.call(scope, name, args, id),
       cancel: (scope, id) => scope.requests.get(id)?.abort(),
       lost: (scope, id) => scope.requests.get(id)?.abort(),

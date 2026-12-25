@@ -110,6 +110,7 @@ export interface AgentDocuments {
   "memory-settings"?: AgentDocument;
   paths: { prompt: string; memory: string };
   writes: AgentFileWrite[];
+  memoryUndo?: import("@cwb/runtime-core").AgentMemoryUndo[];
 }
 /** Renderer-facing capability interface: no token, filesystem, URL, channel or generic request access. */
 export interface DesktopBridge
@@ -274,6 +275,9 @@ export interface DesktopBridge
     expectedHash: string;
     text: string;
   }): Promise<AgentDocument>;
+  undoAgentMemory(
+    input: { agentId: string } & import("@cwb/runtime-core").AgentMemoryUndoInput,
+  ): Promise<import("@cwb/runtime-core").AgentMemoryUndoResult>;
   setAgentPaused(input: { agentId: string; paused: boolean }): Promise<Agent>;
   updateAgentProfile(input: {
     agentId: string;

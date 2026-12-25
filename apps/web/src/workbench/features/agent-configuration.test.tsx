@@ -106,6 +106,9 @@ it("saves independent memory settings through the shared Agent detail", async ()
   const client = new AgentDocumentsClient(bridge);
   render(<AgentConfiguration client={client} agent={agent} />);
   const durable = await screen.findByRole("checkbox", { name: /启用长期记忆/ });
+  const proactive = screen.getByRole("checkbox", { name: "主动整理长期偏好与结论" });
+  expect(proactive).not.toBeChecked();
+  expect(proactive).toBeDisabled();
   const recent = screen.getByRole("checkbox", { name: /近期私聊摘录/ });
   expect(durable).not.toBeChecked();
   expect(recent).not.toBeChecked();
@@ -121,6 +124,45 @@ it("saves independent memory settings through the shared Agent detail", async ()
       text: '{"memory":false,"recent":true}',
     }),
   );
+  await waitFor(() => expect(screen.getByText("已保存。")).toBeVisible());
+  fireEvent.click(durable);
+  expect(proactive).toBeEnabled();
+  fireEvent.click(proactive);
+  fireEvent.click(screen.getByRole("button", { name: "保存记忆设置" }));
+  await waitFor(() =>
+    expect(bridge.saveAgentDocument).toHaveBeenLastCalledWith({
+      agentId: "a",
+      field: "memory-settings",
+      expectedHash: "d".repeat(64),
+      text: '{"memory":true,"recent":true,"proactive":true}',
+    }),
+  );
+});
+
+it("keeps a Memory draft and checks a lost undo result without sending it again", async () => {
+  const { bridge } = makeBridge();
+  const initial = await bridge.agentDocuments("a");
+  const record = { id: "ffffffff-ffff-4fff-8fff-ffffffffffff", key: "style", previous: "上一版测试结论" };
+  bridge.agentDocuments.mockResolvedValue({ ...initial, memoryUndo: [record] });
+  bridge.undoAgentMemory.mockRejectedValueOnce(Error("lost"));
+  render(<AgentConfiguration client={new AgentDocumentsClient(bridge)} agent={agent} />);
+  const memory = await screen.findByLabelText("Memory");
+  const history = screen.getByText("记忆撤销记录");
+  fireEvent.click(history);
+  fireEvent.click(screen.getByText("style"));
+  const undo = screen.getByRole("button", { name: "撤销记忆 style" });
+  expect(screen.getByText(record.previous)).toBeVisible();
+  fireEvent.change(memory, { target: { value: "未保存草稿" } });
+  expect(undo).toBeDisabled();
+  fireEvent.change(memory, { target: { value: initial.memory.text } });
+  fireEvent.click(undo);
+  expect(await screen.findByText(/撤销结果未确认/)).toBeVisible();
+  const check = screen.getByRole("button", { name: "只读核对记忆撤销" });
+  await waitFor(() => expect(check).toBeEnabled());
+  expect(undo).toBeDisabled();
+  fireEvent.click(check);
+  await waitFor(() => expect(undo).toBeEnabled());
+  expect(bridge.undoAgentMemory).toHaveBeenCalledExactlyOnceWith({ agentId: "a", id: record.id, key: record.key });
 });
 
 it("reveals the still-focused Memory draft when management tabs resize, even in the same orientation", async () => {

@@ -1,3 +1,4 @@
+import { agentMemoryUndoInput } from "./remote-agent-documents-policy.js";
 import { isConversationProjectInput } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { executionPreferencesInput } from "./execution-preferences-policy.js";
@@ -471,6 +472,7 @@ export function createWorkbenchBroker(options: {
     return host.saveKnowledgeDocument({ ...input, expectedHash: input.expectedHash! });
   });
   handle("workbench:agent-documents", (value) => host.agentDocuments(executionId(value)));
+  handle("workbench:undo-agent-memory", (value) => host.undoAgentMemory(agentMemoryUndoInput(value)));
   handle("workbench:save-agent-document", (value) => host.saveAgentDocument(agentDocumentInput(value)));
   handle("workbench:set-agent-paused", (value) => host.setAgentPaused(agentPauseInput(value)));
   handle("workbench:update-agent-profile", (value) => host.updateAgentProfile(agentProfileInput(value)));

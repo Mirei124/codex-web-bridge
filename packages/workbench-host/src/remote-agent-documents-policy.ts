@@ -1,4 +1,5 @@
-import type { RemoteDesktopBridge } from "@cwb/desktop-contracts";
+import { isAgentMemoryUndoInput } from "@cwb/runtime-core";
+import type { DesktopBridge, RemoteDesktopBridge } from "@cwb/desktop-contracts";
 import { agentDocumentInput, engineConfigurationId, executionId } from "./bridge-policy.js";
 function object(value: unknown, keys: string[]) {
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((k) => !keys.includes(k)))
@@ -22,5 +23,29 @@ export function remoteAgentDocumentSaveInput(
     instanceId: engineConfigurationId(v.instanceId),
     requestId: engineConfigurationId(v.requestId),
     ...agentDocumentInput({ agentId: v.agentId, field: v.field, expectedHash: v.expectedHash, text: v.text }),
+  };
+}
+
+export function agentMemoryUndoInput(value: unknown): Parameters<DesktopBridge["undoAgentMemory"]>[0] {
+  const { agentId, ...undo } = object(value, ["agentId", "key", "id"]);
+  if (!isAgentMemoryUndoInput(undo)) throw Object.assign(Error("Agent 记忆撤销请求无效。"), { statusCode: 400 });
+  return { agentId: executionId(agentId), ...undo };
+}
+export function remoteAgentMemoryUndoInput(
+  value: unknown,
+): Parameters<RemoteDesktopBridge["undoRemoteAgentMemory"]>[0] {
+  const { hostId, instanceId, requestId, ...undo } = object(value, [
+    "hostId",
+    "instanceId",
+    "requestId",
+    "agentId",
+    "key",
+    "id",
+  ]);
+  return {
+    hostId: engineConfigurationId(hostId),
+    instanceId: engineConfigurationId(instanceId),
+    requestId: engineConfigurationId(requestId),
+    ...agentMemoryUndoInput(undo),
   };
 }

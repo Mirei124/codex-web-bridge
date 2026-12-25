@@ -729,6 +729,7 @@ export function registerRemoteApi(
       "configurationId",
     ],
     ["/agents/:agentId/documents", "saveAgentDocument", ["field", "expectedHash", "text"], "agentId"],
+    ["/agents/:agentId/memory/undo", "undoAgentMemory", ["key", "id"], "agentId"],
     ["/resources/skills", "createSkill", ["skill"]],
     ["/resources/skills/:resourceId/edit", "updateSkill", ["patch"], "resourceId"],
     ["/resources/native-discovery/skills/:resourceId/restore", "restoreDiscoveredSkill", [], "resourceId"],

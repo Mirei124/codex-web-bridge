@@ -39,7 +39,7 @@
 | [R24 工作台快照中的提示原文](docs/developer/requirements/R24.md)     | 已关闭 | 普通响应省略提示，原文保留在服务端及按需轨迹   |
 | [R25 Agent 工具 Schema 复核](docs/developer/requirements/R25.md)     | 已关闭 | 30 个工具已盘点，校验变更另见 R40–R43          |
 | [R26 Agent 提示词精调](docs/developer/requirements/R26.md)           | 已关闭 | 8 类合成场景通过真实模型对照，保留自主扩大检索 |
-| [R27 记忆整理与上下文策略](docs/developer/requirements/R27.md)       | 开发中 | 主动整理默认关，每条工具记忆只保留上一版       |
+| [R27 记忆整理与上下文策略](docs/developer/requirements/R27.md)       | 已关闭 | 主动整理可选，支持逐条撤销，保留模型误记限制   |
 | [R28 群聊子话题](docs/developer/requirements/R28.md)                 | 延期   | 待用户恢复范围后再设计                         |
 | [R29 原生 TUI](docs/developer/requirements/R29.md)                   | 延期   | 待用户恢复范围后再设计                         |
 | [R30 整机控制](docs/developer/requirements/R30.md)                   | 延期   | 待用户恢复范围后再设计                         |
@@ -56,7 +56,8 @@
 | [R41 拆分计划新建和编辑工具](docs/developer/requirements/R41.md)     | 已关闭 | 兼容原入口，真实模型正确选择新建与编辑         |
 | [R42 统一工具声明和运行时校验](docs/developer/requirements/R42.md)   | 已关闭 | 校验与回执复验 206 项，Server 544 项通过       |
 | [R43 浏览器安全填写带减号的文本](docs/developer/requirements/R43.md) | 已关闭 | Linux 真实表单 12 项，回环 MCP 80 项通过       |
-| [R44 Mac 原生引擎停止确认](docs/developer/requirements/R44.md)       | 待开发 | R05 标题实测发现，复核进程退出时的短暂 EPERM   |
+| [R44 Mac 原生引擎停止确认](docs/developer/requirements/R44.md)       | 开发中 | 主进程退出后复查进程组，保留真实的停止失败     |
+| [R45 本机停止测试时序](docs/developer/requirements/R45.md)           | 已关闭 | 复现延迟并以执行信号同步，桌面全套与预检通过   |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)             | 已关闭 | 双端复核通过，用户确认提升为全局默认           |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)               | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续           |
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)               | 已关闭 | Linux 双端复核通过，用户确认继续               |

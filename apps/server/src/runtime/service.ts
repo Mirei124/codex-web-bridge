@@ -218,6 +218,7 @@ export class RuntimeService {
     );
     this.knowledgeTools = new KnowledgeTools({
       canRemember: (conversation, execution) => this.memory.canRemember(conversation, execution),
+      canRememberProactively: (conversation, execution) => this.memory.canRememberProactively(conversation, execution),
       remember: (conversation, execution, args) => this.memory.remember(conversation, execution, args),
       store: this.store,
       knowledge: this.knowledge,
@@ -1576,6 +1577,12 @@ export class RuntimeService {
   }
   agentDocuments(agentId: string) {
     return this.documents.read(agentId);
+  }
+  agentDocumentsWithMemoryUndo(agentId: string) {
+    return { ...this.agentDocuments(agentId), memoryUndo: this.memory.undoRecords(agentId) };
+  }
+  undoAgentMemory(agentId: string, input: import("@cwb/runtime-core").AgentMemoryUndoInput) {
+    return this.memory.undo(agentId, input);
   }
   saveAgentDocument(agentId: string, field: AgentDocumentField, expectedHash: string, text: string) {
     return this.documents.save(agentId, field, expectedHash, text);

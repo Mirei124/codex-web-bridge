@@ -20,12 +20,18 @@ import { useAgentDetailLeave, type AgentDetailLeaveRef } from "./agent-detail-le
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { parseAgentMemorySettings, type Agent, type AgentDocumentField } from "@cwb/runtime-core";
-import { Confirmation, ConfirmationActions } from "../components/ui/confirmation";
+import {
+  Confirmation,
+  ConfirmationActions,
+  ConfirmationDisclosure,
+  ConfirmationSummary,
+} from "../components/ui/confirmation";
 import { FieldDescription } from "../components/ui/field-description";
 import { FormError } from "../components/ui/status";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
+import { TextPreview } from "../components/ui/text-preview";
 import { engineName } from "./engine-label";
 import { AgentDocumentsClient, type AgentDocumentDraft } from "./agent-documents/client";
 export function AgentConfiguration({
@@ -122,7 +128,7 @@ export function AgentConfiguration({
         className="justify-self-start"
         variant="outline"
         disabled={!ready || loading}
-        onClick={() => void client.load(agent.id)}
+        onClick={() => void client.load(agent.id, true)}
       >
         读取最新文件
       </Button>
@@ -152,6 +158,9 @@ export function AgentConfiguration({
             />
           ) : null;
         })}
+      {documents?.memoryUndo && (
+        <MemoryUndoPanel agentId={agent.id} records={documents.memoryUndo} client={client} ready={ready && !loading} />
+      )}
     </div>
   );
   const identity = (
@@ -305,7 +314,7 @@ export function AgentDocumentEditor({
           ? "仅在新建会话时生效；已有会话继续使用创建时的提示词。"
           : field === "memory"
             ? "开启长期记忆后，普通私聊的下一轮会读取已保存内容。"
-            : "两项默认关闭，仅用于普通私聊。已有执行的重试沿用原来的背景。"}
+            : "记忆选项默认关闭，仅用于普通私聊。已有执行的重试沿用原来的背景。"}
       </FieldDescription>
       <div
         data-comparison={draft.latest ? "true" : undefined}
@@ -400,6 +409,76 @@ export function AgentDocumentEditor({
   );
 }
 
+function MemoryUndoPanel({
+  agentId,
+  records,
+  client,
+  ready,
+}: {
+  agentId: string;
+  records: readonly import("@cwb/runtime-core").AgentMemoryUndo[];
+  client: AgentDocumentsClient;
+  ready: boolean;
+}) {
+  const input = client.draft(agentId, "memory");
+  const operation = client.getState().undo.get(agentId);
+  const disabled =
+    !ready ||
+    !input ||
+    input.saving ||
+    !!input.submitted ||
+    !!input.latest ||
+    input.draft !== input.baseline.text ||
+    !!operation?.busy;
+  return (
+    <ConfirmationDisclosure>
+      <ConfirmationSummary>记忆撤销记录</ConfirmationSummary>
+      <Confirmation>
+        {!records.length && <FieldDescription>暂无可撤销的记忆。</FieldDescription>}
+        {operation?.error && <FormError>{operation.error}</FormError>}
+        {operation?.notice && <FieldDescription role="status">{operation.notice}</FieldDescription>}
+        {operation?.unknown && (
+          <ConfirmationActions>
+            <Button
+              variant="outline"
+              type="button"
+              disabled={!ready || operation.busy}
+              onClick={() => void client.load(agentId, true)}
+            >
+              只读核对记忆撤销
+            </Button>
+          </ConfirmationActions>
+        )}
+        {input && input.draft !== input.baseline.text && (
+          <FieldDescription>请先处理未保存的记忆草稿，再撤销记录。</FieldDescription>
+        )}
+        {records.map(({ id, key, previous }) => (
+          <ConfirmationDisclosure key={id}>
+            <ConfirmationSummary>{key}</ConfirmationSummary>
+            <Confirmation>
+              {previous === null ? (
+                <FieldDescription>上一版没有此条记忆。</FieldDescription>
+              ) : (
+                <TextPreview label={`上一版记忆 ${key}`} text={previous} />
+              )}
+              <ConfirmationActions>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={disabled || operation?.unknown || (operation?.id === id && operation.applied)}
+                  onClick={() => void client.undoMemory(agentId, { id, key })}
+                >
+                  撤销记忆 {key}
+                </Button>
+              </ConfirmationActions>
+            </Confirmation>
+          </ConfirmationDisclosure>
+        ))}
+      </Confirmation>
+    </ConfirmationDisclosure>
+  );
+}
+
 function MemoryOptions({
   text,
   onChange,
@@ -418,20 +497,25 @@ function MemoryOptions({
           id={`${memoryId}-long`}
           checked={settings.memory}
           disabled={disabled}
-          onCheckedChange={(checked) =>
-            onChange?.(JSON.stringify({ memory: checked === true, recent: settings.recent }))
-          }
+          onCheckedChange={(checked) => onChange?.(JSON.stringify({ ...settings, memory: checked === true }))}
         />
         <Label htmlFor={`${memoryId}-long`}>启用长期记忆，允许按明确交办记住结论</Label>
+      </div>
+      <div className="relative flex items-center gap-2">
+        <Checkbox
+          id={`${memoryId}-proactive`}
+          checked={settings.proactive === true}
+          disabled={disabled || !settings.memory}
+          onCheckedChange={(checked) => onChange?.(JSON.stringify({ ...settings, proactive: checked === true }))}
+        />
+        <Label htmlFor={`${memoryId}-proactive`}>主动整理长期偏好与结论</Label>
       </div>
       <div className="relative flex items-center gap-2">
         <Checkbox
           id={`${memoryId}-recent`}
           checked={settings.recent}
           disabled={disabled}
-          onCheckedChange={(checked) =>
-            onChange?.(JSON.stringify({ memory: settings.memory, recent: checked === true }))
-          }
+          onCheckedChange={(checked) => onChange?.(JSON.stringify({ ...settings, recent: checked === true }))}
         />
         <Label htmlFor={`${memoryId}-recent`}>使用同项目、同目录的近期私聊摘录</Label>
       </div>

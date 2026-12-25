@@ -4,7 +4,11 @@ import { remoteConversationInput } from "./remote-conversation-policy.js";
 import { isConversationTraceQuery } from "@cwb/runtime-core";
 import { remoteCronInput } from "./remote-cron-policy.js";
 import { remoteEngineInput } from "./remote-engine-policy.js";
-import { remoteAgentDocumentsInput, remoteAgentDocumentSaveInput } from "./remote-agent-documents-policy.js";
+import {
+  remoteAgentDocumentsInput,
+  remoteAgentDocumentSaveInput,
+  remoteAgentMemoryUndoInput,
+} from "./remote-agent-documents-policy.js";
 import { remoteLibraryInput } from "./remote-library-policy.js";
 import type { DesktopState } from "@cwb/desktop-contracts";
 import type { RemoteDirectorySelection } from "@cwb/runtime-core";
@@ -122,6 +126,9 @@ export function registerRemoteHandlers(
     host.confirmRemoteEngineAuthImport(remoteEngineInput(value, "confirmRemoteEngineAuthImport")),
   );
   handle("workbench:remote-agent-documents", (value) => host.remoteAgentDocuments(remoteAgentDocumentsInput(value)));
+  handle("workbench:undo-remote-agent-memory", (value) =>
+    host.undoRemoteAgentMemory(remoteAgentMemoryUndoInput(value)),
+  );
   handle("workbench:save-remote-agent-document", (value) =>
     host.saveRemoteAgentDocument(remoteAgentDocumentSaveInput(value)),
   );

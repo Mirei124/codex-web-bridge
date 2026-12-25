@@ -14,6 +14,18 @@ export class RemoteAgentDocumentsAdapter {
     this.target = { ...target };
     const bridge: AgentDocumentsBridge = {
       agentDocuments: (agentId) => this.read(() => devices.bridge.remoteAgentDocuments({ ...this.target, agentId })),
+      undoAgentMemory: async (input) => {
+        const generation = this.generation;
+        this.check(generation);
+        const requestId = randomId();
+        const result = await devices.mutation(this.target, () => {
+          this.check(generation);
+          return devices.bridge.undoRemoteAgentMemory({ ...this.target, requestId, ...input });
+        });
+        if (!this.connected || generation !== this.generation || result === undefined)
+          throw Error("原撤销结果未确认，请只读核对，不要重复发送。");
+        return result;
+      },
       saveAgentDocument: async (input) => {
         const generation = this.generation;
         this.check(generation);

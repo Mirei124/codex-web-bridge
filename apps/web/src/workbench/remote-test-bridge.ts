@@ -120,6 +120,9 @@ export function remoteTestBridge() {
     saveRemoteAgentDocument: vi.fn<RemoteDesktopBridge["saveRemoteAgentDocument"]>(async () => {
       throw Error("Remote fixture not configured");
     }),
+    undoRemoteAgentMemory: vi.fn<RemoteDesktopBridge["undoRemoteAgentMemory"]>(async () => {
+      throw Error("Remote fixture not configured");
+    }),
     remoteSkills: vi.fn<RemoteDesktopBridge["remoteSkills"]>(async () => {
       throw Error("Remote fixture not configured");
     }),

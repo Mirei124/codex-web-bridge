@@ -158,6 +158,7 @@ export function connectDesktopBridge(
     createKnowledgeDocument: (...args) => unwrap(wire.createKnowledgeDocument(...args)),
     saveKnowledgeDocument: (...args) => unwrap(wire.saveKnowledgeDocument(...args)),
     agentDocuments: (...args) => unwrap(wire.agentDocuments(...args)),
+    undoAgentMemory: (...args) => unwrap(wire.undoAgentMemory(...args)),
     saveAgentDocument: (...args) => unwrap(wire.saveAgentDocument(...args)),
     setAgentPaused: (...args) => unwrap(wire.setAgentPaused(...args)),
     updateAgentProfile: (...args) => unwrap(wire.updateAgentProfile(...args)),

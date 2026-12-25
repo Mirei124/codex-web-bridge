@@ -500,6 +500,7 @@ export function makeBridge(snapshot = emptySnapshot()) {
       paths: { prompt: `/data/agents/${agentId}/prompt.md`, memory: `/data/agents/${agentId}/memory.md` },
       writes: [],
     })),
+    undoAgentMemory: vi.fn(async ({ id, key }) => ({ id, key, state: "applied" as const })),
     saveAgentDocument: vi.fn(async (input) => ({ field: input.field, text: input.text, hash: "c".repeat(64) })),
     setAgentPaused: vi.fn<DesktopBridge["setAgentPaused"]>(async ({ agentId, paused }) => ({
       id: agentId,

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import * as serverPackage from "@cwb/server-connection/server-package";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdtemp, writeFile, chmod, rm, readFile, lstat, open, symlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -256,24 +257,44 @@ it("keeps failed CLI results unknown across reopen and never replays them", asyn
 });
 it("holds one operation and drains it before sealing, without stopping an independent service", async () => {
   const f = await fixture();
-  let release!: (value: string) => void;
-  const runner = vi.fn(async (_path: string, args: readonly string[]) =>
-    args[1] === "start"
-      ? new Promise<string>((done) => (release = done))
-      : reply("status", { phase: "stopped", cron: "suspended" }),
-  );
+  const verificationEntered = Promise.withResolvers<void>();
+  const allowVerification = Promise.withResolvers<void>();
+  const runnerEntered = Promise.withResolvers<void>();
+  const commandResult = Promise.withResolvers<string>();
+  const runner = vi.fn(async (_path: string, args: readonly string[]) => {
+    if (args[1] !== "start") return reply("status", { phase: "stopped", cron: "suspended" });
+    runnerEntered.resolve();
+    return commandResult.promise;
+  });
   const manager = new LocalServerManager(f.root, { runner }),
     installed = await install(manager, f.source);
-  const started = await manager.command({ requestId: randomUUID(), installId: installed.requestId, action: "start" });
-  await expect(
-    manager.command({ requestId: randomUUID(), installId: installed.requestId, action: "start" }),
-  ).rejects.toMatchObject({ statusCode: 409 });
+  const verify = serverPackage.assertServerPackageUnchanged;
+  const delayedVerification = vi
+    .spyOn(serverPackage, "assertServerPackageUnchanged")
+    .mockImplementationOnce(async (source) => {
+      verificationEntered.resolve();
+      await allowVerification.promise;
+      await verify(source);
+    });
+  const start = () => manager.command({ requestId: randomUUID(), installId: installed.requestId, action: "start" });
+  const started = await start();
+  await verificationEntered.promise;
+  await expect(start()).rejects.toMatchObject({ statusCode: 409 });
   let drained = false;
   const closing = manager.sealAndDrain().then(() => (drained = true));
-  await new Promise((done) => setTimeout(done, 10));
-  expect(drained).toBe(false);
-  release(reply("start", ready));
-  await closing;
+  try {
+    await expect(start()).rejects.toMatchObject({ statusCode: 503 });
+    expect(drained).toBe(false);
+    expect(runner.mock.calls.some(([, args]) => args[1] === "start")).toBe(false);
+    allowVerification.resolve();
+    await runnerEntered.promise;
+    expect(drained).toBe(false);
+  } finally {
+    allowVerification.resolve();
+    commandResult.resolve(reply("start", ready));
+    delayedVerification.mockRestore();
+    await closing;
+  }
   expect((await manager.receipt(started.requestId))?.state).toBe("confirmed");
   expect(runner.mock.calls.some(([, args]) => args[1] === "stop")).toBe(false);
 });

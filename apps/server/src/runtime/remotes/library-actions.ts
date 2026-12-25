@@ -1,4 +1,4 @@
-import { isAgentAvatar, isAgentProfileUpdate } from "@cwb/runtime-core";
+import { isAgentAvatar, isAgentProfileUpdate, isAgentMemoryUndoInput } from "@cwb/runtime-core";
 import { createHash } from "node:crypto";
 const requireHash = (text: string) => createHash("sha256").update(text).digest("hex");
 import { agentDocumentReply } from "./agent-document-replies.js";
@@ -31,6 +31,7 @@ export const libraryActions = new Set<RemoteAction>([
   "setAgentArchived",
   "setAgentPaused",
   "saveAgentDocument",
+  "undoAgentMemory",
   "createSkill",
   "updateSkill",
   "restoreDiscoveredSkill",
@@ -80,6 +81,10 @@ export function libraryAction(
       target: target(),
       body: { archived: value.archived },
     };
+  }
+  if (action === "undoAgentMemory") {
+    if (!isAgentMemoryUndoInput(input)) throw new RemoteError("Agent 记忆撤销请求无效。", 400);
+    return { path: `/agents/${encodeURIComponent(target())}/memory/undo`, target: target(), body: { ...input } };
   }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]);
@@ -210,6 +215,12 @@ export function libraryResult(action: RemoteAction, target: string, value: unkno
     )
       throw new RemoteError("远端 MCP 确认回执无效。", 502);
     return structuredClone(value);
+  }
+  if (action === "undoAgentMemory") {
+    const v = object(value, ["key", "id", "state"]);
+    if (!isAgentMemoryUndoInput(input) || v.key !== input.key || v.id !== input.id || v.state !== "applied")
+      throw new RemoteError("远端记忆撤销回执无效。", 502);
+    return { key: input.key, id: input.id, state: "applied" };
   }
   if (action === "saveAgentDocument") {
     const v = object(input, ["field", "expectedHash", "text"]),

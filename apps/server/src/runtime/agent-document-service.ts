@@ -1,5 +1,5 @@
 import { parseAgentMemorySettings, type AgentDocumentField, type AgentFileWrite } from "@cwb/runtime-core";
-import type { RuntimeStorage } from "@cwb/storage/runtime";
+import type { AgentMemoryUndoChange, RuntimeStorage } from "@cwb/storage/runtime";
 import { randomUUID } from "node:crypto";
 import { AgentFiles, AgentFileConflict, contentHash, agentDocumentLimit } from "./agent-files.js";
 import { RuntimeServiceError } from "./service-errors.js";
@@ -31,7 +31,7 @@ export class AgentDocumentService {
         this.documentErrors.set(pending.agentId, error instanceof Error ? error.message : "Agent文件需要检查");
         continue;
       }
-      this.store.finishFileWrite({
+      this.store.finishDocumentWrite({
         ...pending,
         state: hash === pending.afterHash ? "applied" : hash === pending.beforeHash ? "not_applied" : "conflict",
       });
@@ -63,7 +63,13 @@ export class AgentDocumentService {
     return { field: "memory-settings" as const, text, hash: contentHash(text) };
   }
 
-  save(agentId: string, field: AgentDocumentField, expectedHash: string, text: string) {
+  save(
+    agentId: string,
+    field: AgentDocumentField,
+    expectedHash: string,
+    text: string,
+    memoryUndo?: AgentMemoryUndoChange,
+  ) {
     this.operations.assertWritable();
     this.read(agentId);
     if (field === "memory-settings") {
@@ -90,14 +96,16 @@ export class AgentDocumentService {
       afterHash: contentHash(text),
       state: "pending",
     };
-    this.operations.write(() => this.store.createFileWrite(intent));
+    this.operations.write(() =>
+      memoryUndo ? this.store.createMemoryWrite(intent, memoryUndo) : this.store.createFileWrite(intent),
+    );
     try {
       const saved = this.files.save(agentId, field, expectedHash, text);
-      this.operations.write(() => this.store.finishFileWrite({ ...intent, state: "applied" }));
+      this.operations.write(() => this.store.finishDocumentWrite({ ...intent, state: "applied" }));
       return saved;
     } catch (error) {
       if (error instanceof AgentFileConflict) {
-        this.operations.write(() => this.store.finishFileWrite({ ...intent, state: "conflict" }));
+        this.operations.write(() => this.store.finishDocumentWrite({ ...intent, state: "conflict" }));
         throw new RuntimeServiceError(error.message, 409);
       }
       this.operations.fault(error);

@@ -1,5 +1,11 @@
+import { agentDocumentLimit } from "../agent-files.js";
 import { createHash } from "node:crypto";
-import type { AgentDocument, AgentDocumentField, AgentFileWrite } from "@cwb/runtime-core";
+import {
+  isAgentMemoryUndoInput,
+  type AgentDocument,
+  type AgentDocumentField,
+  type AgentFileWrite,
+} from "@cwb/runtime-core";
 import { record, uuid, RemoteError } from "./types.js";
 const invalid = (): never => {
   throw new RemoteError("远端Agent文档回执无效。", 502);
@@ -38,6 +44,24 @@ export function agentDocumentsReply(value: unknown, agentId: string) {
       state: w.state as AgentFileWrite["state"],
     };
   });
+  const memoryUndo =
+    v.memoryUndo === undefined
+      ? undefined
+      : Array.isArray(v.memoryUndo) && v.memoryUndo.length <= 10000
+        ? v.memoryUndo.map((item) => {
+            const { id, key, previous } = object(item);
+            const input = { id, key };
+            if (
+              !isAgentMemoryUndoInput(input) ||
+              !(
+                previous === null ||
+                (typeof previous === "string" && Buffer.byteLength(previous, "utf8") <= agentDocumentLimit)
+              )
+            )
+              return invalid();
+            return { ...input, previous };
+          })
+        : invalid();
   return {
     agentId,
     prompt: agentDocumentReply(v.prompt, "prompt"),
@@ -47,5 +71,6 @@ export function agentDocumentsReply(value: unknown, agentId: string) {
       : { "memory-settings": agentDocumentReply(v["memory-settings"], "memory-settings") }),
     paths: { prompt: path(paths.prompt), memory: path(paths.memory) },
     writes,
+    ...(memoryUndo === undefined ? {} : { memoryUndo }),
   };
 }

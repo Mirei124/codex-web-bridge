@@ -5,6 +5,7 @@ import type {
   CronBashProposal,
   CronGroupIntent,
   AgentFileWrite,
+  AgentMemoryUndo,
   KnowledgeFileWrite,
   KnowledgePins,
   Conversation,
@@ -30,6 +31,12 @@ import { TraceLedger } from "./traces.js";
 export { ExecutionPreferencesConflict } from "./execution-preferences.js";
 export { tracePrefix } from "./traces.js";
 
+export interface StoredAgentMemoryUndo extends AgentMemoryUndo {
+  readonly afterSegmentHash: string;
+  readonly appendedPrefixLength?: number;
+}
+export type AgentMemoryUndoChange =
+  { kind: "record"; value: StoredAgentMemoryUndo } | { kind: "consume"; key: string; id: string };
 /** Runtime tables and durable ledgers share one SQLite connection. */
 export class RuntimeStorage {
   private readonly storage: SqliteDatabase;
@@ -56,6 +63,8 @@ export class RuntimeStorage {
       CREATE TABLE IF NOT EXISTS runtime_agent_resources(agent_id TEXT PRIMARY KEY REFERENCES runtime_agents(id),revision INTEGER NOT NULL,resource_ids TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agents(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_agent_file_writes(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_agent_memory_undo(agent_id TEXT NOT NULL REFERENCES runtime_agents(id), note_key TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(agent_id,note_key));
+      CREATE TABLE IF NOT EXISTS runtime_agent_memory_undo_pending(write_id TEXT PRIMARY KEY REFERENCES runtime_agent_file_writes(id), payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_knowledge_pins(document_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_knowledge_file_writes(id TEXT PRIMARY KEY, document_id TEXT NOT NULL, payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_conversations(id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES runtime_agents(id), payload TEXT NOT NULL, native_thread_id TEXT);
@@ -502,6 +511,53 @@ export class RuntimeStorage {
         .run(JSON.stringify(value), value.id).changes !== 1
     )
       throw new Error("Agent file intent does not exist");
+  }
+  memoryUndoRecords(agentId: string): StoredAgentMemoryUndo[] {
+    return this.payloads<StoredAgentMemoryUndo>(
+      "SELECT payload FROM runtime_agent_memory_undo WHERE agent_id=? ORDER BY note_key",
+      agentId,
+    );
+  }
+  memoryUndoRecord(agentId: string, key: string): StoredAgentMemoryUndo | undefined {
+    return this.payload<StoredAgentMemoryUndo>(
+      "SELECT payload FROM runtime_agent_memory_undo WHERE agent_id=? AND note_key=?",
+      agentId,
+      key,
+    );
+  }
+  createMemoryWrite(intent: AgentFileWrite, change: AgentMemoryUndoChange): void {
+    this.transaction(() => {
+      this.createFileWrite(intent);
+      this.storage.db
+        .prepare("INSERT INTO runtime_agent_memory_undo_pending(write_id,payload) VALUES(?,?)")
+        .run(intent.id, JSON.stringify(change));
+    });
+  }
+  finishDocumentWrite(intent: AgentFileWrite): void {
+    this.transaction(() => {
+      this.finishFileWrite(intent);
+      const change = this.payload<AgentMemoryUndoChange>(
+        "SELECT payload FROM runtime_agent_memory_undo_pending WHERE write_id=?",
+        intent.id,
+      );
+      if (!change) return;
+      if (intent.state === "applied") {
+        if (change.kind === "record") {
+          this.storage.db
+            .prepare(
+              "INSERT INTO runtime_agent_memory_undo(agent_id,note_key,payload) VALUES(?,?,?) ON CONFLICT(agent_id,note_key) DO UPDATE SET payload=excluded.payload",
+            )
+            .run(intent.agentId, change.value.key, JSON.stringify(change.value));
+        } else {
+          this.storage.db
+            .prepare(
+              "DELETE FROM runtime_agent_memory_undo WHERE agent_id=? AND note_key=? AND json_extract(payload,'$.id')=?",
+            )
+            .run(intent.agentId, change.key, change.id);
+        }
+      }
+      this.storage.db.prepare("DELETE FROM runtime_agent_memory_undo_pending WHERE write_id=?").run(intent.id);
+    });
   }
   knowledgePins(): Map<string, KnowledgePins> {
     const rows = this.storage.db.prepare("SELECT document_id, payload FROM runtime_knowledge_pins").all() as {

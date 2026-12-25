@@ -1,3 +1,4 @@
+import { isAgentMemoryUndoInput } from "@cwb/runtime-core";
 import { registerKnowledgeApi } from "./knowledge/api.js";
 import { registerConversationImageApi } from "./conversation-images/api.js";
 import type { ConversationProjectInput } from "@cwb/runtime-core";
@@ -361,7 +362,15 @@ export function buildRuntimeApi({
     return service.updateAgentProfile(params.id, body);
   });
   app.get<{ Params: { id: string } }>("/agents/:id/documents", async (request) =>
-    service.agentDocuments(request.params.id),
+    service.agentDocumentsWithMemoryUndo(request.params.id),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/agents/:id/memory/undo",
+    { schema: { params: objectBody({ id }, ["id"]) } },
+    async ({ params, body }) => {
+      if (!isAgentMemoryUndoInput(body)) throw new RuntimeServiceError("Agent 记忆撤销请求无效。", 400);
+      return service.undoAgentMemory(params.id, body);
+    },
   );
   app.post<{
     Params: { id: string; field: "prompt" | "memory" | "memory-settings" };

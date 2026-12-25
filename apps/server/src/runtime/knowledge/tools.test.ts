@@ -189,6 +189,36 @@ it("authenticates per attempt and searches and reads the latest scoped document 
     truncated: true,
     matches: expect.arrayContaining([expect.anything()]),
   });
+  f.store.saveAgentMemorySettings("a", '{"memory":true,"recent":false}');
+  expect((await call("remember", { key: "style", conclusion: "测试结论", source: "proactive" })).error).toBe(true);
+  f.store.saveAgentMemorySettings("a", '{"memory":true,"recent":false,"proactive":true}');
+  const proactiveList = (await (await rpc("tools/list", {})).json()).result.tools;
+  expect(proactiveList).toContainEqual(
+    expect.objectContaining({
+      name: "remember",
+      inputSchema: expect.objectContaining({ required: ["key", "conclusion", "source"] }),
+    }),
+  );
+  for (const conclusion of ["测试结论", "更正结果"])
+    expect((await call("remember", { key: "style", conclusion, source: "proactive" })).error).toBe(false);
+  const app = buildRuntimeApi({ service: f.service, token: "isolated-memory-undo-fixture-token" });
+  cleanup.push(() => app.close());
+  const headers = { authorization: "Bearer isolated-memory-undo-fixture-token" };
+  const docs = (await app.inject({ url: "/agents/a/documents", headers })).json();
+  expect(docs.memoryUndo).toEqual([
+    { id: expect.any(String), key: "style", previous: expect.stringContaining("测试结论") },
+  ]);
+  const undo = () =>
+    app.inject({
+      method: "POST",
+      url: "/agents/a/memory/undo",
+      headers,
+      payload: { key: "style", id: docs.memoryUndo[0].id },
+    });
+  expect((await undo()).json()).toEqual({ state: "applied", key: "style", id: docs.memoryUndo[0].id });
+  expect((await undo()).statusCode).toBe(409);
+  expect((await app.inject({ url: "/agents/a/documents", headers })).json().memory.text).toContain("测试结论");
+  expect((await app.inject({ url: "/snapshot", headers })).body).not.toContain("测试结论");
   finish();
   await vi.waitFor(() => expect(f.store.execution("e")?.status).toBe("completed"));
   expect((await rpc("tools/list", {})).status).toBe(401);

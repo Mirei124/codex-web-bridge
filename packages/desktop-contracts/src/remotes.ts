@@ -191,6 +191,9 @@ export interface RemoteDesktopBridge {
     input: RemoteRequest & { agentId: string; field: AgentDocumentField; expectedHash: string; text: string },
   ): Promise<RemoteMutationResult<AgentDocument>>;
 
+  undoRemoteAgentMemory(
+    input: RemoteRequest & { agentId: string } & import("@cwb/runtime-core").AgentMemoryUndoInput,
+  ): Promise<RemoteMutationResult<import("@cwb/runtime-core").AgentMemoryUndoResult>>;
   remoteSkills(input: RemoteTarget): Promise<SkillResourceSummary[]>;
   previewRemoteMcpImport(
     input: RemoteTarget & ({ source: "codex" | "claude"; selectionId: string } | { source: "json"; json: string }),

@@ -85,6 +85,7 @@ export type RemoteAction =
   | "confirmEngineImport"
   | "confirmEngineAuthImport"
   | "saveAgentDocument"
+  | "undoAgentMemory"
   | "createSkill"
   | "updateSkill"
   | "restoreDiscoveredSkill"

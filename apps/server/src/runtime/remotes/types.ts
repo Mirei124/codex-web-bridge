@@ -180,6 +180,7 @@ export const remoteActions = [
   "confirmEngineImport",
   "confirmEngineAuthImport",
   "saveAgentDocument",
+  "undoAgentMemory",
   "createGroupBinding",
   "deliverGroup",
   "createSkill",

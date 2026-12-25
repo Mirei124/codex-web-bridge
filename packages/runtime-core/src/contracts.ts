@@ -30,17 +30,42 @@ export type AgentDocumentField = "prompt" | "memory" | "memory-settings";
 export interface AgentMemorySettings {
   memory: boolean;
   recent: boolean;
+  proactive?: boolean;
 }
 export function parseAgentMemorySettings(text: string): AgentMemorySettings {
   const value = JSON.parse(text) as AgentMemorySettings;
   if (
     !value ||
-    Object.keys(value).length !== 2 ||
+    Object.keys(value).some((key) => !["memory", "recent", "proactive"].includes(key)) ||
     typeof value.memory !== "boolean" ||
-    typeof value.recent !== "boolean"
+    typeof value.recent !== "boolean" ||
+    (value.proactive !== undefined && typeof value.proactive !== "boolean")
   )
     throw Error("Agent 记忆设置无效。");
   return value;
+}
+export interface AgentMemoryUndo {
+  readonly id: string;
+  readonly key: string;
+  readonly previous: string | null;
+}
+export interface AgentMemoryUndoInput {
+  readonly key: string;
+  readonly id: string;
+}
+export interface AgentMemoryUndoResult extends AgentMemoryUndoInput {
+  readonly state: "applied";
+}
+export function isAgentMemoryUndoInput(value: unknown): value is AgentMemoryUndoInput {
+  if (!value || typeof value !== "object") return false;
+  const { id, key } = value as Partial<AgentMemoryUndoInput>;
+  return (
+    Object.keys(value).length === 2 &&
+    typeof id === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id) &&
+    typeof key === "string" &&
+    /^[a-z0-9][a-z0-9_-]{0,63}$/.test(key)
+  );
 }
 export interface AgentDocument {
   readonly field: AgentDocumentField;

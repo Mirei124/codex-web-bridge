@@ -181,6 +181,16 @@ export abstract class WorkbenchApiClient extends CronApiClient {
       body,
     );
   }
+  undoRemoteAgentMemory(
+    input: Parameters<DesktopBridge["undoRemoteAgentMemory"]>[0],
+  ): ReturnType<DesktopBridge["undoRemoteAgentMemory"]> {
+    const { hostId, agentId, ...body } = input;
+    return this.call(
+      "POST",
+      `/remote-hosts/${encodeURIComponent(hostId)}/runtime/agents/${encodeURIComponent(agentId)}/memory/undo`,
+      body,
+    );
+  }
   remoteSkills(input: Parameters<DesktopBridge["remoteSkills"]>[0]): ReturnType<DesktopBridge["remoteSkills"]> {
     const query = new URLSearchParams({ instanceId: input.instanceId });
     return this.call("GET", `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/resources/skills?${query}`);
@@ -854,6 +864,12 @@ export abstract class WorkbenchApiClient extends CronApiClient {
       expectedHash: input.expectedHash,
       text: input.text,
     });
+  }
+  undoAgentMemory(
+    input: Parameters<DesktopBridge["undoAgentMemory"]>[0],
+  ): ReturnType<DesktopBridge["undoAgentMemory"]> {
+    const { agentId, ...body } = input;
+    return this.call("POST", `/agents/${encodeURIComponent(agentId)}/memory/undo`, body);
   }
   setAgentPaused(input: Parameters<DesktopBridge["setAgentPaused"]>[0]): ReturnType<DesktopBridge["setAgentPaused"]> {
     return this.call("POST", `/agents/${encodeURIComponent(input.agentId)}/pause`, { paused: input.paused });

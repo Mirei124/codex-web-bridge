@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-25
 >
-> 对应代码：`apps/web/src/workbench/features/agent-configuration.tsx`, `apps/web/src/workbench/features/agent-documents`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/agent-resources.tsx`, `apps/web/src/workbench/features/create-forms.tsx`, `packages/runtime-core/src/execution-preferences.ts`, `apps/server/src/runtime/execution-preferences/service.ts`, `packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`
+> 对应代码：`apps/web/src/workbench/features/agent-configuration.tsx`, `apps/web/src/workbench/features/agent-documents`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/agent-resources.tsx`, `apps/web/src/workbench/features/create-forms.tsx`, `packages/runtime-core/src/execution-preferences.ts`, `apps/server/src/runtime/execution-preferences/service.ts`, `packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`, `apps/server/src/runtime/agent-document-service.ts`, `packages/storage/src/runtime.ts`
 >
 > 历史记录：[agent-configuration.md](../archive/implementation/agent-configuration.md)
 
@@ -30,7 +30,14 @@ Agent 的 `executionPreferences` 独立于姓名、头像及绑定连接。旧�
 
 [文档草稿](../../../apps/web/src/workbench/features/agent-documents/client.ts)按 Agent 和文件区分。读取最新文件时保留本地改动，发生冲突后先比较再决定采用文件或保留草稿。保留草稿后还需显式保存。原提交结果未确认时先只读核对，不自动重发。[工具清单](../../../apps/web/src/workbench/features/agent-resources.tsx)保存后适用于该 Agent 后续执行，进行中的回合沿用启动时的工具。带有未保存的工具选择进入资源库时，[离开检查](../../../apps/web/src/workbench/features/agent-detail-leave.ts)会确认是否放弃这部分改动。
 
-普通真人私聊可按设置读取 Agent 记忆和近期会话示例，背景按本次执行冻结。明确交办长期偏好时可使用 remember。群、系统或 Cron 来源不取得该写入资格；共享部署说明应写知识库。
+### 背景、写入与撤销
+
+普通真人私聊按执行设备和 Agent 单独设置。长期记忆（memory）和近期摘录（recent）均默认关闭。[设置解析](../../../packages/runtime-core/src/contracts.ts)兼容旧两项 JSON。可选的 proactive 缺省为关，须同时启用长期记忆才生效。群、系统与计划任务不取得工具写入资格。
+
+- 长期记忆最多取文件开头 8000 个 UTF-16 码元，避免截断代理对。近期摘录最多取同 Agent、项目和目录下其他私聊已完成的最近 3 轮，标题最多 120 字，输入和输出各最多 600 字。未在额度内的结论可能遗漏。若合计超过 100 万个 UTF-16 码元，依次尝试仅保留参考资料、仅保留主动整理提示，再不合适则省略背景，首次组装后随执行冻结，重试不重读。
+- 有正文的私聊才提供 remember。关闭主动整理时按明确交办使用。开启后由本轮 Agent 判断是否应记录明确的长期偏好、稳定结论或更正，无需另起模型调用。发送给引擎的内容依次为原消息、主动整理提示和参考资料。应用指引排除临时要求、秘密、转述和猜测。服务端在调用时复核来源和开关，内容判断仍依赖引擎。记忆跨该 Agent 的项目生效，项目共享资料用知识库。
+- [文档服务](../../../apps/server/src/runtime/agent-document-service.ts)写入前保存文件意图，写后在同一 SQLite 事务中完成状态和上一版段落的登记或消费。中断后按前后文件摘要核对。每个 Agent 的每个键只留最后一次有效工具修改的上一版，同值调用不占用这一版。手动编辑不生成可撤销的工具记录。该约束只针对撤销记录，已冻结的历史执行背景仍按原规则保留。
+- `GET /agents/:id/documents` 在明确读取详情时返回 `memoryUndo`，每项含 id、key、previous，首次新增的 previous 为 null。普通快照和事件不附带上一版正文。`POST /agents/:id/memory/undo` 接受当前记录的 id 和 key，只恢复对应段落，首次新增则移除该段。成功返回 applied 和标识。记录过期、段落已被改动或文件保存冲突时拒绝写入。Worker 通过 `/remote-hosts/:hostId/runtime/agents/:agentId/memory/undo` 核对服务实例与请求编号，回执未知时先重新读取。
 
 ## 接口与验证
 
