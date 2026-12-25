@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -340,6 +341,42 @@ it("confirms interruption by process exit and escalates a real SIGTERM-resistant
   await owner.stop();
   expect(child.signalCode).toBe("SIGKILL");
 });
+
+it.each(["SIGTERM", 0] as const)(
+  "confirms a transient Claude EPERM on %s only when the group disappears",
+  async (blockedSignal) => {
+    const owner = new OwnedClaudeProcess(500);
+    const child = owner.spawn({
+      command: process.execPath,
+      args: ["-e", "setInterval(() => {}, 1000)"],
+      env: {},
+      signal: new AbortController().signal,
+    });
+    await once(child, "spawn");
+    const pid = child.pid!;
+    const actual = process.kill.bind(process);
+    let refused = false;
+    const kill = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+      if (target === -pid && signal === blockedSignal && !refused) {
+        refused = true;
+        if (blockedSignal === "SIGTERM") actual(pid, "SIGTERM");
+        throw Object.assign(Error("transient Claude permission"), { code: "EPERM" });
+      }
+      return actual(target, signal);
+    });
+    try {
+      await owner.stop();
+      expect(refused).toBe(true);
+      expect(child.signalCode).toBe("SIGTERM");
+      expect(kill.mock.calls.filter(([target, signal]) => target === -pid && signal !== 0)).toEqual([
+        [-pid, "SIGTERM"],
+      ]);
+    } finally {
+      kill.mockRestore();
+      await owner.stop();
+    }
+  },
+);
 
 it("natural completion also stops a descendant that holds the native stdout pipe", async () => {
   const state = await setup("background");

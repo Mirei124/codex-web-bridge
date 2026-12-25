@@ -1,3 +1,4 @@
+import { confirmProcessGroupPermissionRace } from "@cwb/runtime-core";
 import { EventEmitter } from "node:events";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { access, realpath } from "node:fs/promises";
@@ -112,10 +113,22 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
   }
 
   private async stopOwned(): Promise<void> {
-    this.close();
-    if (await this.waitForExit(3000)) return;
-    this.signalGroup("SIGKILL");
-    if (!(await this.waitForExit(3000))) throw new Error("Timed out confirming owned Codex process group exit");
+    const timeoutMs = 3000;
+    let deadline = Date.now() + timeoutMs;
+    try {
+      this.close();
+      if (await this.waitForExit(deadline)) return;
+      deadline = Date.now() + timeoutMs;
+      this.signalGroup("SIGKILL");
+      if (!(await this.waitForExit(deadline))) throw new Error("Timed out confirming owned Codex process group exit");
+    } catch (error) {
+      await confirmProcessGroupPermissionRace(
+        error,
+        () => this.child.exitCode !== null || this.child.signalCode !== null,
+        () => this.groupAlive(),
+        deadline - Date.now(),
+      );
+    }
   }
 
   private signalGroup(signal: NodeJS.Signals): void {
@@ -138,8 +151,7 @@ export class StdioCodexTransport extends EventEmitter implements CodexTransport 
     }
   }
 
-  private async waitForExit(timeoutMs: number): Promise<boolean> {
-    const deadline = Date.now() + timeoutMs;
+  private async waitForExit(deadline: number): Promise<boolean> {
     while (this.groupAlive()) {
       if (Date.now() >= deadline) return false;
       await new Promise((resolve) => setTimeout(resolve, 20));

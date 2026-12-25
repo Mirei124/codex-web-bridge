@@ -1,3 +1,4 @@
+import { confirmProcessGroupPermissionRace } from "@cwb/runtime-core";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 
@@ -46,8 +47,7 @@ export class OwnedClaudeProcess {
       if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     }
   }
-  private async wait(): Promise<boolean> {
-    const deadline = Date.now() + this.timeoutMs;
+  private async wait(deadline: number): Promise<boolean> {
     while (this.groupAlive()) {
       if (Date.now() >= deadline) return false;
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -58,9 +58,22 @@ export class OwnedClaudeProcess {
   async stop(): Promise<void> {
     this.closed = true;
     if (!this.child) return;
-    this.signal("SIGTERM");
-    if (await this.wait()) return;
-    this.signal("SIGKILL");
-    if (!(await this.wait())) throw new Error("Claude owned process group did not exit; execution remains locked");
+    const child = this.child;
+    let deadline = Date.now() + this.timeoutMs;
+    try {
+      this.signal("SIGTERM");
+      if (await this.wait(deadline)) return;
+      deadline = Date.now() + this.timeoutMs;
+      this.signal("SIGKILL");
+      if (!(await this.wait(deadline)))
+        throw new Error("Claude owned process group did not exit; execution remains locked");
+    } catch (error) {
+      await confirmProcessGroupPermissionRace(
+        error,
+        () => child.exitCode !== null || child.signalCode !== null,
+        () => this.groupAlive(),
+        deadline - Date.now(),
+      );
+    }
   }
 }

@@ -34,6 +34,8 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 
 ## 边界与故障处理
 
+[Claude](../../../packages/claude-runtime/src/owned-process.ts) 和 [Codex](../../../packages/codex-runtime/src/stdio-transport.ts) 异步停止自有进程组时，macOS 上可能在退出瞬间返回 `EPERM`。两者在本阶段剩余时限内最多[复核 200 毫秒](../../../packages/runtime-core/src/native-process-stop.ts)。只有直接子进程已退出且进程组查询返回 `ESRCH` 才能消除这次权限错误。仍有后代、持续无权或超时均保留失败，允许重新停止，不重跑任务。Codex 的执行和读取各由传输层统一停止一次。
+
 [首次启动](../../../apps/server/src/runtime/execution-runner.ts)时，模型与推理等级分别按会话、Agent、绑定的引擎配置依次取值。`null` 表示向下一层继承。Codex 显式选择 `engine-default` 会跳过后续设置，和所有层都未设置档位一样，从模型目录解析。Claude 不提交推理等级。已启动的执行及其重试沿用[冻结的选择](../../../apps/server/src/runtime/execution-preferences/effective.ts)。修改[应用范围](conversations.md#模型与推理的应用范围)不修改连接和认证。
 
 Codex 目录外模型需要用户明确选择，阻塞时通过原执行继续，不重新发送消息。

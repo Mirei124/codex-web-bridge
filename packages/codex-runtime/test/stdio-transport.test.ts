@@ -37,6 +37,86 @@ describe.skipIf(process.platform === "win32")("owned Codex process group", () =>
     }
   }, 10000);
 
+  it.each(["SIGTERM", 0] as const)(
+    "confirms transient EPERM on %s only after exit and ESRCH",
+    async (blockedSignal) => {
+      const transport = new StdioCodexTransport(process.execPath, tmpdir(), ["-e", "setInterval(() => {}, 1000)"]);
+      transport.on("error", () => {});
+      await once(transport, "open");
+      const pid = transport.child.pid!;
+      const actual = process.kill.bind(process);
+      let refused = false;
+      const kill = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+        if (target === -pid && signal === blockedSignal && !refused) {
+          refused = true;
+          if (blockedSignal === "SIGTERM") actual(pid, "SIGTERM");
+          throw Object.assign(Error("transient permission"), { code: "EPERM" });
+        }
+        return actual(target, signal);
+      });
+      try {
+        await transport.stop();
+        expect(refused).toBe(true);
+        expect(transport.child.signalCode).toBe("SIGTERM");
+        expect(kill.mock.calls.filter(([target, signal]) => target === -pid && signal !== 0)).toEqual([
+          [-pid, "SIGTERM"],
+        ]);
+      } finally {
+        kill.mockRestore();
+        await transport.stop();
+      }
+    },
+  );
+
+  it("does not treat an exited leader as exit of a still-live group after a permission error", async () => {
+    const transport = new StdioCodexTransport(process.execPath, tmpdir(), [fixture]);
+    transport.on("error", () => {});
+    const exited = once(transport.child, "exit");
+    const [line] = await once(transport, "message");
+    const childPid = JSON.parse(line).childPid as number;
+    await exited;
+    const pid = transport.child.pid!;
+    const actual = process.kill.bind(process);
+    const refusal = Object.assign(Error("group permission"), { code: "EPERM" });
+    const kill = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+      if (target === -pid && signal === "SIGTERM") throw refusal;
+      return actual(target, signal);
+    });
+    try {
+      await expect(transport.stop()).rejects.toBe(refusal);
+      expect(() => actual(childPid, 0)).not.toThrow();
+      expect(kill.mock.calls.filter(([target, signal]) => target === -pid && signal !== 0)).toEqual([
+        [-pid, "SIGTERM"],
+      ]);
+    } finally {
+      kill.mockRestore();
+      await transport.stop();
+    }
+  });
+
+  it("keeps a stop unconfirmed when group inspection remains forbidden after child exit", async () => {
+    const transport = new StdioCodexTransport(process.execPath, tmpdir(), ["-e", "setInterval(() => {}, 1000)"]);
+    transport.on("error", () => {});
+    await once(transport, "open");
+    const pid = transport.child.pid!;
+    const actual = process.kill.bind(process);
+    const refusal = Object.assign(Error("cannot inspect group"), { code: "EPERM" });
+    const kill = vi.spyOn(process, "kill").mockImplementation((target, signal) => {
+      if (target === -pid && signal === 0) throw refusal;
+      return actual(target, signal);
+    });
+    try {
+      await expect(transport.stop()).rejects.toBe(refusal);
+      expect(transport.child.signalCode).toBe("SIGTERM");
+      expect(kill.mock.calls.filter(([target, signal]) => target === -pid && signal !== 0)).toEqual([
+        [-pid, "SIGTERM"],
+      ]);
+    } finally {
+      kill.mockRestore();
+      await transport.stop();
+    }
+  });
+
   it("propagates signalling failure and permits a later confirmed stop", async () => {
     const transport = new StdioCodexTransport(process.execPath, tmpdir(), [fixture, "resist"]);
     transport.on("error", () => {});

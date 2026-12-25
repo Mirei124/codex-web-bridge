@@ -17,7 +17,7 @@
 | [R02 远端 Agent 管理](docs/developer/requirements/R02.md)            | 已关闭 | 主服务与两台 Worker 验证通过                   |
 | [R03 返回导航](docs/developer/requirements/R03.md)                   | 已关闭 | 已验逐层返回、草稿和宽窄布局                   |
 | [R04 全局搜索](docs/developer/requirements/R04.md)                   | 已关闭 | 重开后已修正，全量 Web 696 项通过              |
-| [R05 Mac 补证](docs/developer/requirements/R05.md)                   | 待核对 | Mac 连接已恢复，按计划补验                     |
+| [R05 Mac 补证](docs/developer/requirements/R05.md)                   | 待核对 | Mac 真实模型标题已通过，仍缺实体交互等         |
 | [R06 快照范围](docs/developer/requirements/R06.md)                   | 已关闭 | 调整前的快照调查，后续变更见 R24               |
 | [R07 设备名称逐字折行](docs/developer/requirements/R07.md)           | 已关闭 | 已验同地址不同端口和窄窗                       |
 | [R08 自动分栏恢复](docs/developer/requirements/R08.md)               | 已关闭 | 重新查询当前标签，真实宽度恢复通过             |
@@ -56,7 +56,7 @@
 | [R41 拆分计划新建和编辑工具](docs/developer/requirements/R41.md)     | 已关闭 | 兼容原入口，真实模型正确选择新建与编辑         |
 | [R42 统一工具声明和运行时校验](docs/developer/requirements/R42.md)   | 已关闭 | 校验与回执复验 206 项，Server 544 项通过       |
 | [R43 浏览器安全填写带减号的文本](docs/developer/requirements/R43.md) | 已关闭 | Linux 真实表单 12 项，回环 MCP 80 项通过       |
-| [R44 Mac 原生引擎停止确认](docs/developer/requirements/R44.md)       | 开发中 | 主进程退出后复查进程组，保留真实的停止失败     |
+| [R44 Mac 原生引擎停止确认](docs/developer/requirements/R44.md)       | 已关闭 | 双端确认进程退出及真实模型自动命名             |
 | [R45 本机停止测试时序](docs/developer/requirements/R45.md)           | 已关闭 | 复现延迟并以执行信号同步，桌面全套与预检通过   |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)             | 已关闭 | 双端复核通过，用户确认提升为全局默认           |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)               | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续           |

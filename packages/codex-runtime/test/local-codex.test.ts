@@ -525,6 +525,27 @@ describe.skipIf(process.env.CWB_CODEX_MODEL_SMOKE !== "1")("installed Codex mode
   }, 55_000);
 });
 
+it("confirms a transient permission error when the adapter finishes a native turn", async () => {
+  const { runtime, submit } = await setup();
+  const actual = process.kill.bind(process);
+  let attempts = 0;
+  const kill = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+    const childPid = transports.at(-1)?.child.pid;
+    if (childPid && pid === -childPid && signal === "SIGTERM" && ++attempts === 1) {
+      actual(childPid, "SIGTERM");
+      throw Object.assign(Error("transient adapter permission"), { code: "EPERM" });
+    }
+    return actual(pid, signal);
+  });
+  try {
+    submit("transient-permission");
+    await vi.waitFor(() => expect(runtime.getExecution("transient-permission").status).toBe("completed"));
+    expect(attempts).toBe(1);
+  } finally {
+    kill.mockRestore();
+  }
+});
+
 it("reports only matching completed tool items, including failures, while a turn is still running", async () => {
   const f = await setup("tool-events");
   f.submit("tool-execution");

@@ -201,7 +201,6 @@ export class LocalCodexAdapter implements EngineAdapter {
       pendingOutcome = { result, error };
       stopFailure = undefined;
       try {
-        client.close();
         await transport.stop();
         traces?.close();
         for (const [id, pending] of requests) {
@@ -760,7 +759,6 @@ export class LocalCodexAdapter implements EngineAdapter {
           .join("\n"),
       };
     } finally {
-      client.close();
       await transport.stop();
     }
   }
