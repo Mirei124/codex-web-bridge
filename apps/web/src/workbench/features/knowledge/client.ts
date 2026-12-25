@@ -30,6 +30,12 @@ const knownRejection = (error: unknown) =>
   typeof error.statusCode === "number" &&
   error.statusCode >= 400 &&
   error.statusCode < 500;
+/** The client has recorded a write whose outcome must be verified at its original source. */
+export class KnowledgeHistoryOutcomeUnknown extends Error {
+  constructor(cause: unknown) {
+    super(errorMessage(cause, "原操作结果未知，请只读核对。"), { cause });
+  }
+}
 export interface KnowledgeDraft {
   submitted?: { text: string; expectedHash?: string };
   id: string;
@@ -42,7 +48,7 @@ export interface KnowledgeDraft {
   error?: string;
   notice?: string;
 }
-type HistoryCheck = { source: "history" | "trash"; deleting?: true };
+type HistoryCheck = { source: "history" | "trash"; action: "move" | "delete" | "restore" | "purge" | "clear" };
 
 export interface KnowledgeState {
   listing?: KnowledgeList;
@@ -224,9 +230,10 @@ export class KnowledgeClient {
             input.action === "delete" || input.action === "purge" || (input.action === "restore" && wasInTrash)
               ? "trash"
               : "history",
-          ...(input.action === "delete" ? { deleting: true } : {}),
+          action: input.action,
         });
         this.set({ unknownHistory });
+        throw new KnowledgeHistoryOutcomeUnknown(error);
       }
       throw error;
     }
@@ -390,7 +397,7 @@ export class KnowledgeClient {
     const afterSave = mode === "after-save";
     if (!this.active && !afterSave) return;
     const historyKey = this.state.drafts.get(id)?.base?.historyKey;
-    const deletePending = historyKey ? this.state.unknownHistory.get(historyKey)?.deleting : undefined;
+    const deletePending = historyKey ? this.state.unknownHistory.get(historyKey)?.action === "delete" : undefined;
     const generation = (this.loads.get(id) ?? 0) + 1;
     this.loads.set(id, generation);
     const lifecycle = this.lifecycle;
@@ -443,7 +450,7 @@ export class KnowledgeClient {
         mode === "background" &&
         historyKey &&
         draft?.base?.historyKey === historyKey &&
-        (deletePending || this.state.unknownHistory.get(historyKey)?.deleting) &&
+        (deletePending || this.state.unknownHistory.get(historyKey)?.action === "delete") &&
         error &&
         typeof error === "object" &&
         "statusCode" in error &&

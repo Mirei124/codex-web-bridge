@@ -194,7 +194,8 @@ it("restores a selected Worker trash entry using an alternate path after an occu
   expect(await screen.findByText("目标路径已占用，请另选路径。")).toBeVisible();
   fireEvent.change(screen.getByLabelText("恢复位置"), { target: { value: "另选/笔记.md" } });
   fireEvent.click(screen.getByRole("button", { name: "恢复文档" }));
-  expect(await screen.findByText("无法确认回执")).toBeVisible();
+  expect(await screen.findByText("原操作结果未知，请先读取回收站核对；不会自动重发。")).toBeVisible();
+  expect(screen.queryByText("无法确认回执")).not.toBeInTheDocument();
   expect(bridge.mutateRemoteKnowledgeHistory).toHaveBeenLastCalledWith({
     ...target,
     requestId: expect.any(String),

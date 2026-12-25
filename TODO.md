@@ -17,7 +17,7 @@
 | [R02 远端 Agent 管理](docs/developer/requirements/R02.md)            | 已关闭 | 主服务与两台 Worker 验证通过                   |
 | [R03 返回导航](docs/developer/requirements/R03.md)                   | 已关闭 | 已验逐层返回、草稿和宽窄布局                   |
 | [R04 全局搜索](docs/developer/requirements/R04.md)                   | 已关闭 | 重开后已修正，全量 Web 696 项通过              |
-| [R05 Mac 补证](docs/developer/requirements/R05.md)                   | 待核对 | Mac 真实模型标题已通过，仍缺实体交互等         |
+| [R05 Mac 补证](docs/developer/requirements/R05.md)                   | 待核对 | 已验标题与安装包，真人操作留到下次 Mac 验收    |
 | [R06 快照范围](docs/developer/requirements/R06.md)                   | 已关闭 | 调整前的快照调查，后续变更见 R24               |
 | [R07 设备名称逐字折行](docs/developer/requirements/R07.md)           | 已关闭 | 已验同地址不同端口和窄窗                       |
 | [R08 自动分栏恢复](docs/developer/requirements/R08.md)               | 已关闭 | 重新查询当前标签，真实宽度恢复通过             |
@@ -51,7 +51,7 @@
 | [R36 未发布变更记录](docs/developer/requirements/R36.md)             | 已关闭 | 已补齐 alpha1 后的 Unreleased                  |
 | [R37 Hypha 验收记录同步](docs/developer/requirements/R37.md)         | 已关闭 | 正式记录已读回，桌面完整人工验收保持未勾选     |
 | [R38 双平台候选包验收](docs/developer/requirements/R38.md)           | 已关闭 | 双端六包运行、退出及校验通过，仅本地候选       |
-| [R39 主服务知识库未确认提示](docs/developer/requirements/R39.md)     | 开发中 | 区分已锁定的未知写和主动读取错误               |
+| [R39 主服务知识库未确认提示](docs/developer/requirements/R39.md)     | 已关闭 | 独立复核 14 组，Web 全套 848 项通过            |
 | [R40 知识库历史按标识核对](docs/developer/requirements/R40.md)       | 已关闭 | 固定范围、重名与历史身份独立验证 196 项通过    |
 | [R41 拆分计划新建和编辑工具](docs/developer/requirements/R41.md)     | 已关闭 | 兼容原入口，真实模型正确选择新建与编辑         |
 | [R42 统一工具声明和运行时校验](docs/developer/requirements/R42.md)   | 已关闭 | 校验与回执复验 206 项，Server 544 项通过       |

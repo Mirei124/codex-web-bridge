@@ -18,7 +18,7 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Textarea } from "../../components/ui/textarea";
 import { errorMessage } from "../../client";
-import type { KnowledgeClient } from "./client";
+import { KnowledgeHistoryOutcomeUnknown, type KnowledgeClient } from "./client";
 
 const recognize = (info: KnowledgeVersionInfo) =>
   `${info.id}.md · ${new Date(info.at).toLocaleString()} · ${info.actor === "external" ? "外部观察" : info.actor === "agent" ? `Agent ${info.agentId}` : "用户"}`;
@@ -85,7 +85,8 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       }
       confirm(undefined);
     } catch (failure) {
-      setError(errorMessage(failure, "知识库历史操作未确认，请重新读取核对。"));
+      if (!(failure instanceof KnowledgeHistoryOutcomeUnknown))
+        setError(errorMessage(failure, "知识库历史操作未确认，请重新读取核对。"));
     } finally {
       setBusy(false);
     }
@@ -117,7 +118,6 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
   }, [client, ready, currentKey]);
   const blocked = !ready || busy;
   const writeBlocked = blocked || !!pending;
-  const detail = pending && error === "原操作结果未知，请只读核对；不会自动重发。" ? undefined : error;
   const keyInput = target && { key: target.key, expectedVersion: target.version };
   return (
     <section className="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere" aria-labelledby={id}>
@@ -130,14 +130,14 @@ export function KnowledgeHistoryPanel({ client, ready, current, close }: Props) 
       >
         <h3 id={id}>{current ? "文档版本" : "回收站"}</h3>
       </PanelHeader>
-      {(pending || detail) && (
+      {(pending || error) && (
         <FormError>
           {pending && (
             <span className="block">
               原操作结果未知，请先读取{pending.source === "trash" ? "回收站" : "版本"}核对；不会自动重发。
             </span>
           )}
-          {detail && <span className="block">{detail}</span>}
+          {error && <span className="block">{error}</span>}
         </FormError>
       )}
       {busy && <FieldDescription role="status">正在处理…</FieldDescription>}
