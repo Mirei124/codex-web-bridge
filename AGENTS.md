@@ -4,6 +4,8 @@ CWB Workbench is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, 
 
 Follow the [collaboration and acceptance protocol](docs/developer/collaboration.md) and [active work orders](TODO.md) before implementing a requirement.
 
+Track new findings in numbered work orders, including deferred and release work. Keep user decisions, verification gaps and confirmed defects distinct. For live model tests, follow the [test environment rules](docs/developer/collaboration.md#真实模型与设备验收).
+
 Before any UI change, read [DESIGN.md](DESIGN.md). Reuse the shared shadcn/ui variants. If no existing variant fits, ask the user before adding or changing one. Never work around a missing variant with page-level styling.
 
 Start with the [source map](docs/developer/source-map.md), [architecture](docs/developer/architecture.md), and applicable [engineering conventions](docs/developer/engineering-conventions.md). Use the [documentation index](docs/README.md) to find product decisions and current module contracts.
