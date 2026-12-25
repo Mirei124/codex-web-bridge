@@ -133,6 +133,19 @@ it("authenticates per attempt and searches and reads the latest scoped document 
       })
     ).status,
   ).toBe(200);
+  const { result } = await (await rpc("tools/list", {})).json();
+  const descriptors = result.tools as {
+    name: string;
+    description: string;
+    inputSchema: { properties: { scope?: { default: string; description: string; enum: string[] } } };
+  }[];
+  for (const name of ["search", "read", "history"]) {
+    const scope = descriptors.find((tool) => tool.name === name)?.inputSchema.properties.scope;
+    expect(scope).toMatchObject({ default: "pinned", enum: ["pinned", "all"] });
+    expect(scope?.description).toMatch(/without asking for separate confirmation/);
+  }
+  expect(descriptors.find((tool) => tool.name === "search")?.description).toMatch(/RE2 alternation/);
+  expect(descriptors.find((tool) => tool.name === "read")?.description).toMatch(/keep scope=all/);
   const call = async (name: string, args: unknown) => {
     const response = await rpc("tools/call", { name, arguments: args });
     expect(response.status).toBe(200);
@@ -147,6 +160,15 @@ it("authenticates per attempt and searches and reads the latest scoped document 
       .map(({ path }: { path: string }) => path)
       .sort(),
   ).toEqual(["pinned.md", "unpinned.md"]);
+  expect((await call("search", { pattern: "Protocol|needle" })).value.matches).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: "pinned.md" }),
+      expect.objectContaining({ path: "guides/project.md" }),
+    ]),
+  );
+  const unpinned = await call("read", { path: "unpinned.md", scope: "all" });
+  expect(unpinned.error).toBe(false);
+  expect((await call("history", { action: "versions", path: "unpinned.md", scope: "all" })).error).toBe(false);
   expect((await call("search", { pattern: "狗", wholeWord: true, glob: "*pinned.md" })).value.matches[0].line).toBe(3);
   expect((await call("search", { pattern: ".*", literal: true, glob: "pinned.md" })).value.matches[0].line).toBe(4);
   expect((await call("search", { pattern: "[", agentId: "wrong" })).error).toBe(true);

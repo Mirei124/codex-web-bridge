@@ -38,8 +38,8 @@
 | [R23 主题原色可读性](docs/developer/requirements/R23.md)             | 已关闭 | 双端明暗主题已测，保留原色并注明可读性限制     |
 | [R24 工作台快照中的提示原文](docs/developer/requirements/R24.md)     | 已关闭 | 普通响应省略提示，原文保留在服务端及按需轨迹   |
 | [R25 Agent 工具 Schema 复核](docs/developer/requirements/R25.md)     | 已关闭 | 30 个工具已盘点，校验变更另见 R40–R43          |
-| [R26 Agent 提示词精调](docs/developer/requirements/R26.md)           | 开发中 | 对照真实工具选择，按最新决定统一知识库读取指引 |
-| [R27 记忆整理与上下文策略](docs/developer/requirements/R27.md)       | 待决策 | 在现有基础记忆上确定整理与注入范围             |
+| [R26 Agent 提示词精调](docs/developer/requirements/R26.md)           | 已关闭 | 8 类合成场景通过真实模型对照，保留自主扩大检索 |
+| [R27 记忆整理与上下文策略](docs/developer/requirements/R27.md)       | 开发中 | 主动整理默认关，每条工具记忆只保留上一版       |
 | [R28 群聊子话题](docs/developer/requirements/R28.md)                 | 延期   | 待用户恢复范围后再设计                         |
 | [R29 原生 TUI](docs/developer/requirements/R29.md)                   | 延期   | 待用户恢复范围后再设计                         |
 | [R30 整机控制](docs/developer/requirements/R30.md)                   | 延期   | 待用户恢复范围后再设计                         |

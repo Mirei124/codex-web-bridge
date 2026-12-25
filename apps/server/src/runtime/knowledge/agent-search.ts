@@ -18,7 +18,13 @@ const maximumReadLines = 200;
 // RE2's ASCII word-boundary token is narrower than ripgrep's default Unicode words.
 const word = "\\p{L}\\p{M}\\p{N}\\p{Pc}";
 
-const inputScope = { type: "string", enum: scopes, default: "pinned" };
+export const knowledgeReadScope = {
+  type: "string",
+  enum: scopes,
+  default: "pinned",
+  description:
+    "Defaults to pinned: current project, Agent and global pins. Choose all for unpinned documents on this device when the task needs broader coverage, without asking for separate confirmation. Respect any scope the user specified.",
+};
 const schema = (properties: object, required: readonly string[]) => ({
   type: "object",
   properties,
@@ -30,11 +36,11 @@ export const tools = [
     name: "search",
     title: "搜索知识库",
     description:
-      "Search saved Markdown lines on the current execution device. Defaults to current project, Agent and global pins. Use scope=all to explicitly include unpinned documents. Accepts RE2 regex, the literal/ignoreCase/wholeWord options and a root-relative glob such as guides/**/*.md. Results identify paths and 1-based lines and may be truncated.",
+      "Search saved Markdown lines on the current execution device. Start with scope=pinned unless the task needs a device-wide search. Use targeted terms and a root-relative glob such as guides/**/*.md when useful. Combine related keywords in one RE2 alternation when appropriate (e.g. deploy|rollout with literal omitted). Use literal/ignoreCase/wholeWord as needed. Avoid repeating the same query with unchanged filters. Results identify paths and 1-based lines and may be truncated.",
     inputSchema: schema(
       {
         pattern: { type: "string", minLength: 1, maxLength: 256 },
-        scope: inputScope,
+        scope: knowledgeReadScope,
         literal: { type: "boolean" },
         ignoreCase: { type: "boolean" },
         wholeWord: { type: "boolean" },
@@ -48,11 +54,11 @@ export const tools = [
     name: "read",
     title: "读取知识库",
     description:
-      "Read the latest saved Markdown at the relative .md path from search. Also returns version and pins: read these before writing, and use version as write.expectedVersion. Line ranges are 1-based and inclusive; follow nextLine to read remaining lines before replacing the full body. A truncated line is partial content, so do not replace it from that excerpt alone. Defaults to current project, Agent and global pins; use scope=all for an explicitly requested device-wide lookup.",
+      "Read the latest saved Markdown at the relative .md path from search. Also returns version and pins: read these before writing, and use version as write.expectedVersion. Line ranges are 1-based and inclusive; follow nextLine to read remaining lines before replacing the full body. A truncated line is partial content, so do not replace it from that excerpt alone. Use scope=pinned by default. If search with scope=all found an unpinned result, keep scope=all when reading it.",
     inputSchema: schema(
       {
         path: { type: "string", minLength: 4, maxLength: 1003 },
-        scope: inputScope,
+        scope: knowledgeReadScope,
         startLine: { type: "integer", minimum: 1 },
         endLine: { type: "integer", minimum: 1 },
       },

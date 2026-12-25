@@ -9,7 +9,7 @@ import {
   type KnowledgePins,
 } from "@cwb/runtime-core";
 import type { KnowledgeService } from "../knowledge-service.js";
-import { KnowledgeToolError } from "./agent-search.js";
+import { KnowledgeToolError, knowledgeReadScope } from "./agent-search.js";
 
 const pathField = { type: "string", description: "Knowledge-base relative path with the .md extension." };
 const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -79,14 +79,14 @@ export const writeTools = [
     name: "history",
     title: "读取知识库历史",
     description:
-      "List versions or preview one version on the current device using its key or current relative Markdown path. If both are provided they must identify the same document. Use action=versions without version to list versions or action=version with a version ID to preview. Use the key for trash entries; action=trash accepts scope only. Defaults to current project, Agent and global pins; explicitly use scope=all to include unpinned documents.",
+      "List versions or preview one version on the current device using its key or current relative Markdown path. If both are provided they must identify the same document. Use action=versions without version to list versions or action=version with a version ID to preview. Use the key for trash entries; action=trash accepts scope only. Use scope=pinned by default. Use scope=all for an unpinned document when the task needs its history.",
     inputSchema: {
       type: "object",
       required: ["action"],
       additionalProperties: false,
       properties: {
         action: { type: "string", enum: ["versions", "version", "trash"] },
-        scope: { type: "string", enum: ["pinned", "all"] },
+        scope: knowledgeReadScope,
         key: versionField,
         path: pathField,
         version: versionField,
