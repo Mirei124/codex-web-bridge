@@ -214,14 +214,35 @@ function immutable(value: LocalServerOperation) {
   const { state: _state, updatedAt: _updatedAt, status: _status, reason: _reason, ...fixed } = value;
   return fixed;
 }
+// A writer exposes its exclusive file before it can finish writing and syncing.
+// Share the queue across instances of the same ledger so local readers never inspect that intermediate state.
+const ledgerAccess = new Map<string, Promise<void>>();
+
 /** Immutable per-operation intent/outcome files; no SQLite, credentials, raw CLI output or replacement writes. */
 export class LocalServerLedger {
   constructor(readonly directory: string) {}
+  private async access<T>(operation: () => Promise<T>): Promise<T> {
+    const key = resolve(this.directory);
+    const current = (ledgerAccess.get(key) ?? Promise.resolve()).then(operation);
+    const settled = current.then(
+      () => {},
+      () => {},
+    );
+    ledgerAccess.set(key, settled);
+    try {
+      return await current;
+    } finally {
+      if (ledgerAccess.get(key) === settled) ledgerAccess.delete(key);
+    }
+  }
   private path(kind: "install" | "service", id: string, outcome = false) {
     if (!localOperationId(id)) fail();
     return join(this.directory, kind, `${id}.${outcome ? "outcome" : "intent"}.json`);
   }
-  async get(id: string, active = false): Promise<LocalServerOperation | null> {
+  get(id: string, isActive?: (id: string) => boolean): Promise<LocalServerOperation | null> {
+    return this.access(() => this.getUnlocked(id, isActive));
+  }
+  private async getUnlocked(id: string, isActive?: (id: string) => boolean): Promise<LocalServerOperation | null> {
     for (const kind of ["install", "service"] as const) {
       const raw = await read(this.path(kind, id));
       if (raw === undefined) continue;
@@ -245,7 +266,7 @@ export class LocalServerLedger {
           fail();
         return result;
       }
-      return { ...raw, state: active ? "sending" : "unknown", ...(!active ? { reason: "interrupted" as const } : {}) };
+      return isActive?.(id) ? raw : { ...raw, state: "unknown", reason: "interrupted" };
     }
     return null;
   }
@@ -271,26 +292,33 @@ export class LocalServerLedger {
       await directory.close();
     }
   }
-  async begin(value: LocalServerOperation) {
-    if (value.state !== "sending" || (await this.get(value.requestId)))
-      throw Object.assign(Error("原本机操作已存在，请只读核对，不会重复执行。"), { statusCode: 409 });
-    await this.write(this.path(value.action === "install" ? "install" : "service", value.requestId), value);
+  begin(value: LocalServerOperation) {
+    return this.access(async () => {
+      if (value.state !== "sending" || (await this.getUnlocked(value.requestId)))
+        throw Object.assign(Error("原本机操作已存在，请只读核对，不会重复执行。"), { statusCode: 409 });
+      await this.write(this.path(value.action === "install" ? "install" : "service", value.requestId), value);
+    });
   }
-  async finish(value: LocalServerOperation) {
-    if (value.state === "sending") fail();
-    const original = await this.get(value.requestId, true);
-    if (
-      !original ||
-      original.state !== "sending" ||
-      original.action !== value.action ||
-      original.installId !== value.installId ||
-      !isDeepStrictEqual(immutable(original), immutable(value))
-    )
-      fail();
-    await this.write(this.path(value.action === "install" ? "install" : "service", value.requestId, true), value);
-    return value;
+  finish(value: LocalServerOperation) {
+    return this.access(async () => {
+      if (value.state === "sending") fail();
+      const original = await this.getUnlocked(value.requestId, () => true);
+      if (
+        !original ||
+        original.state !== "sending" ||
+        original.action !== value.action ||
+        original.installId !== value.installId ||
+        !isDeepStrictEqual(immutable(original), immutable(value))
+      )
+        fail();
+      await this.write(this.path(value.action === "install" ? "install" : "service", value.requestId, true), value);
+      return value;
+    });
   }
-  async list(kind: "install" | "service", after?: string) {
+  list(kind: "install" | "service", after?: string, isActive?: (id: string) => boolean) {
+    return this.access(() => this.listUnlocked(kind, after, isActive));
+  }
+  private async listUnlocked(kind: "install" | "service", after?: string, isActive?: (id: string) => boolean) {
     if (after !== undefined && !localOperationId(after)) fail();
     const names: string[] = [];
     if (!(await existingDirectory(join(this.directory, kind)))) return { operations: [] };
@@ -309,7 +337,7 @@ export class LocalServerLedger {
     const chosen = names.slice(0, 50),
       operations: LocalServerOperation[] = [];
     for (const id of chosen) {
-      const receipt = await this.get(id);
+      const receipt = await this.getUnlocked(id, isActive);
       if (receipt) operations.push(receipt);
     }
     return { operations, ...(names.length > 50 ? { next: chosen.at(-1)! } : {}) };

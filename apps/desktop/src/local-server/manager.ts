@@ -217,19 +217,12 @@ export class LocalServerManager {
   }
   async receipt(requestId: string) {
     if (!localOperationId(requestId)) reject("原操作身份无效。", 400);
-    return this.ledger.get(requestId, this.active?.requestId === requestId);
+    return this.ledger.get(requestId, this.isActive);
   }
+  private isActive = (requestId: string) => this.active?.requestId === requestId;
   async operations(kind: "install" | "service", after?: string) {
     if (kind !== "install" && kind !== "service") reject("记录类型无效。", 400);
-    const page = await this.ledger.list(kind, after);
-    return {
-      ...page,
-      operations: page.operations.map((item) =>
-        this.active?.requestId === item.requestId && item.reason === "interrupted"
-          ? { ...item, state: "sending" as const, reason: undefined }
-          : item,
-      ),
-    };
+    return this.ledger.list(kind, after, this.isActive);
   }
   private async installed(installId: string) {
     this.supported();

@@ -28,8 +28,8 @@
 | [R13 界面设计规范](docs/developer/requirements/R13.md)           | 已关闭 | 规范及提交前增量检查通过独立复核           |
 | [R14 组件与主题来源](docs/developer/requirements/R14.md)         | 已关闭 | 选型与原始色表已核实                       |
 | [R15 全仓前端重构规划](docs/developer/requirements/R15.md)       | 已关闭 | 已核对逐文件清单，按迁移计划推进           |
-| [R16 本机服务回执并发读取](docs/developer/requirements/R16.md)   | 开发中 | 桌面套件偶发元数据校验失败，单独跟踪       |
-| [R17 远端工作区打开](docs/developer/requirements/R17.md)         | 待核对 | 高负载下偶发未确认，串行复测通过           |
+| [R16 本机服务回执并发读取](docs/developer/requirements/R16.md)   | 已关闭 | 回执并发读写与活动状态已独立复验           |
+| [R17 远端工作区打开](docs/developer/requirements/R17.md)         | 开发中 | 复现设备诊断与工作区打开争用               |
 | [R18 Worker 刷新请求量](docs/developer/requirements/R18.md)      | 待核对 | 测量多 Agent 刷新，减少重复读取            |
 | [R19 远端知识库删除回执提示](docs/developer/requirements/R19.md) | 待开发 | 区分删除核对和后台读取失败                 |
 | [R20 Agent 分类混合输入焦点](docs/developer/requirements/R20.md) | 待开发 | 鼠标切换后可直接用键盘继续                 |

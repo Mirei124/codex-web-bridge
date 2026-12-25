@@ -91,6 +91,8 @@ Electron 和 Dashboard 共享 [Claude + 全局配色](../../../apps/web/src/work
 
 关闭视图、退出 Electron 和停止独立 Server 分别处理。自有 Server 可在管理窗口停止并重启。退出前确认自有服务停止结果，连接到独立主服务的客户端退出不停止该服务。
 
+独立本机服务的[操作记录](../../../apps/desktop/src/local-server/ledger.ts)按目录在同一桌面主进程中排队读写。独占创建文件后到同步完成前，查询单条回执和枚举列表都要等待写入结束。读取已落盘结果优先，否则按查询完成时当前管理器实际持有的请求判断是否仍在进行。不同目录各自处理。该队列不跨进程，重启后仍须严格校验文件身份、权限与内容。未收到结果的完整意图保留为未知，损坏记录拒绝读取，不重放原命令。回归见[并发与中断测试](../../../apps/desktop/src/local-server/ledger.test.ts)。
+
 本机启停和复制的应答可能晚于轮询。只有同一请求的确认结果能解除对应的「结果待核对」错误，查询其他记录不会清掉它。独立服务从记录列表重新读到同一确认也有效。先收到确认、后收到原调用失败时，保留确认结果。核对不重发命令，状态读取另行报告。回归见[自有服务回执](../../../apps/web/src/workbench/features/local-server/client.test.ts)和[独立服务记录](../../../apps/web/src/workbench/features/local-server/independent.test.tsx)。
 
 ## 接口与验证

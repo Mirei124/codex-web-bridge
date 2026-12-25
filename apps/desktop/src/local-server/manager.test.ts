@@ -1,15 +1,71 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
-import { mkdtemp, writeFile, chmod, rm, readFile, lstat, symlink } from "node:fs/promises";
+import { mkdtemp, writeFile, chmod, rm, readFile, lstat, open, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LocalServerManager } from "./manager.js";
 import { LocalServerLedger } from "./ledger.js";
 import { localCliStatus } from "./service-command.js";
 import type { LocalServerOperation } from "@cwb/desktop-contracts";
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...fs, open: vi.fn(fs.open) };
+});
 const roots: string[] = [];
 afterEach(async () => {
+  vi.mocked(open).mockReset();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+it("reports a just-persisted install as active only in the submitting manager", async () => {
+  const { root, source } = await fixture();
+  const manager = new LocalServerManager(root);
+  const reopened = new LocalServerManager(root);
+  const selection = await manager.selectPackage(source, "frame");
+  const preview = await manager.previewInstall(selection.selectionId, "frame");
+  const request = { requestId: preview.requestId, previewId: preview.previewId };
+  const intentOpened = Promise.withResolvers<void>();
+  const outcomeOpened = Promise.withResolvers<void>();
+  const releaseIntent = Promise.withResolvers<void>();
+  const releaseOutcome = Promise.withResolvers<void>();
+  const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  vi.mocked(open).mockImplementation(async (...args) => {
+    const handle = await fs.open(...args);
+    if (args[2] !== 0o600 || typeof args[0] !== "string") return handle;
+    if (args[0].endsWith(`${request.requestId}.intent.json`)) {
+      intentOpened.resolve();
+      await releaseIntent.promise;
+    } else if (args[0].endsWith(`${request.requestId}.outcome.json`)) {
+      outcomeOpened.resolve();
+      await releaseOutcome.promise;
+    }
+    return handle;
+  });
+  const submission = manager.install(request, "frame");
+  const receipts = async () => {
+    const [receipt, list, otherReceipt, otherList] = await Promise.all([
+      manager.receipt(request.requestId),
+      manager.operations("install"),
+      reopened.receipt(request.requestId),
+      reopened.operations("install"),
+    ]);
+    return [receipt, list.operations[0], otherReceipt, otherList.operations[0]];
+  };
+  await intentOpened.promise;
+  const throughIntent = receipts();
+  releaseIntent.resolve();
+  const accepted = await submission;
+  const intentViews = await throughIntent;
+  await outcomeOpened.promise;
+  const throughOutcome = receipts();
+  releaseOutcome.resolve();
+  const outcomes = await throughOutcome;
+
+  const interrupted = { ...accepted, state: "unknown", reason: "interrupted" };
+  expect(intentViews).toEqual([accepted, accepted, interrupted, interrupted]);
+  expect(outcomes).toEqual(
+    Array(4).fill(expect.objectContaining({ requestId: request.requestId, state: "confirmed" })),
+  );
 });
 const sha = (value: Buffer) => createHash("sha256").update(value).digest("hex");
 async function fixture() {
