@@ -1,6 +1,6 @@
 # 浏览器工作台网关
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/dashboard/app.tsx`, `apps/web/src/dashboard/bridge.ts`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`, `apps/web/src/dashboard/main.tsx`, `apps/web/src/workbench/components/design-provider.tsx`, `apps/web/tailwind.css`, `packages/runtime-core/src/knowledge-contracts.ts`
 >
@@ -9,6 +9,8 @@
 ## 职责与行为
 
 每个 Dashboard 实例连接一个主 Server。网关生成启动口令，维护浏览器会话、CSRF、固定 RPC 和事件流。工作台渲染共享客户端页面，凭据和服务连接由网关持有。
+
+[共享样式入口](../../../apps/web/tailwind.css)用[工作台变量](../../../apps/web/src/workbench/tokens.css)设置页面最小宽度为 360 CSS 像素，登录和进入工作台后都适用。以浏览器缩放后的页面可用宽度为准。320 像素视口存在横向滚动，不要求在一屏内展示所有操作。
 
 [登录入口](../../../apps/web/src/dashboard/main.tsx)在工作台挂载前就使用[全局配色](desktop.md)，初次渲染读取此客户端的明暗偏好。登录卡片复用工作台输入框和图标按钮。通过「显示临时口令」和「隐藏临时口令」切换输入框可见性，登录仍经 Dashboard 网关处理。
 

@@ -346,3 +346,57 @@ it("uses the trash membership at restore dispatch even if an in-flight read late
   await expect(restore).rejects.toThrow("lost reply");
   expect(client.getState().unknownHistory.get(a)?.source).toBe("trash");
 });
+
+it.each([
+  { mode: "background", id: a, statusCode: 404, suppress: true },
+  { mode: "background", id: a, statusCode: 403, suppress: false },
+  { mode: "background", id: b, statusCode: 404, suppress: false },
+  { mode: "manual", id: a, statusCode: 404, suppress: false },
+] as const)(
+  "only hides an expected background 404 for the pending deletion: $mode $id $statusCode",
+  async ({ mode, id, statusCode, suppress }) => {
+    const { bridge, client, stop } = await setup();
+    bridge.knowledgeDocument.mockImplementation(async (id) => ({ ...document(id), historyKey: id, version: id }));
+    client.select(id);
+    await flush();
+    client.edit("保留的草稿");
+    const remove = { action: "delete", key: a, expectedVersion: a } as const;
+    bridge.knowledgeHistory.mockRejectedValueOnce(Error("lost reply"));
+    await expect(client.history(remove)).rejects.toThrow("lost reply");
+    bridge.knowledgeDocument.mockRejectedValue(Object.assign(Error("read failed"), { statusCode }));
+    await client.refresh(mode);
+    expect(client.getState().drafts.get(id)).toMatchObject({ text: "保留的草稿" });
+    expect(client.getState().drafts.get(id)?.error).toBe(suppress ? undefined : "read failed");
+    await expect(client.history(remove)).rejects.toThrow("上次操作结果未确认");
+    expect(bridge.knowledgeHistory).toHaveBeenCalledOnce();
+    stop();
+  },
+);
+
+it("retains a pending delete across reopen and ignores a late background read from the prior document", async () => {
+  const { bridge, client, stop } = await setup();
+  bridge.knowledgeDocument.mockImplementation(async (id) => ({ ...document(id), historyKey: id, version: id }));
+  client.select(a);
+  await flush();
+  client.edit("草稿仍在");
+  const remove = { action: "delete", key: a, expectedVersion: a } as const;
+  bridge.knowledgeHistory.mockRejectedValueOnce(Error("lost reply"));
+  await expect(client.history(remove)).rejects.toThrow("lost reply");
+  const old = deferred<KnowledgeDocument>();
+  bridge.knowledgeDocument.mockReturnValueOnce(old.promise);
+  const read = client.refresh("background");
+  stop();
+  bridge.knowledgeDocument.mockRejectedValueOnce(Object.assign(Error("old path missing"), { statusCode: 404 }));
+  const stopAgain = client.start();
+  await flush();
+  expect(client.getState().drafts.get(a)?.error).toBeUndefined();
+  client.select(b);
+  old.reject(Object.assign(Error("delayed previous error"), { statusCode: 403 }));
+  await read;
+  await flush();
+  expect(client.getState().selectedId).toBe(b);
+  expect(client.getState().drafts.get(a)).toMatchObject({ text: "草稿仍在" });
+  expect(client.getState().drafts.get(a)?.error).toBeUndefined();
+  await expect(client.history(remove)).rejects.toThrow("上次操作结果未确认");
+  stopAgain();
+});

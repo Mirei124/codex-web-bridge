@@ -191,12 +191,16 @@ it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into 
   const alpha = readingHistory("a", "agent-a");
   const beta = readingHistory("b", "agent-b");
   const f = setup([...alpha, ...beta]);
-  const alphaRegion = () => screen.getByRole("region", { name: "会话消息 · Alpha · a" });
-  await screen.findByRole("region", { name: "会话消息 · Alpha · a" });
-  expect(alphaRegion().scrollTop).toBe(latestOffset(alphaRegion()));
-  expect(within(alphaRegion()).getAllByRole("article")).toHaveLength(40);
-  const round = () => within(alphaRegion()).getByRole("article", { name: "第50轮消息" });
-  readRound(alphaRegion(), round());
+  const alphaLabel = "会话消息 · Alpha · a";
+  let alphaRegion = await screen.findByRole("region", { name: alphaLabel });
+  expect(alphaRegion.scrollTop).toBe(latestOffset(alphaRegion));
+  expect(within(alphaRegion).getAllByRole("article")).toHaveLength(40);
+  const round = () => {
+    expect(alphaRegion).toBeInTheDocument();
+    return within(alphaRegion).getByLabelText("第50轮消息", { selector: "article" });
+  };
+  readRound(alphaRegion, round());
+  expect(round()).toBeVisible();
   expect(round().getBoundingClientRect().top).toBe(-6);
 
   fireEvent.click(screen.getByRole("button", { name: "Open Beta" }));
@@ -207,20 +211,30 @@ it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into 
       Actions.moveNode(dock.panelId("a", "conversation"), dockGroups(dock.model)[0]!.getId(), DockLocation.RIGHT, -1),
     ),
   );
-  await waitFor(() => expect(screen.getAllByRole("region", { name: /会话消息/ })).toHaveLength(2));
-  const betaRegion = screen.getByRole("region", { name: "会话消息 · Beta · b" });
+  const [visibleAlpha, betaRegion] = await waitFor(() => {
+    const regions = screen.getAllByRole("region", { name: /会话消息/ });
+    expect(regions).toHaveLength(2);
+    return [
+      regions.find((region) => region.getAttribute("aria-label") === alphaLabel)!,
+      regions.find((region) => region.getAttribute("aria-label") === "会话消息 · Beta · b")!,
+    ] as const;
+  });
+  alphaRegion = visibleAlpha;
   expect(round().getBoundingClientRect().top).toBe(-6);
   const betaBefore = betaRegion.scrollTop;
 
-  const alphaView = within(screen.getByRole("heading", { name: "Alpha" }).closest<HTMLElement>(".conversation-view")!);
+  const alphaView = within(alphaRegion.closest<HTMLElement>(".conversation-view")!);
+  expect(alphaView.getByRole("heading", { name: "Alpha" })).toBeVisible();
   fireEvent.click(alphaView.getByRole("button", { name: "加载更早消息" }));
-  expect(within(alphaRegion()).getAllByRole("article")).toHaveLength(80);
+  expect(within(alphaRegion).getAllByRole("article")).toHaveLength(80);
   expect(round().getBoundingClientRect().top).toBe(-6);
   expect(betaRegion.scrollTop).toBe(betaBefore);
 
   fireEvent.mouseDown(alphaView.getByRole("tab", { name: "轨迹" }), { button: 0, ctrlKey: false });
-  expect(screen.queryByRole("region", { name: "会话消息 · Alpha · a" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: alphaLabel })).not.toBeInTheDocument();
   fireEvent.mouseDown(alphaView.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
+  alphaRegion = alphaView.getByRole("region", { name: alphaLabel });
+  expect(round()).toBeVisible();
   expect(round().getBoundingClientRect().top).toBe(-6);
 
   act(() =>
@@ -259,17 +273,18 @@ it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into 
       },
     }),
   );
-  expect(within(alphaRegion()).getByText("New while reading")).toBeInTheDocument();
+  expect(within(alphaRegion).getByText("New while reading")).toBeInTheDocument();
   expect(round().getBoundingClientRect().top).toBe(-6);
 
   fireEvent.contextMenu(within(round()).getByLabelText("第50轮助手消息", { selector: "[data-message-body]" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "引用第50轮助手消息" }));
   expect(alphaView.getByRole("textbox", { name: "消息" })).toHaveValue("> Answer 50\n\n");
-  const betaView = within(screen.getByRole("heading", { name: "Beta" }).closest<HTMLElement>(".conversation-view")!);
+  const betaView = within(betaRegion.closest<HTMLElement>(".conversation-view")!);
+  expect(betaView.getByRole("heading", { name: "Beta" })).toBeVisible();
   expect(betaView.getByRole("textbox", { name: "消息" })).toHaveValue("");
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 
   fireEvent.click(alphaView.getByRole("button", { name: "回到最新" }));
-  expect(alphaRegion().scrollTop).toBe(latestOffset(alphaRegion()));
-  expect(alphaRegion()).toHaveFocus();
+  expect(alphaRegion.scrollTop).toBe(latestOffset(alphaRegion));
+  expect(alphaRegion).toHaveFocus();
 });

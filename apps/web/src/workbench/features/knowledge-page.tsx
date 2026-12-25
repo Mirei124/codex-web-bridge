@@ -88,7 +88,7 @@ export function KnowledgePage({
   useEffect(() => {
     if (!ready) return;
     const stop = client.start();
-    const focus = () => void client.refresh();
+    const focus = () => void client.refresh("background");
     window.addEventListener("focus", focus);
     return () => {
       window.removeEventListener("focus", focus);

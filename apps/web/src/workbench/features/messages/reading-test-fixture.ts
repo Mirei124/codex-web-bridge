@@ -47,11 +47,10 @@ export function mockReadingGeometry() {
     if (this.classList.contains("conversation-transcript")) return rect(0, visibleHeight);
     const scroller = this.closest<HTMLElement>(".conversation-transcript");
     if (!this.dataset.readingRound || !scroller) return originalBounds.call(this);
+    const visibleRounds = rounds(scroller);
     const top =
       historyControlHeight(scroller) +
-      rounds(scroller)
-        .slice(0, rounds(scroller).indexOf(this))
-        .reduce((sum, round) => sum + roundHeight(round), 0);
+      visibleRounds.slice(0, visibleRounds.indexOf(this)).reduce((sum, round) => sum + roundHeight(round), 0);
     return rect(top - scroller.scrollTop, roundHeight(this));
   });
 }

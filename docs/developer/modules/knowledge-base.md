@@ -1,6 +1,6 @@
 # 知识库
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/features/knowledge-page.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/knowledge`, `apps/server/src/runtime/knowledge-service.ts`, `apps/server/src/runtime/knowledge-files.ts`, `apps/server/src/runtime/knowledge-execution.ts`, `packages/runtime-core/src/knowledge-contracts.ts`, `packages/storage/src/knowledge-history.ts`, `apps/web/src/workbench/features/knowledge`, `apps/web/src/workbench/components/ui/document-markdown.tsx`, `apps/web/src/workbench/components/ui/textarea.tsx`
 >
@@ -30,6 +30,8 @@
 打开「文档信息」中的「版本与管理」或回收站时，客户端自动读取相应列表。普通版本查询不刷新当前正文，以免正文刷新再次触发版本查询。只有核对未确认写入时才根据历史键重新读取仍被选中的正文。
 
 主服务和 Worker 共用[历史面板](../../../apps/web/src/workbench/features/knowledge/history-panel.tsx)。历史写入失去回执后，客户端按文档历史键限制再次提交并收起旧确认。删除、永久删除及恢复回收站条目需要核对回收站，移动、清理快照和恢复普通版本需要核对该文档的版本列表。只有在本次结果未知后发起、成功返回对应列表的查询才能解除限制。其他来源、较早发出的查询、单个版本预览及读取失败均不能代替核对。核对只更新可见状态，不重放写入。见[客户端测试](../../../apps/web/src/workbench/features/knowledge/client.test.ts)、[远端测试](../../../apps/web/src/workbench/features/knowledge/remote.test.ts)与[确认面板测试](../../../apps/web/src/workbench/features/knowledge/history-panel.test.tsx)。
+
+移入回收站的结果未确认时，[客户端](../../../apps/web/src/workbench/features/knowledge/client.ts)后台重读同一历史键对应的原文档可能收到 404。此时保留核对提示和草稿，不再额外显示读取错误。404 本身不能证明删除成功。主动重读、其他文档的读取错误及实际权限错误仍照常显示。
 
 回收站使用删除前记录的标题、原路径和删除时间。旧记录缺标题时从前 4096 个字符提取，正文仅在选择预览时读取。
 

@@ -12,7 +12,7 @@
 
 新建和详情共用 [AgentAvatarPicker](../../../apps/web/src/workbench/features/agent-profile.tsx)。上方预览当前选择，下方首项按名称生成首字头像，其后是八张动物图。署名和许可链接保留在详情的「基本设置」。首字随名称变化，无需保存图片。在[创建表单](../../../apps/web/src/workbench/features/create-forms.tsx)中选择首字会清除可选的 `AgentSetupInput.avatar`，在详情保存时则用 `avatar: null` 清除原头像。主服务与 Worker 采用同一套 `isAgentAvatar` 校验。
 
-[Agent 设置](../../../apps/web/src/workbench/features/agent-settings-directory.tsx)复用资源库的列表与详情布局。「Agent 配置」切换当前设备的 Agent，在正文中直接编辑选中项。「引擎配置」复用设备对应的连接管理界面。两类设置共用工作区中的一个标签。侧栏首行切换分类，左右方向键移动焦点，Enter 或空格确认选择。分类切换时只检查一次未保存的修改。
+[Agent 设置](../../../apps/web/src/workbench/features/agent-settings-directory.tsx)复用资源库的列表与详情布局。「Agent 配置」切换当前设备的 Agent，在正文中直接编辑选中项。「引擎配置」复用设备对应的连接管理界面。两类设置共用工作区中的一个标签。侧栏首行切换分类，左右方向键移动焦点，Enter 或空格确认选择。鼠标切换后焦点留在新分类，下一步可以直接用方向键。分类切换时只检查一次未保存的修改。
 
 Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称头像、引擎连接和文档仍分别保存。[Agent 详情](../../../apps/web/src/workbench/features/agent-configuration.tsx)在列表旁用横向标签切换基本设置、提示词与记忆、Skills 与 MCP。独立详情用 [ManagementTabs](../../../apps/web/src/workbench/components/ui/management.tsx) 同步导航方向和键盘操作，宽栏上下切换，窄栏左右切换。容器宽高改变时，只将标签页中仍持有焦点的控件滚到就近的可见位置，保留编辑选区与未保存内容。焦点在面板外时不移动。
 

@@ -31,12 +31,12 @@
 | [R16 本机服务回执并发读取](docs/developer/requirements/R16.md)   | 已关闭 | 回执并发读写与活动状态已独立复验           |
 | [R17 远端工作区打开](docs/developer/requirements/R17.md)         | 已关闭 | 同一设备等待读取与重连隔离已复验           |
 | [R18 Worker 刷新请求量](docs/developer/requirements/R18.md)      | 已关闭 | 完整列表刷新两次请求，已验解绑与重绑       |
-| [R19 远端知识库删除回执提示](docs/developer/requirements/R19.md) | 开发中 | 核对未知删除后后台读取提示                 |
-| [R20 Agent 分类混合输入焦点](docs/developer/requirements/R20.md) | 待开发 | 鼠标切换后可直接用键盘继续                 |
-| [R21 分屏阅读测试稳定性](docs/developer/requirements/R21.md)     | 待核对 | 定位原 5 秒超时，保留断言                  |
-| [R22 超窄窗口支持边界](docs/developer/requirements/R22.md)       | 待决策 | 确定是否支持 320 像素宽度                  |
-| [R23 主题原色可读性](docs/developer/requirements/R23.md)         | 待核对 | 复查当前小字和状态对比度                   |
-| [R24 工作台快照中的提示原文](docs/developer/requirements/R24.md) | 待决策 | 评估缩小外发范围与旧端兼容                 |
+| [R19 远端知识库删除回执提示](docs/developer/requirements/R19.md) | 已关闭 | 双端 11 组通过，保留主动读取和权限错误     |
+| [R20 Agent 分类混合输入焦点](docs/developer/requirements/R20.md) | 已关闭 | 双端 64 项焦点断言通过，保留草稿           |
+| [R21 分屏阅读测试稳定性](docs/developer/requirements/R21.md)     | 已关闭 | 默认超时 Web 全量连续两次 842 项通过       |
+| [R22 超窄窗口支持边界](docs/developer/requirements/R22.md)       | 已关闭 | 实测 360 无横滚，320 需要右滚 40 像素      |
+| [R23 主题原色可读性](docs/developer/requirements/R23.md)         | 已关闭 | 双端明暗主题已测，保留原色并注明可读性限制 |
+| [R24 工作台快照中的提示原文](docs/developer/requirements/R24.md) | 开发中 | 普通响应省略提示原文，保留按需轨迹         |
 | [R25 Agent 工具 Schema 复核](docs/developer/requirements/R25.md) | 待核对 | 核实两引擎公开工具定义及差异               |
 | [R26 Agent 提示词精调](docs/developer/requirements/R26.md)       | 待开发 | 工具定义稳定后验证提示词行为               |
 | [R27 记忆整理与上下文策略](docs/developer/requirements/R27.md)   | 待决策 | 在现有基础记忆上确定整理与注入范围         |
@@ -51,6 +51,7 @@
 | [R36 未发布变更记录](docs/developer/requirements/R36.md)         | 待开发 | 整理 alpha1 后的用户可见变化               |
 | [R37 Hypha 验收记录同步](docs/developer/requirements/R37.md)     | 待核对 | 逐条核实旧意图中的五项验收                 |
 | [R38 双平台候选包验收](docs/developer/requirements/R38.md)       | 待开发 | 同版构建三种产物并核对分发内容             |
+| [R39 主服务知识库未确认提示](docs/developer/requirements/R39.md) | 待开发 | R19 复核发现，后续统一中文核对提示         |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)         | 已关闭 | 双端复核通过，用户确认提升为全局默认       |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)           | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续       |
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)           | 已关闭 | Linux 双端复核通过，用户确认继续           |

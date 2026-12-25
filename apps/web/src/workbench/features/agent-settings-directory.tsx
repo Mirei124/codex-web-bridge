@@ -3,7 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { ListStatus } from "../components/ui/status";
 import { NavigationRow } from "../navigation/row";
 import { FieldDescription } from "../components/ui/field-description";
-import { useCallback, useContext, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Label } from "../components/ui/label";
 import { NativeSelect } from "../components/ui/native-select";
 import type { Agent, RemoteHost } from "@cwb/runtime-core";
@@ -16,6 +16,12 @@ import { engineName } from "./engine-label";
 export function agentSettingsDeviceLabel(host: RemoteHost) {
   return host.name + " · " + (host.kind === "direct" ? host.apiOrigin : (host.businessOrigin ?? host.apiOrigin));
 }
+
+function focusCategoryOnPress(event: MouseEvent<HTMLButtonElement>) {
+  // Radix activates on mousedown and can replace this trigger before the browser focuses it.
+  if (event.button === 0 && !event.ctrlKey) event.currentTarget.focus({ preventScroll: true });
+}
+
 export function AgentSettingsDirectory({
   agents,
   details,
@@ -62,11 +68,27 @@ export function AgentSettingsDirectory({
     if (activeElement === invoker || activeElement === body) button.focus();
   }, []);
   const category = (panel: string) => (
-    <TabsList aria-label="Agent 设置分类" className="shrink-0 self-start">
-      <TabsTrigger ref={section === panel && section === "agents" ? focusSelectedCategory : undefined} value="agents">
+    <TabsList
+      aria-label="Agent 设置分类"
+      className="shrink-0 self-start"
+      onMouseDown={(event) => {
+        // Run after Radix handles the trigger. The removed button must not receive native focus.
+        if (event.button === 0 && !event.ctrlKey && (event.target as HTMLElement).closest('[role="tab"]'))
+          event.preventDefault();
+      }}
+    >
+      <TabsTrigger
+        ref={section === panel && section === "agents" ? focusSelectedCategory : undefined}
+        onMouseDown={focusCategoryOnPress}
+        value="agents"
+      >
         Agent 配置
       </TabsTrigger>
-      <TabsTrigger ref={section === panel && section === "engines" ? focusSelectedCategory : undefined} value="engines">
+      <TabsTrigger
+        ref={section === panel && section === "engines" ? focusSelectedCategory : undefined}
+        onMouseDown={focusCategoryOnPress}
+        value="engines"
+      >
         引擎配置
       </TabsTrigger>
     </TabsList>

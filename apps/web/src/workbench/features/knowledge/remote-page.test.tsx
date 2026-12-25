@@ -3,6 +3,103 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { RemoteKnowledge } from "./remote-page";
 import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 afterEach(cleanup);
+
+it.each([true, false])("keeps the Worker delete lock after a lost reply (deleted: %s)", async (deleted) => {
+  const { bridge } = makeBridge();
+  const target = { hostId: "host", instanceId: "instance" };
+  const devices = makeDevicesClient(bridge, target);
+  const key = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const version = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const doc = {
+    id: "测试笔记",
+    title: "测试笔记",
+    path: "/remote/knowledge/测试笔记.md",
+    text: "# 测试笔记\n\n原文",
+    hash: "a".repeat(64),
+    historyKey: key,
+    version,
+  };
+  const listing = {
+    root: "/remote/knowledge",
+    query: "",
+    documents: [{ ...doc, excerpt: "原文" }],
+    diagnostics: [],
+    total: 1,
+    matched: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+  };
+  const denied = "远端读取被拒绝，请核对实例、路径或服务版本。";
+  const unknown = "原操作结果未知，请先读取回收站核对；不会自动重发。";
+  bridge.remoteKnowledgeList.mockResolvedValue(listing);
+  bridge.remoteKnowledgeDocument.mockResolvedValue(doc);
+  bridge.remoteKnowledgeHistory.mockResolvedValue({ history: [] });
+  bridge.mutateRemoteKnowledgeHistory.mockRejectedValue(Error("原操作结果未知，请只读核对；不会自动重发。"));
+  render(
+    <RemoteKnowledge
+      devices={devices}
+      workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+      connected
+      generation={1}
+      active
+      ready
+      deviceLabel="测试设备"
+      onClose={() => {}}
+    />,
+  );
+  fireEvent.click(await screen.findByText("文档信息"));
+  fireEvent.click(await screen.findByRole("button", { name: "版本与管理" }));
+  const remove = await screen.findByRole("button", { name: "移入回收站" });
+  await waitFor(() => expect(remove).toBeEnabled());
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole("button", { name: "确认移入回收站" }));
+  expect(await screen.findByText(unknown)).toBeVisible();
+  if (deleted) {
+    bridge.remoteKnowledgeList.mockResolvedValue({ ...listing, documents: [], total: 0, matched: 0 });
+    bridge.remoteKnowledgeDocument.mockRejectedValue(Object.assign(Error(denied), { statusCode: 404 }));
+  }
+  const reads = bridge.remoteKnowledgeDocument.mock.calls.length;
+  fireEvent.focus(window);
+  await waitFor(() => expect(bridge.remoteKnowledgeDocument.mock.calls.length).toBeGreaterThan(reads));
+  await waitFor(() => expect(screen.queryByText("正在读取文档…")).not.toBeInTheDocument());
+  expect(screen.queryByText(denied)).not.toBeInTheDocument();
+  expect(screen.getByText(unknown)).toBeVisible();
+  expect(remove).toBeDisabled();
+  expect(bridge.mutateRemoteKnowledgeHistory).toHaveBeenCalledOnce();
+  expect(screen.getByText("原文", { selector: "p" })).toBeVisible();
+
+  if (deleted) {
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    expect(await screen.findByText(denied)).toBeVisible();
+    expect(remove).toBeDisabled();
+  }
+  bridge.remoteKnowledgeHistory.mockResolvedValue({
+    trash: deleted
+      ? [
+          {
+            key,
+            last: {
+              id: doc.id,
+              version,
+              hash: doc.hash,
+              actor: "user",
+              at: 1,
+              pins: { revision: 0, global: false, agentIds: [], projectIds: [] },
+            },
+            deletedAt: 2,
+            deletedBy: "user",
+          },
+        ]
+      : [],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "回收站" }));
+  if (deleted) expect(await screen.findByRole("button", { name: "测试笔记.md" })).toBeVisible();
+  else expect(await screen.findByText("回收站为空。")).toBeVisible();
+  await waitFor(() => expect(screen.queryByText(unknown)).not.toBeInTheDocument());
+  expect(bridge.remoteKnowledgeHistory).toHaveBeenLastCalledWith({ ...target, command: { action: "trash" } });
+  expect(bridge.mutateRemoteKnowledgeHistory).toHaveBeenCalledOnce();
+});
 it("opens an Agent-free device knowledge library, preserves drafts and blocks a missing unknown create", async () => {
   const { bridge } = makeBridge(),
     devices = makeDevicesClient(bridge, { hostId: "host", instanceId: "instance" }),

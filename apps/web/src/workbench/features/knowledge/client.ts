@@ -42,7 +42,7 @@ export interface KnowledgeDraft {
   error?: string;
   notice?: string;
 }
-type HistoryCheck = { source: "history" | "trash" };
+type HistoryCheck = { source: "history" | "trash"; deleting?: true };
 
 export interface KnowledgeState {
   listing?: KnowledgeList;
@@ -91,7 +91,7 @@ export class KnowledgeClient {
   start = () => {
     this.active = true;
     const lifecycle = ++this.lifecycle;
-    void this.refresh();
+    void this.refresh("background");
     return () => {
       if (lifecycle !== this.lifecycle) return;
       this.active = false;
@@ -100,13 +100,13 @@ export class KnowledgeClient {
       this.set({ loadingList: false, loadingDocument: false });
     };
   };
-  async refresh() {
+  async refresh(mode: "manual" | "background" = "manual") {
     if (!this.active) return;
     await Promise.all([
       this.refreshList(),
       this.state.selectedId &&
       (this.state.drafts.get(this.state.selectedId)?.base || this.state.drafts.get(this.state.selectedId)?.submitted)
-        ? this.load(this.state.selectedId)
+        ? this.load(this.state.selectedId, mode)
         : Promise.resolve(),
     ]);
   }
@@ -224,6 +224,7 @@ export class KnowledgeClient {
             input.action === "delete" || input.action === "purge" || (input.action === "restore" && wasInTrash)
               ? "trash"
               : "history",
+          ...(input.action === "delete" ? { deleting: true } : {}),
         });
         this.set({ unknownHistory });
       }
@@ -280,7 +281,7 @@ export class KnowledgeClient {
           if (existing) void this.load(document.id);
         } else this.set({ drafts, selectedId: undefined, documentError: undefined });
       }
-      await this.refresh();
+      await this.refresh("background");
     }
     return result;
   }
@@ -311,7 +312,7 @@ export class KnowledgeClient {
   }
   async reconcile() {
     const id = this.state.selectedId;
-    if (id) await this.load(id, true);
+    if (id) await this.load(id, "after-save");
   }
   abandonUnknown() {
     const draft = this.selected();
@@ -357,7 +358,7 @@ export class KnowledgeClient {
         error: errorMessage(error, "保存未确认，请重新读取核对。"),
       });
       // Read and compare after conflicts/lost acknowledgement. Never generate another creation ID or auto-save.
-      await this.load(id, true);
+      await this.load(id, "after-save");
     }
   }
   private selected() {
@@ -385,8 +386,11 @@ export class KnowledgeClient {
         this.set({ loadingList: false, error: errorMessage(error, "无法读取知识库") });
     }
   }
-  private async load(id: string, afterSave = false) {
+  private async load(id: string, mode: "manual" | "background" | "after-save" = "manual") {
+    const afterSave = mode === "after-save";
     if (!this.active && !afterSave) return;
+    const historyKey = this.state.drafts.get(id)?.base?.historyKey;
+    const deletePending = historyKey ? this.state.unknownHistory.get(historyKey)?.deleting : undefined;
     const generation = (this.loads.get(id) ?? 0) + 1;
     this.loads.set(id, generation);
     const lifecycle = this.lifecycle;
@@ -433,7 +437,19 @@ export class KnowledgeClient {
       else this.put({ ...draft, ...cleared, latest: document });
     } catch (error) {
       if (generation !== this.loads.get(id) || (!afterSave && (!this.active || lifecycle !== this.lifecycle))) return;
+      if (mode === "background" && this.state.selectedId !== id) return;
       const draft = this.state.drafts.get(id);
+      if (
+        mode === "background" &&
+        historyKey &&
+        draft?.base?.historyKey === historyKey &&
+        (deletePending || this.state.unknownHistory.get(historyKey)?.deleting) &&
+        error &&
+        typeof error === "object" &&
+        "statusCode" in error &&
+        error.statusCode === 404
+      )
+        return;
       if (draft) this.put({ ...draft, error: draft.error ?? errorMessage(error, "无法读取文档") });
       else if (this.state.selectedId === id) this.set({ documentError: errorMessage(error, "无法读取文档") });
     } finally {

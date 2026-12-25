@@ -10,6 +10,8 @@
 
 主窗口的普通工作台贴合视口，中央面板在宽窄布局均以直角边缘紧贴导航，内部卡片与表单保留各自的圆角。原生浏览器沿用窗口坐标，避免装饰边距导致网页与操作区域错位。默认设置沿用管理页布局，导航与表单按可用宽度排列。图标操作使用基于 `Button` 的 `IconButton`，同时提供可访问名称和悬停提示。
 
+[主窗口](../../../apps/desktop/src/main.ts)配置的最小尺寸为 720 × 560，[独立工作区窗口](../../../apps/desktop/src/dock-windows.ts)为 400 × 320，均按 Electron 窗口尺寸设置。窗口边框和页面缩放会影响实际可用区域。[网页端](dashboard.md)的 360 像素限制指页面宽度。
+
 [管理页容器](../../../apps/web/src/workbench/components/ui/management.tsx)根据所在面板的可用宽度安排导航与正文。资源库、引擎配置和默认设置等页面在空间充足时左右排列，狭窄时导航移到上方并限制高度，正文仍可单独滚动。Radix 标签页通过 `asChild` 直接复用容器，保留原标签关系和键盘行为。知识库全屏编辑通过 `ManagementContent` 的 `fullWidth` 展开正文，退出后恢复管理页宽度。嵌套的[折叠区](../../../apps/web/src/workbench/components/ui/confirmation.tsx)各自根据自身开合状态显示箭头方向。
 
 [默认设置](../../../apps/web/src/workbench/features/preferences/page.tsx)保留设置分类。[引擎配置](engines.md)作为右侧的第二层管理页，外层和内层分别根据容器宽度布局。经 Agent、设备或新建向导直达时，继续使用所属入口的独立导航和返回目标。
@@ -66,6 +68,8 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 `cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。群聊和文档等标签保存类型和实体标识，恢复时校验标识并重新请求内容。独立窗口通过「标签导航」选择当前窗口的标签。Dashboard 不读取桌面布局。
 
 Electron 和 Dashboard 共享 [Claude + 全局配色](../../../apps/web/src/workbench/tokens.css)。浅色定义在 `:root`，深色在 `:root.dark`。客户端本地的 `cwb-workbench-theme` 保存 `light`、`dark` 或 `system`，未设置时使用浅色。工作台和 Dashboard 登录页跟随系统时共用颜色偏好监听。[独立窗口](../../../apps/web/src/workbench/components/design-provider.tsx)使用自己的文档根元素及弹层容器。页面和浮层不再单独启用主题。
+
+浅色主操作的小字、深色归档菜单和登录错误仍受原色对比度限制。发送操作使用箭头图标。实测色对与禁用态合成结果见 [R23](../requirements/R23.md)，不在业务页面单独覆盖颜色。
 
 两个正式入口都加载 [Tailwind 基础层](../../../apps/web/tailwind.css)。基础层统一文档文字、原生颜色方案、最小窗口内容宽度与减少动态效果偏好。按钮和表单字体由[共享控件](../../../apps/web/src/workbench/components/ui)决定，避免文档级重置覆盖输入框字号。原生网页的内容由网站自己排版。
 
