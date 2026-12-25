@@ -1,4 +1,27 @@
+import type { RemoteAction } from "@cwb/runtime-core";
 import { record } from "./types.js";
+
+/** Accept older Workers, whose public Conversation responses still include internal prompt material. */
+export function withoutConversationPrompt<T extends object>(value: T): Omit<T, "promptSnapshot"> {
+  const { promptSnapshot: _promptSnapshot, ...conversation } = value as T & { promptSnapshot?: unknown };
+  return conversation;
+}
+
+export function projectRemoteConversationResult(action: RemoteAction, value: Record<string, unknown>) {
+  switch (action) {
+    case "startConversation":
+      return record(value.conversation)
+        ? { ...value, conversation: withoutConversationPrompt(value.conversation) }
+        : value;
+    case "createConversation":
+    case "changeDirectory":
+    case "renameConversation":
+    case "moveConversationProject":
+      return withoutConversationPrompt(value);
+    default:
+      return value;
+  }
+}
 const textFields = new Set(["input", "output", "error", "text", "message", "description", "question", "label"]);
 const previewControlFields = new Set([
   "id",

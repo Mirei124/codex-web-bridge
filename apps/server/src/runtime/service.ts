@@ -1345,7 +1345,12 @@ export class RuntimeService {
       return "执行失败，请核对应用配置与执行状态。";
     }
   }
-  private projectConversation({ purpose: _untrusted, reading: _reading, ...conversation }: Conversation): Conversation {
+  private projectConversation({
+    purpose: _untrusted,
+    reading: _reading,
+    promptSnapshot: _promptSnapshot,
+    ...conversation
+  }: Conversation): Conversation {
     const member = this.store.groups.conversation(conversation.id),
       worker = this.store.groups.workerConversation(conversation.id);
     return {
@@ -1567,7 +1572,7 @@ export class RuntimeService {
     const prompt = this.agentDocuments(conversation.agentId).prompt;
     const frozen = { ...conversation, promptSnapshot: { hash: prompt.hash, text: prompt.text } };
     this.commit(() => this.store.createConversation(frozen));
-    return this.runtime.createConversation(frozen);
+    return this.projectConversation(this.runtime.createConversation(frozen));
   }
   agentDocuments(agentId: string) {
     return this.documents.read(agentId);

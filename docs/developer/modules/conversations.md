@@ -1,6 +1,6 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-22
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
@@ -36,7 +36,9 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 ## 执行尝试与注入材料
 
-已认证的会话快照、创建响应和事件仍包含冻结的 `promptSnapshot.text`，在线 Worker 快照也可能包含该字段。轨迹预览的过滤不适用于所有会话响应。不要在提示词中填写密钥。见[快照核查](../requirements/R06.md)。
+[会话对外投影](../../../apps/server/src/runtime/service.ts)从普通会话对象中省略可选字段 `promptSnapshot`，包括正文及其哈希。创建、[首发及回执](../../../apps/server/src/runtime/conversation-start.ts)、改名、移入项目、工作台快照、实时和补拉事件使用相同边界。群成员专属会话同样适用。已有客户端不依赖此字段。持久化的会话和引擎请求仍使用创建时冻结的原文，重试与重启恢复沿用原值。
+
+普通响应收窄无法阻止获授权的使用者主动读取 Agent 文档或指定尝试的轨迹，也不清除旧客户端已有的副本。请勿把密钥放入提示词。通过主服务访问旧 Worker 的处理见[远端边界](remote-worker.md)。原始调查见 [R06](../requirements/R06.md)，变更及回归见 [R24](../requirements/R24.md)。
 
 [执行入口](../../../apps/server/src/runtime/execution-runner.ts) 在任务进入运行态后开始计时，在原生执行完成或失败时结束，包含材料准备和等待交互的时间，排除排队与后续自动命名。每次重试单独记录。未知结果不补造结束时间。原生回合尚未确认开始时，所列内容仅表示应用准备的材料。
 

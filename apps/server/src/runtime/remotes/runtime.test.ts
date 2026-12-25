@@ -2027,6 +2027,87 @@ it("validates raw first-chat identity before redacting only display text and kee
   });
 });
 
+it("omits legacy Worker conversation prompts from snapshots and proxy mutation or receipt responses", async () => {
+  const f = await setup();
+  const agentId = "legacy-worker-agent";
+  f.service.createAgent({ id: agentId, engine: "codex" });
+  configureFixtureAgent(f.service, agentId);
+  const conversationId = randomUUID();
+  const requestId = randomUUID();
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const marker = { hash: "a".repeat(64), text: "SYNTHETIC_R24_LEGACY_WORKER" };
+  const fetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await fetch(input, init);
+    if (!response.ok) return response;
+    const { pathname } = new URL(String(input));
+    if (pathname === "/snapshot") {
+      const result = await response.json();
+      result.conversations = result.conversations.map((conversation: object) => ({
+        ...conversation,
+        promptSnapshot: marker,
+      }));
+      result.pending.push({ params: { promptSnapshot: "unrelated tool parameter" } });
+      return Response.json(result, { status: response.status });
+    }
+    if (pathname.startsWith("/conversation-starts")) {
+      const result = await response.json();
+      if (result.state === "accepted") result.conversation.promptSnapshot = marker;
+      return Response.json(result, { status: response.status });
+    }
+    if (pathname === "/conversations" || pathname.endsWith("/title") || pathname.endsWith("/project"))
+      return Response.json({ ...(await response.json()), promptSnapshot: marker }, { status: response.status });
+    return response;
+  });
+  const created = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "createConversation", {
+    conversation: { id: conversationId, agentId, selectionId: selection.selectionId },
+  });
+  const first = await f.manager.mutateRuntime(f.hostId, f.instanceId, requestId, "startConversation", {
+    id: requestId,
+    conversationId: randomUUID(),
+    executionId: randomUUID(),
+    agentId,
+    selectionId: (await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory)).selectionId,
+    input: "ordinary message survives projection",
+  });
+  const renamed = await f.manager.mutateRuntime(
+    f.hostId,
+    f.instanceId,
+    randomUUID(),
+    "renameConversation",
+    { expectedRevision: 0, title: "Renamed" },
+    conversationId,
+  );
+  const moved = await f.manager.mutateRuntime(
+    f.hostId,
+    f.instanceId,
+    randomUUID(),
+    "moveConversationProject",
+    { expectedRevision: 0, projectId: null },
+    conversationId,
+  );
+  for (const { operation } of [created, first, renamed, moved]) expect(operation.state).toBe("accepted");
+  for (const { result } of [created, renamed, moved]) {
+    expect(result).toMatchObject({ id: conversationId, agentId });
+    expect(result).not.toHaveProperty("promptSnapshot");
+  }
+  const receipt = await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, requestId);
+  for (const value of [first.result, receipt]) {
+    expect(value).toMatchObject({ intent: { input: "ordinary message survives projection" }, state: "accepted" });
+    expect(value).not.toHaveProperty("conversation.promptSnapshot");
+  }
+  for (const value of [await f.manager.snapshot(f.hostId), await f.manager.runtimeSnapshot(f.hostId, f.instanceId)]) {
+    expect(value).toMatchObject({
+      snapshot: {
+        conversations: expect.arrayContaining([expect.objectContaining({ id: conversationId })]),
+        pending: expect.arrayContaining([{ params: { promptSnapshot: "unrelated tool parameter" } }]),
+      },
+    });
+    expect(JSON.stringify(value)).not.toContain(marker.text);
+  }
+  expect(JSON.stringify(f.manager.runtimeOperations(f.hostId))).not.toContain(marker.text);
+});
+
 it("recovers unknown conversation preferences only from original hash and never repeats the POST", async () => {
   const f = await setup();
   f.service.createAgent({ id: "a", engine: "codex" });

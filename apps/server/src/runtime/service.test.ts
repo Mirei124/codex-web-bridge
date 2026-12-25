@@ -299,6 +299,7 @@ it("freezes actual prompt and background across attempts, and records terminal t
   await f.post("/executions", { id: "memory-turn", conversationId: "with-context", input: "run" });
   await vi.waitFor(() => expect(f.starts).toHaveLength(1));
   expect(f.starts[0]!.request.execution.input).toContain("historical memory");
+  expect(f.starts[0]!.request.conversation.promptSnapshot?.text).toBe("historical prompt\n");
   const get = async (attempt: number) => {
     const response = await f.app.inject({
       url: `/conversations/with-context/traces?executionId=memory-turn&contextAttempt=${attempt}`,
@@ -318,6 +319,7 @@ it("freezes actual prompt and background across attempts, and records terminal t
   const second = await get(2);
   expect(second.background.text).toBe(first.background.text);
   expect(second.prompt.text).toBe(first.prompt.text);
+  expect(f.starts[1]!.request.conversation.promptSnapshot?.text).toBe(first.prompt.text);
   expect((await get(1)).attemptInfo).toMatchObject({
     state: "failed",
     finishedAt: expect.any(String),
@@ -328,6 +330,7 @@ it("freezes actual prompt and background across attempts, and records terminal t
   expect((await get(2)).attemptInfo).toMatchObject({ state: "cancelled", finishedAt: expect.any(String) });
   const snapshot = (await f.app.inject({ url: "/snapshot", headers })).body;
   expect(snapshot).not.toContain("historical memory");
+  expect(snapshot).not.toContain("historical prompt");
 });
 
 async function setup(seed?: (store: RuntimeStorage) => void) {
@@ -1377,13 +1380,18 @@ describe("manual Agent pause", () => {
   it("restores held work across graceful restart in original order and leaves the pause persisted", async () => {
     const f = await setup();
     await f.create();
+    const prompt = f.service.agentDocuments("a").prompt;
+    const frozen = f.service.saveAgentDocument("a", "prompt", prompt.hash, "synthetic restart prompt");
+    f.service.createConversation({ id: "restart-chat", agentId: "a", cwd: f.directory });
+    f.service.saveAgentDocument("a", "prompt", frozen.hash, "changed after freezing");
     await f.post("/agents/a/pause", { paused: true });
-    f.service.submit({ id: "first", conversationId: "c", input: "first" });
-    f.service.submit({ id: "second", conversationId: "c", input: "second" });
+    f.service.submit({ id: "first", conversationId: "restart-chat", input: "first" });
+    f.service.submit({ id: "second", conversationId: "restart-chat", input: "second" });
     await f.service.stopOwnedExecutions();
     expect(f.store.execution("first")).toMatchObject({ status: "queued", attempts: 0 });
     const restartedStore = new RuntimeStorage(f.path);
     const restartedStarts: string[] = [];
+    const restartedPrompts: (string | undefined)[] = [];
     const started = deferred<{ output?: string }>();
     const restarted = new RuntimeService({
       store: restartedStore,
@@ -1398,6 +1406,7 @@ describe("manual Agent pause", () => {
         },
         start(request) {
           restartedStarts.push(request.execution.id);
+          restartedPrompts.push(request.conversation.promptSnapshot?.text);
           return { completion: started.promise, cancel: async () => started.resolve({}) };
         },
         respondApproval: async () => {},
@@ -1406,12 +1415,17 @@ describe("manual Agent pause", () => {
     });
     try {
       expect(restartedStore.agents()[0]?.manuallyPaused).toBe(true);
+      expect(restartedStore.conversation("restart-chat")?.promptSnapshot?.text).toBe("synthetic restart prompt");
+      expect(restarted.conversationProjection().find((item) => item.id === "restart-chat")).not.toHaveProperty(
+        "promptSnapshot",
+      );
       await flush();
       expect(restartedStarts).toEqual([]);
       restarted.setAgentPaused("a", false);
       await vi.waitFor(() => expect(restartedStarts).toEqual(["first"]));
       started.resolve({});
       await vi.waitFor(() => expect(restartedStarts).toEqual(["first", "second"]));
+      expect(restartedPrompts).toEqual(["synthetic restart prompt", "synthetic restart prompt"]);
     } finally {
       started.resolve({});
       await flush();

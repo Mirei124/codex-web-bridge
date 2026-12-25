@@ -15,7 +15,7 @@ import { knowledgeHistoryReply } from "./library-replies.js";
 import { RemoteConversationImages } from "../conversation-images/remote-service.js";
 import { RemoteConversationOptions } from "./conversation-options.js";
 import { isExecutionPreferencesReceipt } from "@cwb/runtime-core";
-import { redactConversationPayload } from "./redaction.js";
+import { projectRemoteConversationResult, redactConversationPayload, withoutConversationPrompt } from "./redaction.js";
 import { ServerInstalls } from "./install-service.js";
 import { bootstrapProbe } from "./bootstrap.js";
 import { normalizeTrace, safeTraceDisplay, traceMaterial } from "../traces.js";
@@ -817,15 +817,22 @@ export class RemoteHostService {
       typeof value.healthy !== "boolean" ||
       typeof value.closing !== "boolean" ||
       !Number.isSafeInteger(value.sequence) ||
-      !["agents", "engines", "conversations", "executions", "pending", "steering"].every((key) =>
-        Array.isArray(value[key]),
-      )
+      !Array.isArray(value.conversations) ||
+      !["agents", "engines", "executions", "pending", "steering"].every((key) => Array.isArray(value[key]))
     )
       throw new RemoteError("远端 snapshot 协议不兼容。", 502);
     session.instanceBound = value.instanceId === session.runtime?.instanceId;
     if ((value.instanceId !== undefined || !session.ssh) && !session.instanceBound)
       throw new RemoteError("远端 HTTP 与托管实例身份不一致。", 409);
-    const sanitized = redact(value, secrets);
+    const sanitized = redact(
+      {
+        ...value,
+        conversations: value.conversations.map((conversation) =>
+          record(conversation) ? withoutConversationPrompt(conversation) : conversation,
+        ),
+      },
+      secrets,
+    );
     if (session.instanceBound && value.healthy && !value.closing) {
       try {
         this.deviceHistory.observe(session.hostId, session.runtime!.instanceId, sanitized);
@@ -2347,7 +2354,7 @@ export class RemoteHostService {
                 ? engineActionResult(action, native.target, input, result.value)
                 : libraryActions.has(action)
                   ? libraryResult(action, native.target, result.value, input)
-                  : result.value
+                  : projectRemoteConversationResult(action, result.value as Record<string, unknown>)
           ) as Record<string, unknown>,
           state =
             action === "steerMessage"

@@ -64,6 +64,69 @@ const input = {
   preferencesRevision: 1,
   input: "中文 首条消息",
 };
+it("omits frozen prompts from ordinary HTTP and event projections while allowing explicit trace material", async () => {
+  const f = await setup();
+  const marker = "SYNTHETIC_R24_FROZEN_PROMPT";
+  const original = f.service.saveAgentDocument("a", "prompt", f.service.agentDocuments("a").prompt.hash, marker);
+  const events: unknown[] = [];
+  f.service.subscribe((event) => events.push(event));
+  await f.service.projects.create({ requestId: "project-intent", id: "project", name: "Project", cwd: f.root });
+  const create = await f.app.inject({
+    method: "POST",
+    url: "/conversations",
+    headers: f.headers,
+    payload: { id: "project-chat", agentId: "a", projectId: "project" },
+  });
+  expect(create.statusCode).toBe(201);
+  const first = await f.app.inject({ method: "POST", url: "/conversation-starts", headers: f.headers, payload: input });
+  expect(first.statusCode).toBe(200);
+  await vi.waitFor(() => expect(f.store.execution(input.executionId)?.status).toBe("completed"));
+  const rename = await f.app.inject({
+    method: "POST",
+    url: "/conversations/project-chat/title",
+    headers: f.headers,
+    payload: { expectedRevision: 0, title: "Changed" },
+  });
+  const move = await f.app.inject({
+    method: "POST",
+    url: "/conversations/project-chat/project",
+    headers: f.headers,
+    payload: { expectedRevision: 0, projectId: null },
+  });
+  expect(rename.statusCode).toBe(200);
+  expect(move.statusCode).toBe(200);
+  const snapshot = await f.app.inject({ url: "/snapshot", headers: f.headers });
+  const receipt = await f.app.inject({ url: "/conversation-starts/start-1", headers: f.headers });
+  const history = await f.app.inject({ url: "/events?after=0&limit=100", headers: f.headers });
+  for (const response of [snapshot, receipt, history]) expect(response.statusCode).toBe(200);
+  for (const payload of [
+    create.json(),
+    first.json(),
+    rename.json(),
+    move.json(),
+    snapshot.json(),
+    receipt.json(),
+    history.json(),
+    events,
+  ]) {
+    expect(JSON.stringify(payload)).not.toContain(marker);
+    expect(JSON.stringify(payload)).not.toContain('"promptSnapshot"');
+  }
+  expect(f.store.conversation(input.conversationId)?.promptSnapshot).toMatchObject({
+    text: marker,
+    hash: original.hash,
+  });
+  expect(f.starts.mock.calls[0]![0].conversation.promptSnapshot.text).toBe(marker);
+
+  const traces = "/conversations/conversation-1/traces?executionId=execution-1";
+  const detailed = traces + "&contextAttempt=1";
+  expect((await f.app.inject({ url: "/snapshot" })).statusCode).toBe(401);
+  expect((await f.app.inject({ url: detailed })).statusCode).toBe(401);
+  expect((await f.app.inject({ url: traces, headers: f.headers })).body).not.toContain(marker);
+  const context = await f.app.inject({ url: detailed, headers: f.headers });
+  expect(context.statusCode).toBe(200);
+  expect(context.json().context).toMatchObject({ applicationPrompt: true, prompt: { text: marker } });
+});
 it("atomically starts with Server defaults and receipt never reinterprets or replays the original intent", async () => {
   const f = await setup(),
     events: number[] = [];

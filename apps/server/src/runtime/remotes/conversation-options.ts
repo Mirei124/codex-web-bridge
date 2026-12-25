@@ -4,7 +4,7 @@ import {
   type ExecutionPreferencesReceiptReply,
 } from "@cwb/runtime-core";
 import { requestHash, conversationStartReply } from "./runtime-actions.js";
-import { redactConversationPayload } from "./redaction.js";
+import { redactConversationPayload, withoutConversationPrompt } from "./redaction.js";
 import { RemoteError, record, uuid } from "./types.js";
 import type { RemoteHostStore } from "./store.js";
 interface ReadSession {
@@ -50,7 +50,10 @@ export class RemoteConversationOptions {
             agentId: value.conversation.agentId,
             id: value.execution.id,
           });
-        return redactConversationPayload(value, [...session.secrets, ...(session.password ? [session.password] : [])]);
+        return redactConversationPayload({ ...value, conversation: withoutConversationPrompt(value.conversation) }, [
+          ...session.secrets,
+          ...(session.password ? [session.password] : []),
+        ]);
       },
     );
   }

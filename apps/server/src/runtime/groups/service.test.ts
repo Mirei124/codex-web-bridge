@@ -271,9 +271,21 @@ async function remoteSetup() {
 describe("local persistent group coordination", () => {
   it("creates dedicated conversations idempotently and refuses private bypass or foreign members", async () => {
     const f = await setup();
-    expect((await f.create()).statusCode).toBe(201);
+    const marker = "SYNTHETIC_R24_GROUP_PROMPT";
+    f.service.saveAgentDocument("a", "prompt", f.service.agentDocuments("a").prompt.hash, marker);
+    const events: unknown[] = [];
+    f.service.subscribe((event) => events.push(event));
+    const created = await f.create();
+    expect(created.statusCode).toBe(201);
+    expect(created.body).not.toContain(marker);
     expect((await f.create()).statusCode).toBe(201);
     expect(f.store.conversations()).toHaveLength(2);
+    expect(f.store.conversation("group-conv")?.promptSnapshot?.text).toBe(marker);
+    expect(f.service.conversationProjection().find((item) => item.id === "group-conv")).toMatchObject({
+      purpose: { kind: "group-member", groupId: "g", memberId: "m" },
+    });
+    expect(JSON.stringify(f.service.conversationProjection())).not.toContain(marker);
+    expect(JSON.stringify(events)).not.toContain(marker);
     expect(() => f.service.submit({ id: "bypass", conversationId: "group-conv", input: "wrong" })).toThrow("群专用");
     expect((await f.message("bad", ["foreign"])).statusCode).toBe(400);
     expect(

@@ -20,6 +20,8 @@
 
 完整工作区刷新会先读快照，再读未按引擎过滤的[配置列表](../../../apps/server/src/runtime/engine-configuration/api.ts)。当前服务从[同一份绑定表](../../../apps/server/src/runtime/engine-configuration/scope.ts)为每份配置提供 `boundAgents`。如果列表非空、每条都有绑定信息且身份和引擎一致，可直接确定每位 Agent 的绑定，未出现在任何配置中的 Agent 未绑定。列表为空、缺少字段、配置重复或出现矛盾时，沿用逐个读取和校验，避免将信息缺失解释为解除绑定。快照、配置及绑定全部有效后才更新界面，轮询间隔与服务接口不变。
 
+旧 Worker 可能返回包含启动提示的会话对象。[主服务代理](../../../apps/server/src/runtime/remotes/service.ts)在两种快照和会话操作结果中省略 `promptSnapshot`，[首发回执](../../../apps/server/src/runtime/remotes/conversation-options.ts)遵守同一规则。只处理会话对象，保留工具参数中的同名字段。按需查询指定尝试的轨迹仍可查看经过处理的提示预览。直接连接旧版服务仍受该版本行为约束。见[会话投影](conversations.md)。
+
 [打开的远端会话](../../../apps/web/src/workbench/features/devices/conversation-pane.tsx)仍单独按设备、实例和 Agent 核对发送绑定。工作区刷新发现该 Agent 的绑定变化后，先禁用发送，等最新专用查询完成再决定能否恢复。保留输入，忽略过期回复。稳定轮询或其他 Agent 改绑不引发额外查询。
 
 [设备表格](../../../apps/web/src/workbench/components/ui/table.tsx)按名称、业务地址或 SSH 主机筛选，可用端口区分同名设备。保留名称、业务地址、连接状态、可用引擎和运行任务五列，未读取到运行数时显示占位符。打开远端工作区后，宽窗侧列分行显示，空间不足时恢复可聚焦横滚的表格。详情标题和操作区按所在面板宽度分行，避免缩放时挤窄设备地址。收起详情后恢复列表焦点。远端 Agent 资料更新由 `updateAgentProfile` 指定目标设备和 Agent。重复请求返回原操作回执，不能假定回执会保留整份资料。客户端应重新读取该设备的快照。

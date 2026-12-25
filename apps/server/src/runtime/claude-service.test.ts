@@ -8,6 +8,7 @@ import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
 import type { NativeAdapter } from "@cwb/runtime-core";
+import { LocalClaudeAdapter } from "@cwb/claude-runtime";
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
@@ -74,6 +75,43 @@ async function setup(mode = "success") {
   expect((await post("/conversations", { id: "c", agentId: "claude", cwd: root })).statusCode).toBe(201);
   return { root, store, service, app, headers, post, profileId, codexStarted };
 }
+it("sends Claude its frozen prompt while omitting it from ordinary responses and retaining redacted trace material", async () => {
+  const f = await setup();
+  const marker = "SYNTHETIC_R24_CLAUDE";
+  const prompt = marker + " private-claude-service-fixture-key";
+  const saved = f.service.saveAgentDocument("claude", "prompt", f.service.agentDocuments("claude").prompt.hash, prompt);
+  const start = vi.spyOn(LocalClaudeAdapter.prototype, "start");
+  try {
+    const first = await f.post("/conversation-starts", {
+      id: "claude-first",
+      conversationId: "claude-chat",
+      executionId: "claude-turn",
+      agentId: "claude",
+      cwd: f.root,
+      input: "hello",
+    });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().conversation).not.toHaveProperty("promptSnapshot");
+    f.service.saveAgentDocument("claude", "prompt", saved.hash, "new unfrozen prompt");
+    await vi.waitFor(() => expect(f.store.execution("claude-turn")?.status).toBe("completed"));
+    expect(start.mock.calls[0]![0].conversation.promptSnapshot?.text).toBe(prompt);
+    expect((await f.app.inject({ url: "/snapshot", headers: f.headers })).body).not.toContain(marker);
+    const context = await f.app.inject({
+      url: "/conversations/claude-chat/traces?executionId=claude-turn&contextAttempt=1",
+      headers: f.headers,
+    });
+    expect(context.statusCode).toBe(200);
+    expect(context.json().context).toMatchObject({
+      engine: "claude",
+      applicationPrompt: true,
+      prompt: { text: expect.stringContaining(marker) },
+    });
+    expect(context.body).not.toContain("private-claude-service-fixture-key");
+  } finally {
+    start.mockRestore();
+  }
+});
+
 it("routes native approval by immutable Agent engine and exact target while retaining same-Agent FIFO and Codex independence", async () => {
   const state = await setup("approval"),
     { post, store, profileId } = state;
