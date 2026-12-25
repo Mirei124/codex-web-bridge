@@ -254,3 +254,16 @@ it("keeps an editing draft through function mode and confirms it only on explici
   await flush();
   expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(400);
 });
+
+it("keeps ordinary resizing out of native manual mode and releases it after leaving the browser", async () => {
+  const f = fixture();
+  await connected(f);
+  await f.client.set({ railWidth: 160 }, false);
+  expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", confirmed: { railWidth: 160 } });
+  await f.client.begin();
+  f.client.change({ railWidth: 180 });
+  f.client.leaveBrowserLayout();
+  await flush();
+  expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", draft: { railWidth: 160 } });
+  expect(f.client.presentationReady).toBe(true);
+});

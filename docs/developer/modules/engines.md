@@ -1,6 +1,6 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
@@ -10,7 +10,7 @@
 
 [通用设置](../../../apps/web/src/workbench/features/preferences/page.tsx)中的「从原生配置导入」可直接进入一次性导入表单。「引擎配置」分类则打开配置管理，保留上一级分类及选中态。外层分类和内层配置列表各自按可用宽度排列，可直接切换到「外观」等分类。[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)使用目标设备的连接和来源授权，返回时保留原设备。
 
-从 Agent 或首次创建直接进入时保留独立视图及来源返回操作。编辑已有配置时，左上角「返回详情」先回所选配置。首次引导无配置时保留返回创建页的入口。
+[Agent 设置](agent.md)中的「引擎配置」在当前页面显示目标设备的连接管理。从绑定操作或首次创建向导直达时保留独立视图及来源返回操作。编辑已有配置时，左上角「返回详情」先回所选配置。首次引导无配置时保留返回创建页的入口。
 
 [配置列表](../../../apps/web/src/workbench/features/engine-configurations/client.ts)单独记录读取进度和失败原因。只有当前设备的列表成功返回且没有条目时才提示可以创建或导入。刷新失败不清除旧配置，切换实例后旧读取不能覆盖新列表。
 

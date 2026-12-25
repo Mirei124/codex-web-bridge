@@ -1,8 +1,14 @@
+import {
+  BlockPageSidebar,
+  PageSidebarContext,
+  WorkerSidebarRegistration,
+  type PageSidebar,
+} from "./components/ui/page-sidebar";
 import { WorkbenchFrame } from "./components/ui/workbench-frame";
 import { EmptyState } from "./components/ui/status";
 import { ResizableNavigation, useChromeViewport } from "./layout/resizable-navigation";
 import { useWorkbenchClients } from "./clients-context";
-import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type DesktopBridge } from "@cwb/desktop-contracts";
 import {
   PrimarySourceChooser,
@@ -71,27 +77,84 @@ function ConnectedWorkbench({
   useChromeViewport(chromeClient);
   const effective = layout.display.effective;
   const railExpanded = effective.railWidth >= 160;
+  const [collapsed, setCollapsed] = useState<Partial<Record<string, boolean>>>({});
+  const [workerSidebar, setWorkerSidebar] = useState<{ owner: string; key?: PageSidebar }>();
+  const registerWorkerSidebar = useCallback((owner: string, key?: PageSidebar) => {
+    setWorkerSidebar({ owner, key });
+    return () => setWorkerSidebar((value) => (value?.owner === owner ? undefined : value));
+  }, []);
+  const localSidebar = shell.mode === "agent-configuration" ? "agent-settings" : shell.mode;
+  const pageSidebar =
+    shell.mode === "devices"
+      ? workerSidebar?.key
+      : (["groups", "knowledge", "resources", "preferences", "agent-settings", "engine-configurations"] as const).find(
+          (item) => item === localSidebar,
+        );
+  const pageKey = pageSidebar && (shell.mode === "devices" ? "worker:" + pageSidebar : pageSidebar);
+  const [blockedSidebar, setBlockedSidebar] = useState<PageSidebar>();
+  const blockSidebar = useCallback((key: PageSidebar) => {
+    setBlockedSidebar(key);
+    return () => setBlockedSidebar((value) => (value === key ? undefined : value));
+  }, []);
+  const navigation = shell.workspaceMode
+    ? {
+        collapsed: shell.sidebarCollapsed,
+        toggle: () => shell.setSidebarCollapsed(!shell.sidebarCollapsed),
+        controls: "workbench-navigation",
+      }
+    : pageKey && blockedSidebar !== pageSidebar
+      ? {
+          collapsed: !!collapsed[pageKey],
+          toggle: () => setCollapsed((value) => ({ ...value, [pageKey]: !value[pageKey] })),
+        }
+      : undefined;
   return (
     <WorkbenchAppearance.Provider value={appearance}>
-      <WorkbenchFrame
-        onFocusCapture={(event) => rememberInvoker(event.target)}
-        onPointerDownCapture={(event) => rememberInvoker(event.target)}
-        data-native-browser-layout={
-          (shell.mode === "browser" && shell.desktop.browserControl === "native") || undefined
-        }
-        data-rail-expanded={railExpanded}
-        data-navigation-only={effective.workspaceHidden}
-      >
-        <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
-          <ResizableNavigation client={chromeClient} kind="rail" browserMode={shell.mode === "browser"}>
-            <WorkbenchRail shell={shell} bridge={bridge} clientKind={clientKind} expanded={railExpanded} />
-          </ResizableNavigation>
-          <ResizableNavigation client={chromeClient} kind="sidebar" browserMode={shell.mode === "browser"}>
-            <WorkbenchSidebar shell={shell} />
-          </ResizableNavigation>
-          <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} setAppearance={setAppearance} />
-        </PendingCenter>
-      </WorkbenchFrame>
+      <BlockPageSidebar.Provider value={blockSidebar}>
+        <WorkerSidebarRegistration.Provider value={registerWorkerSidebar}>
+          <PageSidebarContext.Provider
+            value={
+              shell.mode === "devices" && pageSidebar && pageKey
+                ? { ...collapsed, [pageSidebar]: !!collapsed[pageKey] }
+                : collapsed
+            }
+          >
+            <WorkbenchFrame
+              onFocusCapture={(event) => rememberInvoker(event.target)}
+              onPointerDownCapture={(event) => rememberInvoker(event.target)}
+              data-native-browser-layout={
+                (shell.mode === "browser" && shell.desktop.browserControl === "native") || undefined
+              }
+              data-rail-expanded={railExpanded}
+              data-navigation-only={effective.workspaceHidden}
+            >
+              <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
+                <ResizableNavigation
+                  client={chromeClient}
+                  kind="rail"
+                  browserMode={shell.mode === "browser" && shell.desktop.browserControl === "native"}
+                >
+                  <WorkbenchRail
+                    shell={shell}
+                    bridge={bridge}
+                    clientKind={clientKind}
+                    expanded={railExpanded}
+                    navigation={navigation}
+                  />
+                </ResizableNavigation>
+                <ResizableNavigation
+                  client={chromeClient}
+                  kind="sidebar"
+                  browserMode={shell.mode === "browser" && shell.desktop.browserControl === "native"}
+                >
+                  <WorkbenchSidebar shell={shell} />
+                </ResizableNavigation>
+                <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} setAppearance={setAppearance} />
+              </PendingCenter>
+            </WorkbenchFrame>
+          </PageSidebarContext.Provider>
+        </WorkerSidebarRegistration.Provider>
+      </BlockPageSidebar.Provider>
     </WorkbenchAppearance.Provider>
   );
 }

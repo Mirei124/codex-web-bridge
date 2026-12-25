@@ -40,7 +40,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const chromeState = useSyncExternalStore(chromeClient.subscribe, chromeClient.getSnapshot);
   const sidebarCollapsed = chromeState.display.effective.sidebarCollapsed;
   const setSidebarCollapsed = (value: boolean) => {
-    void chromeClient.set({ sidebarCollapsed: value });
+    void chromeClient.set({ sidebarCollapsed: value }, false);
   };
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
 
@@ -102,6 +102,9 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     () => chromeClient.setSidebarVisible(workspaceMode),
     [chromeClient, workspaceMode, desktop.instanceId],
   );
+  useLayoutEffect(() => {
+    if (mode !== "browser") chromeClient.leaveBrowserLayout();
+  }, [chromeClient, mode]);
   const restoreWorkspace = () => navigate(workspaceMemory.current.route);
   const selectedConversation = route.kind === "conversation" ? route.conversationId : undefined;
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);
@@ -150,6 +153,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const page = (kind: PlainKind | "browser" | "groups" | "devices") => {
     if (kind === "agent-settings" && route.kind === "devices" && route.hostId)
       return openAgentSettingsDevice(route.hostId, route.remoteInstanceId);
+    if (kind === "agent-settings" && route.kind !== "agent-configuration") {
+      const retained = rememberedRoutes.current.get("agent-configuration");
+      if (retained?.kind === "agent-configuration") return navigate(retained);
+    }
     const previous = rememberedRoutes.current.get(kind);
     if (kind === "devices" && previous?.kind === "devices" && previous.remoteView === "agent-settings")
       return navigate({ kind: "devices", hostId: previous.hostId, ...context });

@@ -57,6 +57,7 @@
 | [UI22 客户端入口](docs/developer/requirements/UI22.md)         | 已关闭 | 登录、启动与读写失败提示已复核             |
 | [UI23 全仓复验](docs/developer/requirements/UI23.md)           | 已关闭 | 全量设计检查及 Linux 双端 47 组复核通过    |
 | [UI24 工作台外框与焦点](docs/developer/requirements/UI24.md)   | 待确认 | Linux 双端 13 组实测通过                   |
+| [UI25 页面导航与标签](docs/developer/requirements/UI25.md)     | 待确认 | Linux 双端六项复核及完整回归通过           |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

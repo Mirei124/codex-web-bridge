@@ -1,3 +1,4 @@
+import { BlockPageSidebar } from "../components/ui/page-sidebar";
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Plus, Trash2, RefreshCw, X } from "lucide-react";
 import { MultiFilterBar, type FilterDimension } from "../components/multi-filter-bar";
 import { IconButton } from "../components/ui/icon-button";
@@ -15,7 +16,7 @@ import {
 import { NavigationRow } from "../navigation/row";
 import { OpenTabMenu } from "../components/open-tab-menu";
 import { useWorkbenchClients } from "../clients-context";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { firstKnowledgeMatch, knowledgeFolder, type Conversation } from "@cwb/runtime-core";
 import { ConversationReferenceChoice } from "./path-references/tree-choice";
 import { DocumentMarkdown } from "../components/ui/document-markdown";
@@ -34,6 +35,7 @@ export interface KnowledgeReferenceTargets {
 export function KnowledgePage({
   client,
   ready,
+  navigationActive = true,
   onServiceCheck,
   deviceLabel,
   flow = false,
@@ -54,6 +56,7 @@ export function KnowledgePage({
   headingLevel?: 1 | 2;
   client: KnowledgeClient;
   ready: boolean;
+  navigationActive?: boolean;
   onServiceCheck: () => void;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2",
@@ -63,6 +66,10 @@ export function KnowledgePage({
   const [expandedDocument, expandDocument] = useState<string>();
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const expanded = expandedDocument !== undefined && expandedDocument === state.selectedId;
+  const blockSidebar = useContext(BlockPageSidebar);
+  useLayoutEffect(() => {
+    if (expanded && navigationActive) return blockSidebar?.("knowledge");
+  }, [expanded, navigationActive, blockSidebar]);
   const content = useRef<HTMLDivElement>(null);
   const trashButton = useRef<HTMLButtonElement>(null);
   const reveal = useRef(false);
@@ -137,6 +144,7 @@ export function KnowledgePage({
         }
       >
         <ManagementNavigation
+          pageSidebar="knowledge"
           className={expanded ? "hidden" : "relative flex flex-col gap-2"}
           aria-label="知识库文档列表"
           hidden={expanded}

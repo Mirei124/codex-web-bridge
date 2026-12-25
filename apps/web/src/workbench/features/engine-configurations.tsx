@@ -23,19 +23,38 @@ const engineLabel = (engine: Engine) => (engine === "claude" ? "Claude" : "Codex
 export function EngineConfigurations({
   back,
   flow,
+  sidebarHeader,
+  sidebarManaged = true,
   ...props
-}: Parameters<typeof useEngineConfigurationsModel>[0] & { back?: BackAction; flow?: boolean }) {
-  return <EngineConfigurationsView model={useEngineConfigurationsModel(props)} back={back} flow={flow} />;
+}: Parameters<typeof useEngineConfigurationsModel>[0] & {
+  back?: BackAction;
+  flow?: boolean;
+  sidebarHeader?: React.ReactNode;
+  sidebarManaged?: boolean;
+}) {
+  return (
+    <EngineConfigurationsView
+      model={useEngineConfigurationsModel(props)}
+      back={back}
+      flow={flow}
+      sidebarHeader={sidebarHeader}
+      sidebarManaged={sidebarManaged}
+    />
+  );
 }
 
 function EngineConfigurationsView({
   model,
   back,
   flow,
+  sidebarHeader,
+  sidebarManaged,
 }: {
   model: ReturnType<typeof useEngineConfigurationsModel>;
   back?: BackAction;
   flow?: boolean;
+  sidebarHeader?: React.ReactNode;
+  sidebarManaged: boolean;
 }) {
   const {
     active,
@@ -190,7 +209,12 @@ function EngineConfigurationsView({
       aria-label="引擎配置"
     >
       <ManagementLayout>
-        <ManagementNavigation className="flex flex-col gap-2" aria-label="已保存的引擎配置">
+        <ManagementNavigation
+          pageSidebar={sidebarManaged ? "engine-configurations" : undefined}
+          className="flex flex-col gap-2"
+          aria-label="已保存的引擎配置"
+        >
+          {sidebarHeader}
           <PanelHeader
             actions={
               <IconButton

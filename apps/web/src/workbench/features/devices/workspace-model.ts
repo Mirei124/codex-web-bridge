@@ -187,7 +187,7 @@ export function useRemoteWorkspaceModel({
   const [panel, setPanelState] = useState<Panel>("conversation");
   const allowLeave = (toResources = false) =>
     !visible ||
-    panel !== "agent" ||
+    (panel !== "agent" && panel !== "agent-settings") ||
     (leaveRegistration.current?.(toResources ? "device-resources" : undefined) ?? true);
   const setPanel = (next: Panel) => {
     if (next !== panel && !allowLeave(next === "resources")) return false;
@@ -443,10 +443,11 @@ export function useRemoteWorkspaceModel({
     setError(undefined);
   };
   const begin = (next: Panel) => {
-    if (unknownForm || formBusy || !setPanel(next)) return;
+    if (unknownForm || formBusy || !setPanel(next)) return false;
     setFormReviewed(false);
     if (next === "new-agent") agentSetup.newDraft();
     setError(undefined);
+    return true;
   };
   const formAction = (call: () => Promise<unknown>, after: () => void) => {
     if (formBusy || unknownForm) return;

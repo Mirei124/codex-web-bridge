@@ -259,6 +259,176 @@ export function WorkbenchContent({
       />
     );
   }
+  function renderAgent(agent: NonNullable<typeof shell.agent>, directory = false) {
+    return (
+      <AgentConfiguration
+        embedded={directory}
+        key={agent.id}
+        profileScope={shell.desktop.instanceId}
+        back={directory ? undefined : { label: "返回 Agent 设置", onBack: () => page("agent-settings") }}
+        agent={agent}
+        ready={ready}
+        leaveRegistration={agentDetailLeave}
+        bindingDirty={() => bindingDrafts.current.has(agent.id)}
+        onSaveProfile={async (profile) => {
+          try {
+            return await bridge.updateAgentProfile({ agentId: agent.id, profile });
+          } finally {
+            await refresh().catch(() => {});
+          }
+        }}
+        onSetArchived={async (archived) => {
+          await bridge.setAgentArchived({ agentId: agent.id, archived });
+          await Promise.all([refresh(), preferencesClient.refresh()]);
+        }}
+        onSetPaused={async (paused) => {
+          await bridge.setAgentPaused({ agentId: agent.id, paused });
+          await refresh();
+        }}
+        onManageResources={() => page("resources")}
+        connection={
+          <EngineBinding
+            bridge={bridge}
+            agentId={agent.id}
+            engine={agent.engine}
+            ready={ready}
+            drafts={bindingDrafts.current}
+            onManage={() => void openEngineSettings(returnToAgentDetails(agent.id))}
+            onEditProfile={(profile) => {
+              if (!engineConfigurationsClient.locked()) {
+                engineConfigurationsClient.select(profile, agent.id);
+                engineConfigurationsClient.patch("tab", "manual");
+              }
+              void openEngineSettings(returnToAgentDetails(agent.id));
+            }}
+            onBound={configurationChanged}
+          />
+        }
+      />
+    );
+  }
+  function renderManagement(kind: string, active = true) {
+    switch (kind) {
+      case "preferences":
+        return active ? (
+          <PreferencesPage
+            snapshot={snapshot}
+            ready={ready}
+            theme={shell.theme}
+            setTheme={shell.setTheme}
+            setAppearance={setAppearance}
+            quitting={shell.quitting}
+            onQuit={shell.requestQuit}
+            desktopBridge={clientKind === "electron" ? bridge : undefined}
+            renderEngines={(active) => (
+              <EngineConfigurations
+                sidebarManaged={false}
+                active={active}
+                ready={ready}
+                onChanged={configurationChanged}
+                applyNativeDefaults={false}
+                nativeDefaults={preferencesState.nativeDefaults}
+                authorizeSource={(input) => bridge.selectPrimarySource(input)}
+              />
+            )}
+            openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
+          />
+        ) : null;
+      case "agent-settings": {
+        const selected =
+          mode === "agent-configuration"
+            ? agent
+            : (snapshot?.agents.find((item) => item.id === shell.selectedAgent && !item.archived) ??
+              snapshot?.agents.find((item) => !item.archived) ??
+              snapshot?.agents[0]);
+        return (
+          <AgentSettingsDirectory
+            agents={snapshot?.agents}
+            hosts={devicesState.hosts}
+            onDevice={openAgentSettingsDevice}
+            ready={ready}
+            selectedAgent={selected?.id}
+            details={active && selected && renderAgent(selected, true)}
+            allowSectionChange={() => agentDetailLeave.current?.() ?? true}
+            engines={(sidebarHeader) => (
+              <EngineConfigurations
+                sidebarHeader={sidebarHeader}
+                active={active}
+                ready={ready}
+                onChanged={configurationChanged}
+                nativeDefaults={preferencesState.nativeDefaults}
+                authorizeSource={(input) => bridge.selectPrimarySource(input)}
+              />
+            )}
+            onCreate={() => shell.beginAgentSetup(true)}
+            onAgent={(agentId) => navigate({ kind: "agent-configuration", agentId })}
+            onEngines={() =>
+              void openEngineSettings({ label: "返回 Agent 设置", onBack: () => void page("agent-settings") })
+            }
+          />
+        );
+      }
+      case "resources":
+        return active ? (
+          <ResourcesPage
+            ready={ready}
+            agents={snapshot?.agents ?? []}
+            openSkillFolder={
+              clientKind === "electron" && hasLocalPrimaryServer(shell.desktop)
+                ? (id) => bridge.openSkillFolder(id)
+                : undefined
+            }
+          />
+        ) : null;
+      case "devices":
+        return (
+          <DevicesPage
+            dark={shell.dark}
+            requested={deviceRequest}
+            leaveRegistration={agentDetailLeave}
+            onOpenGroup={(groupId) => navigate({ kind: "groups", ...context, groupId })}
+            onAgentDevice={openAgentSettingsDevice}
+            onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId }, true)}
+            onSelectConversation={(hostId, remoteConversationId) => {
+              if (currentNavigation() && route.kind === "devices" && route.hostId === hostId)
+                navigate(
+                  {
+                    kind: "devices",
+                    ...context,
+                    hostId,
+                    remoteConversationId,
+                    ...(remoteConversationId === undefined && route.remoteView === "agent-settings"
+                      ? { remoteView: "conversation" as const }
+                      : {}),
+                  },
+                  true,
+                );
+            }}
+            active={active}
+            desktop={desktop}
+            onProgramsChanged={() => void refresh()}
+            onLocal={() => page("welcome")}
+          />
+        );
+      case "cron":
+        return (
+          <CronPage
+            focusedRun={focusedCronRun}
+            onConfigureAgent={(agentId) => navigate({ kind: "agent-configuration", ...context, agentId })}
+            snapshot={snapshot}
+            active={active}
+            ready={ready}
+            onConversation={(id) => {
+              const value = snapshot?.conversations.find((conversation) => conversation.id === id);
+              if (value?.purpose) navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
+              else if (value) openConversation(value);
+            }}
+          />
+        );
+      default:
+        return null;
+    }
+  }
   function renderSurface(
     surface: WorkbenchSurface,
     active: boolean,
@@ -317,6 +487,12 @@ export function WorkbenchContent({
           onDocumentTitle={rename}
           onOpenDocument={(documentId) => navigate({ kind: "knowledge", documentId })}
           ready={ready && active}
+          navigationActive={
+            active &&
+            mode === "knowledge" &&
+            route.kind === "knowledge" &&
+            ("documentId" in route ? route.documentId : undefined) === surface.entity
+          }
           pinTargets={snapshot ? { projects: snapshot.projects ?? [], agents: snapshot.agents } : undefined}
           onServiceCheck={() => void refresh()}
           referenceTargets={
@@ -330,7 +506,13 @@ export function WorkbenchContent({
           }
         />
       );
-    if (desktop.browserControl === "native")
+    if (surface.kind !== "browser")
+      return (
+        <div className="flex h-full min-h-0 min-w-0 flex-col overflow-auto">
+          {renderManagement(surface.kind, active)}
+        </div>
+      );
+    if (desktop.browserControl === "native" && detached)
       return (
         <section className="flex min-h-0 min-w-0 flex-col overflow-auto">
           <PanelHeader>
@@ -350,7 +532,9 @@ export function WorkbenchContent({
           </div>
         </section>
       );
-    return renderBrowser(false, active);
+    return active && (desktop.browserControl !== "native" || mode === "browser") ? (
+      <div className="flex h-full min-h-0 min-w-0 flex-col">{renderBrowser(desktop.browserControl === "native")}</div>
+    ) : null;
   }
   return (
     <WorkbenchMain>
@@ -388,73 +572,10 @@ export function WorkbenchContent({
           </Button>
         </ConnectionNotice>
       )}
-      {mode === "preferences" && (
-        <PreferencesPage
-          snapshot={snapshot}
-          ready={ready}
-          theme={shell.theme}
-          setTheme={shell.setTheme}
-          setAppearance={setAppearance}
-          quitting={shell.quitting}
-          onQuit={shell.requestQuit}
-          desktopBridge={clientKind === "electron" ? bridge : undefined}
-          renderEngines={(active) => (
-            <EngineConfigurations
-              active={active}
-              ready={ready}
-              onChanged={configurationChanged}
-              applyNativeDefaults={false}
-              nativeDefaults={preferencesState.nativeDefaults}
-              authorizeSource={(input) => bridge.selectPrimarySource(input)}
-            />
-          )}
-          openLocalServer={clientKind === "electron" ? () => page("local-server") : undefined}
-        />
-      )}
-      {mode === "agent-settings" && (
-        <AgentSettingsDirectory
-          agents={snapshot?.agents}
-          hosts={devicesState.hosts}
-          onDevice={openAgentSettingsDevice}
-          ready={ready}
-          selectedAgent={shell.selectedAgent}
-          onCreate={() => shell.beginAgentSetup(true)}
-          onAgent={(agentId) => navigate({ kind: "agent-configuration", agentId })}
-          onEngines={() =>
-            void openEngineSettings({ label: "返回 Agent 设置", onBack: () => void page("agent-settings") })
-          }
-        />
-      )}
+      {!desktop.instanceId && renderManagement(mode)}
       {clientKind === "electron" && mode === "local-server" && (
         <LocalServerPage desktop={desktop} active onBack={() => page("preferences")} />
       )}
-      <DevicesPage
-        dark={shell.dark}
-        requested={deviceRequest}
-        leaveRegistration={agentDetailLeave}
-        onOpenGroup={(groupId) => navigate({ kind: "groups", ...context, groupId })}
-        onAgentDevice={openAgentSettingsDevice}
-        onSelectHost={(hostId) => navigate({ kind: "devices", ...context, hostId }, true)}
-        onSelectConversation={(hostId, remoteConversationId) => {
-          if (currentNavigation() && route.kind === "devices" && route.hostId === hostId)
-            navigate(
-              {
-                kind: "devices",
-                ...context,
-                hostId,
-                remoteConversationId,
-                ...(remoteConversationId === undefined && route.remoteView === "agent-settings"
-                  ? { remoteView: "conversation" as const }
-                  : {}),
-              },
-              true,
-            );
-        }}
-        active={mode === "devices"}
-        desktop={desktop}
-        onProgramsChanged={() => void refresh()}
-        onLocal={() => page("welcome")}
-      />
       <EngineConfigurations
         back={engineBack}
         active={mode === "engine-configurations"}
@@ -463,27 +584,16 @@ export function WorkbenchContent({
         nativeDefaults={preferencesState.nativeDefaults}
         authorizeSource={(input) => bridge.selectPrimarySource(input)}
       />
-      <CronPage
-        focusedRun={focusedCronRun}
-        onConfigureAgent={(agentId) => navigate({ kind: "agent-configuration", ...context, agentId })}
-        snapshot={snapshot}
-        active={mode === "cron"}
-        ready={ready}
-        onConversation={(id) => {
-          const value = snapshot?.conversations.find((conversation) => conversation.id === id);
-          if (value?.purpose) navigate({ kind: "groups", ...context, groupId: value.purpose.groupId });
-          else if (value) openConversation(value);
-        }}
-      />
       {mode === "preferences" ||
       mode === "agent-settings" ||
       mode === "groups" ||
       mode === "local-server" ||
       mode === "devices" ||
+      mode === "resources" ||
       mode === "cron" ||
       mode === "engine-configurations" ||
       mode === "knowledge" ? null : mode === "browser" ? (
-        desktop.browserControl === "native" || !desktop.instanceId ? (
+        !desktop.instanceId ? (
           renderBrowser(desktop.browserControl === "native")
         ) : null
       ) : mode === "project-editor" && projectDraftKey ? (
@@ -528,60 +638,10 @@ export function WorkbenchContent({
           (mode === "project-conversation" && !quickDraftKey)) &&
         project ? (
         renderProject(project)
-      ) : mode === "resources" ? (
-        <ResourcesPage
-          ready={ready}
-          agents={snapshot?.agents ?? []}
-          openSkillFolder={
-            clientKind === "electron" && hasLocalPrimaryServer(shell.desktop)
-              ? (id) => bridge.openSkillFolder(id)
-              : undefined
-          }
-        />
       ) : mode === "agent-configuration" && agent ? (
-        <AgentConfiguration
-          key={agent.id}
-          profileScope={shell.desktop.instanceId}
-          back={{ label: "返回 Agent 设置", onBack: () => page("agent-settings") }}
-          agent={agent}
-          ready={ready}
-          leaveRegistration={agentDetailLeave}
-          bindingDirty={() => bindingDrafts.current.has(agent.id)}
-          onSaveProfile={async (profile) => {
-            try {
-              return await bridge.updateAgentProfile({ agentId: agent.id, profile });
-            } finally {
-              await refresh().catch(() => {});
-            }
-          }}
-          onSetArchived={async (archived) => {
-            await bridge.setAgentArchived({ agentId: agent.id, archived });
-            await Promise.all([refresh(), preferencesClient.refresh()]);
-          }}
-          onSetPaused={async (paused) => {
-            await bridge.setAgentPaused({ agentId: agent.id, paused });
-            await refresh();
-          }}
-          onManageResources={() => page("resources")}
-          connection={
-            <EngineBinding
-              bridge={bridge}
-              agentId={agent.id}
-              engine={agent.engine}
-              ready={ready}
-              drafts={bindingDrafts.current}
-              onManage={() => void openEngineSettings(returnToAgentDetails(agent.id))}
-              onEditProfile={(profile) => {
-                if (!engineConfigurationsClient.locked()) {
-                  engineConfigurationsClient.select(profile, agent.id);
-                  engineConfigurationsClient.patch("tab", "manual");
-                }
-                void openEngineSettings(returnToAgentDetails(agent.id));
-              }}
-              onBound={configurationChanged}
-            />
-          }
-        />
+        !desktop.instanceId ? (
+          renderAgent(agent)
+        ) : null
       ) : mode === "create-agent" ? (
         <CreateAgent
           bridge={bridge}

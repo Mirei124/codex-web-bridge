@@ -1,12 +1,13 @@
+import type { WorkbenchRoute } from "./navigation/routes";
 import { useWorkbenchClients } from "./clients-context";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { WorkbenchShell } from "./use-workbench-shell";
 import { primaryDock } from "./layout/primary-dock";
 import { ConversationDockView } from "./layout/conversation-dock-view";
 import { PrimaryConversationPane } from "./conversation-route";
 import { pendingConversationIds } from "./navigation/conversation-status";
-import type { WorkbenchSurface } from "./layout/conversation-dock";
+import { singletonSurfaceTitles, type WorkbenchSurface } from "./layout/conversation-dock";
 import { PrimaryWorkspacePane } from "./features/workspace/primary-dock-pane";
 type PrimaryDockProps = {
   shell: WorkbenchShell;
@@ -29,37 +30,51 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
   const route = shell.route;
   const group =
     route.kind === "groups" ? shell.groupsState.groups.find((item) => item.id === route.groupId) : undefined;
+  const singleton = shell.mode === "agent-configuration" ? "agent-settings" : shell.mode;
+  const singletonKind = Object.hasOwn(singletonSurfaceTitles, singleton)
+    ? (singleton as keyof typeof singletonSurfaceTitles)
+    : undefined;
   const surface: WorkbenchSurface | undefined = !renderSurface
     ? undefined
-    : route.kind === "groups"
-      ? { kind: "groups", entity: route.groupId, title: group?.name ?? "群聊" }
-      : route.kind === "knowledge"
-        ? {
-            kind: "knowledge",
-            entity: "documentId" in route ? route.documentId : undefined,
-            title: "documentId" in route ? (route.documentId?.split("/").at(-1) ?? "知识库") : "知识库",
-          }
-        : route.kind === "project"
-          ? { kind: "project", entity: route.projectId, title: shell.project?.name ?? "项目" }
-          : route.kind === "browser"
-            ? { kind: "browser", title: "浏览器" }
-            : undefined;
+    : singletonKind
+      ? { kind: singletonKind, title: singletonSurfaceTitles[singletonKind] }
+      : route.kind === "groups"
+        ? { kind: "groups", entity: route.groupId, title: group?.name ?? "群聊" }
+        : route.kind === "knowledge"
+          ? {
+              kind: "knowledge",
+              entity: "documentId" in route ? route.documentId : undefined,
+              title: "documentId" in route ? (route.documentId?.split("/").at(-1) ?? "知识库") : "知识库",
+            }
+          : route.kind === "project"
+            ? { kind: "project", entity: route.projectId, title: shell.project?.name ?? "项目" }
+            : route.kind === "browser"
+              ? { kind: "browser", title: "浏览器", native: shell.desktop.browserControl === "native" }
+              : undefined;
+  const surfaceRoutes = useRef(new Map<WorkbenchSurface["kind"], WorkbenchRoute>());
+  useEffect(() => {
+    if (surface && (singletonKind || surface.kind === "browser")) surfaceRoutes.current.set(surface.kind, route);
+  }, [route, singletonKind, surface?.kind]);
   return (
     <ConversationDockView
       dock={dock}
       layoutOwner={shell.desktop.layoutOwner ? JSON.stringify(["primary", shell.desktop.layoutOwner]) : undefined}
       restoreReady={shell.ready && !!shell.snapshot}
-      visible={
-        shell.mode === "conversation" ||
-        (!!surface && (surface.kind !== "browser" || shell.desktop.browserControl !== "native"))
-      }
+      visible={shell.mode === "conversation" || !!surface}
       requestedSurface={surface}
-      onSelectSurface={(next) => {
-        if (next.kind === "groups") void shell.navigate({ kind: "groups", groupId: next.entity });
-        else if (next.kind === "knowledge") void shell.navigate({ kind: "knowledge", documentId: next.entity });
-        else if (next.kind === "project" && next.entity)
-          void shell.navigate({ kind: "project", projectId: next.entity });
-        else void shell.navigate({ kind: "browser" });
+      onBeforeCloseSurface={(current) =>
+        (current.kind !== "agent-settings" && current.kind !== "devices") ||
+        shell.agentDetailLeave.current?.() !== false
+      }
+      onSelectSurface={(next, alreadyAllowed) => {
+        const retained = surfaceRoutes.current.get(next.kind);
+        if (retained) return shell.navigate(retained, alreadyAllowed);
+        if (next.kind === "groups") return shell.navigate({ kind: "groups", groupId: next.entity }, alreadyAllowed);
+        if (next.kind === "knowledge")
+          return shell.navigate({ kind: "knowledge", documentId: next.entity }, alreadyAllowed);
+        if (next.kind === "project") {
+          if (next.entity) return shell.navigate({ kind: "project", projectId: next.entity }, alreadyAllowed);
+        } else return shell.navigate({ kind: next.kind }, alreadyAllowed);
       }}
       renderSurface={renderSurface}
       dark={shell.dark}
@@ -72,8 +87,10 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
         shell.snapshot?.executions ?? [],
         shell.snapshot?.browserTakeoverRequests,
       )}
-      onEmpty={() => shell.navigate({ kind: "welcome" })}
-      onSelect={(conversationId) => shell.navigate({ kind: "conversation", conversationId })}
+      onEmpty={(alreadyAllowed) => shell.navigate({ kind: "welcome" }, alreadyAllowed)}
+      onSelect={(conversationId, alreadyAllowed) =>
+        shell.navigate({ kind: "conversation", conversationId }, alreadyAllowed)
+      }
       draftCount={{
         total: () => quickClient.sourceDraftCount(instanceId),
         has: (id) => quickClient.hasSourceDraft(instanceId, id),

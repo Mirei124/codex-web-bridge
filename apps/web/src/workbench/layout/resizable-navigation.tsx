@@ -47,9 +47,12 @@ export function ResizableNavigation({
       if (width < 160 && event.key === "ArrowRight") next = 160;
       else if (width >= 160 && next < 160) next = 50;
     }
-    void client.set({
-      [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(min, Math.min(max, Math.round(next))),
-    });
+    void client.set(
+      {
+        [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(min, Math.min(max, Math.round(next))),
+      },
+      browserMode,
+    );
   };
   return (
     <aside
@@ -73,7 +76,7 @@ export function ResizableNavigation({
           aria-controls={kind === "rail" ? "workbench-functions" : "workbench-navigation"}
           onKeyDown={keyboard}
           onPointerDown={(event) => {
-            if (!enabled || event.button !== 0 || !client.startDrag()) return;
+            if (!enabled || event.button !== 0 || !client.startDrag(browserMode)) return;
             drag.current = { id: event.pointerId, x: event.clientX, width };
             event.currentTarget.setPointerCapture(event.pointerId);
             event.preventDefault();
@@ -107,7 +110,7 @@ export function ChromeLayoutControls({
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const busy = state.phase === "preparing" || state.phase === "saving";
-  if (!browserMode && state.phase === "idle") return null;
+  if (!browserMode && state.phase !== "error") return null;
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${expanded ? "" : "items-center"}`}>
       {state.phase === "idle" ? (

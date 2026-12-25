@@ -178,19 +178,26 @@ it("clears the associated upload error when an avatar is selected", async () => 
 it("retains the primary Agent name and avatar after confirmed leave", async () => {
   window.history.replaceState(null, "", "#/welcome");
   const agent = { id: "a", engine: "codex", name: "原名称", profileRevision: 3 };
-  const { bridge } = makeBridge({ ...emptySnapshot(), agents: [agent] });
+  const { bridge } = makeBridge({
+    ...emptySnapshot(),
+    agents: [agent],
+    conversations: [{ id: "profile-chat", title: "资料测试对话", agentId: "a", cwd: "/work" }],
+  });
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
   render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "资料测试对话" }));
+  await screen.findByRole("tab", { name: /资料测试对话/ });
   fireEvent.click(await screen.findByRole("button", { name: "Agent 设置" }));
   fireEvent.click(await screen.findByRole("button", { name: /原名称/ }));
   fireEvent.change(await screen.findByLabelText("Agent 名称"), { target: { value: "未保存资料" } });
   fireEvent.click(screen.getByRole("button", { name: "选择头像 🦊" }));
-  fireEvent.click(screen.getByRole("button", { name: "返回 Agent 设置" }));
+  fireEvent.click(screen.getByRole("tab", { name: /资料测试对话/ }));
   expect(confirm).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Agent 设置" })).toHaveAttribute("aria-selected", "true"));
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("未保存资料");
-  fireEvent.click(screen.getByRole("button", { name: "返回 Agent 设置" }));
-  await screen.findByRole("heading", { name: "Agent 设置" });
-  fireEvent.click(await screen.findByRole("button", { name: /原名称/ }));
+  fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
+  await screen.findByRole("heading", { name: "工作台默认设置" });
+  fireEvent.click(await screen.findByRole("tab", { name: "Agent 设置" }));
   expect(await screen.findByLabelText("Agent 名称")).toHaveValue("未保存资料");
   expect(screen.getByRole("button", { name: "选择头像 🦊" })).toHaveAttribute("aria-pressed", "true");
   expect(bridge.updateAgentProfile).not.toHaveBeenCalled();

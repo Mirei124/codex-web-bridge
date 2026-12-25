@@ -17,15 +17,24 @@ import {
   type ConversationDockModel,
   type DockPanel,
   type WorkbenchSurface,
+  singletonSurfaceTitles,
+  restrictedSurface,
 } from "./conversation-dock";
 
 type SavedSurface = { surface: WorkbenchSurface["kind"]; entity?: string };
 type SavedPanel =
   (Pick<DockPanel, "kind" | "conversationId" | "filePath" | "automatic"> & { agentId: string }) | SavedSurface;
-const surfaceTitles = { groups: "群聊", knowledge: "知识库", browser: "浏览器", project: "项目" };
+const surfaceTitles = {
+  groups: "群聊",
+  knowledge: "知识库",
+  browser: "浏览器",
+  project: "项目",
+  ...singletonSurfaceTitles,
+};
 function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefined {
   const { surface: kind, entity } = value;
-  if (kind !== "groups" && kind !== "knowledge" && kind !== "browser" && kind !== "project") return;
+  if (typeof kind !== "string" || !Object.hasOwn(surfaceTitles, kind)) return;
+  const surface = kind as WorkbenchSurface["kind"];
   if (
     entity !== undefined &&
     (typeof entity !== "string" ||
@@ -35,7 +44,7 @@ function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefin
   )
     return;
   if (kind === "project" && !entity) return;
-  return { kind, entity, title: surfaceTitles[kind] };
+  return { kind: surface, entity, title: surfaceTitles[surface] };
 }
 type SavedGroup = { panels: SavedPanel[]; weight: number; selected: number };
 type SavedTree = number | { weight: number; children: SavedTree[] };
@@ -220,7 +229,18 @@ export function restoreConversationDock(
           count++;
           const id = "surface-" + randomId();
           dock.surfaces.set(id, surface);
-          return [{ position, node: { id, type: "tab", name: surface.title, component: "surface" } }];
+          return [
+            {
+              position,
+              node: {
+                id,
+                type: "tab",
+                name: surface.title,
+                component: "surface",
+                ...(restrictedSurface(surface.kind) ? { enableDrag: false, enablePopout: false } : {}),
+              },
+            },
+          ];
         }
         if (
           typeof value.conversationId !== "string" ||

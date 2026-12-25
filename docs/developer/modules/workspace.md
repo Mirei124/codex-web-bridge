@@ -1,6 +1,6 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-24
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/web/src/workbench/features/workspace`, `apps/web/src/workbench/features/devices/workspace-pane.tsx`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
@@ -26,7 +26,7 @@
 
 项目可预选同设备的 Agent。创建或更新项目时，`defaultAgentId` 只接受本设备未归档的 Agent。更新时省略表示保留，传 `null` 清除默认值。旧项目不需要迁移，未传此字段的请求沿用原来的回执校验方式。新会话仍提交明确的 `agentId`，修改项目不会重新绑定已有会话。项目关联文档按[知识库固定范围](knowledge-base.md)查询，不按目录猜测。
 
-会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。自动创建的文件树、Git、历史以及活动与审批面板记录所属会话。切换时将自动标签移出布局，避免空栏占位，返回后恢复工具及选中项。手动移动或移出窗口解除自动跟随，不共享跨任务固定状态。
+会话布局由 [conversation-dock.ts](../../../apps/web/src/workbench/layout/conversation-dock.ts) 管理。[功能页](desktop.md)共用顶部标签栏。主窗口的原生浏览器在已有手动分栏时临时放大所属分栏，离开后恢复，避免网页盖住旁边的内容。文件、Git、历史和活动优先复用同一窗口的工作区分栏，首次打开时在会话右侧创建分栏。拖动分隔线只改变显示宽度。自动创建的文件树、Git、历史以及活动与审批面板记录所属会话。切换时将自动标签移出布局，避免空栏占位，返回后恢复工具及选中项。手动移动或移出窗口解除自动跟随，不共享跨任务固定状态。
 
 ## 标签和读取范围
 

@@ -352,7 +352,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
               variant="outline"
               size="sm"
               className="w-full min-w-0 justify-start"
-              aria-label="快速导航"
+              aria-label="搜索工作区"
               aria-keyshortcuts="Control+K Meta+K"
               onClick={openQuickNavigation}
             >

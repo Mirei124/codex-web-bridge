@@ -1,6 +1,6 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-24
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/components/ui/workbench-frame.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/components/ui/dropdown-menu.tsx`, `apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock-view.tsx`, `apps/web/src/workbench/layout/flexlayout.module.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/workbench/features/preferences/client.ts`, `apps/web/src/workbench/features/local-server`, `apps/desktop/src/local-server`, `apps/desktop/src/runtime-session.ts`, `apps/desktop/src/primary-session.ts`, `apps/desktop/src/window-theme.ts`, `apps/desktop/src/workbench-window.ts`, `apps/desktop/src/dock-windows.ts`, `apps/web/src/workbench/components/design-provider.tsx`
 >
@@ -34,11 +34,11 @@
 
 ### 工作区与窗口
 
-主工作区复用同一套标签模型呈现会话、项目、群聊、知识库和浏览器状态。项目、会话、群聊和文档行支持中键及右键菜单打开标签。管理页仍可独立打开。面板所属服务实例发生变化时重建主工作区。标签节点使用不含资料路径的独立标识，避免把业务标识当成 DOM 选择器。
+[主工作区](../../../apps/web/src/workbench/primary-dock.tsx)在同一套标签中呈现会话、项目、群聊、知识库、浏览器、计划任务、资源库、Agent 设置、设备和默认设置。项目、会话、群聊和文档行支持中键及右键菜单打开标签。功能页从左栏再次进入时复用已有标签。[标签视图](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)在取消导航时恢复之前的选中项，关闭设置页时先经过未保存检查。切回已打开的功能标签时，用当前实例内的路由找回目标，服务实例变化时重建工作区。标签节点使用不含资料路径的独立标识，避免把业务标识当成 DOM 选择器。
 
 [工作区分栏](workspace.md)由 FlexLayout 负责拖动和标签位置。它使用视口坐标计算尺寸，因此[第三方样式适配](../../../apps/web/src/workbench/layout/flexlayout.module.css)在测量区域抵消外层缩放，再分别缩放标签、内容和工具栏。修改缩放、标签高度或浮层时，同时验证主窗口和独立窗口的指针命中、菜单归属、隐藏的自动标签和拖动分隔线。
 
-[快速导航](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)由侧栏「搜索工作区」、功能栏「快速导航」或 ⌘K（其他平台 Ctrl+K）打开。普通检索按项目、会话、Agent、知识库文档和功能页面分组。范围默认是当前设备，选「全部设备」时仍按来源路由同名结果。文档按页查询，离线设备不自动重连。输入 `>` 切换到操作模式。焦点从输入框进入结果后可用上下方向键跨组移动，回车打开，Esc 取消。输入法选词时不触发回车跳转。
+[快速导航](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)由会话列表的「搜索工作区」或 ⌘K（其他平台 Ctrl+K）打开。普通检索按项目、会话、Agent、知识库文档和功能页面分组。范围默认是当前设备，选「全部设备」时仍按来源路由同名结果。文档按页查询，离线设备不自动重连。输入 `>` 切换到操作模式。焦点从输入框进入结果后可用上下方向键跨组移动，回车打开，Esc 取消。输入法选词时不触发回车跳转。
 
 Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐藏菜单栏，再显示窗口并同步网页区域。主窗与独立窗口均启用菜单自动隐藏。保留「编辑」菜单命令、Ctrl+K 快速导航和 Ctrl+Q 退出确认。macOS 继续使用系统菜单。
 
@@ -50,9 +50,9 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 
 用键盘移除[已选条件](../../../apps/web/src/workbench/navigation/filter-summary.tsx)时，焦点依次优先落到下一项、上一项、同一列表的筛选按钮。按钮标识按工作区区分，在所属窗口查找。外部刷新条件或焦点已经移走时不重新聚焦。
 
-[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。图标模式隐藏会挤占按钮宽度的滚动条，上方入口仍可用滚轮或键盘纵向滚动，底部保留主题切换、Electron 退出确认和会话页导航开关。导航开关只控制相邻列表，「Agent 设置」提供 Agent 管理和引擎配置入口。
+[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。图标模式隐藏会挤占按钮宽度的滚动条，上方入口仍可用滚轮或键盘纵向滚动，底部的导航开关常驻主题按钮上方，Electron 另有退出确认。导航开关只控制当前页面的导航，页面没有可用导航时禁用。「Agent 设置」提供 Agent 管理和引擎配置入口。
 
-[分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。普通页面直接调整，原生网页可能覆盖分隔线，因此显示原生网页时先进入「调整布局」临时隐藏网页。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
+[分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。普通页面直接调整，原生网页可能覆盖分隔线，因此显示原生网页时先进入「调整布局」临时隐藏网页。离开原生浏览器时，[布局客户端](../../../apps/web/src/workbench/layout/chrome-client.ts)结束手动调整并重新读取已确认的宽度。普通页面和只读浏览器拖动结束后直接提交宽度。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
 「项目」「对话」「Agent」切换同一侧栏的结果列表。各视图共用标题、数量、右侧操作与[双行条目](../../../apps/web/src/workbench/navigation/row.tsx)。标题数量依次代表筛选后的项目数、普通会话数、Agent 组数。项目数不包含「未指定项目」里的会话。加号分别进入项目创建、新会话和 Agent 创建流程。
 
@@ -60,7 +60,7 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 
 首次创建 Agent 的向导不作为「会话」的返回位置。返回时恢复同一服务的工作台，未保存的修改仍经过离开检查。
 
-主进程拥有窗口、浏览器视图、选择框和系统通知。会话工作台与其他页面共享 React 界面；工作区标签可以分栏和独立成窗。原生网页和工作台渲染器分别管理，呈现前必须验证窗口与来源。
+主进程拥有窗口、浏览器视图、选择框和系统通知。会话工作台与其他页面共享 React 界面；会话、文件和文档可以分栏或独立成窗。计划任务、资源库、Agent 设置、设备、默认设置和承载原生网页的浏览器标签留在主窗口。原生网页和工作台渲染器分别管理，呈现前必须验证窗口与来源。
 
 主窗口和独立窗口使用 FlexLayout。Electron 按主服务和执行设备隔离保存布局。
 `cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。群聊和文档等标签保存类型和实体标识，恢复时校验标识并重新请求内容。独立窗口通过「标签导航」选择当前窗口的标签。Dashboard 不读取桌面布局。

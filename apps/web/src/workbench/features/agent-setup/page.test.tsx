@@ -170,8 +170,10 @@ it("returns from engine management to its current source without losing the crea
   fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
   await screen.findByRole("button", { name: "返回新建 Agent" });
   fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
-  const fromSettings = await screen.findByRole("button", { name: "引擎配置" });
-  fireEvent.click(fromSettings);
-  expect(await screen.findByRole("button", { name: "返回 Agent 设置" })).toBeVisible();
+  const fromSettings = await screen.findByRole("tab", { name: "引擎配置" });
+  fireEvent.mouseDown(fromSettings, { button: 0 });
+  expect(await screen.findByRole("heading", { name: "引擎配置" })).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Agent 配置" }), { button: 0 });
+  expect(await screen.findByRole("heading", { name: "Agent 设置" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "返回新建 Agent" })).not.toBeInTheDocument();
 });

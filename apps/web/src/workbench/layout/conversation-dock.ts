@@ -20,9 +20,22 @@ export interface DockPanel {
   filePath?: string;
   automatic?: boolean;
 }
+export const singletonSurfaceTitles = {
+  cron: "计划任务",
+  resources: "资源库",
+  "agent-settings": "Agent 设置",
+  devices: "设备",
+  preferences: "默认设置",
+} as const;
+
+export function restrictedSurface(kind: WorkbenchSurface["kind"]) {
+  return Object.hasOwn(singletonSurfaceTitles, kind);
+}
+
 export type WorkbenchSurface = {
-  kind: "groups" | "knowledge" | "browser" | "project";
+  kind: "groups" | "knowledge" | "browser" | "project" | keyof typeof singletonSurfaceTitles;
   entity?: string;
+  native?: boolean;
   title: string;
 };
 export type AutomaticWorkspace = {
@@ -90,6 +103,19 @@ export class ConversationDockModel {
     const id = previous?.[0] ?? "surface-" + randomId();
     const node = this.model.getNodeById(id);
     if (node instanceof TabNode) {
+      if (surface.kind === "browser") {
+        this.surfaces.set(id, surface);
+        this.model.doAction(
+          Actions.updateNodeAttributes(id, {
+            enableDrag: !surface.native,
+            enablePopout: this.nativeWindows && !surface.native,
+          }),
+        );
+      }
+      if (surface.native && node.getLayoutId() !== Model.MAIN_LAYOUT_ID) {
+        const target = this.model.getActiveTabset() ?? this.model.getRootRow();
+        if (target) this.model.doAction(Actions.moveNode(id, target.getId(), DockLocation.CENTER, -1, true));
+      }
       if (node.getName() !== surface.title && surface.entity) this.model.doAction(Actions.renameTab(id, surface.title));
       this.model.doAction(Actions.selectTab(id));
       if (node.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(node.getLayoutId());
@@ -108,7 +134,18 @@ export class ConversationDockModel {
     const current = selected ? this.surfaces.get(selected.getId()) : undefined;
     this.surfaces.set(id, surface);
     this.model.doAction(
-      Actions.addTab({ id, name: surface.title, component: "surface" }, target.getId(), DockLocation.CENTER, -1, true),
+      Actions.addTab(
+        {
+          id,
+          name: surface.title,
+          component: "surface",
+          ...(surface.native || restrictedSurface(surface.kind) ? { enableDrag: false, enablePopout: false } : {}),
+        },
+        target.getId(),
+        DockLocation.CENTER,
+        -1,
+        true,
+      ),
     );
     if (selected && current?.kind === "groups" && !current.entity && surface.kind === "groups" && surface.entity) {
       this.surfaces.delete(selected.getId());

@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-24
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -26,7 +26,7 @@ Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应�
 
 ## 远端 Agent 管理
 
-从远端工作区进入左栏「Agent 设置」时，按设备和实例定位远端工作区的管理视图。主服务与 Worker 共用目录组件，读写仍走各自客户端。相同的 Agent ID 不能作为跨设备定位依据。会话工具栏不常驻配置动作，保留首次创建与异常修复入口。
+从远端工作区进入左栏「Agent 设置」时，按设备和实例定位远端工作区的管理视图。主服务与 Worker 共用 [Agent 设置页](../../../apps/web/src/workbench/features/agent-settings-directory.tsx)，可在「Agent 配置」和「引擎配置」间切换。远端详情与连接列表都从当前设备读取，读写仍走各自客户端。相同的 Agent ID 不能作为跨设备定位依据。会话工具栏不常驻配置动作，保留首次创建与异常修复入口。
 
 ## 边界与故障处理
 

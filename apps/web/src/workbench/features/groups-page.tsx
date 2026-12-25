@@ -283,7 +283,7 @@ function GroupsPageView({
       {(error || state.error) && <FormError>{error ?? state.error}</FormError>}
       {notice && <ConnectionNotice role="status">{notice}</ConnectionNotice>}
       <ManagementLayout>
-        <ManagementNavigation className="flex flex-col gap-2" aria-label="群列表">
+        <ManagementNavigation pageSidebar="groups" className="flex flex-col gap-2" aria-label="群列表">
           <PanelHeader
             actions={
               <>

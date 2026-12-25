@@ -37,7 +37,8 @@ interface Props {
   selectedConversationId?: string;
   pendingConversationIds?: ReadonlySet<string>;
   requestedSurface?: WorkbenchSurface;
-  onSelectSurface?(surface: WorkbenchSurface): void;
+  onSelectSurface?(surface: WorkbenchSurface, alreadyAllowed?: boolean): void | boolean | Promise<boolean>;
+  onBeforeCloseSurface?(surface: WorkbenchSurface): boolean;
   renderSurface?(
     surface: WorkbenchSurface,
     active: boolean,
@@ -45,8 +46,8 @@ interface Props {
     rename: (title: string, entity?: string) => void,
     tabId: string,
   ): ReactNode;
-  onSelect(conversationId: string): void;
-  onEmpty?(): void;
+  onSelect(conversationId: string, alreadyAllowed?: boolean): void | boolean | Promise<boolean>;
+  onEmpty?(alreadyAllowed?: boolean): void | boolean | Promise<boolean>;
   onCloseConversation(conversationId: string, detached?: boolean): void;
   draftCount?: { total(): number; has(id: string): boolean; subscribe(callback: () => void): () => void };
   renderPanel(panel: DockPanel, active: boolean, open: OpenDockPanel): ReactNode;
@@ -150,6 +151,21 @@ export function ConversationDockView(props: Props) {
     internalNavigation.current = undefined;
     open(requestedConversationId, "conversation");
   }, [navigationToken, requestedConversationId, conversations, props.requestedSurface]);
+  const nativeTabset = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const requested = props.requestedSurface;
+    const current = dock.model.getMaximizedTabset();
+    const tab = requested?.native ? dock.model.getActiveTabset()?.getSelectedNode() : undefined;
+    const group = tab && dock.surfaces.get(tab.getId())?.kind === "browser" ? tab.getParent() : undefined;
+    if (group instanceof TabSetNode && group !== current && dockGroups(dock.model).length > 1) {
+      nativeTabset.current = group.getId();
+      dock.model.doAction(Actions.maximizeToggle(group.getId()));
+    } else if (!requested?.native && nativeTabset.current) {
+      const previous = nativeTabset.current;
+      nativeTabset.current = undefined;
+      if (current?.getId() === previous) dock.model.doAction(Actions.maximizeToggle(previous));
+    }
+  }, [dock, props.requestedSurface?.native, revision]);
   useLayoutEffect(() => {
     // Route navigation opens the selected chat in the same model before tool restoration.
     programmatic.current = true;
@@ -203,6 +219,8 @@ export function ConversationDockView(props: Props) {
     const panel = dock.panels.get(id);
     if (panel?.automatic) dock.panels.set(id, { ...panel, automatic: undefined });
   };
+  const selectionAttempt = useRef(0);
+  const approvedClose = useRef<string>(undefined);
   const changed = (_model: Model, action: Action) => {
     if (action.type === Actions.MOVE_NODE) manual(action.data.fromNode);
     if (action.type === Actions.POPOUT_TAB) manual(action.data.node);
@@ -221,31 +239,63 @@ export function ConversationDockView(props: Props) {
     const panel = selected && dock.panels.get(selected.getId());
     const surface = selected && dock.surfaces.get(selected.getId());
     const current = live.current;
+    const attempt = ++selectionAttempt.current;
+    const allowed = action.type === Actions.DELETE_TAB && approvedClose.current === action.data.node;
+    approvedClose.current = undefined;
+    const restoreOnCancellation = (request: void | boolean | Promise<boolean>) => {
+      if (request === undefined) return;
+      void Promise.resolve(request).then((accepted) => {
+        if (
+          accepted ||
+          attempt !== selectionAttempt.current ||
+          current.navigationToken !== live.current.navigationToken
+        )
+          return;
+        internalNavigation.current = undefined;
+        internalSurface.current = undefined;
+        const requested = current.requestedSurface;
+        const previous = requested
+          ? [...dock.surfaces].find(
+              ([, value]) => value.kind === requested.kind && value.entity === requested.entity,
+            )?.[0]
+          : [...dock.panels].find(
+              ([, value]) => value.conversationId === current.selectedConversationId && value.kind === "conversation",
+            )?.[0];
+        if (!previous || !(dock.model.getNodeById(previous) instanceof TabNode)) return;
+        programmatic.current = true;
+        try {
+          dock.model.doAction(Actions.selectTab(previous));
+        } finally {
+          programmatic.current = false;
+        }
+        setRevision((value) => value + 1);
+      });
+    };
     if (action.type === Actions.DELETE_TAB) {
+      const closedSurface = dock.surfaces.has(action.data.node);
       dock.surfaces.delete(action.data.node);
       const closed = dock.panels.get(action.data.node);
       if (closed?.kind === "file") dock.panels.delete(closed.id);
       if (closed?.kind === "conversation")
         current.onCloseConversation(closed.conversationId, closingDetached.current.delete(closed.id));
+      if (
+        current.visible &&
+        (dock.nativeWindows || closedSurface) &&
+        ![...dock.panels.keys(), ...dock.surfaces.keys()].some((id) => dock.model.getNodeById(id) instanceof TabNode)
+      )
+        current.onEmpty?.(allowed);
     }
-    if (
-      dock.nativeWindows &&
-      current.visible &&
-      action.type === Actions.DELETE_TAB &&
-      ![...dock.panels.keys(), ...dock.surfaces.keys()].some((id) => dock.model.getNodeById(id) instanceof TabNode)
-    )
-      current.onEmpty?.();
     if (
       current.visible &&
       surface &&
       (surface.kind !== current.requestedSurface?.kind || surface.entity !== current.requestedSurface?.entity)
     ) {
       internalSurface.current = surface;
-      current.onSelectSurface?.(surface);
+      restoreOnCancellation(current.onSelectSurface?.(surface, allowed));
     }
     if (current.visible && panel && panel.kind !== "file" && current.selectedConversationId !== panel.conversationId) {
       internalNavigation.current = panel.conversationId;
-      current.onSelect(panel.conversationId);
+      restoreOnCancellation(current.onSelect(panel.conversationId, allowed));
     }
   };
   const transferLabel = (node: TabNode) =>
@@ -459,7 +509,7 @@ export function ConversationDockView(props: Props) {
                       )}
                     </span>
                   );
-                  if (dock.nativeWindows)
+                  if (dock.nativeWindows && (node.isEnablePopout() || node.getLayoutId() !== Model.MAIN_LAYOUT_ID))
                     values.buttons.push(
                       <IconButton
                         key="detach"
@@ -478,6 +528,7 @@ export function ConversationDockView(props: Props) {
                 onContextMenu={(node, event) => {
                   if (!(node instanceof TabNode)) return;
                   event.preventDefault();
+                  if (dock.surfaces.has(node.getId()) && !node.isEnableDrag()) return;
                   const anchor = event.currentTarget as HTMLElement;
                   const ownGroup = node.getParent();
                   if (!(ownGroup instanceof TabSetNode)) return;
@@ -570,6 +621,14 @@ export function ConversationDockView(props: Props) {
                     return;
                   }
                   if (!dock.allow(action)) return;
+                  if (action.type === Actions.DELETE_TAB) {
+                    const surface = dock.surfaces.get(action.data.node);
+                    const requested = live.current.requestedSurface;
+                    if (surface && requested?.kind === surface.kind && requested.entity === surface.entity) {
+                      if (live.current.onBeforeCloseSurface?.(surface) === false) return;
+                      approvedClose.current = action.data.node;
+                    }
+                  }
                   if (dock.nativeWindows && action.type === Actions.DELETE_TAB) {
                     const node = dock.model.getNodeById(action.data.node);
                     const panel = dock.panels.get(action.data.node);

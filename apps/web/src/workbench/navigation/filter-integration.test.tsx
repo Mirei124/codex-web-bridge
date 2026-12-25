@@ -61,7 +61,7 @@ it("keeps all ordinary conversations independent of navigation and preserves an 
   expect(funnel).toHaveAttribute("title", "筛选列表");
   expect(funnel).toHaveAttribute("aria-expanded", "false");
   expect(funnel.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(header).not.toContainElement(sidebar.getByRole("button", { name: "快速导航" }));
+  expect(header).not.toContainElement(sidebar.getByRole("button", { name: "搜索工作区" }));
   fireEvent.click(funnel);
   const agents = await screen.findByRole("button", { name: "会话 Agent" });
   expect(funnel.className).toBe(add.className);

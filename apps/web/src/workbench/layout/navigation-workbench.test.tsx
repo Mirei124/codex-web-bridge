@@ -43,7 +43,16 @@ it("function tabs hide workspace navigation and restore the last conversation an
   fireEvent.click(screen.getByRole("button", { name: "知识库" }));
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "工作区导航" })).not.toBeInTheDocument());
   expect(screen.queryByRole("textbox", { name: "消息" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "收起导航" })).not.toBeInTheDocument();
+  const toggle = screen.getByRole("button", { name: "收起导航" });
+  const librarySidebar = await screen.findByRole("complementary", { name: "知识库文档列表" });
+  expect(toggle).toBeEnabled();
+  fireEvent.click(toggle);
+  expect(librarySidebar).not.toBeVisible();
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(
+    screen.getByRole("button", { name: "切换到深色" }).compareDocumentPosition(toggle) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
   await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("B5 retained draft"));
   expect(document.querySelector<HTMLElement>(".chrome-sidebar")?.style.width).toBe("420px");
@@ -191,7 +200,7 @@ it("opens the separate Agent settings directory without a configuration button i
   fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
   expect(await screen.findByRole("heading", { name: "Agent 设置" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "新会话" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "引擎配置" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "引擎配置" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /导航助理/ }));
   expect(await screen.findByRole("heading", { name: "导航助理 的配置" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Agent 设置" })).toHaveAttribute("aria-current", "page");
@@ -210,4 +219,38 @@ it("keeps theme and confirmed desktop quit in the rail footer", async () => {
   expect(quit.parentElement).toBe(screen.getByRole("button", { name: "收起导航" }).parentElement);
   fireEvent.click(quit);
   await waitFor(() => expect(bridge.requestQuit).toHaveBeenCalledOnce());
+});
+
+it("keeps one management tab and restores the active Agent category and selected Agent", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [
+      { id: "one", name: "首选助理", engine: "codex" },
+      { id: "two", name: "第二助理", engine: "codex" },
+    ],
+    conversations: [{ id: "chat", title: "可返回的对话", agentId: "one", cwd: "/demo" }],
+  };
+  const { bridge } = makeBridge(snapshot);
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "可返回的对话" }));
+  await screen.findByRole("tab", { name: "可返回的对话" });
+  fireEvent.click(screen.getByRole("button", { name: "Agent 设置" }));
+  fireEvent.click(await screen.findByRole("button", { name: /第二助理/ }));
+  await screen.findByRole("heading", { name: "第二助理 的配置" });
+  const engines = screen.getByRole("tab", { name: "引擎配置" });
+  act(() => engines.focus());
+  fireEvent.keyDown(engines, { key: "Enter" });
+  const activeEngines = await screen.findByRole("tab", { name: "引擎配置", selected: true });
+  expect(activeEngines).toHaveFocus();
+  fireEvent.click(screen.getByRole("tab", { name: "可返回的对话" }));
+  await screen.findByRole("heading", { name: "可返回的对话" });
+  fireEvent.click(screen.getByRole("tab", { name: "Agent 设置" }));
+  expect(await screen.findByRole("tab", { name: "引擎配置" })).toHaveAttribute("aria-selected", "true");
+  const agents = screen.getByRole("tab", { name: "Agent 配置" });
+  act(() => agents.focus());
+  fireEvent.keyDown(agents, { key: " " });
+  expect(await screen.findByRole("heading", { name: "第二助理 的配置" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Agent 配置", selected: true })).toHaveFocus();
+  expect(screen.getAllByRole("tab", { name: "Agent 设置" })).toHaveLength(1);
 });

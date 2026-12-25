@@ -18,6 +18,7 @@ interface Picker {
 export function RemoteEngineConfigurations({
   devices,
   providedAdapter,
+  sidebarHeader,
   workspace,
   connected,
   generation,
@@ -29,6 +30,7 @@ export function RemoteEngineConfigurations({
   onPicking,
 }: {
   devices: DevicesClient;
+  sidebarHeader?: React.ReactNode;
   providedAdapter?: RemoteEngineConfigurationsAdapter;
   workspace: DeviceWorkspace;
   connected: boolean;
@@ -94,51 +96,57 @@ export function RemoteEngineConfigurations({
   const pending = (deviceState.mutations[workspace.target.hostId] ?? []).filter(
     (op) => op.engineImport && ["sending", "unknown"].includes(op.state),
   );
+  const records = (
+    <>
+      <Button
+        className="justify-self-start"
+        type="button"
+        variant="outline"
+
+        disabled={!connected || state.busy}
+        onClick={() =>
+          void devices
+            .workspaceRead(workspace.target.hostId, () => devices.inspect(workspace.target.hostId))
+            .catch((error) => adapter.configurations.patch("error", errorMessage(error, "无法读取原确认记录。")))
+        }
+      >
+        读取原确认记录
+      </Button>
+      {pending.length > 0 && (
+        <Confirmation aria-label="原导入确认记录">
+          <PanelHeader>
+            <h2>原导入确认记录</h2>
+          </PanelHeader>
+          <FieldDescription>投递结果曾未确认。只读核对原回执，不会重新发送确认。</FieldDescription>
+          {pending.map((op) => (
+            <div key={op.requestId} className="grid min-w-0 grid-cols-1 gap-2 wrap-anywhere">
+              <FieldDescription>
+                原实例：{op.instanceId}；当前查询实例：{workspace.target.instanceId}。仅读取持久回执，不重发确认。
+              </FieldDescription>
+              <Button
+                type="button"
+                variant="outline"
+
+                key={op.requestId}
+                disabled={!connected || state.busy || adapter.configurations.locked()}
+                onClick={() => adapter.configurations.restoreConfirmation(op)}
+              >
+                核对{op.engineImport!.engine}原确认 {op.engineImport!.previewId.slice(0, 8)}
+              </Button>
+            </div>
+          ))}
+        </Confirmation>
+      )}
+    </>
+  );
   return (
     <>
       {active && (
         <section className="grid min-w-0 flex-none grid-cols-1 gap-3">
-          <Button
-            className="justify-self-start"
-            type="button"
-            variant="outline"
-
-            disabled={!connected || state.busy}
-            onClick={() =>
-              void devices
-                .workspaceRead(workspace.target.hostId, () => devices.inspect(workspace.target.hostId))
-                .catch((error) => adapter.configurations.patch("error", errorMessage(error, "无法读取原确认记录。")))
-            }
-          >
-            读取原确认记录
-          </Button>
-          {pending.length > 0 && (
-            <Confirmation aria-label="原导入确认记录">
-              <PanelHeader>
-                <h2>原导入确认记录</h2>
-              </PanelHeader>
-              <FieldDescription>投递结果曾未确认。只读核对原回执，不会重新发送确认。</FieldDescription>
-              {pending.map((op) => (
-                <div key={op.requestId} className="grid min-w-0 grid-cols-1 gap-2 wrap-anywhere">
-                  <FieldDescription>
-                    原实例：{op.instanceId}；当前查询实例：{workspace.target.instanceId}。仅读取持久回执，不重发确认。
-                  </FieldDescription>
-                  <Button
-                    type="button"
-                    variant="outline"
-
-                    key={op.requestId}
-                    disabled={!connected || state.busy || adapter.configurations.locked()}
-                    onClick={() => adapter.configurations.restoreConfirmation(op)}
-                  >
-                    核对{op.engineImport!.engine}原确认 {op.engineImport!.previewId.slice(0, 8)}
-                  </Button>
-                </div>
-              ))}
-            </Confirmation>
-          )}
+          {!sidebarHeader && records}
           <EngineConfigurations
-            flow
+            flow={!sidebarHeader}
+            sidebarHeader={sidebarHeader}
             client={adapter.configurations}
             back={{ label: closeLabel, onBack: onClose }}
             nativeDefaults={nativeDefaults}
@@ -150,6 +158,7 @@ export function RemoteEngineConfigurations({
             deviceLabel={deviceLabel}
             onChanged={() => {}}
           />
+          {sidebarHeader && records}
         </section>
       )}
       {picker && (

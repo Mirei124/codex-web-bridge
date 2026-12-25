@@ -181,12 +181,13 @@ function NativeBrowserPage({
     const resize = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        setMinimumTop(
+        const top =
           chrome?.effective.top ??
-            (window.innerWidth < browserPanelInsets.narrowWidth
-              ? browserPanelInsets.narrowTop
-              : browserPanelInsets.top),
-        );
+          (window.innerWidth < browserPanelInsets.narrowWidth ? browserPanelInsets.narrowTop : browserPanelInsets.top);
+        const bar = header.current;
+        const rect = bar?.getBoundingClientRect();
+        const zoom = rect && bar?.offsetHeight ? rect.height / bar.offsetHeight : 1;
+        setMinimumTop(Math.max(0, (top - (rect?.top ?? 0)) / (zoom || 1)));
         void client.relayout();
       });
     };
@@ -227,7 +228,7 @@ function NativeBrowserPage({
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       aria-label="本机浏览器"
-      style={{ "--browser-minimum-top": `${chrome?.effective.top ?? minimumTop}px` } as CSSProperties}
+      style={{ "--browser-minimum-top": `${minimumTop}px` } as CSSProperties}
     >
       <div
         ref={header}

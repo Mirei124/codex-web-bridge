@@ -107,7 +107,7 @@ export function ResourcesPage({
       className={`flex min-h-0 min-w-0 flex-col overflow-hidden @container/management ${flow ? "h-120 flex-none" : "h-full"}`}
     >
       <ManagementLayout>
-        <ManagementNavigation className="flex flex-col gap-2" aria-label="登记资源">
+        <ManagementNavigation pageSidebar="resources" className="flex flex-col gap-2" aria-label="登记资源">
           <PanelHeader
             actions={
               <IconButton

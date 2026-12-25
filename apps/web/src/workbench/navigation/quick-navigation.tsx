@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { WindowScrollableDialog } from "../components/ui/dialog";
-import { Search } from "lucide-react";
 import type { KnowledgeList } from "@cwb/runtime-core";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import { useWorkbenchClients } from "../clients-context";
@@ -10,7 +9,6 @@ import { errorMessage } from "../client";
 import type { DevicesClient } from "../features/devices/client";
 import type { WorkbenchShell } from "../use-workbench-shell";
 import { routeToHash, type WorkbenchRoute } from "./routes";
-import { NavigationAction } from "../components/ui/navigation-action";
 import { NativeSelect } from "../components/ui/native-select";
 import { Label } from "../components/ui/label";
 import { FieldDescription } from "../components/ui/field-description";
@@ -80,13 +78,11 @@ export function QuickNavigation({
   clientKind,
   shell,
   devices,
-  expanded = false,
 }: {
   bridge: DesktopBridge;
   clientKind: "electron" | "dashboard";
   shell: WorkbenchShell;
   devices: ReturnType<DevicesClient["getSnapshot"]>;
-  expanded?: boolean;
 }) {
   const { browserClient, devicesClient, conversationPanes } = useWorkbenchClients();
   const inputId = useId();
@@ -95,7 +91,6 @@ export function QuickNavigation({
   const [allDevices, setAllDevices] = useState(false);
   const [visible, setVisible] = useState(false);
   const [prepared, setPrepared] = useState<{ ticket: symbol; owner: Document; invoker?: HTMLElement }>();
-  const [pending, setPending] = useState(false);
   const [openingError, setOpeningError] = useState<string>();
   const [readingDevices, setReadingDevices] = useState(false);
   const activation = useRef<symbol | undefined>(undefined);
@@ -133,7 +128,6 @@ export function QuickNavigation({
         releasePresentation();
         setPrepared(undefined);
         setVisible(false);
-        setPending(false);
         detach.current?.();
       };
       const onWindowClosed = (event: Event) => {
@@ -147,7 +141,6 @@ export function QuickNavigation({
         detach.current = undefined;
       };
       setOpeningError(undefined);
-      setPending(true);
       try {
         const release = await browserClient.coverPresentation();
         if (activation.current !== ticket) {
@@ -159,13 +152,11 @@ export function QuickNavigation({
         setQuery("");
         setPrepared({ ticket, owner, invoker });
         setVisible(true);
-        setPending(false);
       } catch (error) {
         if (activation.current === ticket) {
           activation.current = undefined;
           detach.current?.();
           setOpeningError(errorMessage(error, "无法打开快速导航，请重试。"));
-          setPending(false);
         }
       }
     },
@@ -364,16 +355,6 @@ export function QuickNavigation({
   };
   return (
     <>
-      <NavigationAction
-        expanded={expanded}
-        hidden={shell.workspaceMode && !shell.sidebarCollapsed}
-        title="快速导航（Ctrl+K / ⌘K）"
-        label="快速导航"
-        icon={<Search />}
-        aria-keyshortcuts="Control+K Meta+K"
-        disabled={pending}
-        onClick={(event) => void open(event.currentTarget.ownerDocument, event.currentTarget)}
-      />
       {openingError && <FormError>{openingError}</FormError>}
       {prepared && (
         <WindowScrollableDialog

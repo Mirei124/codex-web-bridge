@@ -1,6 +1,6 @@
 # 网页操作与人工接管
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-25
 >
 > 对应代码：`apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/browser/service.ts`, `apps/server/src/runtime/browser/api.ts`, `apps/web/src/workbench/features/browser/page.tsx`, `apps/web/src/workbench/features/browser/client.ts`, `apps/web/src/workbench/features/browser/return-controls.tsx`, `apps/desktop/src/browser/presenter.ts`, `apps/desktop/src/browser/view-layer.ts`, `packages/desktop-contracts/src/browser-chrome.ts`
 >
@@ -8,7 +8,7 @@
 
 ## 职责与行为
 
-浏览器状态页可以出现在标签中。原生网页仍由同机 Electron 主窗口呈现，独立窗口提供回到主窗口的入口。Dashboard 不会通过移动或恢复标签获得网页控制权。
+「浏览器」是[工作区标签](desktop.md)，页面内的网页标签仍由浏览器宿主管理。切换工作区标签不会关闭已打开的网页。原生网页仍由同机 Electron 主窗口呈现，独立窗口提供回到主窗口的入口。Dashboard 不会通过移动或恢复标签获得网页控制权。
 
 执行服务管理每个 Agent 的租约、操作和续行记录。同机 Electron 提供实际浏览器与登录状态；独立主服务通过私有本地绑定登记宿主。Dashboard 和远端客户端可看状态。
 
@@ -16,7 +16,7 @@
 
 [浏览器页面](../../../apps/web/src/workbench/features/browser/page.tsx)在工具栏上方放置接管和归还操作。标签选择与关闭是独立按钮，选择按钮用 `aria-pressed` 表达当前项。切页会向宿主发命令，所以键盘聚焦不切页。新建按钮留在滚动区外。切换和尺寸变化时让当前标签可见，普通状态轮询保留用户的横滚位置。地址草稿与当前网页分开，组合输入期间回车不导航。导航须带当前手动浏览或接管的标识和版本。
 
-原生网页独立于渲染层。工具栏换行、展开备注和缩放后重新测量可用视口，主进程按[布局约束](../../../packages/desktop-contracts/src/browser-chrome.ts)校验它。浮层通过 [BrowserClient.coverPresentation](../../../apps/web/src/workbench/features/browser/client.ts) 等待网页让出显示区域。调整布局时也先隐藏网页，完成或恢复后重新确认边界。隐藏只影响展示，不能据此判断控制权已经释放。自动操作期间由[输入遮罩](../../../apps/desktop/src/browser/input-shield.ts)阻断人工输入。
+原生网页独立于渲染层。浏览器页从主进程规定的网页上边界扣除工作区标签等已占高度，按实际缩放计算工具栏高度。工具栏换行、展开备注和缩放后重新测量可用视口，主进程按[布局约束](../../../packages/desktop-contracts/src/browser-chrome.ts)校验它。浮层通过 [BrowserClient.coverPresentation](../../../apps/web/src/workbench/features/browser/client.ts) 等待网页让出显示区域。调整布局时也先隐藏网页，完成或恢复后重新确认边界。隐藏只影响展示，不能据此判断控制权已经释放。自动操作期间由[输入遮罩](../../../apps/desktop/src/browser/input-shield.ts)阻断人工输入。
 
 人工操作期间阻止自动网页操作，其他工作仍可运行。任务接管归还到原任务，取消后不再续行。独立手动浏览允许直接结束，也可通知 Agent。[服务](../../../apps/server/src/runtime/service.ts)优先取正在运行的会话，否则取最近一次执行所属会话。尚无执行才取最近的普通会话。排除 Worker 群会话，群成员须仍在群内且有对应的原投递。没有目标时不新建会话。
 

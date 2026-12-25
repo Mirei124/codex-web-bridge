@@ -164,10 +164,10 @@ export class ChromeLayoutClient extends IntentStore<State> {
     }
   }
   /** Single Resizable callback is synchronous; false prevents its first mutation. */
-  startDrag(): boolean {
+  startDrag(browserMode = true): boolean {
     if (this.state.phase === "editing") return true;
     if (this.state.phase !== "idle") return false;
-    if (this.state.native && this.browser.hasPanel) {
+    if (browserMode && this.state.native && this.browser.hasPanel) {
       void this.begin();
       return false;
     }
@@ -194,7 +194,7 @@ export class ChromeLayoutClient extends IntentStore<State> {
     const draft = normalizeBrowserChrome({ ...this.state.draft, ...patch });
     this.update({ draft, display: this.display(draft) });
   }
-  async set(patch: Partial<BrowserChromePreferences>) {
+  async set(patch: Partial<BrowserChromePreferences>, browserMode = true) {
     if (!this.state.native) {
       const preferred = normalizeBrowserChrome({ ...this.state.draft, ...patch });
       this.userEditing = false;
@@ -208,9 +208,15 @@ export class ChromeLayoutClient extends IntentStore<State> {
       });
       return;
     }
-    if (!(await this.begin(this.state.native && this.browser.hasPanel))) return;
+    if (!(await this.begin(browserMode && this.state.native && this.browser.hasPanel))) return;
     this.change(patch);
     if (!this.manualFinish) await this.finish();
+  }
+  leaveBrowserLayout() {
+    if (!this.manualFinish) return;
+    this.userEditing = false;
+    this.manualFinish = false;
+    if (this.state.phase !== "error") void this.refresh();
   }
   setSidebarVisible(visible: boolean) {
     if (this.sidebarVisible === visible) return;

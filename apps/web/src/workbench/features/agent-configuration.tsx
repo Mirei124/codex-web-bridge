@@ -45,6 +45,7 @@ export function AgentConfiguration({
   deviceLabel,
   headingLevel = 1,
   back,
+  embedded = false,
 }: {
   client: AgentDocumentsClient;
   agent: Agent;
@@ -62,6 +63,7 @@ export function AgentConfiguration({
   deviceLabel?: string;
   headingLevel?: 1 | 2;
   back?: BackAction;
+  embedded?: boolean;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState),
     documents = state.documents.get(agent.id),
@@ -210,23 +212,24 @@ export function AgentConfiguration({
       {lifecycle.error && <FormError>{lifecycle.error}</FormError>}
     </>
   );
+  const navigation = (
+    <TabsList variant={embedded ? "default" : "navigation"} aria-label="Agent 设置">
+      <TabsTrigger variant={embedded ? "default" : "navigation"} value="basic">
+        基本设置
+      </TabsTrigger>
+      <TabsTrigger variant={embedded ? "default" : "navigation"} value="documents">
+        提示词与记忆
+      </TabsTrigger>
+      <TabsTrigger variant={embedded ? "default" : "navigation"} value="resources">
+        Skills 与 MCP
+      </TabsTrigger>
+    </TabsList>
+  );
   return (
     <section className="agent-configuration @container/management flex h-full min-h-0 min-w-0 flex-col overflow-auto in-[.remote-workspace]:h-auto in-[.remote-workspace]:overflow-visible in-[.remote-workspace]:flex-none">
       {resources && onManageResources ? (
-        <ManagementTabs value={tab} onValueChange={setTab}>
-          <ManagementNavigation asChild>
-            <TabsList variant="navigation" aria-label="Agent 设置">
-              <TabsTrigger variant="navigation" value="basic">
-                基本设置
-              </TabsTrigger>
-              <TabsTrigger variant="navigation" value="documents">
-                提示词与记忆
-              </TabsTrigger>
-              <TabsTrigger variant="navigation" value="resources">
-                Skills 与 MCP
-              </TabsTrigger>
-            </TabsList>
-          </ManagementNavigation>
+        <ManagementTabs orientation={embedded ? "horizontal" : undefined} value={tab} onValueChange={setTab}>
+          {embedded ? navigation : <ManagementNavigation asChild>{navigation}</ManagementNavigation>}
           <ManagementContent>
             {identity}
             <TabsContent

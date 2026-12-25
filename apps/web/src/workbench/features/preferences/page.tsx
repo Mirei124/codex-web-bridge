@@ -290,7 +290,7 @@ export function ConnectedPreferencesPage({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 @container/management">
       <ManagementLayout>
-        <ManagementNavigation asChild>
+        <ManagementNavigation pageSidebar="preferences" asChild>
           <nav
             className="flex flex-col gap-1 @max-management-narrow/management:flex-row @max-management-narrow/management:flex-wrap"
             aria-label="设置分类"

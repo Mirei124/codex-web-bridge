@@ -304,7 +304,7 @@ it("restores the search entry after closing and keeps expanded navigation contro
   const { bridge } = makeBridge(primary);
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   await screen.findByRole("button", { name: "主端会话" });
-  const sidebarSearch = screen.getByRole("button", { name: "快速导航" });
+  const sidebarSearch = screen.getByRole("button", { name: "搜索工作区" });
   sidebarSearch.focus();
   fireEvent.click(sidebarSearch);
   const dialog = await screen.findByRole("dialog", { name: "快速导航" });

@@ -16,15 +16,17 @@ export function WorkbenchRail({
   bridge,
   clientKind,
   expanded,
+  navigation,
 }: {
   shell: WorkbenchShell;
   bridge: DesktopBridge;
   clientKind: "electron" | "dashboard";
   expanded: boolean;
+  navigation?: { collapsed: boolean; toggle(): void; controls?: string };
 }) {
   const { chromeClient, devicesClient } = useWorkbenchClients();
   const devices = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
-  const { sidebarCollapsed, setSidebarCollapsed, mode, page, ready } = shell;
+  const { mode, page, ready } = shell;
   return (
     <WorkbenchRailSurface id="workbench-functions" expanded={expanded}>
       <div
@@ -48,7 +50,6 @@ export function WorkbenchRail({
           clientKind={clientKind}
           shell={shell}
           devices={devices}
-          expanded={expanded}
         />
         <nav className="flex w-full flex-col items-center gap-1.5" aria-label="工作台功能">
           {workbenchPages
@@ -90,6 +91,17 @@ export function WorkbenchRail({
       <div className={`rail-footer flex w-full flex-none flex-col items-center gap-1 ${expanded ? "px-2" : ""}`}>
         <NavigationAction
           expanded={expanded}
+          icon={<PanelLeft />}
+          label={navigation?.collapsed ? "展开导航" : "收起导航"}
+          aria-expanded={navigation ? !navigation.collapsed : undefined}
+          aria-controls={navigation?.controls}
+          disabled={!navigation}
+          onClick={navigation?.toggle}
+        >
+          {navigation?.collapsed ? "展开导航" : "收起导航"}
+        </NavigationAction>
+        <NavigationAction
+          expanded={expanded}
           icon={shell.dark ? <Sun /> : <Moon />}
           label={shell.dark ? "切换到浅色" : "切换到深色"}
           onClick={() => shell.setDark(!shell.dark)}
@@ -105,18 +117,6 @@ export function WorkbenchRail({
             disabled={shell.quitting}
           >
             退出
-          </NavigationAction>
-        )}
-        {shell.workspaceMode && (
-          <NavigationAction
-            expanded={expanded}
-            icon={<PanelLeft />}
-            label={sidebarCollapsed ? "展开导航" : "收起导航"}
-            aria-expanded={!sidebarCollapsed}
-            aria-controls="workbench-navigation"
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          >
-            {sidebarCollapsed ? "展开导航" : "收起导航"}
           </NavigationAction>
         )}
       </div>

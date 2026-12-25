@@ -1,12 +1,13 @@
+import { PageSidebarContext } from "../components/ui/page-sidebar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { ListStatus } from "../components/ui/status";
 import { NavigationRow } from "../navigation/row";
 import { FieldDescription } from "../components/ui/field-description";
-import { useId } from "react";
-import { Field } from "../components/ui/field";
+import { useCallback, useContext, useId, useRef, useState, type ReactNode } from "react";
 import { Label } from "../components/ui/label";
 import { NativeSelect } from "../components/ui/native-select";
 import type { Agent, RemoteHost } from "@cwb/runtime-core";
-import { ManagementContent } from "../components/ui/management";
+import { ManagementContent, ManagementLayout, ManagementNavigation } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
 import { Button } from "../components/ui/button";
 import { AgentAvatar } from "./agent-profile";
@@ -17,6 +18,9 @@ export function agentSettingsDeviceLabel(host: RemoteHost) {
 }
 export function AgentSettingsDirectory({
   agents,
+  details,
+  engines,
+  allowSectionChange,
   ready,
   selectedAgent,
   onCreate,
@@ -30,6 +34,9 @@ export function AgentSettingsDirectory({
   managementDisabled = false,
 }: {
   agents?: readonly Agent[];
+  details?: ReactNode;
+  engines?(navigation: ReactNode): ReactNode;
+  allowSectionChange?(): boolean;
   ready: boolean;
   selectedAgent?: string;
   onCreate(): void;
@@ -43,15 +50,39 @@ export function AgentSettingsDirectory({
   managementDisabled?: boolean;
 }) {
   const deviceId = useId();
-  return (
-    <ManagementContent>
+  const collapsed = useContext(PageSidebarContext);
+  const [section, setSection] = useState("agents");
+  const root = useRef<HTMLDivElement>(null);
+  const categoryInvoker = useRef<Element | null>(null);
+  const focusSelectedCategory = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !categoryInvoker.current) return;
+    const invoker = categoryInvoker.current;
+    categoryInvoker.current = null;
+    const { activeElement, body } = button.ownerDocument;
+    if (activeElement === invoker || activeElement === body) button.focus();
+  }, []);
+  const category = (panel: string) => (
+    <TabsList aria-label="Agent 设置分类" className="shrink-0 self-start">
+      <TabsTrigger ref={section === panel && section === "agents" ? focusSelectedCategory : undefined} value="agents">
+        Agent 配置
+      </TabsTrigger>
+      <TabsTrigger ref={section === panel && section === "engines" ? focusSelectedCategory : undefined} value="engines">
+        引擎配置
+      </TabsTrigger>
+    </TabsList>
+  );
+  const directory = (
+    <>
+      {engines && !collapsed["agent-settings"] && category("agents")}
       <PanelHeader
         back={onBack ? { label: "返回远端会话", onBack } : undefined}
         actions={
           <>
-            <Button type="button" size="sm" variant="outline" disabled={managementDisabled} onClick={onEngines}>
-              引擎配置
-            </Button>
+            {!engines && (
+              <Button type="button" size="sm" variant="outline" disabled={managementDisabled} onClick={onEngines}>
+                引擎配置
+              </Button>
+            )}
             <Button type="button" size="sm" disabled={!ready || managementDisabled} onClick={onCreate}>
               新建 Agent
             </Button>
@@ -62,7 +93,7 @@ export function AgentSettingsDirectory({
         <FieldDescription>{deviceLabel}</FieldDescription>
       </PanelHeader>
       {onDevice && (
-        <Field>
+        <div className="grid min-w-0 gap-1.5 py-2">
           <Label htmlFor={deviceId}>管理执行设备</Label>
           <NativeSelect
             id={deviceId}
@@ -76,7 +107,7 @@ export function AgentSettingsDirectory({
               </option>
             ))}
           </NativeSelect>
-        </Field>
+        </div>
       )}
       {agents?.length ? (
         <ul className="grid min-w-0 grid-cols-1 gap-1 py-2" aria-label="Agent 配置列表">
@@ -98,6 +129,35 @@ export function AgentSettingsDirectory({
       ) : (
         <ListStatus loaded={!!agents} empty="还没有 Agent" />
       )}
-    </ManagementContent>
+    </>
+  );
+  if (!engines) return <ManagementContent>{directory}</ManagementContent>;
+  return (
+    <Tabs
+      value={section}
+      activationMode="manual"
+      onValueChange={(next) => {
+        if (next === section || allowSectionChange?.() === false) return;
+        const active = root.current?.ownerDocument.activeElement;
+        categoryInvoker.current = active?.closest('[aria-label="Agent 设置分类"]') ? active : null;
+        setSection(next);
+      }}
+      asChild
+    >
+      <div ref={root} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+        {collapsed["agent-settings"] && category(section)}
+        <TabsContent value="agents" className="flex flex-1 flex-col @container/management">
+          <ManagementLayout>
+            <ManagementNavigation pageSidebar="agent-settings">{directory}</ManagementNavigation>
+            <div className="min-h-0 min-w-0 overflow-auto">{details}</div>
+          </ManagementLayout>
+        </TabsContent>
+        <TabsContent value="engines" className="flex flex-1 flex-col @container/management">
+          <PageSidebarContext.Provider value={{ ...collapsed, "engine-configurations": collapsed["agent-settings"] }}>
+            {engines(collapsed["agent-settings"] ? undefined : category("engines"))}
+          </PageSidebarContext.Provider>
+        </TabsContent>
+      </div>
+    </Tabs>
   );
 }
