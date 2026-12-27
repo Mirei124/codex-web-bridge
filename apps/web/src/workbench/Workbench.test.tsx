@@ -227,8 +227,18 @@ describe("native steering composer", () => {
         agentBlocked={false}
       />,
     );
+    const append = screen.getByRole("button", { name: "追加到当前回合" });
+    expect(append).toBeDisabled();
+    expect(append).toHaveAttribute("type", "button");
+    expect(append).toHaveClass("rounded-full");
+    expect(append).not.toHaveTextContent("追加到当前回合");
+    expect(append.querySelector("svg.lucide-corner-up-right")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("消息"), { target: { value: "补充" } });
-    fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
+    expect(append).toBeEnabled();
+    act(() => append.focus());
+    expect(append).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("追加到当前回合");
+    fireEvent.click(append);
     await waitFor(() => expect(bridge.steerMessage).toHaveBeenCalledTimes(1));
     expect(bridge.steerMessage.mock.calls[0][0]).toMatchObject({
       executionId: "e",

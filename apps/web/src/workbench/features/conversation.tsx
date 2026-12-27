@@ -22,7 +22,7 @@ import {
   ComposerShortcutHint,
   MessageComposer,
 } from "../components/message-composer";
-import { FolderPlus, Square } from "lucide-react";
+import { CornerUpRight, FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
 import type { PreviewAddressSource } from "./messages/preview-addresses";
@@ -573,10 +573,14 @@ export function ConversationView({
             </div>
             <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
               {target && canSteer && (
-                <Button
+                <IconButton
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="icon-sm"
+                  label="追加到当前回合"
+                  icon={<CornerUpRight />}
+                  tooltip
+                  className="scroll-my-1.5"
                   disabled={
                     submissionBlocked ||
                     !!unconfirmedSteer ||
@@ -641,9 +645,7 @@ export function ConversationView({
                       }
                     });
                   }}
-                >
-                  追加到当前回合
-                </Button>
+                />
               )}
               <ComposerSendButton
                 label="发送"

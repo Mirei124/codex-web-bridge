@@ -40,7 +40,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [群聊](apps/web/src/workbench/features/groups-page.tsx)复用消息输入、发送按钮、气泡、正文和审批组件。额度等有上限的数值用 [Progress](apps/web/src/workbench/components/ui/progress.tsx)，传入实际用量和上限，提供可访问名称和可见计数。
 
-消息输入区的圆形图标用 `IconButton` 的 `size="icon-sm"`，传 `label` 和 `tooltip`。普通工具用 `ghost`，发送用 `default`。首发、已建会话和欢迎页共用 `ComposerSendButton`。需要明确说明动作的追加、重试保留文字。其他页面的默认尺寸不变。
+消息输入区的圆形图标用 `IconButton` 的 `size="icon-sm"`，传 `label` 和 `tooltip`。普通工具用 `ghost`，发送用 `default`。首发、已建会话和欢迎页共用 `ComposerSendButton`。[追加到当前回合](apps/web/src/workbench/features/conversation.tsx)使用 `outline` 圆形弯箭头，与普通发送、排队的上箭头区分。图片重试保留文字。其他页面的默认尺寸不变。
 
 输入浮层的外观沿用 [FloatingPanel](apps/web/src/workbench/components/ui/floating-panel.tsx)。可选的长文本用 [TruncatedButton](apps/web/src/workbench/components/ui/truncated-button.tsx) 单行省略，通过悬停和键盘聚焦提供完整内容。草稿引用和图片用 [Attachment](apps/web/src/workbench/components/ui/attachment.tsx)，附件栏独立滚动。
 
