@@ -422,6 +422,7 @@ describe("remote device workbench", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "新建 Agent" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "更多设置" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("名称")).toHaveValue("Codex 助理");
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "被拒绝的名称" } });
     fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
@@ -429,10 +430,7 @@ describe("remote device workbench", () => {
     expect(screen.getByLabelText("名称")).toHaveValue("被拒绝的名称");
     await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("执行引擎"), { target: { value: "claude" } });
-    fireEvent.click(screen.getByRole("button", { name: "更多设置" }));
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "提示词与记忆" }), { button: 0 });
-    fireEvent.change(screen.getByLabelText("提示词"), { target: { value: "设备上的初始提示词" } });
-    fireEvent.click(screen.getByRole("button", { name: "返回简表" }));
+    fireEvent.click(screen.getByRole("button", { name: "选择头像 🐱" }));
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
     await screen.findByText("名称被拒绝");
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "修正后名称" } });
@@ -446,7 +444,7 @@ describe("remote device workbench", () => {
       name: "修正后名称",
       engine: "claude",
       target,
-      initialPrompt: "设备上的初始提示词",
+      avatar: "🐱",
     });
     expect(bridge.createRemoteAgent).not.toHaveBeenCalled();
   });

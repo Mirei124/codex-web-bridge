@@ -100,7 +100,7 @@
 | [UI27 引擎配置切换与导入预览](docs/developer/requirements/UI27.md)    | 已关闭 | 配置分类与导入预览双端 14 组复核通过           |
 | [UI28 新建配置密钥显隐](docs/developer/requirements/UI28.md)          | 已关闭 | 新建密钥显隐和丢回执遮蔽，15 组复核通过        |
 | [UI29 测试模型确认框](docs/developer/requirements/UI29.md)            | 已关闭 | 确认框双端复核通过，Web 全量 859 项通过        |
-| [UI30 移除新建 Agent 的更多设置](docs/developer/requirements/UI30.md) | 待开发 | 删除重复入口和对应设置页                       |
+| [UI30 移除新建 Agent 的更多设置](docs/developer/requirements/UI30.md) | 已关闭 | 双端创建和详情 12 组复核通过，保留回执核对     |
 | [UI31 群聊导航顺序](docs/developer/requirements/UI31.md)              | 待开发 | 将群聊放在最左栏第二位                         |
 | [UI32 当前回合追加按钮](docs/developer/requirements/UI32.md)          | 待开发 | 把文字操作改为圆形图标按钮                     |
 | [UI33 配置保存通知](docs/developer/requirements/UI33.md)              | 待开发 | 右上角显示自动消失的应用内通知                 |

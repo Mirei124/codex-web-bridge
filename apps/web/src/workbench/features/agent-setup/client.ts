@@ -2,8 +2,6 @@ import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type {
   AgentSetupInput,
   AgentSetupIdentity,
-  SkillResourceSummary,
-  McpResourceSummary,
   AgentSetupReceipt,
   EngineAvailability,
   EngineConfigurationSummary,
@@ -23,13 +21,7 @@ interface State {
   agentId: string;
   name: string;
   nameEdited: boolean;
-  initialPrompt: string;
-  initialMemory: string;
   avatar?: string;
-  resourceIds: string[];
-  resources?: (SkillResourceSummary | McpResourceSummary)[];
-  resourcesLoading?: boolean;
-  resourcesError?: boolean;
   engine: "codex" | "claude" | "";
   configurationId?: string | null;
   setDefault?: boolean;
@@ -47,9 +39,6 @@ const fresh = (): State => ({
   agentId: randomId(),
   name: "",
   nameEdited: false,
-  initialPrompt: "",
-  initialMemory: "",
-  resourceIds: [],
   engine: "",
   profiles: [],
   loading: false,
@@ -70,14 +59,7 @@ export class AgentSetupClient {
   constructor(
     readonly bridge: Pick<
       DesktopBridge,
-      | "setupAgent"
-      | "agentSetupReceipt"
-      | "engineConfigurations"
-      | "workbenchPreferences"
-      | "state"
-      | "onState"
-      | "skillResources"
-      | "mcpResources"
+      "setupAgent" | "agentSetupReceipt" | "engineConfigurations" | "workbenchPreferences" | "state" | "onState"
     >,
   ) {}
   getState = () => this.state;
@@ -139,33 +121,7 @@ export class AgentSetupClient {
   firstAgent(value: boolean | undefined) {
     this.isFirst = value;
   }
-  async loadResources() {
-    if (this.state.resourcesLoading) return;
-    const generation = this.generation;
-    const current = () => generation === this.generation;
-    this.set({ resourcesLoading: true, resourcesError: false });
-    try {
-      const [skills, mcp] = await Promise.all([this.bridge.skillResources(), this.bridge.mcpResources()]);
-      if (current()) this.set({ resourcesLoading: false, resources: [...skills, ...mcp] });
-    } catch {
-      if (current()) this.set({ resourcesLoading: false, resourcesError: true });
-    }
-  }
-  change(
-    patch: Partial<
-      Pick<
-        State,
-        | "name"
-        | "avatar"
-        | "engine"
-        | "configurationId"
-        | "setDefault"
-        | "initialPrompt"
-        | "initialMemory"
-        | "resourceIds"
-      >
-    >,
-  ) {
+  change(patch: Partial<Pick<State, "name" | "avatar" | "engine" | "configurationId" | "setDefault">>) {
     if (this.state.busy || this.state.pending || this.state.receipt) return;
     const engine = patch.engine ?? this.state.engine;
     this.set({
@@ -267,9 +223,6 @@ export class AgentSetupClient {
       engine: this.state.engine,
       configurationId: this.state.configurationId ?? null,
       setDefault,
-      ...(this.state.initialPrompt ? { initialPrompt: this.state.initialPrompt } : {}),
-      ...(this.state.initialMemory ? { initialMemory: this.state.initialMemory } : {}),
-      ...(this.state.resourceIds.length ? { resourceIds: this.state.resourceIds } : {}),
       ...(setDefault ? { expectedPreferencesRevision: this.state.preferences.revision } : {}),
     };
     const generation = this.generation;

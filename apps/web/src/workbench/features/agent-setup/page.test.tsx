@@ -44,6 +44,7 @@ it("actual first-Agent flow selects existing config/default and reaches a messag
   await waitFor(() => expect(begin).toBeEnabled());
   fireEvent.click(begin);
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
+  expect(screen.queryByRole("button", { name: "更多设置" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("引擎配置")).toHaveValue("p");
   expect(screen.getByRole("checkbox", { name: "首个 Agent 自动设为默认" })).toBeChecked();
   fireEvent.change(within(screen.getByRole("form", { name: "新建 Agent" })).getByLabelText("名称"), {
@@ -104,14 +105,10 @@ it("setup draft survives an import detour and unknown result remains locked afte
   expect(bridge.setupAgent).toHaveBeenCalledTimes(1);
 });
 
-it("submits the shared creation draft once with documents and the selected device resource", async () => {
+it("submits the basic creation draft once without reading optional resource settings", async () => {
   const { bridge } = makeBridge();
   bridge.engineConfigurations.mockResolvedValue([profile as never]);
-  bridge.skillResources.mockResolvedValue([
-    { id: "fixture", name: "查阅手册", kind: "skill", revision: 1, sourceRoot: "/skills/fixture" },
-  ]);
-  bridge.mcpResources.mockResolvedValue([]);
-  bridge.setupAgent.mockImplementation(async ({ initialPrompt, initialMemory, ...intent }) => ({
+  bridge.setupAgent.mockImplementation(async (intent) => ({
     state: "accepted",
     intent,
     agent: { id: intent.agentId, engine: intent.engine, name: intent.name },
@@ -125,14 +122,10 @@ it("submits the shared creation draft once with documents and the selected devic
   expect(screen.getByLabelText("名称")).toHaveValue("Codex 助理");
   fireEvent.change(screen.getByLabelText("名称"), { target: { value: "产品助理" } });
   fireEvent.click(screen.getByRole("button", { name: "选择头像 🐼" }));
-  fireEvent.click(screen.getByRole("button", { name: "更多设置" }));
-  expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "提示词与记忆" }), { button: 0 });
-  fireEvent.change(screen.getByLabelText("提示词"), { target: { value: "只使用手册" } });
-  fireEvent.change(screen.getByLabelText("记忆"), { target: { value: "当前版本 1.2" } });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Skills / MCP" }), { button: 0 });
-  fireEvent.click(await screen.findByRole("checkbox", { name: /查阅手册/ }));
-  fireEvent.click(screen.getByRole("button", { name: "返回简表" }));
+  expect(screen.queryByRole("button", { name: "更多设置" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tablist", { name: "创建设置" })).not.toBeInTheDocument();
+  expect(bridge.skillResources).not.toHaveBeenCalled();
+  expect(bridge.mcpResources).not.toHaveBeenCalled();
   expect(screen.getByLabelText("名称")).toHaveValue("产品助理");
   expect(screen.getByLabelText("引擎配置")).toHaveValue("p");
   expect(bridge.setupAgent).not.toHaveBeenCalled();
@@ -148,11 +141,10 @@ it("submits the shared creation draft once with documents and the selected devic
       engine: "codex",
       configurationId: "p",
       setDefault: true,
-      initialPrompt: "只使用手册",
-      initialMemory: "当前版本 1.2",
-      resourceIds: ["fixture"],
     }),
   );
+  const [intent] = bridge.setupAgent.mock.calls[0]!;
+  for (const field of ["initialPrompt", "initialMemory", "resourceIds"]) expect(intent).not.toHaveProperty(field);
 });
 
 it("returns from engine management to its current source without losing the creation draft", async () => {
@@ -179,4 +171,30 @@ it("returns from engine management to its current source without losing the crea
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Agent 配置" }), { button: 0 });
   expect(await screen.findByRole("heading", { name: "Agent 设置" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "返回新建 Agent" })).not.toBeInTheDocument();
+});
+
+it("creates an ordinary Agent from settings and opens its real details with document and resource tabs", async () => {
+  const snapshot = emptySnapshot();
+  snapshot.agents.push({ id: "existing", engine: "codex", name: "已登记助手" });
+  const { bridge } = makeBridge(snapshot);
+  bridge.setupAgent.mockImplementation(async (intent) => {
+    const agent = { id: intent.agentId, engine: intent.engine, name: intent.name };
+    snapshot.agents.push(agent);
+    return { state: "accepted", intent, agent, configurationId: intent.configurationId };
+  });
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Agent 设置" }));
+  fireEvent.click(await screen.findByRole("button", { name: "新建 Agent" }));
+  const form = await screen.findByRole("form", { name: "新建 Agent" });
+  expect(within(form).queryByRole("button", { name: "更多设置" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "返回 Agent 设置" })).toBeVisible();
+  expect(within(form).getByRole("button", { name: "导入或新建引擎配置" })).toBeVisible();
+  fireEvent.change(within(form).getByLabelText("名称"), { target: { value: "新登记助手" } });
+  const submit = within(form).getByRole("button", { name: "创建 Agent" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  expect(await screen.findByRole("tab", { name: "提示词与记忆" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Skills 与 MCP" })).toBeVisible();
+  expect(screen.queryByRole("form", { name: "新建 Agent" })).not.toBeInTheDocument();
+  expect(bridge.setupAgent).toHaveBeenCalledOnce();
 });

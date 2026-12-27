@@ -345,8 +345,6 @@ export function useRemoteWorkspaceModel({
         ),
       engineConfigurations: () => read(() => client.bridge.remoteEngineConfigurations(remote)),
       workbenchPreferences: () => read(() => client.bridge.remoteWorkbenchPreferences(remote)),
-      skillResources: () => read(() => client.bridge.remoteSkills(remote)),
-      mcpResources: () => read(() => client.bridge.remoteMcp(remote)),
     });
   }, [client, origin.primaryInstanceId, target.hostId, target.instanceId]);
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
