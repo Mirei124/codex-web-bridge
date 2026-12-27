@@ -42,30 +42,30 @@ async function connected(f: ReturnType<typeof fixture>) {
   f.client.connect({ status: "ready", instanceId: "native", browserControl: "native" });
   await flush();
 }
-it("refuses native drag before hide ACK and keeps draft separate until completion", async () => {
+it("buffers the original native gesture until hide ACK and commits only on release", async () => {
   const f = fixture();
   await connected(f);
   f.release.mockClear();
   const cover = deferred<() => void>();
   f.browser.coverPresentation.mockReturnValue(cover.promise);
-  expect(f.client.startDrag()).toBe(false);
+  const drag = f.client.startDrag()!;
+  expect(drag.active()).toBe(true);
   expect(f.client.getSnapshot().phase).toBe("preparing");
-  f.client.change({ railWidth: 180 });
+  drag.change({ railWidth: 180 });
   expect(f.client.getSnapshot().display.effective.railWidth).toBe(50);
   cover.resolve(f.release);
   await flush();
-  expect(f.client.startDrag()).toBe(true);
-  f.client.change({ railWidth: 180 });
   expect(f.client.getSnapshot().draft.railWidth).toBe(180);
   expect(f.client.getSnapshot().confirmed.railWidth).toBe(50);
-  await f.client.finish();
+  drag.end();
+  await flush();
   expect(f.client.getSnapshot().confirmed.railWidth).toBe(180);
   expect(f.release).toHaveBeenCalledOnce();
   expect(f.bridge.configureBrowserChrome).toHaveBeenCalledWith(
     expect.objectContaining({ expectedGeneration: 1, preferences: expect.objectContaining({ railWidth: 180 }) }),
   );
 });
-it("failed CAS retains cover/confirmed; read does not replay and explicit restore exits", async () => {
+it("failed CAS retains cover and confirmed geometry, then authoritative read safely exits without replay", async () => {
   const f = fixture();
   await connected(f);
   await f.client.begin();
@@ -81,8 +81,6 @@ it("failed CAS retains cover/confirmed; read does not replay and explicit restor
   expect(f.release).not.toHaveBeenCalled();
   await f.client.refresh();
   expect(f.bridge.configureBrowserChrome).toHaveBeenCalledOnce();
-  expect(f.client.getSnapshot().phase).toBe("editing");
-  await f.client.finish(true);
   expect(f.client.getSnapshot().phase).toBe("idle");
   expect(f.client.getSnapshot().confirmed.railWidth).toBe(50);
   expect(f.release).toHaveBeenCalledOnce();
@@ -103,7 +101,7 @@ it("late ACK cannot replace a new source", async () => {
   await saving;
   expect(f.client.getSnapshot().confirmed.railWidth).toBe(50);
 });
-it("window changes fence an ACK and require explicit completion", async () => {
+it("window changes fence a saved ACK and replace the preview with the authoritative read", async () => {
   const f = fixture();
   await connected(f);
   await f.client.begin();
@@ -118,18 +116,19 @@ it("window changes fence an ACK and require explicit completion", async () => {
   ack.resolve({ requestId: input.requestId, layout: canonicalBrowserChrome(input.preferences, viewport, 2) });
   await Promise.all([saving, refreshing]);
   expect(f.client.getSnapshot()).toMatchObject({
-    phase: "editing",
+    phase: "idle",
     confirmed: { railWidth: 50 },
-    draft: { railWidth: 180 },
+    draft: { railWidth: 50 },
   });
   expect(f.bridge.configureBrowserChrome).toHaveBeenCalledOnce();
 });
 it("pure DOM resize never invokes a native or Server method", async () => {
   const f = fixture();
   f.client.connect({ status: "ready", instanceId: "dashboard" });
-  expect(f.client.startDrag()).toBe(true);
-  f.client.change({ railWidth: 180 });
-  await f.client.finish();
+  const drag = f.client.startDrag()!;
+  drag.change({ railWidth: 180 });
+  drag.end();
+  await flush();
   expect(f.client.getSnapshot().confirmed.railWidth).toBe(180);
   expect(f.bridge.readBrowserChromeLayout).not.toHaveBeenCalled();
   expect(f.browser.coverPresentation).not.toHaveBeenCalled();
@@ -141,8 +140,8 @@ it("a failed cover can be retried instead of retaining a rejected flight", async
   f.browser.coverPresentation.mockRejectedValueOnce(Error("hide failed"));
   expect(await f.client.begin()).toBe(false);
   expect(f.client.getSnapshot().phase).toBe("error");
-  expect(await f.client.begin()).toBe(true);
-  expect(f.client.getSnapshot().phase).toBe("editing");
+  await f.client.refresh();
+  expect(f.client.getSnapshot().phase).toBe("idle");
   expect(f.browser.coverPresentation).toHaveBeenCalledTimes(3);
 });
 it("consecutive window/zoom reads restore presentation without inventing a user editing intent", async () => {
@@ -168,15 +167,16 @@ it("native DOM dragging installs a cover before editing so entering a browser ro
   f.browser.hasPanel = false;
   const cover = deferred<() => void>();
   f.browser.coverPresentation.mockReturnValueOnce(cover.promise);
-  expect(f.client.startDrag()).toBe(true);
+  const drag = f.client.startDrag()!;
+  expect(drag.active()).toBe(true);
   expect(f.browser.coverPresentation).toHaveBeenCalledTimes(2);
   expect(f.client.presentationReady).toBe(false);
   f.browser.hasPanel = true;
-  f.client.change({ railWidth: 180 });
+  drag.change({ railWidth: 180 });
   expect(f.client.presentationReady).toBe(false);
   cover.resolve(f.release);
+  drag.end();
   await flush();
-  await f.client.finish();
   expect(f.client.presentationReady).toBe(true);
 });
 it("disposing invalidates a pending ACK and same-marker remount initializes again", async () => {
@@ -235,35 +235,49 @@ it("coalesces a fast return while the previous mode CAS committed but its ACK is
   expect(f.client.getSnapshot().phase).toBe("idle");
   expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(228);
 });
-it("keeps an editing draft through function mode and confirms it only on explicit finish", async () => {
+it("discards a drag on a sidebar presentation change before sending its widths", async () => {
   const f = fixture();
   await connected(f);
-  await f.client.begin();
-  f.client.change({ railWidth: 180, sidebarWidth: 400 });
+  const drag = f.client.startDrag()!;
+  drag.change({ railWidth: 180, sidebarWidth: 400 });
+  await flush();
+  expect(f.client.getSnapshot().draft).toMatchObject({ railWidth: 180, sidebarWidth: 400 });
   f.client.setSidebarVisible(false);
   await flush();
-  expect(f.client.getSnapshot()).toMatchObject({
-    phase: "editing",
-    draft: { railWidth: 180, sidebarWidth: 400 },
-    confirmed: { railWidth: 50, sidebarWidth: 228 },
-  });
+  expect(drag.active()).toBe(false);
+  drag.end();
+  expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", confirmed: { railWidth: 50, sidebarWidth: 228 } });
   expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(0);
-  await f.client.finish();
-  expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", confirmed: { railWidth: 180, sidebarWidth: 400 } });
-  f.client.setSidebarVisible(true);
-  await flush();
-  expect(f.client.getSnapshot().display.effective.sidebarWidth).toBe(400);
+  expect(f.bridge.configureBrowserChrome).toHaveBeenCalledOnce();
 });
 
-it("keeps ordinary resizing out of native manual mode and releases it after leaving the browser", async () => {
+it("applies a standalone keyboard change through a single automatic covered write", async () => {
   const f = fixture();
   await connected(f);
-  await f.client.set({ railWidth: 160 }, false);
+  f.release.mockClear();
+  await f.client.set({ railWidth: 160 });
   expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", confirmed: { railWidth: 160 } });
-  await f.client.begin();
-  f.client.change({ railWidth: 180 });
-  f.client.leaveBrowserLayout();
-  await flush();
-  expect(f.client.getSnapshot()).toMatchObject({ phase: "idle", draft: { railWidth: 160 } });
+  expect(f.bridge.configureBrowserChrome).toHaveBeenCalledOnce();
   expect(f.client.presentationReady).toBe(true);
+  expect(f.release).toHaveBeenCalledOnce();
+});
+
+it("releases a late cover after switching instances without applying its buffered pointer", async () => {
+  const f = fixture();
+  await connected(f);
+  const pending = deferred<() => void>();
+  const lateRelease = vi.fn();
+  f.browser.coverPresentation.mockReturnValueOnce(pending.promise);
+  const drag = f.client.startDrag()!;
+  drag.change({ railWidth: 180 });
+  drag.end();
+  f.client.connect({ status: "ready", instanceId: "other", browserControl: "native" });
+  await flush();
+  pending.resolve(lateRelease);
+  await flush();
+  expect(drag.active()).toBe(false);
+  expect(f.client.presentationReady).toBe(true);
+  expect(f.client.getSnapshot().confirmed.railWidth).toBe(50);
+  expect(f.bridge.configureBrowserChrome).not.toHaveBeenCalled();
+  expect(lateRelease).toHaveBeenCalledOnce();
 });

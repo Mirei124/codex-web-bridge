@@ -1,20 +1,27 @@
 import { useWorkbenchAppearance } from "../components/appearance";
 import { colorClasses } from "../components/ui/color-classes";
-import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { Maximize2, Check, Undo2, RefreshCw } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import { RefreshCw } from "lucide-react";
 import { NavigationAction } from "../components/ui/navigation-action";
 import { FieldDescription } from "../components/ui/field-description";
-import { browserChromePolicy } from "@cwb/desktop-contracts";
-import type { ChromeLayoutClient } from "./chrome-client";
+import type { ChromeDrag, ChromeLayoutClient } from "./chrome-client";
 export function ResizableNavigation({
   client,
   kind,
-  browserMode,
+  scope,
   children,
 }: {
   client: ChromeLayoutClient;
   kind: "rail" | "sidebar";
-  browserMode: boolean;
+  scope?: string;
   children: ReactNode;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
@@ -27,15 +34,47 @@ export function ResizableNavigation({
   const min = kind === "rail" ? 50 : 196,
     max = kind === "rail" ? 200 : 420;
   const viewportWidth = state.display.viewport.width;
-  const enabled =
-    viewportWidth >= (kind === "rail" ? 400 : 486) &&
-    !(kind === "sidebar" && effective.workspaceHidden) &&
-    !["preparing", "saving"].includes(state.phase);
-  const drag = useRef<{ id: number; x: number; width: number }>(undefined);
-  const finishDrag = () => {
-    if (!drag.current) return;
+  const available =
+    viewportWidth >= (kind === "rail" ? 400 : 486) && !(kind === "sidebar" && effective.workspaceHidden);
+  const enabled = available && state.phase === "idle";
+  const drag = useRef<{
+    id: number;
+    x: number;
+    width: number;
+    element: HTMLDivElement;
+    session: ChromeDrag;
+  }>(undefined);
+  const endDrag = (cancel: boolean) => {
+    const pointer = drag.current;
+    if (!pointer) return;
     drag.current = undefined;
-    if (!browserMode) void client.finish();
+    pointer.session.end(cancel);
+    if (pointer.element.hasPointerCapture?.(pointer.id)) pointer.element.releasePointerCapture(pointer.id);
+  };
+  useLayoutEffect(() => {
+    const cancel = () => {
+      endDrag(true);
+      client.cancelDrag();
+    };
+    window.addEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      cancel();
+    };
+  }, [client, scope]);
+  useLayoutEffect(() => {
+    if (drag.current && (state.phase === "error" || !drag.current.session.active())) endDrag(true);
+  }, [state]);
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const pointer = drag.current;
+    if (!pointer || pointer.id !== event.pointerId) return;
+    const next = pointer.width + event.clientX - pointer.x;
+    pointer.session.change({
+      [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(
+        Math.min(min, width),
+        Math.min(Math.max(width, Math.min(max, viewportWidth)), Math.round(next)),
+      ),
+    });
   };
   const keyboard = (event: KeyboardEvent) => {
     if (!enabled || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -47,12 +86,9 @@ export function ResizableNavigation({
       if (width < 160 && event.key === "ArrowRight") next = 160;
       else if (width >= 160 && next < 160) next = 50;
     }
-    void client.set(
-      {
-        [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(min, Math.min(max, Math.round(next))),
-      },
-      browserMode,
-    );
+    void client.set({
+      [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(min, Math.min(max, Math.round(next))),
+    });
   };
   return (
     <aside
@@ -66,8 +102,8 @@ export function ResizableNavigation({
         <div
           className={`chrome-resize-handle absolute inset-y-0 end-0 z-2 h-full w-[var(--dock-splitter-active-size)] cursor-col-resize touch-none ${colorClasses.resizeFocus}`}
           role="separator"
-          hidden={!enabled}
-          tabIndex={enabled ? 0 : -1}
+          hidden={!available && !drag.current?.session.active()}
+          tabIndex={available ? 0 : -1}
           aria-label={name}
           aria-orientation="vertical"
           aria-valuemin={min}
@@ -76,108 +112,49 @@ export function ResizableNavigation({
           aria-controls={kind === "rail" ? "workbench-functions" : "workbench-navigation"}
           onKeyDown={keyboard}
           onPointerDown={(event) => {
-            if (!enabled || event.button !== 0 || !client.startDrag(browserMode)) return;
-            drag.current = { id: event.pointerId, x: event.clientX, width };
-            event.currentTarget.setPointerCapture(event.pointerId);
+            if (!enabled || event.button !== 0 || drag.current) return;
+            const element = event.currentTarget;
+            element.setPointerCapture(event.pointerId);
+            const session = client.startDrag();
+            if (!session) {
+              element.releasePointerCapture(event.pointerId);
+              return;
+            }
+            drag.current = { id: event.pointerId, x: event.clientX, width, element, session };
             event.preventDefault();
           }}
-          onPointerMove={(event) => {
-            if (!drag.current || drag.current.id !== event.pointerId) return;
-            const next = drag.current.width + event.clientX - drag.current.x;
-            client.change({
-              [kind === "rail" ? "railWidth" : "sidebarWidth"]: Math.max(
-                Math.min(min, width),
-                Math.min(Math.max(width, Math.min(max, viewportWidth)), Math.round(next)),
-              ),
-            });
+          onPointerMove={move}
+          onPointerUp={(event) => {
+            if (drag.current?.id !== event.pointerId) return;
+            move(event);
+            endDrag(false);
           }}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
-          onLostPointerCapture={finishDrag}
+          onPointerCancel={(event) => {
+            if (drag.current?.id === event.pointerId) endDrag(true);
+          }}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.id === event.pointerId) endDrag(true);
+          }}
         />
       </div>
     </aside>
   );
 }
-export function ChromeLayoutControls({
-  client,
-  browserMode,
-  expanded = false,
-}: {
-  client: ChromeLayoutClient;
-  browserMode: boolean;
-  expanded?: boolean;
-}) {
+export function ChromeLayoutRecovery({ client, expanded = false }: { client: ChromeLayoutClient; expanded?: boolean }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot);
-  const busy = state.phase === "preparing" || state.phase === "saving";
-  if (!browserMode && state.phase !== "error") return null;
+  if (state.phase !== "error") return null;
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${expanded ? "" : "items-center"}`}>
-      {state.phase === "idle" ? (
-        <NavigationAction
-          type="button"
-
-          variant="ghost"
-          expanded={expanded}
-          label="调整布局"
-          icon={<Maximize2 />}
-          onClick={() => void client.begin()}
-        >
-          调整布局
-        </NavigationAction>
-      ) : (
-        <>
-          <p role="status" className="sr-only">
-            {state.phase === "error"
-              ? "布局尚未确认。"
-              : busy
-                ? "正在确认布局…"
-                : browserMode
-                  ? "网页已隐藏，可拖动边界。"
-                  : "调整导航宽度"}
-          </p>
-          <NavigationAction
-            type="button"
-
-            variant="outline"
-            disabled={busy}
-            expanded={expanded}
-            label="完成布局调整"
-            icon={<Check />}
-            title="完成布局调整"
-            onClick={() => void client.finish()}
-          >
-            完成
-          </NavigationAction>
-          <NavigationAction
-            type="button"
-
-            variant="ghost"
-            disabled={busy}
-            expanded={expanded}
-            label="恢复原布局"
-            icon={<Undo2 />}
-            title="恢复原布局"
-            onClick={() => void client.finish(true)}
-          >
-            恢复
-          </NavigationAction>
-          {state.phase === "error" && (
-            <NavigationAction
-              type="button"
-
-              variant="ghost"
-              expanded={expanded}
-              label="读取当前布局"
-              icon={<RefreshCw />}
-              title="读取当前布局"
-              onClick={() => void client.refresh()}
-            >
-              读取布局
-            </NavigationAction>
-          )}
-        </>
-      )}
+      <NavigationAction
+        type="button"
+        variant="ghost"
+        expanded={expanded}
+        label="读取当前布局"
+        icon={<RefreshCw />}
+        onClick={() => void client.refresh()}
+      >
+        读取布局
+      </NavigationAction>
       {state.error && (
         <FieldDescription role="alert" className={expanded ? "wrap-anywhere" : "sr-only"}>
           {state.error}

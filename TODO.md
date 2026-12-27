@@ -108,7 +108,7 @@
 | [UI35 Agent 基本设置保存与刷新](docs/developer/requirements/UI35.md)  | 已关闭 | 合并保存、连接核对和 Worker 回执复验通过       |
 | [UI36 Agent 工具列表与保存](docs/developer/requirements/UI36.md)      | 已关闭 | 双端工具开关、显式保存与刷新核对通过           |
 | [UI37 Agent 工具默认启用](docs/developer/requirements/UI37.md)        | 已关闭 | 创建默认启用、例外和真实 Codex 工具加载通过    |
-| [UI38 清理调整布局入口](docs/developer/requirements/UI38.md)          | 待开发 | 移除调整布局，拖动时临时隐藏原生网页           |
+| [UI38 清理调整布局入口](docs/developer/requirements/UI38.md)          | 已关闭 | 原生网页直接拖动、取消、键盘与重启复验通过     |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

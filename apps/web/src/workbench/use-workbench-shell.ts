@@ -40,7 +40,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const chromeState = useSyncExternalStore(chromeClient.subscribe, chromeClient.getSnapshot);
   const sidebarCollapsed = chromeState.display.effective.sidebarCollapsed;
   const setSidebarCollapsed = (value: boolean) => {
-    void chromeClient.set({ sidebarCollapsed: value }, false);
+    void chromeClient.set({ sidebarCollapsed: value });
   };
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
 
@@ -102,9 +102,6 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
     () => chromeClient.setSidebarVisible(workspaceMode),
     [chromeClient, workspaceMode, desktop.instanceId],
   );
-  useLayoutEffect(() => {
-    if (mode !== "browser") chromeClient.leaveBrowserLayout();
-  }, [chromeClient, mode]);
   const restoreWorkspace = () => navigate(workspaceMemory.current.route);
   const selectedConversation = route.kind === "conversation" ? route.conversationId : undefined;
   const conversation = snapshot?.conversations.find((value) => !value.purpose && value.id === selectedConversation);

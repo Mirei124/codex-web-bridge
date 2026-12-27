@@ -58,7 +58,7 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 
 [功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。左侧主入口从「会话」「群聊」开始，之后依次为「浏览器」「计划任务」「知识库」「资源库」「Agent 设置」「设备」「默认设置」。左栏的排列独立于快速导航检索顺序。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。图标模式隐藏会挤占按钮宽度的滚动条，上方入口仍可用滚轮或键盘纵向滚动，底部的导航开关常驻主题按钮上方，Electron 另有退出确认。导航开关只控制当前页面的导航，页面没有可用导航时禁用。「Agent 设置」提供 Agent 管理和引擎配置入口。
 
-[分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。普通页面直接调整，原生网页可能覆盖分隔线，因此显示原生网页时先进入「调整布局」临时隐藏网页。离开原生浏览器时，[布局客户端](../../../apps/web/src/workbench/layout/chrome-client.ts)结束手动调整并重新读取已确认的宽度。普通页面和只读浏览器拖动结束后直接提交宽度。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
+[分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。各页面都可直接拖动。分隔线在按下时捕获指针，原生网页需要让出显示区域时，[布局客户端](../../../apps/web/src/workbench/layout/chrome-client.ts)先等待遮挡确认。等待期间只记录最后的目标宽度，松手后自动提交并恢复展示，取消时放弃未提交的宽度。原生布局的保存回执不确定时，网页继续隐藏。仅出错时显示「读取当前布局」操作，从主进程重新核对，不重放原写入。[主进程布局对象](../../../apps/desktop/src/browser/chrome-layout.ts)在当前展示周期内保存宽度，重启时从默认值开始。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
 「项目」「对话」「Agent」切换同一侧栏的结果列表。各视图共用标题、数量、右侧操作与[双行条目](../../../apps/web/src/workbench/navigation/row.tsx)。标题数量依次代表筛选后的项目数、普通会话数、Agent 组数。项目数不包含「未指定项目」里的会话。加号分别进入项目创建、新会话和 Agent 创建流程。
 

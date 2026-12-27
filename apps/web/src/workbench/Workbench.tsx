@@ -131,11 +131,7 @@ function ConnectedWorkbench({
               data-navigation-only={effective.workspaceHidden}
             >
               <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
-                <ResizableNavigation
-                  client={chromeClient}
-                  kind="rail"
-                  browserMode={shell.mode === "browser" && shell.desktop.browserControl === "native"}
-                >
+                <ResizableNavigation client={chromeClient} kind="rail" scope={shell.mode}>
                   <WorkbenchRail
                     shell={shell}
                     bridge={bridge}
@@ -144,11 +140,7 @@ function ConnectedWorkbench({
                     navigation={navigation}
                   />
                 </ResizableNavigation>
-                <ResizableNavigation
-                  client={chromeClient}
-                  kind="sidebar"
-                  browserMode={shell.mode === "browser" && shell.desktop.browserControl === "native"}
-                >
+                <ResizableNavigation client={chromeClient} kind="sidebar" scope={shell.mode}>
                   <WorkbenchSidebar shell={shell} />
                 </ResizableNavigation>
                 <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} setAppearance={setAppearance} />

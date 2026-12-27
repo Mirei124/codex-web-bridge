@@ -901,8 +901,8 @@ export function ConnectedBrowserPage(props: Omit<import("react").ComponentProps<
           ? undefined
           : (layout.error ??
             (layout.phase === "preparing" || layout.phase === "saving"
-              ? "正在确认布局，完成前网页展示受限。"
-              : "网页已隐藏。调整导航后点击完成，或恢复原布局。"))
+              ? "正在确认布局，网页将自动恢复。"
+              : "正在调整导航宽度，松开分隔线后恢复网页。"))
       }
     />
   );

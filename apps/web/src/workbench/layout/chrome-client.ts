@@ -20,6 +20,12 @@ interface State {
   native: boolean;
   error?: string;
 }
+export interface ChromeDrag {
+  active(): boolean;
+  change(patch: Partial<BrowserChromePreferences>): void;
+  end(cancel?: boolean): void;
+}
+
 const same = (a: BrowserChromePreferences, b: BrowserChromePreferences) =>
   a.railWidth === b.railWidth && a.sidebarWidth === b.sidebarWidth && a.sidebarCollapsed === b.sidebarCollapsed;
 /** Client display state only. Covers never stop, resume or replay any execution. */
@@ -30,8 +36,7 @@ export class ChromeLayoutClient extends IntentStore<State> {
   private epoch = 0;
   private serial = 0;
   private marker?: string;
-  private userEditing = false;
-  private manualFinish = false;
+  private drag?: ChromeDrag;
   private basis?: CanonicalBrowserChrome;
   private release?: () => void;
   private covering?: Promise<() => void>;
@@ -115,8 +120,7 @@ export class ChromeLayoutClient extends IntentStore<State> {
     const marker = JSON.stringify([desktop.instanceId, desktop.status, desktop.browserControl]);
     if (marker === this.marker) return;
     this.marker = marker;
-    this.userEditing = false;
-    this.manualFinish = false;
+    this.drag = undefined;
     this.epoch++;
     this.serial++;
     this.browser.setChromeGeneration(undefined);
@@ -132,24 +136,23 @@ export class ChromeLayoutClient extends IntentStore<State> {
       display: this.display(this.state.confirmed),
     });
     if (native)
-      void this.begin(false).then((ready) => {
+      void this.begin().then((ready) => {
         if (ready) return this.finish();
       });
   }
   get presentationReady() {
     return this.state.native && this.state.phase === "idle" && !!this.basis;
   }
-  async begin(explicit = true): Promise<boolean> {
+  async begin(): Promise<boolean> {
     if (this.state.phase === "editing") return true;
     if (this.state.phase === "preparing" || this.state.phase === "saving") return false;
-    this.userEditing = explicit;
-    this.manualFinish = this.state.native && explicit;
     const epoch = this.epoch,
       token = ++this.serial;
     this.update({ phase: "preparing", error: undefined });
     try {
       if (this.state.native) {
         await this.cover(epoch);
+        await this.configuring?.catch(() => undefined);
         if (!this.valid(epoch, token)) return false;
         const current = await this.bridge.readBrowserChromeLayout();
         if (!this.valid(epoch, token)) return false;
@@ -163,42 +166,75 @@ export class ChromeLayoutClient extends IntentStore<State> {
       return false;
     }
   }
-  /** Single Resizable callback is synchronous; false prevents its first mutation. */
-  startDrag(browserMode = true): boolean {
-    if (this.state.phase === "editing") return true;
-    if (this.state.phase !== "idle") return false;
-    if (browserMode && this.state.native && this.browser.hasPanel) {
-      void this.begin();
-      return false;
-    }
-    this.userEditing = true;
-    this.manualFinish = false;
-    if (this.state.native) {
-      // No panel currently exists. Install the cover synchronously before exposing
-      // draft geometry, so a route entering BrowserPage during this drag cannot show it.
-      const epoch = this.epoch;
-      void this.cover(epoch).catch((error) => {
-        if (epoch === this.epoch)
-          this.update({
-            phase: "error",
-            display: this.display(this.state.confirmed),
-            error: errorMessage(error, "布局调整尚未确认安全隐藏。"),
-          });
+  startDrag(): ChromeDrag | undefined {
+    if (this.state.phase !== "idle" || this.drag) return;
+    let patch: Partial<BrowserChromePreferences> | undefined;
+    let ending: boolean | undefined;
+    const active = () => this.drag === drag;
+    const complete = () => {
+      if (ending) {
+        void this.refresh();
+        return;
+      }
+      this.drag = undefined;
+      void this.finish();
+    };
+    const drag: ChromeDrag = {
+      active,
+      change: (next) => {
+        if (!active() || ending !== undefined) return;
+        patch = next;
+        this.change(next);
+      },
+      end: (cancel = false) => {
+        if (!active() || (ending !== undefined && !cancel)) return;
+        ending = cancel;
+        if (this.state.phase === "editing") complete();
+      },
+    };
+    this.drag = drag;
+    if (this.state.native && this.browser.hasPanel) {
+      void this.begin().then((prepared) => {
+        if (!active()) return;
+        if (!prepared) {
+          this.drag = undefined;
+          return;
+        }
+        if (patch && ending !== true) this.change(patch);
+        if (ending !== undefined) complete();
       });
+    } else {
+      const token = ++this.serial;
+      if (this.state.native) {
+        // This excludes a native panel entering the page while the DOM moves.
+        const epoch = this.epoch;
+        void this.cover(epoch).catch((error) => {
+          if (this.valid(epoch, token) && active()) {
+            this.drag = undefined;
+            this.update({
+              phase: "error",
+              display: this.display(this.state.confirmed),
+              error: errorMessage(error, "布局调整尚未确认安全隐藏。"),
+            });
+          }
+        });
+      }
+      this.update({ phase: "editing", draft: this.state.confirmed, error: undefined });
     }
-    this.update({ phase: "editing", draft: this.state.confirmed, error: undefined });
-    return true;
+    return drag;
+  }
+  cancelDrag() {
+    this.drag?.end(true);
   }
   change(patch: Partial<BrowserChromePreferences>) {
     if (this.state.phase !== "editing") return;
     const draft = normalizeBrowserChrome({ ...this.state.draft, ...patch });
     this.update({ draft, display: this.display(draft) });
   }
-  async set(patch: Partial<BrowserChromePreferences>, browserMode = true) {
+  async set(patch: Partial<BrowserChromePreferences>) {
+    if (this.state.phase !== "idle" || this.drag) return;
     if (!this.state.native) {
       const preferred = normalizeBrowserChrome({ ...this.state.draft, ...patch });
-      this.userEditing = false;
-      this.manualFinish = false;
       this.update({
         confirmed: preferred,
         draft: preferred,
@@ -208,15 +244,12 @@ export class ChromeLayoutClient extends IntentStore<State> {
       });
       return;
     }
-    if (!(await this.begin(browserMode && this.state.native && this.browser.hasPanel))) return;
+    const epoch = this.epoch;
+    const preparing = this.begin();
+    const token = this.serial;
+    if (!(await preparing) || !this.valid(epoch, token)) return;
     this.change(patch);
-    if (!this.manualFinish) await this.finish();
-  }
-  leaveBrowserLayout() {
-    if (!this.manualFinish) return;
-    this.userEditing = false;
-    this.manualFinish = false;
-    if (this.state.phase !== "error") void this.refresh();
+    await this.finish();
   }
   setSidebarVisible(visible: boolean) {
     if (this.sidebarVisible === visible) return;
@@ -225,15 +258,18 @@ export class ChromeLayoutClient extends IntentStore<State> {
       this.update({ display: this.display() });
       return;
     }
-    void this.refresh(true);
+    void this.refresh();
   }
-  async refresh(modeChange = false) {
+  async refresh() {
+    const hadDrag = !!this.drag;
+    this.drag = undefined;
     if (!this.state.native) {
-      this.update({ display: this.display() });
+      if (hadDrag) {
+        this.update({ phase: "idle", draft: this.state.confirmed, display: this.display(this.state.confirmed) });
+      } else this.update({ display: this.display() });
       return;
     }
-    const wasEditing = this.userEditing,
-      epoch = this.epoch,
+    const epoch = this.epoch,
       token = ++this.serial;
     this.browser.setChromeGeneration(undefined);
     this.update({ phase: "preparing" });
@@ -265,16 +301,6 @@ export class ChromeLayoutClient extends IntentStore<State> {
         current = ack.layout;
         this.apply(current);
       }
-      if (wasEditing) {
-        this.update({
-          phase: "editing",
-          display: this.display(),
-          error: modeChange
-            ? "页面已切换，调整草稿保留；请检查布局后完成。"
-            : "窗口或缩放已变化，请检查布局后再次完成。",
-        });
-        return;
-      }
       this.update({
         confirmed: current.preferences,
         draft: current.preferences,
@@ -290,23 +316,21 @@ export class ChromeLayoutClient extends IntentStore<State> {
         this.update({ phase: "error", error: errorMessage(error, "布局尚未核对，网页保持隐藏。") });
     }
   }
-  async finish(restore = false) {
-    if (this.state.phase === "preparing" || this.state.phase === "saving" || this.state.phase === "idle") return;
+  async finish() {
+    if (this.state.phase !== "editing") return;
     const epoch = this.epoch,
       token = ++this.serial,
-      preferred = restore ? this.state.confirmed : this.state.draft;
+      preferred = this.state.draft;
     this.update({ phase: "saving", error: undefined });
     try {
       if (!this.state.native) {
-        this.userEditing = false;
-        this.manualFinish = false;
         this.update({ confirmed: preferred, draft: preferred, display: this.display(preferred), phase: "idle" });
         return;
       }
       await this.cover(epoch);
       if (!this.valid(epoch, token)) return;
-      // Recovery is always a read followed by a new explicit configuration intent.
-      if (restore || !this.basis) {
+      // Commit using a verified native generation.
+      if (!this.basis) {
         const current = await this.bridge.readBrowserChromeLayout();
         if (!this.valid(epoch, token)) return;
         this.apply(current);
@@ -332,8 +356,6 @@ export class ChromeLayoutClient extends IntentStore<State> {
         result = ack.layout;
       }
       this.apply(result);
-      this.userEditing = false;
-      this.manualFinish = false;
       this.update({
         confirmed: result.preferences,
         draft: result.preferences,
@@ -350,7 +372,7 @@ export class ChromeLayoutClient extends IntentStore<State> {
         this.update({
           phase: "error",
           display: this.display(this.state.confirmed),
-          error: errorMessage(error, "布局未确认，网页保持隐藏；可读取后重试或恢复原布局。"),
+          error: errorMessage(error, "布局未确认，网页保持隐藏；请读取当前布局后重试。"),
         });
       }
     }
@@ -358,8 +380,7 @@ export class ChromeLayoutClient extends IntentStore<State> {
   dispose() {
     this.marker = undefined;
     this.basis = undefined;
-    this.userEditing = false;
-    this.manualFinish = false;
+    this.drag = undefined;
     this.epoch++;
     this.serial++;
     this.browser.setChromeGeneration(undefined);

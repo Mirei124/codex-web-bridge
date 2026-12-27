@@ -2,7 +2,7 @@ import { BrandMark } from "./components/ui/status";
 import { WorkbenchRailSurface } from "./components/ui/workbench-frame";
 import { useSyncExternalStore } from "react";
 import { useWorkbenchClients } from "./clients-context";
-import { ChromeLayoutControls } from "./layout/resizable-navigation";
+import { ChromeLayoutRecovery } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { NavigationAction } from "./components/ui/navigation-action";
 import { LogOut, MessageSquare, Moon, PanelLeft, Settings2, Sun } from "lucide-react";
@@ -82,11 +82,7 @@ export function WorkbenchRail({
             </NavigationAction>
           ))}
         </nav>
-        <ChromeLayoutControls
-          client={chromeClient}
-          expanded={expanded}
-          browserMode={mode === "browser" && shell.desktop.browserControl === "native"}
-        />
+        <ChromeLayoutRecovery client={chromeClient} expanded={expanded} />
       </div>
       <div className={`rail-footer flex w-full flex-none flex-col items-center gap-1 ${expanded ? "px-2" : ""}`}>
         <NavigationAction
