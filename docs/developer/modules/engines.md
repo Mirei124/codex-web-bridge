@@ -1,6 +1,6 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-27
 >
 > 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
@@ -33,6 +33,8 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 模型测试和自动命名共用隔离的原生辅助会话。Codex CLI 版本只供诊断。辅助进程使用独立临时目录，先通过 `config/read` 核对项目指令读取上限、Shell、搜索等实际设置，再检查临时只读会话的返回值及 MCP 状态。关键设置无法核实或明确冲突时，不提交模型回合。检查只覆盖已知能力，不能证明未来新增的所有工具都已禁用。普通会话沿用原有工具权限。主服务与 Worker 的模型测试结果可带固定原因 `auxiliary-isolation-refused`，只用于请求发出前确定的隔离失败，不转发引擎原始错误。见 [title-policy.ts](../../../packages/codex-runtime/src/title-policy.ts)。
 
 ## 边界与故障处理
+
+[配置存储](../../../apps/server/src/runtime/engine-configuration/store.ts)保存更新时追加完整版本，包括该版的认证字段。换用新密钥后，旧版本仍可存在于执行设备上。[删除前检查](../../../apps/server/src/runtime/service.ts)会拒绝仍被绑定或存在非终态执行引用的配置。成功删除整份配置会移除该 ID 的全部本地配置版本。历史引用与删除回执的边界见[回归测试](../../../apps/server/src/runtime/engine-configuration/configuration.test.ts)。是否缩短凭据保存时间见 [R46](../requirements/R46.md)。
 
 [Claude](../../../packages/claude-runtime/src/owned-process.ts) 和 [Codex](../../../packages/codex-runtime/src/stdio-transport.ts) 异步停止自有进程组时，macOS 上可能在退出瞬间返回 `EPERM`。两者在本阶段剩余时限内最多[复核 200 毫秒](../../../packages/runtime-core/src/native-process-stop.ts)。只有直接子进程已退出且进程组查询返回 `ESRCH` 才能消除这次权限错误。仍有后代、持续无权或超时均保留失败，允许重新停止，不重跑任务。Codex 的执行和读取各由传输层统一停止一次。
 
