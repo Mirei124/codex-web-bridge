@@ -1,3 +1,4 @@
+import { Toaster } from "../components/ui/sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EngineConfigurationSummary, StoredPendingRequest } from "@cwb/runtime-core";
@@ -23,7 +24,12 @@ const profile: EngineConfigurationSummary = {
 it("creates Claude profiles with no Codex-only fields and preserves separate new-profile drafts", async () => {
   const { bridge } = makeBridge();
   bridge.createEngineConfiguration.mockImplementation(async (input) => ({ ...profile, id: input.id }));
-  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  render(
+    <>
+      <Toaster />
+      <EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />
+    </>,
+  );
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "Codex draft" } });
   fireEvent.change(screen.getByLabelText("配置引擎"), { target: { value: "claude" } });
   expect(screen.queryByLabelText("推理档位")).not.toBeInTheDocument();

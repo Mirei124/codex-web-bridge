@@ -1,3 +1,4 @@
+import { Toaster } from "./components/ui/sonner";
 import {
   BlockPageSidebar,
   PageSidebarContext,
@@ -110,6 +111,7 @@ function ConnectedWorkbench({
       : undefined;
   return (
     <WorkbenchAppearance.Provider value={appearance}>
+      <Toaster theme={shell.dark ? "dark" : "light"} />
       <BlockPageSidebar.Provider value={blockSidebar}>
         <WorkerSidebarRegistration.Provider value={registerWorkerSidebar}>
           <PageSidebarContext.Provider

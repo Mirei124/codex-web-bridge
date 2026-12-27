@@ -1,3 +1,4 @@
+import { toast } from "../components/ui/sonner";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
 
@@ -112,7 +113,9 @@ export function useEngineConfigurationsModel({
     select = (profile?: EngineConfigurationSummary) => client.select(profile),
     chooseEngine = (engine: Engine) => client.chooseEngine(engine);
   const save = (copyTo?: string, reviewedAgentIds?: readonly string[]) =>
-    uncertain ? client.checkUnknown() : client.save(copyTo, reviewedAgentIds);
+    uncertain
+      ? client.checkUnknown()
+      : client.save(copyTo, reviewedAgentIds, () => toast.success("已保存，下一轮执行使用新配置。"));
   useEffect(() => {
     if (active && ready) void refresh().catch(() => {});
   }, [active, ready, client]);

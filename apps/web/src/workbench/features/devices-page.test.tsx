@@ -1,3 +1,4 @@
+import { Toaster } from "../components/ui/sonner";
 import { PendingFocusContext } from "./pending/focus";
 import { requestKey, workerPendingSource } from "./pending/target";
 import { DevicesClient } from "./devices/client";
@@ -59,17 +60,20 @@ function fixture() {
 }
 async function openProfile(client: ReturnType<typeof makeDevicesClient>) {
   render(
-    <RemoteEngineConfigurations
-      devices={client}
-      workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
-      connected
-      generation={1}
-      active
-      ready
-      deviceLabel="执行设备"
-      onClose={() => {}}
-      onPicking={() => {}}
-    />,
+    <>
+      <Toaster />
+      <RemoteEngineConfigurations
+        devices={client}
+        workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+        connected
+        generation={1}
+        active
+        ready
+        deviceLabel="执行设备"
+        onClose={() => {}}
+        onPicking={() => {}}
+      />
+    </>,
   );
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "新建配置" }), { button: 0 });
   await screen.findByRole("form", { name: "新建引擎配置" });
@@ -385,7 +389,9 @@ describe("remote device workbench", () => {
     await screen.findByRole("alert");
     fireEvent.change(screen.getByLabelText("模型"), { target: { value: "corrected-model" } });
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
-    await screen.findByText("已保存，下一轮执行使用新配置。");
+    expect(
+      (await screen.findByText("已保存，下一轮执行使用新配置。")).closest("[data-sonner-toast]"),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("模型")).toHaveValue("corrected-model");
     expect(screen.getByRole("button", { name: /远端配置/ })).toBeVisible();
     const [first, second] = bridge.createRemoteEngineConfiguration.mock.calls.map((call) => call[0]);

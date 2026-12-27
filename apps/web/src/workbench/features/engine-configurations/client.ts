@@ -309,7 +309,7 @@ export class EngineConfigurationsClient extends IntentStore<State> {
       this.update({ busy: false });
     }
   }
-  async save(copyAgentId?: string, reviewedAgentIds?: readonly string[]) {
+  async save(copyAgentId?: string, reviewedAgentIds?: readonly string[], onSaved?: () => void) {
     if (intentBlocked(this.state.busy, this.locked()) || this.state.latest) return;
     const submitted = { ...this.state.draft },
       version = this.draftVersion,
@@ -411,9 +411,10 @@ export class EngineConfigurationsClient extends IntentStore<State> {
           scope?.kind === "copy"
             ? "副本已保存并仅绑定所选 Agent，原配置保持不变。"
             : this.draftVersion === version
-              ? "已保存，下一轮执行使用新配置。"
+              ? undefined
               : "已保存提交时的配置，当前还有未保存修改。",
       });
+      if (scope?.kind !== "copy" && this.draftVersion === version) onSaved?.();
       this.onChanged();
       await this.refresh();
     });

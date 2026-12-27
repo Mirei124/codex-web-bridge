@@ -1,3 +1,4 @@
+import { Toaster } from "../components/ui/sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
@@ -77,7 +78,12 @@ it("opens an existing profile as a read-only detail and edits only after an expl
 it("locks an unknown private save and reads public state without replaying the original write", async () => {
   const bridge = setup();
   bridge.createEngineConfiguration.mockRejectedValueOnce(Error("连接中断"));
-  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  render(
+    <>
+      <Toaster />
+      <EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />
+    </>,
+  );
   fill();
   fireEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
   expect(screen.getByLabelText("API Key", { selector: "input" })).toHaveAttribute("type", "text");
@@ -95,6 +101,7 @@ it("locks an unknown private save and reads public state without replaying the o
   fireEvent.click(screen.getByRole("button", { name: "结束本次未确认编辑" }));
   expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
   expect(bridge.createEngineConfiguration).toHaveBeenCalledOnce();
+  expect(screen.queryByText("已保存，下一轮执行使用新配置。")).not.toBeInTheDocument();
 });
 
 it("retains the editable draft on known rejection, preserves private URL/key on edit, and requires explicit conflict comparison", async () => {
@@ -145,7 +152,12 @@ it("shows shared impact and independently edits a private copy for the selected 
       .concat(copy);
     return copy;
   });
-  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  render(
+    <>
+      <Toaster />
+      <EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />
+    </>,
+  );
   fireEvent.click(await screen.findByRole("button", { name: /工作连接 model-a/ }));
   fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
   expect(screen.getByRole("region", { name: "配置修改范围" })).toHaveTextContent("助理甲（a）");
@@ -153,8 +165,14 @@ it("shows shared impact and independently edits a private copy for the selected 
   expect(screen.getByRole("button", { name: "更新共享配置" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "复制并仅绑定此 Agent" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("模型"), { target: { value: "model-shared" } });
+  const modelField = screen.getByLabelText("模型");
+  modelField.focus();
   fireEvent.click(screen.getByRole("button", { name: "更新共享配置" }));
-  await screen.findByText("已保存，下一轮执行使用新配置。");
+  const saved = await screen.findByText("已保存，下一轮执行使用新配置。");
+  expect(saved.closest("[data-sonner-toast]")).toBeInTheDocument();
+  expect(modelField).toHaveFocus();
+  expect(saved.closest("[data-sonner-toaster]")).toHaveAttribute("data-x-position", "right");
+  expect(saved.closest("[data-sonner-toaster]")).toHaveAttribute("data-y-position", "top");
   expect(bridge.updateEngineConfiguration).toHaveBeenCalledWith(
     expect.objectContaining({
       expectedRevision: 1,
@@ -179,7 +197,10 @@ it("shows shared impact and independently edits a private copy for the selected 
   expect(screen.getByRole("region", { name: "配置修改范围" })).not.toHaveTextContent("助理乙（b）");
   fireEvent.change(screen.getByLabelText("模型"), { target: { value: "model-copy-edited" } });
   fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
-  await screen.findByText("已保存，下一轮执行使用新配置。");
+  await waitFor(() => {
+    const confirmations = screen.getAllByText("已保存，下一轮执行使用新配置。");
+    expect(confirmations.some((notice) => notice !== saved)).toBe(true);
+  });
   expect(profiles.find((profile) => profile.id === summary.id)).toMatchObject({
     model: "model-shared",
     boundAgents: [binding[1]],

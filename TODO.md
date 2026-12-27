@@ -103,7 +103,7 @@
 | [UI30 移除新建 Agent 的更多设置](docs/developer/requirements/UI30.md) | 已关闭 | 双端创建和详情 12 组复核通过，保留回执核对     |
 | [UI31 群聊导航顺序](docs/developer/requirements/UI31.md)              | 已关闭 | 双端展开、图标与键盘顺序一致，返回保留草稿     |
 | [UI32 当前回合追加按钮](docs/developer/requirements/UI32.md)          | 已关闭 | 弯箭头只追加至原回合，短窗焦点和全量回归通过   |
-| [UI33 配置保存通知](docs/developer/requirements/UI33.md)              | 待开发 | 右上角显示自动消失的应用内通知                 |
+| [UI33 配置保存通知](docs/developer/requirements/UI33.md)              | 待复核 | 通知双端 15 组通过，待 UI35 合并保存联验       |
 | [UI34 Agent 分类、归档与署名](docs/developer/requirements/UI34.md)    | 待开发 | 分类适应内容，强化归档提示，署名移至关于       |
 | [UI35 Agent 基本设置保存与刷新](docs/developer/requirements/UI35.md)  | 待开发 | 合并资料与连接保存，刷新移至更多左侧           |
 | [UI36 Agent 工具列表与保存](docs/developer/requirements/UI36.md)      | 待开发 | 统一搜索、逐项开关、显式保存和刷新             |

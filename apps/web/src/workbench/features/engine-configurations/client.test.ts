@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { EngineConfigurationsClient } from "./client";
 import { makeBridge, deferred } from "../../test-bridge";
@@ -51,7 +51,8 @@ it("retains post-submit public and private typing when a save completes after un
   f.client.change("auth", "api-key");
   f.client.change("key", "old typed key");
   f.bridge.updateEngineConfiguration.mockReturnValue(late.promise);
-  const saving = f.client.save(),
+  const onSaved = vi.fn();
+  const saving = f.client.save(undefined, undefined, onSaved),
     unsubscribe = f.client.subscribe(() => {});
   unsubscribe();
   f.client.change("name", "later name");
@@ -59,6 +60,8 @@ it("retains post-submit public and private typing when a save completes after un
   f.bridge.engineConfigurations.mockResolvedValue([{ ...summary, revision: 2, name: "submitted" }]);
   late.resolve({ ...summary, revision: 2, name: "submitted" });
   await saving;
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(f.client.getState().notice).toBe("已保存提交时的配置，当前还有未保存修改。");
   expect(f.client.getState().draft).toMatchObject({
     revision: 2,
     name: "later name",

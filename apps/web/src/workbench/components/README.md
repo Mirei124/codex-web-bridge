@@ -15,6 +15,10 @@ Electron and Dashboard share the Claude + palette on the root of every workbench
 document. The former legacy card and divider aliases were removed in UI23 after their last consumers were migrated.
 Menus and dialogs keep their host window's theme through the portal container.
 
+## Save notifications (2026-12-27)
+
+[The shared toaster](ui/sonner.tsx) follows the [shadcn/ui Radix Sonner pattern](https://ui.shadcn.com/docs/components/radix/sonner) (MIT) and uses the [Sonner package](https://github.com/emilkowalski/sonner) (MIT). The workbench supplies its current light or dark theme and shared tokens.
+
 ## R1 additions (2026-11-21)
 
 Dialog, Tabs, Select, Tooltip, DropdownMenu and ScrollArea were retrieved from the same
