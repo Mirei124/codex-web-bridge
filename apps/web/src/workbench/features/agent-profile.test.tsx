@@ -1,10 +1,11 @@
+import { AgentBasicSettings } from "./agent-basic-settings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { agentAvatarAnimals, type AgentProfileUpdate } from "@cwb/runtime-core";
 import { Workbench } from "../Workbench";
 import { makeBridge, emptySnapshot, deferred } from "../test-bridge";
 import { AgentProfileDrafts } from "./agent-profile-drafts";
-import { AgentAvatar, AgentAvatarPicker, AgentProfileForm } from "./agent-profile";
+import { AgentAvatar, AgentAvatarPicker } from "./agent-profile";
 
 afterEach(() => {
   cleanup();
@@ -20,7 +21,7 @@ it("writes the real profile update with the observed revision, then restores ini
     avatar: profile.avatar ?? undefined,
     profileRevision: profile.expectedRevision + 1,
   }));
-  render(<AgentProfileForm agent={agent} save={save} ready onDirty={() => {}} />);
+  render(<AgentBasicSettings agent={agent} save={save} ready onDirty={() => {}} />);
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "部署搭档" } });
   const initials = screen.getByRole("button", { name: "选择头像 名称首字" });
   expect(initials).toHaveTextContent("部");
@@ -36,25 +37,30 @@ it("writes the real profile update with the observed revision, then restores ini
   fireEvent.click(catButton);
   expect(preview.querySelector("img")).toHaveAttribute("src", source);
   expect(catButton).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ expectedRevision: 0, name: "部署搭档", avatar: "🐱" }));
   fireEvent.click(initials);
   expect(preview).toHaveTextContent("部");
   expect(initials).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   await waitFor(() => expect(save).toHaveBeenLastCalledWith({ expectedRevision: 1, name: "部署搭档", avatar: null }));
 });
 
 it("keeps local edits and blocks writing over a newer observed profile", () => {
   const agent = { id: "a", name: "原名称", engine: "codex" };
   const save = vi.fn();
-  const view = render(<AgentProfileForm agent={agent} save={save} ready onDirty={() => {}} />);
+  const view = render(<AgentBasicSettings agent={agent} save={save} ready onDirty={() => {}} />);
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "本地稿" } });
   view.rerender(
-    <AgentProfileForm agent={{ ...agent, name: "新版本", profileRevision: 1 }} save={save} ready onDirty={() => {}} />,
+    <AgentBasicSettings
+      agent={{ ...agent, name: "新版本", profileRevision: 1 }}
+      save={save}
+      ready
+      onDirty={() => {}}
+    />,
   );
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("本地稿");
-  expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存更改" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "采用最新资料" }));
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("新版本");
   expect(save).not.toHaveBeenCalled();
@@ -175,16 +181,16 @@ it("retains the primary Agent name and avatar after confirmed leave", async () =
   await screen.findByRole("tab", { name: /资料测试对话/ });
   fireEvent.click(await screen.findByRole("button", { name: "Agent 设置" }));
   fireEvent.click(await screen.findByRole("button", { name: /原名称/ }));
-  fireEvent.change(await screen.findByLabelText("Agent 名称"), { target: { value: "未保存资料" } });
+  fireEvent.change(await screen.findByLabelText("Agent 名称"), { target: { value: "未保存更改" } });
   fireEvent.click(screen.getByRole("button", { name: "选择头像 🦊" }));
   fireEvent.click(screen.getByRole("tab", { name: /资料测试对话/ }));
   expect(confirm).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.getByRole("tab", { name: "Agent 设置" })).toHaveAttribute("aria-selected", "true"));
-  expect(screen.getByLabelText("Agent 名称")).toHaveValue("未保存资料");
+  expect(screen.getByLabelText("Agent 名称")).toHaveValue("未保存更改");
   fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
   await screen.findByRole("heading", { name: "工作台默认设置" });
   fireEvent.click(await screen.findByRole("tab", { name: "Agent 设置" }));
-  expect(await screen.findByLabelText("Agent 名称")).toHaveValue("未保存资料");
+  expect(await screen.findByLabelText("Agent 名称")).toHaveValue("未保存更改");
   expect(screen.getByRole("button", { name: "选择头像 🦊" })).toHaveAttribute("aria-pressed", "true");
   expect(bridge.updateAgentProfile).not.toHaveBeenCalled();
   window.history.replaceState(null, "", "#/welcome");
@@ -196,21 +202,21 @@ it("retains an in-flight profile save by source and does not replace another dev
   const pending = deferred<typeof agent>();
   const save = vi.fn(() => pending.promise);
   const view = render(
-    <AgentProfileForm agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} scope="device-one" />,
+    <AgentBasicSettings agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} scope="device-one" />,
   );
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "原提交" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   view.unmount();
   const other = render(
-    <AgentProfileForm agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} scope="device-two" />,
+    <AgentBasicSettings agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} scope="device-two" />,
   );
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "另一设备" } });
   await act(async () => pending.resolve({ ...agent, name: "原提交", profileRevision: 2 }));
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("另一设备");
   other.unmount();
-  render(<AgentProfileForm agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} scope="device-one" />);
+  render(<AgentBasicSettings agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} scope="device-one" />);
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("原提交");
-  expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存更改" })).toBeDisabled();
   expect(save).toHaveBeenCalledOnce();
 });
 
@@ -218,11 +224,11 @@ it("keeps retained edits tied to their revision and clears them when adopting ne
   const agent = { id: "a", engine: "codex", name: "原名", profileRevision: 1 };
   const drafts = new AgentProfileDrafts();
   const save = vi.fn();
-  const view = render(<AgentProfileForm agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} />);
+  const view = render(<AgentBasicSettings agent={agent} ready save={save} onDirty={() => {}} drafts={drafts} />);
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "未保存" } });
   view.unmount();
   render(
-    <AgentProfileForm
+    <AgentBasicSettings
       agent={{ ...agent, name: "最新", profileRevision: 2 }}
       ready
       save={save}
@@ -231,10 +237,10 @@ it("keeps retained edits tied to their revision and clears them when adopting ne
     />,
   );
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("未保存");
-  expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存更改" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "采用最新资料" }));
   expect(screen.getByLabelText("Agent 名称")).toHaveValue("最新");
-  expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存更改" })).toBeDisabled();
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -252,9 +258,9 @@ it("does not save the old avatar while a replacement image is being decoded", as
   );
   const agent = { id: "a", engine: "codex", name: "原名", profileRevision: 1 };
   const save = vi.fn();
-  render(<AgentProfileForm agent={agent} ready save={save} onDirty={() => {}} />);
+  render(<AgentBasicSettings agent={agent} ready save={save} onDirty={() => {}} />);
   fireEvent.change(screen.getByLabelText("Agent 名称"), { target: { value: "未保存" } });
-  const submit = screen.getByRole("button", { name: "保存资料" });
+  const submit = screen.getByRole("button", { name: "保存更改" });
   expect(submit).toBeEnabled();
   fireEvent.change(screen.getByLabelText("选择头像图片"), {
     target: { files: [new File(["pending"], "file.png", { type: "image/png" })] },

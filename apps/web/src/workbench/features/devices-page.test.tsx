@@ -1071,3 +1071,201 @@ it("keeps an archived device with a long name identifiable and opens its read-on
   expect(await screen.findByRole("region", { name: "设备已知历史" })).toHaveTextContent(source.name);
   expect(bridge.connectRemoteHost).not.toHaveBeenCalled();
 });
+
+it("keeps the accepted Worker profile and clears a lost binding acknowledgement through a read only", async () => {
+  const { bridge } = fixture();
+  let agent = { id: "a", name: "Worker 原名称", engine: "codex", profileRevision: 1 };
+  let boundAgents: { id: string }[] = [];
+  const profile: EngineConfigurationSummary = {
+    id: "remote-profile",
+    engine: "codex",
+    revision: 1,
+    name: "Worker 连接",
+    model: "fixture",
+    endpointOrigin: "https://provider.example",
+    authentication: "none",
+  };
+  bridge.remoteSnapshot.mockImplementation(async () => ({
+    ...target,
+    snapshot: { ...emptySnapshot(), agents: [agent] },
+  }));
+  bridge.remoteEngineConfigurations.mockImplementation(async () => [{ ...profile, boundAgents }]);
+  bridge.updateRemoteAgentProfile.mockImplementationOnce(async (input) => {
+    agent = { ...agent, name: input.profile.name, profileRevision: 2 };
+    return {
+      state: connected,
+      operation: { ...operation("accepted", input.requestId), action: "updateAgentProfile", target: agent.id },
+      result: agent,
+    };
+  });
+  bridge.selectRemoteEngineConfiguration.mockImplementationOnce(async () => {
+    boundAgents = [{ id: agent.id }];
+    throw Error("连接保存回执丢失");
+  });
+  render(<Workbench bridge={bridge} />);
+  const rail = within(await screen.findByRole("navigation", { name: "工作台功能" }));
+  fireEvent.click(rail.getByRole("button", { name: "设备" }));
+  fireEvent.click(
+    (
+      await within(await screen.findByRole("table", { name: "设备列表" })).findAllByRole("button", { name: "工作设备" })
+    )[0],
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "打开远端工作区" }));
+  await screen.findByLabelText("远端 Agent");
+  fireEvent.click(rail.getByRole("button", { name: "Agent 设置" }));
+  const form = await screen.findByRole("form", { name: "Agent 基本设置" });
+  const fields = within(form);
+  expect(await fields.findByLabelText("Agent 名称")).toHaveValue("Worker 原名称");
+  const select = fields.getByLabelText("连接配置");
+  const button = fields.getByRole("button", { name: "保存更改" });
+  expect(button).toBeDisabled();
+  fireEvent.change(fields.getByLabelText("Agent 名称"), { target: { value: "Worker 新名称" } });
+  fireEvent.change(select, { target: { value: profile.id } });
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(await fields.findByText(/Agent 资料已保存，连接配置未确认保存/)).toBeVisible();
+  expect(bridge.updateRemoteAgentProfile).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      ...target,
+      agentId: agent.id,
+      profile: { name: "Worker 新名称", avatar: null, expectedRevision: 1 },
+    }),
+  );
+  expect(bridge.selectRemoteEngineConfiguration).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      ...target,
+      agentId: agent.id,
+      configurationId: profile.id,
+    }),
+  );
+  expect(bridge.updateRemoteAgentProfile.mock.invocationCallOrder[0]).toBeLessThan(
+    bridge.selectRemoteEngineConfiguration.mock.invocationCallOrder[0],
+  );
+  expect(fields.getByLabelText("Agent 名称")).toHaveValue("Worker 新名称");
+  expect(button).toBeDisabled();
+  expect(fields.queryByText("已绑定所选配置。")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "重新核对连接配置" }));
+  await waitFor(() => expect(fields.queryByText(/Agent 资料已保存，连接配置未确认保存/)).not.toBeInTheDocument());
+  expect(screen.queryByText(/此操作结果未确认/)).not.toBeInTheDocument();
+  expect(screen.queryByText("Agent 设置已保存。")).not.toBeInTheDocument();
+  expect(select).toHaveValue(profile.id);
+  expect(fields.getByRole("button", { name: "保存更改" })).toBeDisabled();
+  expect(bridge.selectRemoteEngineConfiguration).toHaveBeenCalledOnce();
+  expect(bridge.updateRemoteAgentProfile).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["new-worker-profile", false],
+  [null, false],
+  ["old-worker-profile", true],
+  ["new-worker-profile", true],
+] as const)(
+  "keeps confirmed Worker binding %s and profile edit %s when the follow-up refresh fails",
+  async (configurationId, changeProfile) => {
+    const { bridge } = fixture();
+    const agent = { id: "a", name: "Worker Assistant", engine: "codex" };
+    const original: EngineConfigurationSummary = {
+      id: "old-worker-profile",
+      engine: "codex",
+      revision: 1,
+      name: "原连接",
+      model: "fixture",
+      endpointOrigin: "https://provider.example",
+      authentication: "none",
+      boundAgents: [{ id: agent.id }],
+    };
+    bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: { ...emptySnapshot(), agents: [agent] } });
+    bridge.remoteEngineConfigurations.mockResolvedValue([
+      original,
+      { ...original, id: "new-worker-profile", name: "新连接", boundAgents: [] },
+    ]);
+    bridge.selectRemoteEngineConfiguration.mockImplementationOnce(async (request) => {
+      bridge.remoteEngineConfigurations.mockRejectedValue(Error("后续读取连接配置失败"));
+      return {
+        state: connected,
+        operation: { ...operation("accepted", request.requestId), action: "bindEngineConfiguration", target: agent.id },
+        result: { agentId: agent.id, configurationId: request.configurationId },
+      };
+    });
+    bridge.updateRemoteAgentProfile.mockImplementationOnce(async (request) => {
+      bridge.remoteEngineConfigurations.mockRejectedValue(Error("后续读取连接配置失败"));
+      return {
+        state: connected,
+        operation: { ...operation("accepted", request.requestId), action: "updateAgentProfile", target: agent.id },
+        result: {
+          ...agent,
+          name: request.profile.name,
+          avatar: request.profile.avatar ?? undefined,
+          profileRevision: 1,
+        },
+      };
+    });
+    render(<Workbench bridge={bridge} />);
+    const rail = within(await screen.findByRole("navigation", { name: "工作台功能" }));
+    fireEvent.click(rail.getByRole("button", { name: "设备" }));
+    const table = within(await screen.findByRole("table", { name: "设备列表" }));
+    fireEvent.click(await table.findByRole("button", { name: "工作设备" }));
+    fireEvent.click(await screen.findByRole("button", { name: "打开远端工作区" }));
+    await screen.findByLabelText("远端 Agent");
+    fireEvent.click(rail.getByRole("button", { name: "Agent 设置" }));
+    const fields = within(await screen.findByRole("form", { name: "Agent 基本设置" }));
+    const binding = fields.getByLabelText("连接配置");
+    expect(binding).toHaveValue(original.id);
+    if (changeProfile) {
+      fireEvent.change(fields.getByLabelText("Agent 名称"), { target: { value: "Worker New Name" } });
+      fireEvent.click(fields.getByRole("button", { name: "选择头像 🐱" }));
+    }
+    fireEvent.change(binding, { target: { value: configurationId ?? "" } });
+    fireEvent.click(fields.getByRole("button", { name: "保存更改" }));
+    await screen.findByText("Agent 设置已保存。");
+    expect(binding).toHaveValue(configurationId ?? "");
+    expect(fields.getByRole("button", { name: "保存更改" })).toBeDisabled();
+    if (configurationId !== original.id)
+      expect(bridge.selectRemoteEngineConfiguration).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ ...target, agentId: agent.id, configurationId }),
+      );
+    else expect(bridge.selectRemoteEngineConfiguration).not.toHaveBeenCalled();
+    if (changeProfile) {
+      expect(screen.getByRole("heading", { name: "Worker New Name 的配置" })).toBeVisible();
+      expect(screen.getByRole("heading", { name: "Worker New Name 的连接配置" })).toBeVisible();
+      const row = within(screen.getByRole("list", { name: "Agent 配置列表" })).getByRole("button", {
+        name: /Worker New Name/,
+      });
+      expect(row.querySelector("img")).toBeInTheDocument();
+      expect(bridge.updateRemoteAgentProfile).toHaveBeenCalledOnce();
+    } else expect(bridge.updateRemoteAgentProfile).not.toHaveBeenCalled();
+  },
+);
+
+it("prefers a newer verified Worker binding read over the earlier accepted receipt", async () => {
+  const { client, bridge } = fixture();
+  const agent = { id: "a", name: "Worker Assistant", engine: "codex" };
+  const source: EngineConfigurationSummary = {
+    id: "profile",
+    engine: "codex",
+    revision: 1,
+    name: "连接",
+    model: "fixture",
+    endpointOrigin: "https://provider.example",
+    authentication: "none",
+    boundAgents: [{ id: agent.id }],
+  };
+  bridge.remoteSnapshot.mockResolvedValue({ ...target, snapshot: { ...emptySnapshot(), agents: [agent] } });
+  bridge.remoteEngineConfigurations.mockResolvedValue([source]);
+  expect(await client.refresh(target)).toBe(true);
+  bridge.selectRemoteEngineConfiguration.mockImplementationOnce(async (request) => {
+    bridge.remoteEngineConfigurations.mockResolvedValue([{ ...source, id: "observed-later" }]);
+    return {
+      state: connected,
+      operation: { ...operation("accepted", request.requestId), action: "bindEngineConfiguration", target: agent.id },
+      result: { agentId: agent.id, configurationId: null },
+    };
+  });
+  const scope = client.sources.capture(target, true);
+  await client.bindAgentEngineConfiguration(
+    { ...target, requestId: "bind", agentId: agent.id, configurationId: null },
+    scope,
+  );
+  expect(client.getSnapshot().workspaces[target.hostId]?.bindings[agent.id]).toBe("observed-later");
+  expect(bridge.selectRemoteEngineConfiguration).toHaveBeenCalledOnce();
+});

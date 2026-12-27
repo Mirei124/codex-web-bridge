@@ -3,9 +3,36 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { EngineConfigurations } from "./engine-configurations";
-import { EngineBinding } from "./engine-binding";
+import { AgentProfileDrafts } from "./agent-profile-drafts";
+import { AgentBasicSettings } from "./agent-basic-settings";
+import { usePrimaryAgentBinding, type PrimaryAgentBindingOptions } from "./engine-binding";
 import { Workbench } from "../Workbench";
 import { makeBridge, emptySnapshot, deferred } from "../test-bridge";
+function EngineBinding({
+  agentId,
+  engine = "codex",
+  ready,
+  source,
+  settingsDrafts,
+  ...options
+}: PrimaryAgentBindingOptions & {
+  agentId: string;
+  engine?: string;
+  ready: boolean;
+  source?: string;
+  settingsDrafts?: AgentProfileDrafts;
+}) {
+  const binding = usePrimaryAgentBinding(options, agentId, engine, source);
+  return (
+    <AgentBasicSettings
+      agent={{ id: agentId, engine }}
+      ready={ready}
+      binding={binding}
+      scope={source}
+      drafts={settingsDrafts}
+    />
+  );
+}
 afterEach(cleanup);
 const summary: EngineConfigurationSummary = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -274,7 +301,7 @@ it("does not auto-bind a profile, preserves an explicit pending choice, and igno
   await Promise.resolve();
   expect(screen.getByLabelText("此 Agent 使用的配置")).toHaveValue("");
   fireEvent.change(screen.getByLabelText("此 Agent 使用的配置"), { target: { value: summary.id } });
-  fireEvent.click(screen.getByRole("button", { name: "保存连接配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   await waitFor(() =>
     expect(bridge.selectAgentEngineConfiguration).toHaveBeenCalledWith({ agentId: "new", configurationId: summary.id }),
   );
@@ -306,7 +333,11 @@ it("opens global configuration without Agents and gates an unconfigured conversa
   expect(bridge.changeDirectory).not.toHaveBeenCalled();
   expect(bridge.sendMessage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "配置此 Agent" }));
-  await screen.findByRole("form", { name: "Agent 连接配置" });
+  const settings = await screen.findByRole("form", { name: "Agent 基本设置" });
+  expect(within(settings).getByRole("button", { name: "保存更改" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "管理引擎配置" })).not.toBeInTheDocument();
+  const reload = screen.getByRole("button", { name: "重新核对连接配置" });
+  expect(reload.nextElementSibling).toHaveAccessibleName("Agent 更多操作");
 });
 it("rechecks the workspace binding when a save acknowledgement arrives after leaving the Agent page", async () => {
   const bridge = setup();
@@ -318,7 +349,7 @@ it("rechecks the workspace binding when a save acknowledgement arrives after lea
   );
   await waitFor(() => expect(screen.getByLabelText("此 Agent 使用的配置")).toBeEnabled());
   fireEvent.change(screen.getByLabelText("此 Agent 使用的配置"), { target: { value: summary.id } });
-  fireEvent.click(screen.getByRole("button", { name: "保存连接配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   page.unmount();
   pending.resolve({ agentId: "a", configurationId: summary.id });
   await waitFor(() => expect(onBound).toHaveBeenCalledOnce());
@@ -681,4 +712,130 @@ it("masks API Key again across authentication and engine changes and never offer
   fireEvent.change(screen.getByLabelText("认证方式"), { target: { value: "bearer" } });
   expect(screen.getByLabelText("Bearer Token")).toHaveAttribute("type", "password");
   expect(screen.queryByRole("button", { name: "显示 API Key" })).not.toBeInTheDocument();
+});
+
+it("saves both Agent settings in order, retries only the rejected binding, then shows one success", async () => {
+  window.history.replaceState(null, "", "#/agent-configuration?agentId=a");
+  const agent = { id: "a", engine: "codex", name: "原名称", profileRevision: 1 };
+  const { bridge } = makeBridge({ ...emptySnapshot(), agents: [agent] });
+  bridge.engineConfigurations.mockResolvedValue([summary]);
+  const result = deferred<typeof agent>();
+  bridge.updateAgentProfile.mockReturnValueOnce(result.promise);
+  bridge.selectAgentEngineConfiguration.mockRejectedValueOnce(
+    Object.assign(new Error("连接选择被拒绝"), { statusCode: 409 }),
+  );
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  const form = await screen.findByRole("form", { name: "Agent 基本设置" });
+  const fields = within(form);
+  const select = await fields.findByLabelText("此 Agent 使用的配置");
+  await waitFor(() => expect(select).toBeEnabled());
+  expect(fields.getByRole("button", { name: "保存更改" })).toBeDisabled();
+  fireEvent.change(fields.getByLabelText("Agent 名称"), { target: { value: "新名称" } });
+  fireEvent.change(select, { target: { value: summary.id } });
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(bridge.updateAgentProfile).toHaveBeenCalledExactlyOnceWith({
+    agentId: agent.id,
+    profile: { name: "新名称", avatar: null, expectedRevision: 1 },
+  });
+  expect(bridge.selectAgentEngineConfiguration).not.toHaveBeenCalled();
+  const saved = { ...agent, name: "新名称", profileRevision: 2 };
+  bridge.snapshot.mockResolvedValue({ ...emptySnapshot(), agents: [saved] });
+  result.resolve(saved);
+  expect(await fields.findByText(/Agent 资料已保存，连接配置未确认保存/)).toBeVisible();
+  expect(fields.getByText("连接选择被拒绝")).toBeVisible();
+  expect(screen.queryByText("Agent 设置已保存。")).not.toBeInTheDocument();
+  expect(fields.getByLabelText("Agent 名称")).toHaveValue("新名称");
+  expect(select).toHaveValue(summary.id);
+  fireEvent.click(fields.getByRole("button", { name: "保存更改" }));
+  await screen.findByText("Agent 设置已保存。");
+  expect(bridge.selectAgentEngineConfiguration).toHaveBeenCalledTimes(2);
+  expect(bridge.updateAgentProfile).toHaveBeenCalledOnce();
+  expect(fields.getByRole("button", { name: "保存更改" })).toBeDisabled();
+});
+
+it("does not write a binding after the local profile CAS rejects", async () => {
+  window.history.replaceState(null, "", "#/agent-configuration?agentId=a");
+  const { bridge } = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", engine: "codex", name: "原名称", profileRevision: 1 }],
+  });
+  bridge.engineConfigurations.mockResolvedValue([summary]);
+  bridge.updateAgentProfile.mockRejectedValueOnce(Object.assign(new Error("资料发生冲突"), { statusCode: 409 }));
+  render(<Workbench bridge={bridge} />);
+  const form = within(await screen.findByRole("form", { name: "Agent 基本设置" }));
+  const binding = form.getByLabelText("此 Agent 使用的配置");
+  await waitFor(() => expect(binding).toBeEnabled());
+  fireEvent.change(form.getByLabelText("Agent 名称"), { target: { value: "本地草稿" } });
+  fireEvent.change(binding, { target: { value: summary.id } });
+  fireEvent.click(form.getByRole("button", { name: "保存更改" }));
+  expect(await form.findByText("资料发生冲突")).toBeVisible();
+  expect(form.getByLabelText("Agent 名称")).toHaveValue("本地草稿");
+  expect(binding).toHaveValue(summary.id);
+  expect(bridge.selectAgentEngineConfiguration).not.toHaveBeenCalled();
+  expect(screen.queryByText("Agent 设置已保存。")).not.toBeInTheDocument();
+});
+
+it("isolates binding drafts on primary instance changes even for the same Agent ID", async () => {
+  const bridge = setup();
+  const drafts = new Map<string, string>();
+  const view = (source: string) => (
+    <EngineBinding
+      bridge={bridge}
+      agentId="a"
+      source={source}
+      ready
+      drafts={drafts}
+      onManage={() => {}}
+      onBound={() => {}}
+    />
+  );
+  const page = render(view("old"));
+  const binding = await screen.findByLabelText("此 Agent 使用的配置");
+  await waitFor(() => expect(binding).toBeEnabled());
+  fireEvent.change(binding, { target: { value: summary.id } });
+  expect(screen.getByRole("button", { name: "保存更改" })).toBeEnabled();
+  page.rerender(view("new"));
+  await waitFor(() => expect(binding).toBeEnabled());
+  expect(binding).toHaveValue("");
+  expect(screen.getByRole("button", { name: "保存更改" })).toBeDisabled();
+  page.rerender(view("old"));
+  await waitFor(() => expect(binding).toBeEnabled());
+  expect(binding).toHaveValue(summary.id);
+  expect(bridge.selectAgentEngineConfiguration).not.toHaveBeenCalled();
+});
+
+it("keeps a pending binding save blocked after immediately revisiting the same settings", async () => {
+  const bridge = setup();
+  const drafts = new Map<string, string>();
+  const settingsDrafts = new AgentProfileDrafts();
+  const pending = deferred<{ agentId: string; configurationId: string | null }>();
+  bridge.selectAgentEngineConfiguration.mockReturnValueOnce(pending.promise);
+  const view = () => (
+    <EngineBinding
+      bridge={bridge}
+      agentId="a"
+      ready
+      drafts={drafts}
+      settingsDrafts={settingsDrafts}
+      onManage={() => {}}
+      onBound={() => {}}
+    />
+  );
+  const first = render(view());
+  const binding = await screen.findByLabelText("此 Agent 使用的配置");
+  await waitFor(() => expect(binding).toBeEnabled());
+  fireEvent.change(binding, { target: { value: summary.id } });
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
+  expect(bridge.selectAgentEngineConfiguration).toHaveBeenCalledOnce();
+  first.unmount();
+  render(view());
+  expect(await screen.findByRole("button", { name: "正在保存…" })).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "Agent 基本设置" }));
+  expect(bridge.selectAgentEngineConfiguration).toHaveBeenCalledOnce();
+  bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: summary.id });
+  await act(async () => pending.resolve({ agentId: "a", configurationId: summary.id }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存更改" })).toBeDisabled());
+  expect(screen.getByLabelText("此 Agent 使用的配置")).toHaveValue(summary.id);
+  expect(bridge.selectAgentEngineConfiguration).toHaveBeenCalledOnce();
 });

@@ -1,14 +1,16 @@
 import { Checkbox } from "../components/ui/checkbox";
 import { type BackAction } from "../components/ui/back-button";
 import type { AgentProfileDrafts } from "./agent-profile-drafts";
-import { AgentAvatar, AgentProfileForm } from "./agent-profile";
+import { AgentAvatar } from "./agent-profile";
+import { AgentBasicSettings } from "./agent-basic-settings";
+import { usePrimaryAgentBinding, type AgentBinding, type PrimaryAgentBindingOptions } from "./engine-binding";
 import { TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
 import { AgentResources } from "./agent-resources";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
 import { ManagementBody, ManagementContent, ManagementTabs, ManagementNavigation } from "../components/ui/management";
-import { Ellipsis, TriangleAlert } from "lucide-react";
+import { Ellipsis, RefreshCw, TriangleAlert } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +40,7 @@ export function AgentConfiguration({
   client,
   agent,
   connection,
+  primaryConnection,
   onSetPaused,
   onSaveProfile,
   profileDrafts,
@@ -55,7 +58,8 @@ export function AgentConfiguration({
 }: {
   client: AgentDocumentsClient;
   agent: Agent;
-  connection?: React.ReactNode;
+  connection?: AgentBinding;
+  primaryConnection?: PrimaryAgentBindingOptions;
   onSetArchived?: (archived: boolean) => Promise<unknown>;
   onSetPaused?: (paused: boolean) => Promise<unknown>;
   profileDrafts?: AgentProfileDrafts;
@@ -79,21 +83,22 @@ export function AgentConfiguration({
     Heading = headingLevel === 1 ? "h1" : "h2";
   const [tab, setTab] = useState("basic");
   const lifecycle = useAction();
-  const [profileDirty, setProfileDirty] = useState(false);
+  const [basicDirty, setBasicDirty] = useState(false);
+  const [savingBasic, setSavingBasic] = useState(false);
+  const primaryBinding = usePrimaryAgentBinding(primaryConnection, agent.id, agent.engine, profileScope);
+  const binding = connection ?? primaryBinding;
   const basic = (
-    <>
-      {onSaveProfile && (
-        <AgentProfileForm
-          agent={agent}
-          ready={ready}
-          save={onSaveProfile}
-          onDirty={setProfileDirty}
-          drafts={profileDrafts}
-          scope={profileScope}
-        />
-      )}
-      {connection}
-    </>
+    <AgentBasicSettings
+      key={profileScope}
+      agent={agent}
+      ready={ready}
+      save={onSaveProfile}
+      onDirty={setBasicDirty}
+      onSaving={setSavingBasic}
+      drafts={profileDrafts}
+      scope={profileScope}
+      binding={binding}
+    />
   );
   const selection = () => resources?.getState().agents.get(agent.id);
   useAgentDetailLeave(
@@ -101,7 +106,8 @@ export function AgentConfiguration({
     deviceLabel ? "device-resources" : "local-resources",
     () =>
       !!(
-        profileDirty ||
+        basicDirty ||
+        savingBasic ||
         bindingDirty?.() ||
         selection()?.dirty ||
         selection()?.busy ||
@@ -168,40 +174,51 @@ export function AgentConfiguration({
       <PanelHeader
         back={back}
         actions={
-          (onSetArchived || onSetPaused) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconButton label="Agent 更多操作" icon={<Ellipsis />} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {onSetPaused && (
-                  <DropdownMenuItem
-                    disabled={!ready || lifecycle.busy}
-                    onSelect={() =>
-                      void lifecycle.run(async () => {
-                        await onSetPaused(!agent.manuallyPaused);
-                      })
-                    }
-                  >
-                    {agent.manuallyPaused ? "恢复 Agent" : "暂停 Agent"}
-                  </DropdownMenuItem>
-                )}
-                {onSetArchived && (
-                  <DropdownMenuItem
-                    variant={agent.archived ? "default" : "destructive"}
-                    disabled={!ready || lifecycle.busy}
-                    onSelect={() =>
-                      void lifecycle.run(async () => {
-                        await onSetArchived(!agent.archived);
-                      })
-                    }
-                  >
-                    {agent.archived ? "恢复归档 Agent" : "归档 Agent"}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
+          <>
+            {tab === "basic" && binding && (
+              <IconButton
+                label="重新核对连接配置"
+                icon={<RefreshCw />}
+                tooltip
+                disabled={!ready || binding.busy || savingBasic}
+                onClick={binding.refresh}
+              />
+            )}
+            {(onSetArchived || onSetPaused) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton label="Agent 更多操作" icon={<Ellipsis />} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {onSetPaused && (
+                    <DropdownMenuItem
+                      disabled={!ready || lifecycle.busy}
+                      onSelect={() =>
+                        void lifecycle.run(async () => {
+                          await onSetPaused(!agent.manuallyPaused);
+                        })
+                      }
+                    >
+                      {agent.manuallyPaused ? "恢复 Agent" : "暂停 Agent"}
+                    </DropdownMenuItem>
+                  )}
+                  {onSetArchived && (
+                    <DropdownMenuItem
+                      variant={agent.archived ? "default" : "destructive"}
+                      disabled={!ready || lifecycle.busy}
+                      onSelect={() =>
+                        void lifecycle.run(async () => {
+                          await onSetArchived(!agent.archived);
+                        })
+                      }
+                    >
+                      {agent.archived ? "恢复归档 Agent" : "归档 Agent"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </>
         }
       >
         <div className="flex min-w-0 items-center gap-3">

@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-27
 >
 > 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -18,7 +18,9 @@
 
 设备页使用[设备客户端](../../../apps/web/src/workbench/features/devices/client.ts)协调同一主机的只读查询。首次手动打开工作区和从其他入口跳转时，若同一设备的状态、诊断或其他操作正在读取，先等待，再按原设备与实例读取快照。等待期间换页、选择其他设备或连接实例变化，旧请求不得切回或打开新目标。读取失败单独提示，不把只读等待视为命令回执丢失。读取工作区前后核对所属主服务、主机和实例，不因页面跳转自动连接、启动服务或重放写入。自动读取执行程序状态及引擎配置共用同一设备的只读通道，避免相互争用。用户显式发起的检测命令仍作为一次前台操作处理。
 
-完整工作区刷新会先读快照，再读未按引擎过滤的[配置列表](../../../apps/server/src/runtime/engine-configuration/api.ts)。当前服务从[同一份绑定表](../../../apps/server/src/runtime/engine-configuration/scope.ts)为每份配置提供 `boundAgents`。如果列表非空、每条都有绑定信息且身份和引擎一致，可直接确定每位 Agent 的绑定，未出现在任何配置中的 Agent 未绑定。列表为空、缺少字段、配置重复或出现矛盾时，沿用逐个读取和校验，避免将信息缺失解释为解除绑定。快照、配置及绑定全部有效后才更新界面，轮询间隔与服务接口不变。
+完整工作区刷新会先读快照，再读未按引擎过滤的[配置列表](../../../apps/server/src/runtime/engine-configuration/api.ts)。当前服务从[同一份绑定表](../../../apps/server/src/runtime/engine-configuration/scope.ts)为每份配置提供 `boundAgents`。如果列表非空、每条都有绑定信息且身份和引擎一致，可直接确定每位 Agent 的绑定，未出现在任何配置中的 Agent 未绑定。列表为空、缺少字段、配置重复或出现矛盾时，沿用逐个读取和校验，避免将信息缺失解释为解除绑定。完整刷新只在快照、配置及绑定全部有效后替换工作区，轮询间隔与服务接口不变。
+
+在 [Agent 基本设置](agent.md) 保存资料或连接时，[设备客户端](../../../apps/web/src/workbench/features/devices/client.ts)核对来源、请求标识、操作类型、目标 Agent 和对应的资料或连接标识。如果写入已确认，后续刷新却失败，且原工作区仍未被替换，则只按回执更新该 Agent 的相关字段。资料包括名称、头像及版本，连接包括绑定和解绑。已读取的新工作区优先。缺失或不匹配的回执不能据此推断写入成功。
 
 旧 Worker 可能返回包含启动提示的会话对象。[主服务代理](../../../apps/server/src/runtime/remotes/service.ts)在两种快照和会话操作结果中省略 `promptSnapshot`，[首发回执](../../../apps/server/src/runtime/remotes/conversation-options.ts)遵守同一规则。只处理会话对象，保留工具参数中的同名字段。按需查询指定尝试的轨迹仍可查看经过处理的提示预览。直接连接旧版服务仍受该版本行为约束。见[会话投影](conversations.md)。
 

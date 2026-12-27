@@ -4,10 +4,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { EngineConfigurationSummary, StoredPendingRequest } from "@cwb/runtime-core";
 import { makeBridge, emptySnapshot } from "../test-bridge";
 import { EngineConfigurations } from "./engine-configurations";
-import { EngineBinding } from "./engine-binding";
+import { AgentBasicSettings } from "./agent-basic-settings";
+import { usePrimaryAgentBinding, type PrimaryAgentBindingOptions } from "./engine-binding";
 import { CreateAgent } from "./create-forms";
 import { PendingRequest } from "./requests";
 import { Workbench } from "../Workbench";
+function EngineBinding({
+  agentId,
+  engine = "codex",
+  ready,
+  ...options
+}: PrimaryAgentBindingOptions & { agentId: string; engine?: string; ready: boolean }) {
+  const binding = usePrimaryAgentBinding(options, agentId, engine);
+  return <AgentBasicSettings agent={{ id: agentId, engine }} ready={ready} binding={binding} />;
+}
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

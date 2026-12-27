@@ -3,114 +3,165 @@ import { FormError } from "../components/ui/status";
 import { FieldDescription } from "../components/ui/field-description";
 import { NativeSelect } from "../components/ui/native-select";
 import { Field } from "../components/ui/field";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import { errorMessage } from "../client";
+import { agentSettingsKey } from "./agent-profile-drafts";
+
 export type BindingDrafts = Map<string, string>;
-export function EngineBinding({
-  bridge,
-  agentId,
-  engine = "codex",
-  ready,
-  onManage,
-  onEditProfile,
-  onBound,
-  drafts,
-}: {
+
+export interface AgentBinding {
+  heading?: string;
+  label: string;
+  profiles: EngineConfigurationSummary[];
+  selected: string;
+  saved: string;
+  loaded: boolean;
+  busy: boolean;
+  locked?: boolean;
+  error?: string;
+  change(value: string): void;
+  refresh(): void;
+  prepareSave(): () => Promise<void>;
+  onManage(): void;
+  onEditProfile?(profile: EngineConfigurationSummary): void;
+}
+
+export interface PrimaryAgentBindingOptions {
   bridge: DesktopBridge;
-  agentId: string;
-  engine?: string;
-  ready: boolean;
+  drafts: BindingDrafts;
   onManage: () => void;
   onEditProfile?: (profile: EngineConfigurationSummary) => void;
   onBound: () => void;
-  drafts: BindingDrafts;
-}) {
-  const fieldId = useId();
-  const [profiles, setProfiles] = useState<EngineConfigurationSummary[]>([]),
-    [selected, setSelected] = useState(drafts.get(agentId) ?? ""),
-    [saved, setSaved] = useState<string>(),
-    [error, setError] = useState<string>(),
-    [busy, setBusy] = useState(false),
-    [loaded, setLoaded] = useState(false);
-  const [reloadToken, setReloadToken] = useState(0);
-  const needsConfiguration = loaded && profiles.length === 0 && !saved && !selected;
-  const boundProfile = profiles.find((profile) => profile.id === saved);
+}
+
+export function usePrimaryAgentBinding(
+  options: PrimaryAgentBindingOptions | undefined,
+  agentId: string,
+  engine: string,
+  source?: string,
+): AgentBinding | undefined {
+  const { bridge, drafts, onBound } = options ?? {};
+  const draftKey = agentSettingsKey(source ?? "local", agentId);
+  const [profiles, setProfiles] = useState<EngineConfigurationSummary[]>([]);
+  const [selected, setSelected] = useState("");
+  const [saved, setSaved] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [locked, setLocked] = useState(false);
   const generation = useRef(0);
-  useEffect(() => {
+  const read = useCallback(async () => {
+    if (!bridge || !drafts) return;
     const current = ++generation.current;
-    void Promise.all([bridge.engineConfigurations(), bridge.agentEngineConfiguration(agentId)]).then(
-      ([values, binding]) => {
-        if (current !== generation.current) return;
-        setProfiles(values.filter((value) => value.engine === engine));
-        setSaved(binding.configurationId ?? "");
-        if (drafts.get(agentId) === (binding.configurationId ?? "")) drafts.delete(agentId);
-        setSelected(drafts.get(agentId) ?? binding.configurationId ?? "");
-        setLoaded(true);
-      },
-      (failure) => {
-        if (current === generation.current) setError(errorMessage(failure, "无法读取连接配置"));
-      },
-    );
+    setLoaded(false);
+    setBusy(true);
+    setError(undefined);
+    try {
+      const [values, binding] = await Promise.all([
+        bridge.engineConfigurations(),
+        bridge.agentEngineConfiguration(agentId),
+      ]);
+      if (current !== generation.current) return;
+      if (binding.agentId !== agentId) throw Error("连接配置回执不属于当前 Agent。");
+      const observed = binding.configurationId ?? "";
+      setProfiles(values.filter((value) => value.engine === engine));
+      setSaved(observed);
+      if (drafts.get(draftKey) === observed) drafts.delete(draftKey);
+      setSelected(drafts.get(draftKey) ?? observed);
+      setLoaded(true);
+      setLocked(false);
+    } catch (failure) {
+      if (current === generation.current) setError(errorMessage(failure, "无法读取连接配置"));
+    } finally {
+      if (current === generation.current) setBusy(false);
+    }
+  }, [bridge, drafts, agentId, engine, draftKey]);
+  useEffect(() => {
+    setLocked(false);
+    if (drafts) setSelected(drafts.get(draftKey) ?? "");
+    void read();
     return () => {
       generation.current++;
     };
-  }, [bridge, agentId, engine, reloadToken]);
-  return (
-    <form
-      className="grid min-w-0 grid-cols-1 gap-3 py-3"
-      aria-label="Agent 连接配置"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const current = generation.current;
-        const submitted = selected;
-        setBusy(true);
+  }, [read, drafts, draftKey]);
+  if (!options || !bridge || !drafts) return;
+  return {
+    label: "此 Agent 使用的配置",
+    profiles,
+    selected,
+    saved,
+    loaded,
+    busy,
+    locked,
+    error,
+    onManage: options.onManage,
+    onEditProfile: options.onEditProfile,
+    change(value) {
+      setSelected(value);
+      if (value === saved) drafts.delete(draftKey);
+      else drafts.set(draftKey, value);
+    },
+    refresh() {
+      void read();
+      onBound?.();
+    },
+    prepareSave() {
+      const current = generation.current;
+      const submitted = selected;
+      return async () => {
+        if (current !== generation.current) throw Error("执行来源已变化，请重新核对连接配置。");
         setError(undefined);
-        void bridge
-          .selectAgentEngineConfiguration({ agentId, configurationId: submitted || null })
-          .then(
-            () => {
-              onBound();
-              if (current !== generation.current) return;
-              setSaved(submitted);
-              if (drafts.get(agentId) === submitted) drafts.delete(agentId);
-            },
-            (failure) => {
-              onBound();
-              if (current === generation.current) setError(errorMessage(failure, "绑定结果未确认，请重新读取后核对"));
-            },
-          )
-          .finally(() => {
-            if (current === generation.current) setBusy(false);
-          });
-      }}
-    >
+        try {
+          const receipt = await bridge.selectAgentEngineConfiguration({ agentId, configurationId: submitted || null });
+          if (receipt.agentId !== agentId || receipt.configurationId !== (submitted || null))
+            throw Error("连接配置回执与原请求不符，请重新核对。");
+          if (current === generation.current) setSaved(submitted);
+          if (drafts.get(draftKey) === submitted) drafts.delete(draftKey);
+        } catch (failure) {
+          if (current === generation.current) {
+            setError(errorMessage(failure, "绑定结果未确认，请重新读取后核对"));
+            const status = (failure as { statusCode?: number } | null)?.statusCode;
+            if (typeof status !== "number" || status < 400 || status >= 500) setLocked(true);
+          }
+          throw failure;
+        } finally {
+          onBound?.();
+        }
+      };
+    },
+  };
+}
+
+export function EngineBindingFields({ binding, ready }: { binding: AgentBinding; ready: boolean }) {
+  const fieldId = useId();
+  const { profiles, selected, saved, loaded, busy, locked } = binding;
+  const needsConfiguration = loaded && profiles.length === 0 && !saved && !selected;
+  const boundProfile = profiles.find((profile) => profile.id === saved);
+  return (
+    <>
       <PanelHeader>
-        <h2>连接配置</h2>
+        <h2>{binding.heading ?? "连接配置"}</h2>
       </PanelHeader>
       {needsConfiguration ? (
         <Field>
-          <span>此 Agent 使用的配置</span>
-          <Button type="button" variant="outline" onClick={onManage}>
+          <span>{binding.label}</span>
+          <Button type="button" variant="outline" disabled={!ready || busy || locked} onClick={binding.onManage}>
             导入或新建引擎配置
           </Button>
         </Field>
       ) : (
         <Field>
-          <Label htmlFor={fieldId}>此 Agent 使用的配置</Label>
+          <Label htmlFor={fieldId}>{binding.label}</Label>
           <NativeSelect
             id={fieldId}
             aria-describedby={`${fieldId}-hint`}
-            disabled={busy || !loaded || !ready}
+            disabled={!ready || !loaded || busy || locked}
             value={selected}
-            onChange={(event) => {
-              setSelected(event.target.value);
-              if (event.target.value === saved) drafts.delete(agentId);
-              else drafts.set(agentId, event.target.value);
-            }}
+            onChange={(event) => binding.change(event.target.value)}
           >
             <option value="">未选择</option>
             {selected && !profiles.some((profile) => profile.id === selected) && (
@@ -127,43 +178,21 @@ export function EngineBinding({
           </FieldDescription>
         </Field>
       )}
-      {error && <FormError>{error}</FormError>}
-      {loaded && saved === selected && saved && <FieldDescription role="status">已绑定所选配置。</FieldDescription>}
-      <div className="flex flex-wrap items-center gap-2">
-        {!needsConfiguration && (
-          <Button type="submit" disabled={busy || !loaded || !ready || selected === saved}>
-            {busy ? "正在保存…" : "保存连接配置"}
-          </Button>
-        )}
+      {binding.error && <FormError>{binding.error}</FormError>}
+      {loaded && !locked && saved === selected && saved && (
+        <FieldDescription role="status">已绑定所选配置。</FieldDescription>
+      )}
+      {binding.onEditProfile && boundProfile && (
         <Button
           type="button"
           variant="outline"
-          disabled={busy || !ready}
-          onClick={() => {
-            setLoaded(false);
-            setReloadToken((value) => value + 1);
-            onBound();
-          }}
+          className="justify-self-start"
+          disabled={!ready || !loaded || busy || locked}
+          onClick={() => binding.onEditProfile?.(boundProfile)}
         >
-          重新核对连接配置
+          编辑已绑定配置
         </Button>
-        {!needsConfiguration && (
-          <Button type="button" variant="outline" onClick={onManage}>
-            管理引擎配置
-          </Button>
-        )}
-        {onEditProfile && boundProfile && (
-          <Button
-            type="button"
-            variant="outline"
-
-            disabled={!ready || !loaded || busy}
-            onClick={() => onEditProfile(boundProfile)}
-          >
-            编辑已绑定配置
-          </Button>
-        )}
-      </div>
-    </form>
+      )}
+    </>
   );
 }

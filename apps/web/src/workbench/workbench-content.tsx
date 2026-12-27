@@ -1,3 +1,4 @@
+import { agentSettingsKey } from "./features/agent-profile-drafts";
 import { presentationClasses } from "./components/ui/color-classes";
 import { WorkbenchMain } from "./components/ui/workbench-frame";
 import { PanelHeader } from "./components/ui/panel";
@@ -65,10 +66,6 @@ const CronPage = routePage(async () => {
 const DevicesPage = routePage(async () => {
   const module = await import("./features/devices-page");
   return { default: module.ConnectedDevicesPage };
-});
-const EngineBinding = routePage(async () => {
-  const module = await import("./features/engine-binding");
-  return { default: module.EngineBinding };
 });
 const EngineConfigurations = routePage(async () => {
   const module = await import("./features/engine-configurations");
@@ -269,7 +266,7 @@ export function WorkbenchContent({
         agent={agent}
         ready={ready}
         leaveRegistration={agentDetailLeave}
-        bindingDirty={() => bindingDrafts.current.has(agent.id)}
+        bindingDirty={() => bindingDrafts.current.has(agentSettingsKey(shell.desktop.instanceId ?? "local", agent.id))}
         onSaveProfile={async (profile) => {
           try {
             return await bridge.updateAgentProfile({ agentId: agent.id, profile });
@@ -286,24 +283,19 @@ export function WorkbenchContent({
           await refresh();
         }}
         onManageResources={() => page("resources")}
-        connection={
-          <EngineBinding
-            bridge={bridge}
-            agentId={agent.id}
-            engine={agent.engine}
-            ready={ready}
-            drafts={bindingDrafts.current}
-            onManage={() => void openEngineSettings(returnToAgentDetails(agent.id))}
-            onEditProfile={(profile) => {
-              if (!engineConfigurationsClient.locked()) {
-                engineConfigurationsClient.select(profile, agent.id);
-                engineConfigurationsClient.patch("tab", "manual");
-              }
-              void openEngineSettings(returnToAgentDetails(agent.id));
-            }}
-            onBound={configurationChanged}
-          />
-        }
+        primaryConnection={{
+          bridge,
+          drafts: bindingDrafts.current,
+          onManage: () => void openEngineSettings(returnToAgentDetails(agent.id)),
+          onEditProfile: (profile) => {
+            if (!engineConfigurationsClient.locked()) {
+              engineConfigurationsClient.select(profile, agent.id);
+              engineConfigurationsClient.patch("tab", "manual");
+            }
+            void openEngineSettings(returnToAgentDetails(agent.id));
+          },
+          onBound: configurationChanged,
+        }}
       />
     );
   }

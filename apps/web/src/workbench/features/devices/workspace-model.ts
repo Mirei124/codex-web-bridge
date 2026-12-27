@@ -350,7 +350,7 @@ export function useRemoteWorkspaceModel({
   const [bindingDrafts, setBindingDrafts] = useState<Record<string, string>>({});
   const [formReviewed, setFormReviewed] = useState(false);
   const [uncertainActions, setUncertainActions] = useState<Record<string, boolean>>({});
-  const [unknownForm, setUnknownForm] = useState(false);
+  const [unknownBinding, setUnknownBinding] = useState<{ agentId: string; selected: string }>();
   const [formBusy, setFormBusy] = useState(false),
     [error, setError] = useState<string>();
   type DirectoryIntent = {
@@ -441,31 +441,11 @@ export function useRemoteWorkspaceModel({
     setError(undefined);
   };
   const begin = (next: Panel) => {
-    if (unknownForm || formBusy || !setPanel(next)) return false;
+    if (unknownBinding || formBusy || !setPanel(next)) return false;
     setFormReviewed(false);
     if (next === "new-agent") agentSetup.newDraft();
     setError(undefined);
     return true;
-  };
-  const formAction = (call: () => Promise<unknown>, after: () => void) => {
-    if (formBusy || unknownForm) return;
-    setFormBusy(true);
-    setError(undefined);
-    void call()
-      .then(
-        () => {
-          if (mounted.current) after();
-        },
-        (failure) => {
-          if (mounted.current) {
-            setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
-            if (!knownRejection(failure)) setUnknownForm(true);
-          }
-        },
-      )
-      .finally(() => {
-        if (mounted.current) setFormBusy(false);
-      });
   };
   const checkedExecution = async (id: string, action: "cancel" | "reconcile") => {
     const requestId = randomId();
@@ -551,8 +531,9 @@ export function useRemoteWorkspaceModel({
     formReviewed,
     setFormReviewed,
     uncertainActions,
-    unknownForm,
-    setUnknownForm,
+    unknownForm: !!unknownBinding,
+    unknownBinding,
+    setUnknownBinding,
     formBusy,
     setFormBusy,
     error,
@@ -564,7 +545,6 @@ export function useRemoteWorkspaceModel({
     canWrite,
     selectAgent,
     begin,
-    formAction,
     activityBridge,
   };
 }

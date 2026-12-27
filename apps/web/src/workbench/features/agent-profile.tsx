@@ -1,6 +1,6 @@
 import { Label } from "../components/ui/label";
 import { Field, FieldError } from "../components/ui/field";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { agentAvatarAnimals, isAgentAvatar, type Agent, type AgentProfileUpdate } from "@cwb/runtime-core";
 import { ImageUp } from "lucide-react";
 import { AvatarDisplay, AvatarPreview, type AvatarSize } from "../components/ui/avatar-preview";
@@ -9,6 +9,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import {
   AgentProfileDrafts,
+  agentSettingsKey,
   observedProfile,
   profileChanged,
   profileFromAgent,
@@ -185,111 +186,113 @@ export function AgentAvatarPicker({
   );
 }
 
-export function AgentProfileForm({
+export interface AgentProfileFieldsProps {
+  agent: Agent;
+  ready: boolean;
+  save?: (profile: AgentProfileUpdate) => Promise<Agent>;
+  drafts?: AgentProfileDrafts;
+  scope?: string;
+}
+
+export function useAgentProfile({
   agent,
   ready,
   save,
-  onDirty,
   drafts: providedDrafts,
   scope = "local",
-}: {
-  agent: Agent;
-  ready: boolean;
-  save(profile: AgentProfileUpdate): Promise<Agent>;
-  onDirty(value: boolean): void;
-  drafts?: AgentProfileDrafts;
-  scope?: string;
-}) {
+}: AgentProfileFieldsProps) {
   const id = useId();
   const [localDrafts] = useState(() => new AgentProfileDrafts());
   const drafts = providedDrafts ?? localDrafts;
-  const key = JSON.stringify([scope, agent.id]);
+  const key = agentSettingsKey(scope, agent.id);
   const retained = useSyncExternalStore(drafts.subscribe, () => drafts.get(key));
   const record = observedProfile(retained, agent);
   const { draft, busy, error } = record;
-  const changed = profileChanged(record);
+  const changed = !!save && profileChanged(record);
   const conflict = (agent.profileRevision ?? 0) > draft.expectedRevision;
   const update = (change: (current: AgentProfileDraft) => AgentProfileDraft) =>
     drafts.set(key, change(observedProfile(drafts.get(key), agent)));
-  useEffect(() => {
-    onDirty(changed || busy);
-  }, [changed, busy, onDirty]);
-  return (
-    <form
-      className="grid min-w-0 grid-cols-1 gap-3 py-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const current = observedProfile(drafts.get(key), agent);
-        if (
-          current.busy ||
-          !ready ||
-          (agent.profileRevision ?? 0) > current.draft.expectedRevision ||
-          !profileChanged(current) ||
-          !current.draft.name.trim()
-        )
-          return;
-        drafts.set(key, { ...current, busy: true, error: undefined });
-        void save({ ...current.draft, name: current.draft.name.trim() }).then(
-          (saved) => {
-            const baseline = profileFromAgent(saved);
-            drafts.set(key, { baseline, draft: baseline, busy: false });
-          },
-          (failure) =>
-            update((current) => ({
-              ...current,
-              busy: false,
-              error: errorMessage(failure, "无法确认 Agent 资料保存结果。"),
-            })),
-        );
-      }}
-    >
-      <Field>
-        <Label htmlFor={id + "-name"}>Agent 名称</Label>
-        <Input
-          id={id + "-name"}
-          value={draft.name}
-          maxLength={100}
-          required
-          disabled={!ready || busy}
-          onChange={(event) =>
-            update((current) => ({ ...current, draft: { ...current.draft, name: event.target.value } }))
-          }
+  const blocked = busy || (!!save && (conflict || !draft.name.trim()));
+  const submit = async () => {
+    const current = observedProfile(drafts.get(key), agent);
+    if (
+      !save ||
+      current.busy ||
+      !ready ||
+      (agent.profileRevision ?? 0) > current.draft.expectedRevision ||
+      !profileChanged(current) ||
+      !current.draft.name.trim()
+    )
+      return false;
+    drafts.set(key, { ...current, busy: true, error: undefined });
+    try {
+      const saved = await save({ ...current.draft, name: current.draft.name.trim() });
+      if (saved.id !== agent.id) throw Error("Agent 资料回执与原请求不符。");
+      const baseline = profileFromAgent(saved);
+      drafts.set(key, { baseline, draft: baseline, busy: false });
+      return true;
+    } catch (failure) {
+      update((current) => ({
+        ...current,
+        busy: false,
+        error: errorMessage(failure, "无法确认 Agent 资料保存结果。"),
+      }));
+      return false;
+    }
+  };
+  const fields = (disabled: boolean) =>
+    save && (
+      <>
+        <Field>
+          <Label htmlFor={id + "-name"}>Agent 名称</Label>
+          <Input
+            id={id + "-name"}
+            value={draft.name}
+            maxLength={100}
+            required
+            disabled={!ready || busy || disabled}
+            onChange={(event) =>
+              update((current) => ({ ...current, draft: { ...current.draft, name: event.target.value } }))
+            }
+          />
+        </Field>
+        <AgentAvatarPicker
+          name={draft.name}
+          avatar={draft.avatar}
+          disabled={!ready || busy || disabled}
+          onBusy={(busy) => update((current) => ({ ...current, busy }))}
+          onChange={(avatar) => update((current) => ({ ...current, draft: { ...current.draft, avatar } }))}
         />
-      </Field>
-      <AgentAvatarPicker
-        name={draft.name}
-        avatar={draft.avatar}
-        disabled={!ready || busy}
-        onBusy={(busy) => update((current) => ({ ...current, busy }))}
-        onChange={(avatar) => update((current) => ({ ...current, draft: { ...current.draft, avatar } }))}
-      />
-      {conflict && (
-        <Confirmation role="status">
-          Agent 资料已更新。当前草稿仍保留。
-          <ConfirmationActions>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                const baseline = profileFromAgent(agent);
-                drafts.set(key, { baseline, draft: baseline, busy: false });
-              }}
-            >
-              采用最新资料
-            </Button>
-          </ConfirmationActions>
-        </Confirmation>
-      )}
-      {error && <FormError>{error}</FormError>}
-      <Button
-        type="submit"
-        className="justify-self-start"
-        disabled={!ready || busy || conflict || !changed || !draft.name.trim()}
-      >
-        保存资料
-      </Button>
-    </form>
-  );
+        {conflict && (
+          <Confirmation role="status">
+            Agent 资料已更新。当前草稿仍保留。
+            <ConfirmationActions>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || disabled}
+                onClick={() => {
+                  const baseline = profileFromAgent(agent);
+                  drafts.set(key, { baseline, draft: baseline, busy: false });
+                }}
+              >
+                采用最新资料
+              </Button>
+            </ConfirmationActions>
+          </Confirmation>
+        )}
+        {error && <FormError>{error}</FormError>}
+      </>
+    );
+  return {
+    changed,
+    busy,
+    blocked,
+    submit,
+    fields,
+    saving: useSyncExternalStore(drafts.subscribe, () => drafts.isSaving(key)),
+    startSaving: () => drafts.startSaving(key),
+    finishSaving: () => drafts.finishSaving(key),
+  };
 }

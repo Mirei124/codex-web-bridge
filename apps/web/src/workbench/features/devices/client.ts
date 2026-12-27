@@ -465,10 +465,76 @@ export class DevicesClient {
     }
   }
 
+  async bindAgentEngineConfiguration(
+    request: Parameters<DesktopBridge["selectRemoteEngineConfiguration"]>[0],
+    scope: RemoteSourceScope,
+  ) {
+    const { hostId, instanceId, requestId, agentId, configurationId } = request;
+    const cached = this.value.workspaces[hostId];
+    const receipt = await this.mutation(
+      { hostId, instanceId },
+      () => this.bridge.selectRemoteEngineConfiguration(request),
+      { requestId, action: "bindEngineConfiguration", target: agentId },
+      scope,
+    );
+    if (receipt?.agentId !== agentId || receipt.configurationId !== configurationId)
+      throw Error("连接配置回执与原请求不符，请重新核对。");
+    this.retainConfirmedWorkspaceChange(scope, cached, (workspace) => ({
+      ...workspace,
+      bindings: { ...workspace.bindings, [agentId]: configurationId },
+    }));
+  }
+
+  async saveAgentProfile(request: Parameters<DesktopBridge["updateRemoteAgentProfile"]>[0]) {
+    const { hostId, instanceId, requestId, agentId, profile } = request;
+    const target = { hostId, instanceId };
+    const scope = this.sources.capture(target, true);
+    const cached = this.value.workspaces[hostId];
+    const receipt = await this.mutation(
+      target,
+      () => this.bridge.updateRemoteAgentProfile(request),
+      { requestId, action: "updateAgentProfile", target: agentId },
+      scope,
+    );
+    if (
+      receipt?.id !== agentId ||
+      receipt.name !== profile.name ||
+      (receipt.avatar ?? null) !== profile.avatar ||
+      (receipt.profileRevision ?? 0) < profile.expectedRevision
+    )
+      throw Error("Agent 资料回执与原请求不符，请刷新核对。");
+    this.retainConfirmedWorkspaceChange(scope, cached, (workspace) => ({
+      ...workspace,
+      snapshot: {
+        ...workspace.snapshot,
+        agents: workspace.snapshot.agents.map((agent) =>
+          agent.id === agentId &&
+          agent.engine === receipt.engine &&
+          (agent.profileRevision ?? 0) <= (receipt.profileRevision ?? 0)
+            ? { ...agent, name: receipt.name, avatar: receipt.avatar, profileRevision: receipt.profileRevision }
+            : agent,
+        ),
+      },
+    }));
+    return receipt;
+  }
+
+  private retainConfirmedWorkspaceChange(
+    scope: RemoteSourceScope,
+    cached: DeviceWorkspace | undefined,
+    update: (workspace: DeviceWorkspace) => DeviceWorkspace,
+  ) {
+    this.sources.assert(scope);
+    // A completed refresh owns the values; a receipt fills in only untouched cache.
+    if (cached?.target.instanceId === scope.instanceId && cached === this.value.workspaces[scope.hostId]) {
+      this.update({ workspaces: { ...this.value.workspaces, [scope.hostId]: update(cached) } });
+    }
+  }
+
   async mutation<T>(
     target: RemoteTarget,
     call: () => Promise<RemoteMutationResult<T>>,
-    expected?: { requestId: string; action: RemoteMutation["action"] },
+    expected?: { requestId: string; action: RemoteMutation["action"]; target?: string },
     original?: RemoteSourceScope,
   ) {
     const writable = expected?.action !== "cancelExecution" && expected?.action !== "reconcileExecution";
@@ -489,7 +555,10 @@ export class DevicesClient {
         (result.state.runtime && result.state.runtime.instanceId !== target.instanceId) ||
         result.operation.hostId !== target.hostId ||
         result.operation.instanceId !== target.instanceId ||
-        (expected && (result.operation.requestId !== expected.requestId || result.operation.action !== expected.action))
+        (expected &&
+          (result.operation.requestId !== expected.requestId ||
+            result.operation.action !== expected.action ||
+            (expected.target !== undefined && result.operation.target !== expected.target)))
       )
         throw new Error("回执不属于原设备请求，请保留原记录核对。");
       this.setState(result.state);

@@ -14,13 +14,15 @@
 
 [Agent 设置](../../../apps/web/src/workbench/features/agent-settings-directory.tsx)复用资源库的列表与详情布局。「Agent 配置」切换当前设备的 Agent，在正文中直接编辑选中项。「引擎配置」复用设备对应的连接管理界面。两类设置共用工作区中的一个标签。侧栏首行切换分类，左右方向键移动焦点，Enter 或空格确认选择。鼠标切换后焦点留在新分类，下一步可以直接用方向键。分类切换时只检查一次未保存的修改。
 
-Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称头像、引擎连接和文档仍分别保存。[Agent 详情](../../../apps/web/src/workbench/features/agent-configuration.tsx)在列表旁用按内容占宽的横向标签切换基本设置、提示词与记忆、Skills 与 MCP。宽度不足时仅分类栏横向滚动，键盘聚焦的标签随之进入可视区。归档时标题下方同时展示警告图标和「此 Agent 已归档。」提示，恢复后移除。独立详情用 [ManagementTabs](../../../apps/web/src/workbench/components/ui/management.tsx) 同步导航方向和键盘操作，宽栏上下切换，窄栏左右切换。容器宽高改变时，只将标签页中仍持有焦点的控件滚到就近的可见位置，保留编辑选区与未保存内容。焦点在面板外时不移动。
+Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNavigation` 与 `ManagementContent`。分栏内按容器宽度排列导航及表单，名称、头像和连接选择共用「保存更改」。文档和工具各自保存。[Agent 详情](../../../apps/web/src/workbench/features/agent-configuration.tsx)在列表旁用按内容占宽的横向标签切换基本设置、提示词与记忆、Skills 与 MCP。宽度不足时仅分类栏横向滚动，键盘聚焦的标签随之进入可视区。归档时标题下方同时展示警告图标和「此 Agent 已归档。」提示，恢复后移除。独立详情用 [ManagementTabs](../../../apps/web/src/workbench/components/ui/management.tsx) 同步导航方向和键盘操作，宽栏上下切换，窄栏左右切换。容器宽高改变时，只将标签页中仍持有焦点的控件滚到就近的可见位置，保留编辑选区与未保存内容。焦点在面板外时不移动。
 
 [创建](../../../apps/web/src/workbench/features/create-forms.tsx)与[配置](../../../apps/web/src/workbench/features/agent-configuration.tsx)都区分执行设备。主服务从[工作台路由](../../../apps/web/src/workbench/workbench-content.tsx)传入客户端，Worker 从[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)传入当前来源的适配器。不能仅用 Agent ID 区分不同设备。首次创建和常规新建共用一张表单，只设置名称、执行引擎、头像、连接和默认 Agent。新建时可先不绑定连接，未绑定时不能发送消息。提示词、记忆及工具选择统一在创建后的 Agent 详情维护，创建表单无需读取资源目录。创建回执丢失后按原请求核对，不能重复创建。
 
 Agent 固定执行引擎，提示词及记忆文件保存在执行设备上，独立于项目目录。首发时冻结该会话的启动提示词。暂停控制后续执行，归档用于整理身份。配置文件外改后保存须检测冲突。
 
 Agent 的 `executionPreferences` 独立于姓名、头像及绑定连接。旧记录缺少此字段时沿用连接配置。工作台可从首发或已有会话的设置菜单写入，[应用范围与版本规则](conversations.md#模型与推理的应用范围)由所属执行设备落实。
+
+基本设置只提交改动项。资料和连接分两次写入，先保存资料，成功后才绑定连接。已保存的资料不会因绑定失败而回滚，重试只处理仍有改动的字段。全部改动确认后才触发一次「Agent 设置已保存。」通知。连接的读取和选择分别走 [GET 与 POST](../../../packages/workbench-host/src/api-client.ts) `/agents/:id/engine-configuration`，解绑提交 `configurationId: null`。右上角的刷新用于重新读取，不提交编辑。主服务的连接草稿按实例和 Agent 隔离。Worker 由[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)固定目标，在写入结果未确认时保留原 Agent 和提交值。只读核对匹配当前实例、原 Agent 和目标连接后才清除相应草稿。
 
 资料更新走 `POST /agents/:id/profile`。客户端提交 `expectedRevision`、名称和头像。头像可以是内置动物、最大 64×64 的 PNG 数据或空值，空值恢复名称首字。遇到其他客户端已提交的不同版本，服务返回 409。改名不更换 Agent ID、引擎、会话归属或记忆目录。
 

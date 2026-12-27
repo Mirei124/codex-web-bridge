@@ -1,8 +1,6 @@
 import { WorkerSidebarRegistration, type PageSidebar } from "../../components/ui/page-sidebar";
 import { remoteSourceKey } from "./source-scope";
-import { Field } from "../../components/ui/field";
 import { FieldDescription } from "../../components/ui/field-description";
-import { PanelHeader } from "../../components/ui/panel";
 import { FormError, ConnectionNotice } from "../../components/ui/status";
 import { NativeSelect } from "../../components/ui/native-select";
 import { CronSourceNavigation } from "../cron/source";
@@ -34,6 +32,7 @@ import { ActivityPanel } from "../requests";
 import { RemoteResources } from "../resources/remote-page";
 import { DirectoryPicker } from "./directory-picker";
 import { useRemoteWorkspaceModel } from "./workspace-model";
+import { knownRejection } from "./client";
 export function RemoteWorkspace(props: Parameters<typeof useRemoteWorkspaceModel>[0]) {
   const owner = props.primaryInstanceId ?? props.client.sources.owner;
   if (!owner) return <p role="status">正在核对远端所属主 Server。</p>;
@@ -114,7 +113,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     setFormReviewed,
     uncertainActions,
     unknownForm,
-    setUnknownForm,
+    unknownBinding,
+    setUnknownBinding,
     formBusy,
     setFormBusy,
     error,
@@ -126,7 +126,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
     canWrite,
     selectAgent,
     begin,
-    formAction,
     activityBridge,
   } = model;
   useEffect(() => {
@@ -259,10 +258,40 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       onPicking={setEnginePicking}
     />
   );
+  const clearBindingDraft = (id: string, selected: string) =>
+    setBindingDrafts((previous) => {
+      const { [id]: draft, ...remaining } = previous;
+      return draft === selected ? remaining : previous;
+    });
+  const refreshBinding = async () => {
+    setFormBusy(true);
+    setError(undefined);
+    try {
+      if (!(await client.refreshWhenIdle(target, () => client.sources.owner === origin.primaryInstanceId))) return;
+      if (!unknownBinding) return;
+      setFormReviewed(true);
+      const current = client.getSnapshot().workspaces[target.hostId];
+      if (
+        current?.target.instanceId === target.instanceId &&
+        current.snapshot.agents.some(({ id }) => id === unknownBinding.agentId) &&
+        (current.bindings[unknownBinding.agentId] ?? "") === unknownBinding.selected
+      ) {
+        clearBindingDraft(unknownBinding.agentId, unknownBinding.selected);
+        setUnknownBinding(undefined);
+        setFormReviewed(false);
+      } else setError("已读取远端状态，仍不能确认原操作。保留记录，不会重新提交。");
+    } catch (failure) {
+      setError(errorMessage(failure, "无法读取连接配置。"));
+    } finally {
+      setFormBusy(false);
+    }
+  };
   function renderAgentDetail(agent: NonNullable<(typeof workspace.snapshot.agents)[number]>) {
     const bindingProfiles = workspace.profiles.filter((profile) => profile.engine === agent.engine);
     const bindingSelected = bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "";
-    const needsBindingConfiguration = bindingProfiles.length === 0 && !bindingSelected;
+    const openEngineSettings = () => {
+      if (setPanel("engine-configurations")) setEngineBack("agent");
+    };
     return (
       <AgentConfiguration
         embedded={agentDirectory}
@@ -288,16 +317,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           unknownForm ||
           (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") !== (workspace.bindings[agent.id] ?? "")
         }
-        onSaveProfile={async (profile) => {
-          const requestId = randomId();
-          const response = await client.mutation(
-            target,
-            () => client.bridge.updateRemoteAgentProfile({ ...target, requestId, agentId: agent.id, profile }),
-            { requestId, action: "updateAgentProfile" },
-          );
-          if (!response) throw Error("Worker 未返回 Agent 资料，请刷新核对。");
-          return response;
-        }}
+        onSaveProfile={(profile) =>
+          client.saveAgentProfile({ ...target, requestId: randomId(), agentId: agent.id, profile })
+        }
         onSetArchived={async (archived) => {
           const requestId = randomId();
           await client.mutation(
@@ -317,106 +339,42 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         }}
         resources={resourcesAdapter.resources}
         onManageResources={() => setPanel("resources")}
-        connection={
-          <form
-            className="grid min-w-0 grid-cols-1 gap-3 py-3"
-            aria-label="配置远端 Agent"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const selected = bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "";
-              formAction(
-                () =>
-                  client.mutation(target, () =>
-                    client.bridge.selectRemoteEngineConfiguration({
-                      ...target,
-                      requestId: randomId(),
-                      agentId: agent.id,
-                      configurationId: selected || null,
-                    }),
-                  ),
-                () => {
-                  setBindingDrafts((previous) => {
-                    const { [agent.id]: saved, ...remaining } = previous;
-                    return saved === selected ? remaining : previous;
-                  });
-                  setError(undefined);
-                },
-              );
-            }}
-          >
-            <PanelHeader>
-              <h2>{agent.name ?? "Agent"} 的连接配置</h2>
-            </PanelHeader>
-            <FieldDescription>{engineName(agent.engine)} · 引擎身份固定。修改在下一执行轮生效。</FieldDescription>
-            {needsBindingConfiguration ? (
-              <Field>
-                <span>连接配置</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!canWrite || formBusy || unknownForm}
-                  onClick={() => {
-                    if (setPanel("engine-configurations")) setEngineBack("agent");
-                  }}
-                >
-                  导入或新建引擎配置
-                </Button>
-              </Field>
-            ) : (
-              <>
-                <Field>
-                  <Label htmlFor={`${workspaceId}-remote-binding`}>连接配置</Label>
-                  <NativeSelect
-                    id={`${workspaceId}-remote-binding`}
-                    disabled={!canWrite || formBusy || unknownForm}
-                    value={bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? ""}
-                    onChange={(event) => setBindingDrafts((values) => ({ ...values, [agent.id]: event.target.value }))}
-                  >
-                    <option value="">未选择</option>
-                    {bindingSelected && !bindingProfiles.some((profile) => profile.id === bindingSelected) && (
-                      <option value={bindingSelected}>原配置不可用，请重新选择</option>
-                    )}
-                    {bindingProfiles.map((value) => (
-                      <option key={value.id} value={value.id}>
-                        {value.name} · {value.model}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!canWrite || formBusy || unknownForm}
-                    onClick={() => {
-                      if (setPanel("engine-configurations")) setEngineBack("agent");
-                    }}
-                  >
-                    管理引擎配置
-                  </Button>
-                </div>
-                <FieldDescription>
-                  当前保存：
-                  {workspace.profiles.find((value) => value.id === workspace.bindings[agent.id])?.name ?? "未选择配置"}
-                </FieldDescription>
-                <Button
-                  className="justify-self-start"
-                  type="submit"
-                  disabled={
-                    !canWrite ||
-                    formBusy ||
-                    unknownForm ||
-                    (bindingDrafts[agent.id] ?? workspace.bindings[agent.id] ?? "") ===
-                      (workspace.bindings[agent.id] ?? "")
-                  }
-                >
-                  保存 Agent 连接
-                </Button>
-              </>
-            )}
-          </form>
-        }
+        connection={{
+          heading: `${agent.name ?? "Agent"} 的连接配置`,
+          label: "连接配置",
+          profiles: bindingProfiles,
+          selected: bindingSelected,
+          saved: workspace.bindings[agent.id] ?? "",
+          loaded: connected,
+          busy: formBusy,
+          locked: !!unknownForm,
+          change: (value) => setBindingDrafts((values) => ({ ...values, [agent.id]: value })),
+          refresh: () => void refreshBinding(),
+          onManage: openEngineSettings,
+          prepareSave() {
+            const scope = client.sources.capture(target, true);
+            return async () => {
+              setFormBusy(true);
+              setFormReviewed(false);
+              setError(undefined);
+              const requestId = randomId();
+              try {
+                await client.bindAgentEngineConfiguration(
+                  { ...target, requestId, agentId: agent.id, configurationId: bindingSelected || null },
+                  scope,
+                );
+                clearBindingDraft(agent.id, bindingSelected);
+              } catch (failure) {
+                setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。"));
+                if (!knownRejection(failure) && !(failure instanceof Error && "beforeDispatch" in failure))
+                  setUnknownBinding({ agentId: agent.id, selected: bindingSelected });
+                throw failure;
+              } finally {
+                setFormBusy(false);
+              }
+            };
+          },
+        }}
       />
     );
   }
@@ -594,7 +552,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         </div>
       </div>
       {error && <FormError>{error}</FormError>}
-      {unknownForm && (
+      {unknownBinding && (
         <ConnectionNotice role="alert">
           <p>此操作结果未确认。请先在设备页重新连接并核对远端记录，不会自动重发。</p>
           <Button
@@ -602,27 +560,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
             variant="outline"
 
             disabled={!connected || busy || formBusy}
-            onClick={() => {
-              setFormBusy(true);
-              void client
-                .refresh(target)
-                .then(
-                  (ok) => {
-                    if (!ok) return;
-                    setFormReviewed(true);
-                    const current = client.getSnapshot().workspaces[target.hostId];
-                    const found =
-                      panel === "agent" && !!agentId && current?.bindings[agentId] === (bindingDrafts[agentId] || null);
-                    if (found) {
-                      setUnknownForm(false);
-                      setError(undefined);
-                      setPanel("conversation");
-                    } else setError("已读取远端状态，仍不能确认原操作。保留记录，不会重新提交。");
-                  },
-                  (failure) => setError(errorMessage(failure, "设备操作未完成，请核对连接与记录。")),
-                )
-                .finally(() => setFormBusy(false));
-            }}
+            onClick={() => void refreshBinding()}
           >
             只读核对
           </Button>
@@ -632,7 +570,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               variant="outline"
 
               onClick={() => {
-                setUnknownForm(false);
+                clearBindingDraft(unknownBinding.agentId, unknownBinding.selected);
+                setUnknownBinding(undefined);
                 setFormReviewed(false);
                 setError(undefined);
                 setPanel("conversation");
@@ -791,7 +730,7 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         <AgentSettingsDirectory
           agents={snapshot.agents}
           ready={canWrite && !busy}
-          managementDisabled={unknownForm || formBusy}
+          managementDisabled={!!unknownForm || formBusy}
           deviceLabel={managementLabel + (connected ? "" : " · 离线快照")}
           hostId={target.hostId}
           hosts={client.getSnapshot().hosts}
