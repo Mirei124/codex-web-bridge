@@ -444,6 +444,7 @@ function EngineConfigurationsView({
                     ready={ready}
                     profile={summary}
                     client={client}
+                    deviceLabel={deviceLabel}
                   />
                 </section>
               ) : tab === "manual" ? (
@@ -472,6 +473,7 @@ function EngineConfigurationsView({
                       ready={ready && !locked}
                       profile={current}
                       client={client}
+                      deviceLabel={deviceLabel}
                     />
                   )}
                   {(chatgpt || (authImport?.unknown && authImport.id === draft.id)) && (

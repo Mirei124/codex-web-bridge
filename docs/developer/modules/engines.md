@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-27
 >
-> 对应代码：`apps/server/src/runtime/engine-configuration/store.ts`, `apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
+> 对应代码：`apps/server/src/runtime/engine-configuration/store.ts`, `apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/web/src/workbench/features/engine-configurations/diagnostics.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
 > 历史记录：[engine-configuration.md](../archive/implementation/engine-configuration.md)
 
@@ -18,7 +18,7 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 
 [一次性导入](../../../apps/server/src/runtime/engine-configuration/service.ts)在用户主动预览时读取来源，确认时重新读取并比对指纹。预览有效期为五分钟，过期或来源发生变化时需要重新预览。预览保留待导入信息和阻塞原因，省略未导入字段的明细。此展示规则不修改导入范围或原生文件。确认前不创建配置，导入后也不会自动绑定 Agent。已确认的预览按原回执核对。
 
-[设备页](../../../apps/web/src/workbench/features/devices-page.tsx)的「执行程序检测」检查所选设备上的命令行程序。远端需要先连接，已进入工作区时通过「设备连接与记录」回到检测区。配置详情中的「测试模型」检查所选连接，不能用程序检测成功推断模型可用。两者由[诊断组件](../../../apps/web/src/workbench/features/engine-configurations/diagnostics.tsx)分别展示。
+[设备页](../../../apps/web/src/workbench/features/devices-page.tsx)的「执行程序检测」检查所选设备上的命令行程序。远端需要先连接，已进入工作区时通过「设备连接与记录」回到检测区。配置详情和编辑表单的「测试模型」都以已保存配置为准。弹窗展示名称、模型和修订，远端还显示执行设备。初始焦点在取消操作，换设备或修订变化后必须重新确认。取消、关闭或按 Esc 都不提交。确认后只发起一次测试，结果未确认时先只读核对。程序检测成功不代表模型可用，两者由[诊断组件](../../../apps/web/src/workbench/features/engine-configurations/diagnostics.tsx)分别展示。
 
 已有连接且没有正在编辑的草稿时，首次进入手动配置视图默认展示首个配置的详情。从左侧选择已有配置时先显示只读详情，点「编辑配置」后才能修改。新建配置的 API Key 输入框默认遮蔽，框内按钮只切换当前输入的显示方式，离开表单、窗口失焦或提交时恢复遮蔽。显隐不触发写入，也不向服务请求密钥。Bearer 和已有配置的替换输入框继续遮蔽。编辑现有配置时保留或显式替换凭据，保存后不回显密钥。Agent 绑定的是同一引擎下的配置，选择与写入凭据分开进行。
 

@@ -14,7 +14,17 @@ import { FieldDescription } from "../../components/ui/field-description";
 import { PanelHeader } from "../../components/ui/panel";
 import { FormError } from "../../components/ui/status";
 import { Confirmation, ConfirmationActions } from "../../components/ui/confirmation";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  DialogTrigger,
+  ScrollableDialogContent,
+} from "../../components/ui/dialog";
 import { Label } from "../../components/ui/label";
+import { DetailTableRegion } from "../../components/ui/detail-split";
 import { errorMessage } from "../../client";
 import { randomId } from "../../random-id";
 import { knownIntentRejection } from "../../store/intent-store";
@@ -30,13 +40,14 @@ function useDiagnostics(bridge: DiagnosticBridge, ready: boolean, target?: Remot
   const hostId = target?.hostId,
     instanceId = target?.instanceId;
   const run = useCallback(
-    async (command?: EngineDiagnosticCommand, rejected?: () => void) => {
+    async (command?: EngineDiagnosticCommand, rejected?: () => void, started?: () => void) => {
       if (!ready || inflight.current) return undefined;
       const current = generation.current;
       inflight.current = true;
       setBusy(true);
       setError(undefined);
       try {
+        started?.();
         const result = await bridge.engineDiagnostics({
           ...(hostId && instanceId ? { target: { hostId, instanceId } } : {}),
           ...(command ? { command } : {}),
@@ -257,14 +268,22 @@ export function EngineModelVerification({
   ready,
   profile,
   client,
+  deviceLabel,
 }: {
   bridge: DiagnosticBridge;
   ready: boolean;
   profile: EngineConfigurationSummary;
   client?: EngineConfigurationsClient;
+  deviceLabel?: string;
 }) {
   const { value, busy, error, run } = useDiagnostics(bridge, ready);
-  const [confirmationRevision, setConfirmationRevision] = useState<number>();
+  const [confirmation, setConfirmation] = useState<{
+    key: string;
+    revision: number;
+    generation?: number;
+    bridge: DiagnosticBridge;
+  }>();
+  const cancel = useRef<HTMLButtonElement>(null);
   const key = client?.modelRequestKey(profile.id) ?? profile.id;
   const [unconfirmed, setUnconfirmed] = useState(() => client?.pendingModelRequest(key));
   const updatePending = useCallback(
@@ -291,15 +310,33 @@ export function EngineModelVerification({
     const timer = setInterval(() => void refresh(), 1500);
     return () => clearInterval(timer);
   }, [hasRunning, ready, refresh]);
+  const canStart = ready && !busy && !!value && !hasRunning && !unconfirmed;
+  const open =
+    canStart &&
+    confirmation?.key === key &&
+    confirmation.revision === profile.revision &&
+    confirmation.generation === client?.sourceGeneration &&
+    confirmation.bridge === bridge;
+  useEffect(() => {
+    if (confirmation && !open) setConfirmation(undefined);
+  }, [confirmation, open]);
   const submit = async () => {
-    if (confirmationRevision !== profile.revision) return;
-    setConfirmationRevision(undefined);
+    if (!open || client?.pendingModelRequest(key)) return;
+    setConfirmation(undefined);
     const requestId = randomId();
-    updatePending(requestId);
-    setReadMissing(false);
     const response = await run(
-      { kind: "model", requestId, configurationId: profile.id, expectedRevision: profile.revision, confirmPaid: true },
+      {
+        kind: "model",
+        requestId,
+        configurationId: profile.id,
+        expectedRevision: confirmation.revision,
+        confirmPaid: true,
+      },
       () => updatePending(),
+      () => {
+        updatePending(requestId);
+        setReadMissing(false);
+      },
     );
     if (response?.modelChecks.some((check) => check.requestId === requestId)) updatePending();
   };
@@ -314,41 +351,59 @@ export function EngineModelVerification({
       <p role="status">{modelCheckStatus(last, profile.revision)}</p>
       {error && <FormError>{error}</FormError>}
       {unconfirmed && <p role="status">本次提交结果未确认。请先核对原测试，避免再次计费。</p>}
-      {confirmationRevision === profile.revision && (
-        <FieldDescription>
-          使用已保存的模型与认证发送一次固定短消息，供应商可能计费。等待超过 20 秒时记录为结果未确认。
-        </FieldDescription>
-      )}
       <ConfirmationActions>
-        {confirmationRevision === profile.revision ? (
-          <>
-            <Button
-              type="button"
-              disabled={!ready || busy || hasRunning || !!unconfirmed}
-              onClick={() => void submit()}
-            >
-              确认发起真实测试
+        <Dialog
+          open={open}
+          onOpenChange={(next) => {
+            if (!next) setConfirmation(undefined);
+            else if (canStart)
+              setConfirmation({ key, revision: profile.revision, generation: client?.sourceGeneration, bridge });
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button type="button" variant="outline" disabled={!canStart}>
+              测试模型
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-
-              onClick={() => setConfirmationRevision(undefined)}
-            >
-              取消测试
-            </Button>
-          </>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-
-            disabled={!ready || busy || !value || hasRunning || !!unconfirmed}
-            onClick={() => setConfirmationRevision(profile.revision)}
+          </DialogTrigger>
+          <ScrollableDialogContent
+            closeLabel="关闭测试确认"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              cancel.current?.focus({ preventScroll: true });
+            }}
           >
-            测试模型
-          </Button>
-        )}
+            <DialogTitle className="shrink-0">确认测试模型</DialogTitle>
+            <DialogDescription className="shrink-0">
+              使用已保存的模型与认证发送一次固定短消息，供应商可能计费。等待超过 20 秒时记录为结果未确认。
+            </DialogDescription>
+            <DetailTableRegion aria-label="测试目标" className="shrink overflow-y-auto">
+              <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 wrap-anywhere">
+                {deviceLabel && (
+                  <>
+                    <dt>执行设备</dt>
+                    <dd>{deviceLabel}</dd>
+                  </>
+                )}
+                <dt>配置名称</dt>
+                <dd>{profile.name}</dd>
+                <dt>模型</dt>
+                <dd>{profile.model}</dd>
+                <dt>版本</dt>
+                <dd>修订 {profile.revision}</dd>
+              </dl>
+            </DetailTableRegion>
+            <DialogFooter className="shrink-0 max-sm:gap-2">
+              <DialogClose asChild>
+                <Button type="button" variant="outline" ref={cancel}>
+                  取消测试
+                </Button>
+              </DialogClose>
+              <Button type="button" disabled={!open} onClick={() => void submit()}>
+                确认发起真实测试
+              </Button>
+            </DialogFooter>
+          </ScrollableDialogContent>
+        </Dialog>
         {(error || unconfirmed || hasRunning) && (
           <Button
             type="button"

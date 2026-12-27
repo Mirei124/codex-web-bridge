@@ -50,6 +50,15 @@ it("opens an existing profile as a read-only detail and edits only after an expl
   fireEvent.click(within(detail).getByRole("button", { name: "编辑配置" }));
   expect(screen.getByLabelText("配置名称")).toHaveValue(summary.name);
   fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "未保存的名称" } });
+  const testModel = screen.getByRole("button", { name: "测试模型" });
+  await waitFor(() => expect(testModel).toBeEnabled());
+  fireEvent.click(testModel);
+  const confirmation = screen.getByRole("dialog", { name: "确认测试模型" });
+  expect(within(confirmation).getByText(summary.name)).toBeVisible();
+  expect(within(confirmation).queryByText("未保存的名称")).not.toBeInTheDocument();
+  fireEvent.click(within(confirmation).getByRole("button", { name: "取消测试" }));
+  await waitFor(() => expect(testModel).toHaveFocus());
+  expect(bridge.engineDiagnostics.mock.calls.every(([input]) => !input.command)).toBe(true);
   const back = screen.getByRole("button", { name: "返回详情" });
   expect(screen.getByRole("group", { name: "引擎配置操作" }).firstElementChild).toBe(back);
   expect(screen.queryByRole("button", { name: "返回 Agent 设置" })).toBeNull();
