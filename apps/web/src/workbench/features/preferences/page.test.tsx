@@ -195,7 +195,7 @@ it("default paths acquire purpose authorization only through an explicit preview
       authorizeSource={bridge.selectPrimarySource}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   expect(bridge.selectPrimarySource).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/execution/.codex/config.toml");
   expect(screen.getByLabelText("auth.json（可选）")).toHaveValue("/execution/.codex/auth.json");
@@ -248,7 +248,7 @@ it("uses the canonical selection path and never authorizes an explicitly cleared
       authorizeSource={bridge.selectPrimarySource}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   fireEvent.change(screen.getByLabelText("auth.json（可选）"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
   await waitFor(() => expect(bridge.previewCodexImport).toHaveBeenCalledWith({ configPath: "/canonical/config.toml" }));
@@ -287,7 +287,7 @@ it("rejects a pending primary authorization after the execution instance changes
       authorizeSource={bridge.selectPrimarySource}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
   await waitFor(() => expect(bridge.selectPrimarySource).toHaveBeenCalledOnce());
   await act(async () => {
@@ -319,7 +319,7 @@ it("discards an in-flight primary preview when its instance changes after author
       authorizeSource={bridge.selectPrimarySource}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
   await waitFor(() => expect(bridge.previewCodexImport).toHaveBeenCalledOnce());
   await act(async () => {

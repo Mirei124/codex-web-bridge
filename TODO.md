@@ -97,7 +97,7 @@
 | [UI24 工作台外框与焦点](docs/developer/requirements/UI24.md)          | 已关闭 | Linux 双端 13 组实测通过，用户确认             |
 | [UI25 页面导航与标签](docs/developer/requirements/UI25.md)            | 已关闭 | Linux 双端六项复核及完整回归通过，用户确认     |
 | [UI26 资源库分类切换](docs/developer/requirements/UI26.md)            | 已关闭 | 主服务和 Worker 双端 7 组复核通过              |
-| [UI27 引擎配置切换与导入预览](docs/developer/requirements/UI27.md)    | 待开发 | 切换新建与导入，精简预览                       |
+| [UI27 引擎配置切换与导入预览](docs/developer/requirements/UI27.md)    | 已关闭 | 配置分类与导入预览双端 14 组复核通过           |
 | [UI28 新建配置密钥显隐](docs/developer/requirements/UI28.md)          | 待开发 | 在 API Key 输入框内右侧提供显隐按钮            |
 | [UI29 测试模型确认框](docs/developer/requirements/UI29.md)            | 待开发 | 确认后才发起模型测试                           |
 | [UI30 移除新建 Agent 的更多设置](docs/developer/requirements/UI30.md) | 待开发 | 删除重复入口和对应设置页                       |

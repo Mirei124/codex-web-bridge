@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EngineConfigurationSummary } from "@cwb/runtime-core";
 import { EngineConfigurations } from "./engine-configurations";
 import { EngineBinding } from "./engine-binding";
@@ -56,7 +56,7 @@ it("opens an existing profile as a read-only detail and edits only after an expl
   fireEvent.click(back);
   expect(screen.getByRole("button", { name: "返回 Agent 设置" })).toBeVisible();
   expect(await screen.findByRole("heading", { name: summary.name })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   expect(screen.queryByRole("button", { name: "返回 Agent 设置" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "返回详情" }));
   expect(screen.getByRole("region", { name: "引擎配置详情" })).toBeVisible();
@@ -205,7 +205,7 @@ it("allows editable paths with picker selection, shows unsupported preview, and 
   page.rerender(<EngineConfigurations bridge={bridge} active={false} ready onChanged={() => {}} />);
   page.rerender(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   expect(screen.getByLabelText("配置名称")).toHaveValue("新连接");
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   expect(screen.getByLabelText("Codex config.toml")).not.toHaveAttribute("readonly");
   fireEvent.click(screen.getByRole("button", { name: "选择配置文件" }));
   await waitFor(() => expect(screen.getByLabelText("Codex config.toml")).toHaveValue("/fixture/config.toml"));
@@ -420,7 +420,7 @@ it("keeps unknown login confirmation reachable when a later read no longer conta
   fireEvent.click(screen.getByRole("button", { name: "核对登录更新结果" }));
   await screen.findByText(/原导入已确认，配置已删除/);
   expect(bridge.confirmChatgptAuthImport).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "新建配置" })).toBeEnabled();
+  expect(screen.getByRole("tab", { name: "新建配置" })).toBeEnabled();
 });
 
 it("allows local draft typing while its own save makes the device unavailable for another submission", async () => {
@@ -490,10 +490,11 @@ it("protects the unknown configuration write when returning through settings", a
   fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
   const categories = await screen.findByRole("navigation", { name: "设置分类" });
   fireEvent.click(within(categories).getByRole("button", { name: "引擎配置" }));
-  fireEvent.click(await screen.findByRole("button", { name: "新建配置" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "新建配置" }), { button: 0 });
   fill();
   fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
   await screen.findByRole("button", { name: "核对保存结果" });
+  expect(screen.getByRole("tab", { name: "从原生配置导入" })).toBeDisabled();
   fireEvent.click(within(categories).getByRole("button", { name: "通用设置" }));
   expect(screen.getByRole("button", { name: "从原生配置导入" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "打开引擎配置" }));
@@ -510,7 +511,7 @@ it("keeps a deliberately cleared authentication path when entering engine config
   window.history.replaceState(null, "", "#/engine-configurations");
   try {
     render(<Workbench bridge={bridge} />);
-    fireEvent.click(await screen.findByRole("button", { name: "从原生配置导入" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "从原生配置导入" }), { button: 0 });
     const auth = await screen.findByLabelText("auth.json（可选）");
     await waitFor(() => expect(auth).not.toHaveValue(""));
     fireEvent.click(screen.getByRole("button", { name: "不使用认证文件" }));
@@ -522,4 +523,70 @@ it("keeps a deliberately cleared authentication path when entering engine config
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+it("uses stable manual action tabs without treating saved details or editing as a new configuration", async () => {
+  const bridge = setup();
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  await screen.findByRole("region", { name: "引擎配置详情" });
+  const tabs = within(screen.getByRole("tablist", { name: "引擎配置方式" }));
+  const create = tabs.getByRole("tab", { name: "新建配置", selected: false });
+  const native = tabs.getByRole("tab", { name: "从原生配置导入", selected: false });
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+  expect(screen.getByRole("form", { name: "编辑引擎配置" })).toBeVisible();
+  expect(create).toHaveAttribute("aria-selected", "false");
+  fireEvent.mouseDown(create, { button: 0 });
+  act(() => create.focus());
+  const panel = screen.getByRole("tabpanel", { name: "新建配置" });
+  expect(create).toHaveAttribute("aria-controls", panel.id);
+  expect(within(panel).getByRole("form", { name: "新建引擎配置" })).toBeVisible();
+  fireEvent.change(screen.getByLabelText("配置名称"), { target: { value: "保留草稿" } });
+  fireEvent.mouseDown(create, { button: 0 });
+  fireEvent.keyDown(create, { key: "ArrowRight" });
+  await waitFor(() => expect(native).toHaveFocus());
+  expect(create).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(native, { key: "Enter" });
+  expect(native).toHaveFocus();
+  expect(screen.getByRole("tabpanel", { name: "从原生配置导入" })).toBeVisible();
+  expect(bridge.previewCodexImport).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "返回配置表单" }));
+  expect(screen.getByLabelText("配置名称")).toHaveValue("保留草稿");
+});
+
+it("shows import data and blocking reasons without listing excluded native settings", async () => {
+  const bridge = setup();
+  bridge.previewCodexImport.mockResolvedValue({
+    id: "preview",
+    model: "model-a",
+    endpointOrigin: "https://provider.example",
+    authentication: "unsupported",
+    supported: false,
+    issues: ["合成阻塞原因"],
+    exclusions: ["合成忽略设置"],
+  });
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  const native = screen.getByRole("tab", { name: "从原生配置导入" });
+  fireEvent.mouseDown(native, { button: 0 });
+  fireEvent.change(screen.getByLabelText("Codex config.toml"), { target: { value: "/tmp/native-config.toml" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览导入" }));
+  expect(await screen.findByText("合成阻塞原因")).toBeVisible();
+  expect(screen.queryByText("不会导入的设置")).not.toBeInTheDocument();
+  expect(screen.queryByText("合成忽略设置")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "取消导入" }));
+  expect(screen.getByRole("button", { name: "预览导入" })).toHaveFocus();
+  expect(screen.queryByText("合成阻塞原因")).not.toBeInTheDocument();
+  expect(bridge.confirmCodexImport).not.toHaveBeenCalled();
+});
+
+it("keeps explicitly chosen creation open when the saved configurations finish loading", async () => {
+  const bridge = setup();
+  const catalog = deferred<EngineConfigurationSummary[]>();
+  bridge.engineConfigurations.mockReturnValue(catalog.promise);
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  const create = screen.getByRole("tab", { name: "新建配置", selected: true });
+  fireEvent.click(create);
+  await act(async () => catalog.resolve([summary]));
+  expect(screen.getByRole("button", { name: /工作连接 model-a/ })).toBeVisible();
+  expect(create).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("form", { name: "新建引擎配置" })).toBeVisible();
 });

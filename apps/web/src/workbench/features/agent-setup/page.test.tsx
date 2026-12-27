@@ -164,7 +164,10 @@ it("returns from engine management to its current source without losing the crea
   fireEvent.change(await screen.findByLabelText("名称"), { target: { value: "原创建草稿" } });
   fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));
   const back = await screen.findByRole("button", { name: "返回新建 Agent" });
-  expect(back.nextElementSibling).toHaveTextContent("新建配置");
+  const actions = screen.getByRole("group", { name: "引擎配置操作" });
+  expect(actions.firstElementChild).toBe(back);
+  expect(within(actions).getByRole("tab", { name: "新建配置", selected: false })).toBeVisible();
+  expect(within(actions).getByRole("tab", { name: "从原生配置导入", selected: true })).toBeVisible();
   fireEvent.click(back);
   expect(await screen.findByLabelText("名称")).toHaveValue("原创建草稿");
   fireEvent.click(screen.getByRole("button", { name: "导入或新建引擎配置" }));

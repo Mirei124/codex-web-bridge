@@ -71,7 +71,7 @@ async function openProfile(client: ReturnType<typeof makeDevicesClient>) {
       onPicking={() => {}}
     />,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "新建配置" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "新建配置" }), { button: 0 });
   await screen.findByRole("form", { name: "新建引擎配置" });
 }
 function fillProfile() {

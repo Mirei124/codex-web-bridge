@@ -43,7 +43,11 @@ it("selects a remote native file through its purpose-specific picker and preview
   };
   const view = render(<RemoteEngineConfigurations {...props} />);
   await screen.findByRole("heading", { name: "执行设备的引擎配置", level: 2 });
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  const tab = screen.getByRole("tab", { name: "从原生配置导入" });
+  fireEvent.mouseDown(tab, { button: 0 });
+  const panel = screen.getByRole("tabpanel", { name: "从原生配置导入" });
+  expect(tab).toHaveAttribute("aria-controls", panel.id);
+  expect(tab).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("button", { name: "选择配置文件" }));
   await screen.findByRole("heading", { name: "选择远端Codex配置文件" });
   fireEvent.click(await screen.findByRole("button", { name: "config.toml · 文件" }));
@@ -175,7 +179,7 @@ it("loads defaults from the remote device without replacing typing and authorize
       onPicking={() => {}}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   fireEvent.change(screen.getByLabelText("Codex config.toml"), { target: { value: "/remote/typed/config.toml" } });
   fireEvent.change(screen.getByLabelText("auth.json（可选）"), { target: { value: "/remote/typed/auth.json" } });
   fireEvent.change(screen.getByLabelText("auth.json（可选）"), { target: { value: "" } });

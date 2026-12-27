@@ -62,7 +62,7 @@ it("imports Claude through its own picked settings file and confirmation capabil
   });
   bridge.confirmClaudeImport.mockResolvedValue(profile);
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "从原生配置导入" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
   fireEvent.change(screen.getByLabelText("导入引擎"), { target: { value: "claude" } });
   expect(screen.queryByLabelText("auth.json（可选）")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "选择配置文件" }));
