@@ -98,7 +98,7 @@
 | [UI25 页面导航与标签](docs/developer/requirements/UI25.md)            | 已关闭 | Linux 双端六项复核及完整回归通过，用户确认     |
 | [UI26 资源库分类切换](docs/developer/requirements/UI26.md)            | 已关闭 | 主服务和 Worker 双端 7 组复核通过              |
 | [UI27 引擎配置切换与导入预览](docs/developer/requirements/UI27.md)    | 已关闭 | 配置分类与导入预览双端 14 组复核通过           |
-| [UI28 新建配置密钥显隐](docs/developer/requirements/UI28.md)          | 待开发 | 在 API Key 输入框内右侧提供显隐按钮            |
+| [UI28 新建配置密钥显隐](docs/developer/requirements/UI28.md)          | 已关闭 | 新建密钥显隐和丢回执遮蔽，15 组复核通过        |
 | [UI29 测试模型确认框](docs/developer/requirements/UI29.md)            | 待开发 | 确认后才发起模型测试                           |
 | [UI30 移除新建 Agent 的更多设置](docs/developer/requirements/UI30.md) | 待开发 | 删除重复入口和对应设置页                       |
 | [UI31 群聊导航顺序](docs/developer/requirements/UI31.md)              | 待开发 | 将群聊放在最左栏第二位                         |

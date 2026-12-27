@@ -53,6 +53,12 @@ retains vertical resizing and existing footer order, and omits unused input and
 button variants and the addon's automatic input focus. CWB retains its own form
 submission, draft, attachment and reference behavior.
 
+The single-line layout uses InputGroupInput and the inline-end addon from the same
+[Input Group pattern](https://ui.shadcn.com/docs/components/radix/input-group).
+[PasswordInput](ui/password-input.tsx) pairs that layout with the installed
+[Radix Password Toggle Field](https://www.radix-ui.com/primitives/docs/components/password-toggle-field)
+(MIT) and resets visibility when focus leaves the form or window.
+
 ## UI04 Attachment presentation (2026-12-21)
 
 The [Prompt Input example](https://ui.shadcn.com/docs/ai-elements/radix/prompt-input)

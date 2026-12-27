@@ -70,8 +70,11 @@ it("locks an unknown private save and reads public state without replaying the o
   bridge.createEngineConfiguration.mockRejectedValueOnce(Error("连接中断"));
   render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
   fill();
-  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
+  expect(screen.getByLabelText("API Key", { selector: "input" })).toHaveAttribute("type", "text");
+  fireEvent.submit(screen.getByRole("form", { name: "新建引擎配置" }));
   await screen.findByRole("button", { name: "核对保存结果" });
+  expect(screen.getByLabelText("API Key")).toHaveAttribute("type", "password");
   expect(screen.getByLabelText("API Key")).toHaveValue("private-test-key");
   expect(screen.getByLabelText("模型")).toBeDisabled();
   const original = bridge.createEngineConfiguration.mock.calls[0][0];
@@ -589,4 +592,63 @@ it("keeps explicitly chosen creation open when the saved configurations finish l
   expect(screen.getByRole("button", { name: /工作连接 model-a/ })).toBeVisible();
   expect(create).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("form", { name: "新建引擎配置" })).toBeVisible();
+});
+
+it("reveals only a new API Key without submitting and hides it after leaving the form", async () => {
+  const { bridge } = makeBridge();
+  const value = "synthetic-credential";
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  const key = screen.getByLabelText("API Key", { selector: "input" });
+  expect(key).toHaveAttribute("type", "password");
+  expect(key).toHaveAttribute("autocomplete", "new-password");
+  fireEvent.change(key, { target: { value } });
+
+  const toggle = screen.getByRole("button", { name: "显示 API Key" });
+  expect(toggle).toHaveAttribute("type", "button");
+  expect(toggle).toHaveAttribute("aria-controls", key.id);
+  expect(toggle.closest('[data-slot="input-group"]')).toContainElement(key);
+  fireEvent.click(toggle);
+  expect(key).toHaveAttribute("type", "text");
+  expect(key).toHaveValue(value);
+  fireEvent.click(screen.getByRole("button", { name: "隐藏 API Key" }));
+  expect(key).toHaveAttribute("type", "password");
+
+  fireEvent.click(toggle);
+  act(() => key.focus());
+  act(() => screen.getByLabelText("配置名称").focus());
+  expect(key).toHaveAttribute("type", "text");
+  act(() => screen.getByRole("tab", { name: "新建配置" }).focus());
+  expect(key).toHaveAttribute("type", "password");
+  fireEvent.click(toggle);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "从原生配置导入" }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "返回配置表单" }));
+  expect(screen.getByLabelText("API Key", { selector: "input" })).toHaveAttribute("type", "password");
+  expect(screen.getByLabelText("API Key", { selector: "input" })).toHaveValue(value);
+  expect(bridge.createEngineConfiguration).not.toHaveBeenCalled();
+  expect(bridge.updateEngineConfiguration).not.toHaveBeenCalled();
+});
+
+it("masks API Key again across authentication and engine changes and never offers reveal for replacements or Bearer", async () => {
+  const bridge = setup();
+  render(<EngineConfigurations bridge={bridge} active ready onChanged={() => {}} />);
+  await screen.findByRole("region", { name: "引擎配置详情" });
+  fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+  fireEvent.change(screen.getByLabelText("认证方式"), { target: { value: "api-key" } });
+  const replacement = screen.getByLabelText("API Key", { selector: "input" });
+  expect(replacement).toHaveAttribute("type", "password");
+  expect(replacement).toHaveValue("");
+  expect(screen.queryByRole("button", { name: "显示 API Key" })).not.toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "新建配置" }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
+  fireEvent.change(screen.getByLabelText("认证方式"), { target: { value: "none" } });
+  fireEvent.change(screen.getByLabelText("认证方式"), { target: { value: "api-key" } });
+  expect(screen.getByLabelText("API Key", { selector: "input" })).toHaveAttribute("type", "password");
+
+  fireEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
+  fireEvent.change(screen.getByLabelText("配置引擎"), { target: { value: "claude" } });
+  expect(screen.getByLabelText("API Key", { selector: "input" })).toHaveAttribute("type", "password");
+  fireEvent.change(screen.getByLabelText("认证方式"), { target: { value: "bearer" } });
+  expect(screen.getByLabelText("Bearer Token")).toHaveAttribute("type", "password");
+  expect(screen.queryByRole("button", { name: "显示 API Key" })).not.toBeInTheDocument();
 });

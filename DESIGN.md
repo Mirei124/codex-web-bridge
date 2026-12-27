@@ -34,6 +34,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 主操作与范围菜单并排时，用 [ButtonGroup](apps/web/src/workbench/components/ui/button-group.tsx) 组合相同外观的 Button 和 IconButton。保持外侧圆角、内部直角和一条分隔线，两个操作各自聚焦和禁用。参见[模型设置](apps/web/src/workbench/features/execution-preferences/popover.tsx)。
 
+单行输入框内需要尾部操作时，使用 [InputGroup](apps/web/src/workbench/components/ui/input-group.tsx) 的 `layout="single-line"`、InputGroupInput 和 `InputGroupAddon align="inline-end"`。允许显隐的新密钥使用 [PasswordInput](apps/web/src/workbench/components/ui/password-input.tsx)，分别提供显示与隐藏的可读名称。见[新建引擎配置](apps/web/src/workbench/features/engine-configurations.tsx)。
+
 带工具栏的多行消息输入沿用 [Prompt Input 样板](apps/web/src/workbench/components/message-composer.tsx)，由 [InputGroup、InputGroupTextarea 和 InputGroupAddon](apps/web/src/workbench/components/ui/input-group.tsx) 组合。输入组负责外框与焦点，表单只保留一个提交入口。独立多行字段继续用 Textarea。
 
 [群聊](apps/web/src/workbench/features/groups-page.tsx)复用消息输入、发送按钮、气泡、正文和审批组件。额度等有上限的数值用 [Progress](apps/web/src/workbench/components/ui/progress.tsx)，传入实际用量和上限，提供可访问名称和可见计数。

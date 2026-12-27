@@ -13,6 +13,7 @@ import { useEffect, useId, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { PasswordInput } from "../components/ui/password-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Label } from "../components/ui/label";
 
@@ -754,15 +755,29 @@ function EngineConfigurationsView({
                         <Label htmlFor={`${prefix}-engine-key`}>
                           {draft.auth === "bearer" ? "Bearer Token" : "API Key"}
                         </Label>
-                        <Input
-                          id={`${prefix}-engine-key`}
-                          aria-describedby={`${prefix}-engine-key-hint`}
-                          type="password"
-                          required
-                          autoComplete="new-password"
-                          value={draft.key}
-                          onChange={(event) => change("key", event.target.value)}
-                        />
+                        {draft.revision === undefined && draft.auth === "api-key" ? (
+                          <PasswordInput
+                            key={`${client.sourceGeneration}:${draft.id}`}
+                            showLabel="显示 API Key"
+                            hideLabel="隐藏 API Key"
+                            id={`${prefix}-engine-key`}
+                            aria-describedby={`${prefix}-engine-key-hint`}
+                            required
+                            autoComplete="new-password"
+                            value={draft.key}
+                            onChange={(event) => change("key", event.target.value)}
+                          />
+                        ) : (
+                          <Input
+                            id={`${prefix}-engine-key`}
+                            aria-describedby={`${prefix}-engine-key-hint`}
+                            type="password"
+                            required
+                            autoComplete="new-password"
+                            value={draft.key}
+                            onChange={(event) => change("key", event.target.value)}
+                          />
+                        )}
                         <FieldDescription id={`${prefix}-engine-key-hint`}>
                           密钥仅写入，不会从服务回传或在配置列表中显示。
                         </FieldDescription>
