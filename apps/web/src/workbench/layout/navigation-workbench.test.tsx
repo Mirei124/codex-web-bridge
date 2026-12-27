@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../Workbench";
 import { emptySnapshot, makeBridge } from "../test-bridge";
 afterEach(() => {
@@ -60,6 +60,42 @@ it("function tabs hide workspace navigation and restore the last conversation an
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   expect(f.bridge.cancelExecution).not.toHaveBeenCalled();
 });
+it.each([false, true])("keeps Groups second in the function rail (expanded: %s)", async (expanded) => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge } = makeBridge({
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "Agent", engine: "codex" }],
+    conversations: [{ id: "c", agentId: "a", cwd: "/fixture", title: "Conversation before Groups" }],
+  });
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Conversation before Groups" }));
+  await screen.findByRole("textbox", { name: "消息" });
+  fireEvent.keyDown(screen.getByRole("separator", { name: "功能栏宽度" }), {
+    key: expanded ? "End" : "Home",
+  });
+  expect(document.querySelector(".workbench")).toHaveAttribute("data-rail-expanded", String(expanded));
+
+  const tools = screen.getByRole("navigation", { name: "工作台功能" });
+  const rail = within(tools.closest("#workbench-functions")! as HTMLElement);
+  const names = ["群聊", "浏览器", "计划任务", "知识库", "资源库", "Agent 设置", "设备", "默认设置"];
+  const buttons = names.map((name) => rail.getByRole("button", { name }));
+  expect(within(tools).getAllByRole("button")).toEqual(buttons);
+  const chat = rail.getByRole("button", { name: "会话" });
+  const [groups] = buttons;
+  expect(chat.compareDocumentPosition(groups) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect([chat, ...buttons].every((button) => button.tabIndex === 0)).toBe(true);
+
+  fireEvent.click(groups);
+  await screen.findByRole("region", { name: "群聊工作区" });
+  expect(groups).toHaveAttribute("aria-current", "page");
+  expect(chat).not.toHaveAttribute("aria-current");
+  fireEvent.click(chat);
+  await screen.findByRole("textbox", { name: "消息" });
+  expect(chat).toHaveAttribute("aria-current", "page");
+  expect(groups).not.toHaveAttribute("aria-current");
+  expect(window.location.hash).toContain("conversationId=c");
+});
+
 it("keeps the navigation toggle in the same rail footer outside the scrollable tools", async () => {
   window.history.replaceState(null, "", "#/welcome");
   const { bridge } = makeBridge();

@@ -56,7 +56,7 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 
 用键盘移除[已选条件](../../../apps/web/src/workbench/navigation/filter-summary.tsx)时，焦点依次优先落到下一项、上一项、同一列表的筛选按钮。按钮标识按工作区区分，在所属窗口查找。外部刷新条件或焦点已经移走时不重新聚焦。
 
-[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。图标模式隐藏会挤占按钮宽度的滚动条，上方入口仍可用滚轮或键盘纵向滚动，底部的导航开关常驻主题按钮上方，Electron 另有退出确认。导航开关只控制当前页面的导航，页面没有可用导航时禁用。「Agent 设置」提供 Agent 管理和引擎配置入口。
+[功能栏](../../../apps/web/src/workbench/workbench-rail.tsx)的展开状态由工作台实际可用宽度决定。左侧主入口从「会话」「群聊」开始，之后依次为「浏览器」「计划任务」「知识库」「资源库」「Agent 设置」「设备」「默认设置」。左栏的排列独立于快速导航检索顺序。[NavigationAction](../../../apps/web/src/workbench/components/ui/navigation-action.tsx) 在图标和带文字两种显示下共用操作与可访问名称。图标模式隐藏会挤占按钮宽度的滚动条，上方入口仍可用滚轮或键盘纵向滚动，底部的导航开关常驻主题按钮上方，Electron 另有退出确认。导航开关只控制当前页面的导航，页面没有可用导航时禁用。「Agent 设置」提供 Agent 管理和引擎配置入口。
 
 [分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。普通页面直接调整，原生网页可能覆盖分隔线，因此显示原生网页时先进入「调整布局」临时隐藏网页。离开原生浏览器时，[布局客户端](../../../apps/web/src/workbench/layout/chrome-client.ts)结束手动调整并重新读取已确认的宽度。普通页面和只读浏览器拖动结束后直接提交宽度。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 

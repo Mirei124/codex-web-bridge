@@ -11,6 +11,10 @@ import { QuickNavigation, workbenchPages } from "./navigation/quick-navigation";
 
 import type { WorkbenchShell } from "./use-workbench-shell";
 
+const railPages = workbenchPages
+  .filter(([target]) => target !== "engine-configurations")
+  .sort(([left], [right]) => Number(right === "groups") - Number(left === "groups"));
+
 export function WorkbenchRail({
   shell,
   bridge,
@@ -50,35 +54,33 @@ export function WorkbenchRail({
           devices={devices}
         />
         <nav className="flex w-full flex-col items-center gap-1.5" aria-label="工作台功能">
-          {workbenchPages
-            .filter(([target]) => target !== "engine-configurations")
-            .map(([target, label]) => (
-              <NavigationAction
-                expanded={expanded}
-                key={target}
-                label={label}
-                icon={target === "agent-settings" ? <Settings2 /> : <WorkbenchIcon name={target} />}
-                aria-current={
-                  (mode === target &&
-                    !(
-                      target === "devices" &&
-                      shell.route.kind === "devices" &&
-                      shell.route.remoteView === "agent-settings"
-                    )) ||
-                  (target === "agent-settings" &&
-                    (mode === "agent-configuration" ||
-                      (shell.route.kind === "devices" && shell.route.remoteView === "agent-settings")))
-                    ? "page"
-                    : undefined
-                }
-                disabled={target === "browser" && !ready}
-                onClick={() => {
-                  page(target);
-                }}
-              >
-                {label}
-              </NavigationAction>
-            ))}
+          {railPages.map(([target, label]) => (
+            <NavigationAction
+              expanded={expanded}
+              key={target}
+              label={label}
+              icon={target === "agent-settings" ? <Settings2 /> : <WorkbenchIcon name={target} />}
+              aria-current={
+                (mode === target &&
+                  !(
+                    target === "devices" &&
+                    shell.route.kind === "devices" &&
+                    shell.route.remoteView === "agent-settings"
+                  )) ||
+                (target === "agent-settings" &&
+                  (mode === "agent-configuration" ||
+                    (shell.route.kind === "devices" && shell.route.remoteView === "agent-settings")))
+                  ? "page"
+                  : undefined
+              }
+              disabled={target === "browser" && !ready}
+              onClick={() => {
+                page(target);
+              }}
+            >
+              {label}
+            </NavigationAction>
+          ))}
         </nav>
         <ChromeLayoutControls
           client={chromeClient}
