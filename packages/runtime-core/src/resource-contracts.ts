@@ -1,3 +1,5 @@
+export const maxAgentResources = 100;
+
 /** Public metadata only: process arguments, endpoint paths and secret values stay on the server. */
 export interface McpResourceSummary {
   readonly id: string;

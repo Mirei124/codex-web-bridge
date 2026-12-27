@@ -1,3 +1,4 @@
+import { toast } from "../components/ui/sonner";
 import { Checkbox } from "../components/ui/checkbox";
 import { NativeSelect } from "../components/ui/native-select";
 import { FieldDescription } from "../components/ui/field-description";
@@ -14,11 +15,29 @@ import { PanelHeader } from "../components/ui/panel";
 import { AgentAvatarPicker } from "./agent-profile";
 import { useWorkbenchClients } from "../clients-context";
 import { useEffect, useMemo, useId, useState, useSyncExternalStore } from "react";
-import type { Agent, AgentSetupReceipt, EngineAvailability } from "@cwb/runtime-core";
+import type { Agent, AgentSetupReceipt, AgentSetupResourceWarning, EngineAvailability } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { AgentSetupClient } from "./agent-setup/client";
+function showInitialResourceWarning(warning: AgentSetupResourceWarning | undefined) {
+  if (!warning) return;
+  const skipped = [
+    warning.skippedSkills ? `${warning.skippedSkills} 项不可用 Skill` : "",
+    warning.duplicateSkills ? `${warning.duplicateSkills} 项原生名称重复的 Skill` : "",
+    warning.skippedMcp ? `${warning.skippedMcp} 项命令不可用的 MCP` : "",
+  ].filter(Boolean);
+  const details = [
+    skipped.length ? `已跳过${skipped.join("、")}。` : "",
+    warning.limit === "tool-count"
+      ? "可用工具超过 100 项，初始清单为空，请在 Agent 设置中手动选择。"
+      : warning.limit === "skill-budget"
+        ? "Skill 总量超过执行上限，初始清单为空，请在 Agent 设置中手动选择。"
+        : "",
+  ].join("");
+  if (details) toast.warning(`Agent 已创建。${details}`);
+}
+
 export function CreateAgent({
   bridge,
   client: providedClient,
@@ -50,8 +69,15 @@ export function CreateAgent({
   useEffect(() => client.start(), [client]);
   useEffect(() => client.engines(engines), [client, engines]);
   useEffect(() => {
-    if (state.receipt) onCreated(state.receipt.agent, state.receipt);
-  }, [state.receipt]);
+    if (state.receipt) {
+      showInitialResourceWarning(client.claimResourceWarning(state.receipt));
+      onCreated(state.receipt.agent, state.receipt);
+    }
+  }, [client, state.receipt]);
+  useEffect(() => {
+    for (const { receipt } of state.abandoned.values())
+      if (receipt) showInitialResourceWarning(client.claimResourceWarning(receipt));
+  }, [client, state.abandoned]);
   const available = engines.some((value) => value.id === state.engine && value.available),
     locked = !writable || state.busy || !!state.pending || !!state.receipt;
   const profiles = state.profiles.filter((value) => value.engine === state.engine),

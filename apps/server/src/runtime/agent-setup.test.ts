@@ -1,10 +1,13 @@
-import { mkdtemp, mkdir, readFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "./service.js";
 import { buildRuntimeApi } from "./api.js";
+import { agentSetupReply } from "./remotes/agent-setup-reply.js";
+import { exceedsSkillStageLimits } from "./resources/skill-stage.js";
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -200,3 +203,186 @@ it("saves initial documents and resources and defaults the first Agent inside th
   expect(subsequent.statusCode).toBe(200);
   expect(f.service.workbenchPreferences().defaultAgentId).toBe(input.agentId);
 });
+
+it("defaults tools once on new Agent creation without changing the original request or explicit empty selection", async () => {
+  const f = await setup();
+  const previous = { id: "existing", engine: "codex", name: "Original" };
+  f.service.createAgent(previous);
+  const resource = f.service.resources.create({
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaab1",
+    name: "Default MCP",
+    transport: "http",
+    url: "https://fixture.invalid/mcp",
+  });
+  const input = {
+    id: "default-request",
+    agentId: "new-agent",
+    engine: "codex" as const,
+    name: "New",
+    configurationId: null,
+    setDefault: false,
+  };
+  const result = f.service.setupAgent(input);
+  expect(result).toMatchObject({ state: "accepted", intent: input });
+  if (result.state !== "accepted") throw Error("expected acceptance");
+  expect(result.intent).not.toHaveProperty("resourceIds");
+  expect(f.store.agentResources(input.agentId)).toEqual({
+    agentId: input.agentId,
+    revision: 1,
+    resourceIds: [resource.id],
+  });
+  expect(f.store.agentResources(previous.id).resourceIds).toEqual([]);
+  f.service.setupAgent({ ...input, id: "explicit-empty", agentId: "empty", resourceIds: [] });
+  expect(f.store.agentResources("empty").resourceIds).toEqual([]);
+  f.service.createAgent({ id: "legacy-new", engine: "codex", name: "Legacy new" });
+  expect(f.store.agentResources("legacy-new").resourceIds).toEqual([resource.id]);
+  f.service.resources.select(input.agentId, 1, []);
+  f.service.resources.create({
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaab2",
+    name: "Later MCP",
+    transport: "http",
+    url: "https://later.invalid/mcp",
+  });
+  expect(f.service.agentSetupReceipt(input.id)).toEqual(result);
+  expect(() => f.service.setupAgent(input)).toThrow(/只读核对/);
+  expect(f.store.agentResources(input.agentId).resourceIds).toEqual([]);
+  expect(f.store.agentResources("legacy-new").resourceIds).toEqual([resource.id]);
+});
+
+it("enables exactly 100 defaults and keeps a larger valid catalog empty without disabling creation", async () => {
+  const f = await setup();
+  const ids: string[] = [];
+  const add = () => {
+    const id = randomUUID();
+    f.service.resources.create({
+      id,
+      name: `Fixture MCP ${ids.length}`,
+      transport: "http",
+      url: "https://fixture.invalid/mcp",
+    });
+    ids.push(id);
+  };
+  for (let i = 0; i < 100; i++) add();
+  const input = {
+    id: "limit-100",
+    agentId: "limit-100",
+    engine: "codex" as const,
+    name: "At limit",
+    configurationId: null,
+    setDefault: false,
+  };
+  expect(f.service.setupAgent(input)).not.toHaveProperty("resourceWarning");
+  expect(f.store.agentResources(input.agentId).resourceIds).toEqual(ids);
+  add();
+  const next = { ...input, id: "limit-101", agentId: "limit-101" };
+  expect(f.service.setupAgent(next)).toMatchObject({ state: "accepted", resourceWarning: { limit: "tool-count" } });
+  expect(f.store.agentResources(next.agentId).resourceIds).toEqual([]);
+  expect(f.store.agentResources(input.agentId).resourceIds).toHaveLength(100);
+});
+
+it("uses the execution Skill bundle limits and creates without defaults when the aggregate exceeds them", async () => {
+  const f = await setup();
+  const limit = 64 * 1024 * 1024;
+  expect(exceedsSkillStageLimits(limit, 5000)).toBe(false);
+  expect(exceedsSkillStageLimits(limit, 5001)).toBe(true);
+  for (let index = 0; index < 5; index++) {
+    const sourceRoot = join(f.root, "large-" + index);
+    await mkdir(sourceRoot);
+    await writeFile(
+      join(sourceRoot, "SKILL.md"),
+      `---
+name: large-${index}
+description: fixture
+---
+Use within limits.
+`,
+    );
+    const payload = join(sourceRoot, "payload");
+    for (let file = 0; file < 7; file++) {
+      await writeFile(payload + file, "");
+      await truncate(payload + file, 2 * 1024 * 1024);
+    }
+    f.service.resources.createSkill({ id: randomUUID(), name: `Large fixture ${index}`, sourceRoot });
+  }
+  const receipt = f.service.setupAgent({
+    id: "budget",
+    agentId: "budget",
+    engine: "codex",
+    name: "Over budget",
+    configurationId: null,
+    setDefault: false,
+  });
+  expect(receipt).toMatchObject({
+    state: "accepted",
+    resourceWarning: { skippedSkills: 0, skippedMcp: 0, duplicateSkills: 0, limit: "skill-budget" },
+  });
+  expect(f.store.agentResources("budget").resourceIds).toEqual([]);
+});
+
+it("validates Worker resource warning fields and never forwards unrelated values", () => {
+  const agent = { id: "a", name: "Worker", engine: "codex" };
+  const receipt = {
+    state: "accepted",
+    agent,
+    configurationId: null,
+    intent: {
+      id: "r",
+      agentId: agent.id,
+      name: agent.name,
+      engine: agent.engine,
+      configurationId: null,
+      setDefault: false,
+    },
+    resourceWarning: {
+      skippedSkills: 2,
+      duplicateSkills: 3,
+      skippedMcp: 4,
+      limit: "tool-count",
+      secret: "never forward",
+    },
+  };
+  expect(agentSetupReply(receipt, "r")).toMatchObject({
+    resourceWarning: { skippedSkills: 2, duplicateSkills: 3, skippedMcp: 4, limit: "tool-count" },
+  });
+  expect(JSON.stringify(agentSetupReply(receipt, "r"))).not.toContain("never forward");
+  expect(() =>
+    agentSetupReply({ ...receipt, resourceWarning: { ...receipt.resourceWarning, skippedMcp: -2 } }, "r"),
+  ).toThrow();
+  expect(() =>
+    agentSetupReply({ ...receipt, resourceWarning: { ...receipt.resourceWarning, limit: "unspecified" } }, "r"),
+  ).toThrow();
+  const { resourceWarning: _, ...legacy } = receipt;
+  expect(agentSetupReply(legacy, "r")).toEqual(legacy);
+});
+
+it.each(["setup", "legacy"])(
+  "rolls back new %s Agent and receipt if its initial resource selection cannot persist",
+  async (mode) => {
+    const f = await setup();
+    const resource = f.service.resources.create({
+      id: randomUUID(),
+      name: "Default MCP",
+      transport: "http",
+      url: "https://fixture.invalid/mcp",
+    });
+    const save = vi.spyOn(f.store, "saveAgentResources").mockReturnValue(false);
+    const input = {
+      id: "failed-selection",
+      agentId: "failed-selection",
+      engine: "codex" as const,
+      name: "New",
+      configurationId: null,
+      setDefault: false,
+    };
+    const create = () =>
+      mode === "setup"
+        ? f.service.setupAgent(input)
+        : f.service.createAgent({ id: input.agentId, engine: input.engine });
+    expect(create).toThrow(/Initial Agent resources/);
+    expect(save).toHaveBeenCalledExactlyOnceWith(input.agentId, 0, [resource.id]);
+    expect(f.store.agents()).toEqual([]);
+    expect(f.service.agentSetupReceipt(input.id)).toEqual({ state: "not_found" });
+    expect(f.store.agentResources(input.agentId).resourceIds).toEqual([]);
+    expect(f.store.eventsAfter(0, 1000).some((event) => event.event.type === "agent.created")).toBe(false);
+  },
+);

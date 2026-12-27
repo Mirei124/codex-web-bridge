@@ -295,3 +295,63 @@ it("keeps a safe retry on its original Skill hash even after source deletion, an
   starts[1]!.resolve({});
   await vi.waitFor(() => expect(store.execution("skill-retry")?.status).toBe("completed"));
 });
+
+it("selects usable defaults at creation and passes only the surviving Skill and MCP to the engine", async () => {
+  const { service, store, starts, root, post } = await setup();
+  const skill = async (folder: string, name: string) => {
+    const id = randomUUID();
+    const sourceRoot = join(root, folder);
+    await mkdir(sourceRoot);
+    await writeFile(join(sourceRoot, "SKILL.md"), `---\nname: ${name}\ndescription: fixture\n---\nVerified skill\n`);
+    expect((await post("/resources/skills", { id, name: folder, sourceRoot })).statusCode).toBe(200);
+    return { id, sourceRoot };
+  };
+  const good = await skill("usable", "good-skill");
+  const expired = await skill("removed-source", "missing-skill");
+  await rm(expired.sourceRoot, { recursive: true });
+  await skill("dup-a", "shared-name");
+  await skill("dup-b", "shared-name");
+  const working = randomUUID();
+  service.resources.create({
+    id: working,
+    name: "Local MCP",
+    transport: "stdio",
+    command: process.execPath,
+    args: ["--not-started"],
+  });
+  service.resources.create({
+    id: randomUUID(),
+    name: "Unavailable MCP",
+    transport: "stdio",
+    command: join(root, "missing-command"),
+  });
+
+  const receipt = service.setupAgent({
+    id: "new-tools-request",
+    agentId: "new-tools",
+    name: "New tools",
+    engine: "codex",
+    configurationId: null,
+    setDefault: false,
+  });
+  expect(receipt).toMatchObject({
+    state: "accepted",
+    resourceWarning: { skippedSkills: 1, duplicateSkills: 2, skippedMcp: 1 },
+  });
+  expect(JSON.stringify(receipt)).not.toMatch(/missing-command|removed-source|shared-name/);
+  expect(store.agentResources("a").resourceIds).toEqual([]);
+  expect(store.agentResources("new-tools").resourceIds).toEqual([good.id, working]);
+  expect(starts).toHaveLength(0);
+  configureFixtureAgent(service, "new-tools");
+  service.createConversation({ id: "tools-conversation", agentId: "new-tools", cwd: root });
+  service.submit({ id: "default-tools-execution", conversationId: "tools-conversation", input: "inspect launch" });
+  await vi.waitFor(() => expect(starts).toHaveLength(1));
+  expect(store.execution("default-tools-execution")?.resources?.map((item) => item.id)).toEqual([good.id, working]);
+  expect(starts[0]!.launch.skills?.map((item) => item.name)).toEqual(["good-skill"]);
+  expect(starts[0]!.launch.mcpServers?.["r_" + working.replaceAll("-", "")]).toMatchObject({
+    transport: "stdio",
+    args: ["--not-started"],
+  });
+  expect(await readFile(starts[0]!.launch.skills![0]!.path, "utf8")).toContain("Verified skill");
+  starts[0]!.resolve({});
+});

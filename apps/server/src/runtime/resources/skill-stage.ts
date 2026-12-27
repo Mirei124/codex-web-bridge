@@ -15,6 +15,10 @@ interface Manifest {
   executionId: string;
   entries: Entry[];
 }
+export function exceedsSkillStageLimits(bytes: number, entries: number) {
+  return bytes > 64 * 1024 * 1024 || entries > 5000;
+}
+
 function exactDirectory(path: string, expected: readonly string[]): void {
   const info = lstatSync(path);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Invalid generated directory");
@@ -68,7 +72,7 @@ export class SkillStager {
       names.add(info.nativeName);
       bytes += info.bytes;
       entries += info.files.length + info.directories.length;
-      if (bytes > 64 * 1024 * 1024 || entries > 5000)
+      if (exceedsSkillStageLimits(bytes, entries))
         throw new ResourceError("本轮 Skill 总量超过 64 MiB 或 5000 个文件/目录限制。", 413);
       return { definition, snapshot };
     });

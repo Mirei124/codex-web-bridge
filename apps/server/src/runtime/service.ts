@@ -1385,6 +1385,8 @@ export class RuntimeService {
     if (current && input.setDefault && current.revision !== input.expectedPreferencesRevision)
       throw new RuntimeServiceError("默认设置已改变，请读取并比较后创建", 409);
     if (input.resourceIds?.length) this.resources.validateSelection(input.resourceIds);
+    const initial =
+      input.resourceIds === undefined ? this.resources.initialAgentResources() : { ids: input.resourceIds };
     const agent = {
       id: input.agentId,
       engine: input.engine,
@@ -1402,12 +1404,16 @@ export class RuntimeService {
       }
     } else this.files.ensure(agent.id);
     this.commit(() => {
-      const event = this.store.createAgentSetup({
-        intent,
-        agent,
-        configurationId: input.configurationId,
-        ...(preferences ? { preferences } : {}),
-      });
+      const event = this.store.createAgentSetup(
+        {
+          intent,
+          agent,
+          configurationId: input.configurationId,
+          ...(preferences ? { preferences } : {}),
+          ...(initial.warning ? { resourceWarning: initial.warning } : {}),
+        },
+        initial.ids,
+      );
       this.runtime.createAgent(agent);
       return event;
     });
@@ -1459,7 +1465,8 @@ export class RuntimeService {
     if (this.store.agents().some((value) => value.id === agent.id))
       throw new RuntimeServiceError("Agent already exists");
     this.files.ensure(agent.id);
-    this.commit(() => this.store.createAgent(agent));
+    const initial = this.resources.initialAgentResources();
+    this.commit(() => this.store.createAgent(agent, initial.ids));
     return this.runtime.createAgent(agent);
   }
   conversationStartReceipt(id: string): import("@cwb/runtime-core").ConversationStartReceipt {

@@ -1,4 +1,9 @@
-import { validAgentSetupInput, type AgentSetupReceipt, type WorkbenchPreferences } from "@cwb/runtime-core";
+import {
+  validAgentSetupInput,
+  validAgentSetupResourceWarning,
+  type AgentSetupReceipt,
+  type WorkbenchPreferences,
+} from "@cwb/runtime-core";
 import { preferencesReply } from "./runtime-actions.js";
 import { record, RemoteError } from "./types.js";
 
@@ -8,7 +13,7 @@ export function agentSetupReply(value: unknown, id: string): AgentSetupReceipt {
   };
   if (!record(value)) return invalid();
   if (value.state === "not_found") return { state: "not_found" };
-  const { intent, agent, configurationId, preferences } = value;
+  const { intent, agent, configurationId, preferences, resourceWarning } = value;
   if (
     value.state !== "accepted" ||
     !validAgentSetupInput(intent) ||
@@ -19,7 +24,8 @@ export function agentSetupReply(value: unknown, id: string): AgentSetupReceipt {
     agent.name !== intent.name.trim() ||
     agent.avatar !== intent.avatar ||
     configurationId !== intent.configurationId ||
-    (preferences !== undefined && !preferencesReply(preferences))
+    (preferences !== undefined && !preferencesReply(preferences)) ||
+    (resourceWarning !== undefined && !validAgentSetupResourceWarning(resourceWarning))
   )
     return invalid();
   const { initialPrompt, initialMemory, ...identity } = intent;
@@ -33,6 +39,14 @@ export function agentSetupReply(value: unknown, id: string): AgentSetupReceipt {
       ...(intent.avatar ? { avatar: intent.avatar } : {}),
     },
     configurationId: intent.configurationId,
+    ...(resourceWarning && {
+      resourceWarning: {
+        skippedSkills: resourceWarning.skippedSkills,
+        duplicateSkills: resourceWarning.duplicateSkills,
+        skippedMcp: resourceWarning.skippedMcp,
+        ...(resourceWarning.limit ? { limit: resourceWarning.limit } : {}),
+      },
+    }),
     ...(preferences === undefined ? {} : { preferences: preferences as unknown as WorkbenchPreferences }),
   };
 }

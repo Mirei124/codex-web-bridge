@@ -728,11 +728,13 @@ export class RuntimeStorage {
     );
   }
 
-  createAgent(agent: Agent): RuntimeEventEnvelope {
+  createAgent(agent: Agent, initialResources?: readonly string[]): RuntimeEventEnvelope {
     return this.transaction(() => {
       this.storage.db
         .prepare("INSERT INTO runtime_agents(id,payload) VALUES(?,?)")
         .run(agent.id, JSON.stringify(agent));
+      if (initialResources?.length && !this.saveAgentResources(agent.id, 0, initialResources))
+        throw Error("Initial Agent resources could not be saved");
       return this.event({ type: "agent.created", agent });
     });
   }
@@ -766,15 +768,16 @@ export class RuntimeStorage {
   agentSetup(id: string): import("@cwb/runtime-core").AgentSetupRecord | undefined {
     return this.payload("SELECT payload FROM runtime_agent_setups WHERE id=?", id);
   }
-  createAgentSetup(record: import("@cwb/runtime-core").AgentSetupRecord): RuntimeEventEnvelope {
+  createAgentSetup(
+    record: import("@cwb/runtime-core").AgentSetupRecord,
+    initialResources = record.intent.resourceIds,
+  ): RuntimeEventEnvelope {
     return this.transaction(() => {
       this.storage.db
         .prepare("INSERT INTO runtime_agent_setups(id,payload) VALUES(?,?)")
         .run(record.intent.id, JSON.stringify(record));
-      const event = this.createAgent(record.agent);
+      const event = this.createAgent(record.agent, initialResources);
       this.setAgentEngineConfiguration(record.agent.id, record.configurationId);
-      if (record.intent.resourceIds?.length && !this.saveAgentResources(record.agent.id, 0, record.intent.resourceIds))
-        throw new Error("Initial Agent resources could not be saved");
       if (record.preferences) this.saveWorkbenchPreferences(record.preferences);
       return event;
     });

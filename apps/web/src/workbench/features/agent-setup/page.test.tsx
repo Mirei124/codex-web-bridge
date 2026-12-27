@@ -1,3 +1,4 @@
+import { Toaster, toast } from "../../components/ui/sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../../Workbench";
@@ -197,4 +198,53 @@ it("creates an ordinary Agent from settings and opens its real details with docu
   expect(screen.getByRole("tab", { name: "Skills 与 MCP" })).toBeVisible();
   expect(screen.queryByRole("form", { name: "新建 Agent" })).not.toBeInTheDocument();
   expect(bridge.setupAgent).toHaveBeenCalledOnce();
+});
+
+it("warns once after read-only recovery of an accepted creation without replaying the write", async () => {
+  const { bridge } = makeBridge();
+  const client = new AgentSetupClient(bridge);
+  const created = vi.fn();
+  const notify = vi.spyOn(toast, "warning");
+  try {
+    bridge.setupAgent.mockRejectedValueOnce(Error("lost creation reply"));
+    const form = (key: number) => (
+      <>
+        <Toaster />
+        <CreateAgent
+          key={key}
+          bridge={bridge}
+          client={client}
+          engines={emptySnapshot().engines}
+          onCreated={created}
+          onCancel={vi.fn()}
+        />
+      </>
+    );
+    const view = render(form(0));
+    const submit = screen.getByRole("button", { name: "创建 Agent" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    const check = await screen.findByRole("button", { name: "只读核对原 Agent 创建" });
+    expect(notify).not.toHaveBeenCalled();
+    const [intent] = bridge.setupAgent.mock.calls[0]!;
+    bridge.agentSetupReceipt.mockResolvedValue({
+      state: "accepted",
+      intent,
+      configurationId: intent.configurationId,
+      agent: { id: intent.agentId, name: intent.name, engine: intent.engine },
+      resourceWarning: { skippedSkills: 1, duplicateSkills: 2, skippedMcp: 3, limit: "skill-budget" },
+    });
+    fireEvent.click(check);
+    const warning = await screen.findByText(
+      /Agent 已创建.*1 项不可用 Skill.*2 项原生名称重复的 Skill.*3 项命令不可用的 MCP.*初始清单为空/,
+    );
+    expect(warning.closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
+    expect(created).toHaveBeenCalledOnce();
+    view.rerender(form(1));
+    expect(notify).toHaveBeenCalledOnce();
+    expect(bridge.setupAgent).toHaveBeenCalledOnce();
+    expect(bridge.agentSetupReceipt).toHaveBeenCalledOnce();
+  } finally {
+    notify.mockRestore();
+  }
 });

@@ -18,6 +18,8 @@ Agent 设置、引擎配置和资源库共用 `ManagementLayout`、`ManagementNa
 
 [创建](../../../apps/web/src/workbench/features/create-forms.tsx)与[配置](../../../apps/web/src/workbench/features/agent-configuration.tsx)都区分执行设备。主服务从[工作台路由](../../../apps/web/src/workbench/workbench-content.tsx)传入客户端，Worker 从[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)传入当前来源的适配器。不能仅用 Agent ID 区分不同设备。首次创建和常规新建共用一张表单，只设置名称、执行引擎、头像、连接和默认 Agent。新建时可先不绑定连接，未绑定时不能发送消息。提示词、记忆及工具选择统一在创建后的 Agent 详情维护，创建表单无需读取资源目录。创建回执丢失后按原请求核对，不能重复创建。
 
+创建时的[默认工具选择](resources.md#创建时的选择)在执行设备计算。[创建服务](../../../apps/server/src/runtime/service.ts)在 `POST /agent-setups` 和 `POST /agents` 共用默认规则。前者显式提供 `resourceIds` 时保留原选择，包括空数组。后者仍只返回 Agent。初始清单和 Agent 由[同一存储事务](../../../packages/storage/src/runtime.ts)写入，原请求的 `intent` 不混入计算出的清单。重读创建回执不触发重新选择。创建完成或只读核对确认成功时，[创建表单](../../../apps/web/src/workbench/features/create-forms.tsx)按请求显示一次[工具提示](ipc.md#请求与返回)。Worker 由[远端回执校验](../../../apps/server/src/runtime/remotes/agent-setup-reply.ts)检查并提取跳过数量和超限类别，提示不传递工具配置或本地路径。
+
 Agent 固定执行引擎，提示词及记忆文件保存在执行设备上，独立于项目目录。首发时冻结该会话的启动提示词。暂停控制后续执行，归档用于整理身份。配置文件外改后保存须检测冲突。
 
 Agent 的 `executionPreferences` 独立于姓名、头像及绑定连接。旧记录缺少此字段时沿用连接配置。工作台可从首发或已有会话的设置菜单写入，[应用范围与版本规则](conversations.md#模型与推理的应用范围)由所属执行设备落实。

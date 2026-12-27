@@ -414,17 +414,21 @@ describe("remote device workbench", () => {
         intent,
         agent: { id: intent.agentId, name: intent.name, engine: intent.engine },
         configurationId: intent.configurationId,
+        resourceWarning: { skippedSkills: 0, duplicateSkills: 0, skippedMcp: 0, limit: "tool-count" },
       }));
     render(
-      <RemoteWorkspace
-        client={client}
-        workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
-        connected
-        connectionGeneration={1}
-        writable
-        busy={false}
-        pollPaused={() => {}}
-      />,
+      <>
+        <Toaster />
+        <RemoteWorkspace
+          client={client}
+          workspace={{ target, snapshot: emptySnapshot(), profiles: [], bindings: {} }}
+          connected
+          connectionGeneration={1}
+          writable
+          busy={false}
+          pollPaused={() => {}}
+        />
+      </>,
     );
     fireEvent.click(screen.getByRole("button", { name: "新建 Agent" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "创建 Agent" })).toBeEnabled());
@@ -439,9 +443,11 @@ describe("remote device workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "选择头像 🐱" }));
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
     await screen.findByText("名称被拒绝");
+    expect(screen.queryByText(/Agent 已创建。/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "修正后名称" } });
     fireEvent.click(screen.getByRole("button", { name: "创建 Agent" }));
     await waitFor(() => expect(bridge.setupAgent).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/可用工具超过 100 项，初始清单为空/)).toBeVisible();
     const [first, second] = bridge.setupAgent.mock.calls.map((call) => call[0]);
     expect(second.id).not.toBe(first.id);
     expect(second).toEqual({

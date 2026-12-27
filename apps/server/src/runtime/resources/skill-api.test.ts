@@ -118,6 +118,7 @@ it("registers a reference, reads external updates without cached fallback and ke
 it("shares resource identity across kinds, rejects unknown fields and requires explicit Agent selection", async () => {
   const { sourceRoot, service, post, get, remove } = await setup(),
     id = randomUUID();
+  service.createAgent({ id: "a", engine: "codex" });
   await post("/resources/skills", { id, name: "Skill", sourceRoot });
   expect((await post("/resources/mcp", { id, name: "MCP", transport: "stdio", command: "node" })).statusCode).toBe(409);
   await remove(id);
@@ -127,7 +128,6 @@ it("shares resource identity across kinds, rejects unknown fields and requires e
   expect((await post("/resources/skills", { id: other, name: "Skill", sourceRoot })).statusCode).toBe(409);
   const selectable = randomUUID();
   await post("/resources/skills", { id: selectable, name: "Selected", sourceRoot });
-  service.createAgent({ id: "a", engine: "codex" });
   expect((await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [selectable] })).statusCode).toBe(200);
   expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 1, resourceIds: [selectable] });
   expect(
@@ -137,11 +137,10 @@ it("shares resource identity across kinds, rejects unknown fields and requires e
 it("checks confirmed Skill removal impact and unbinds every confirmed Agent without deleting the source", async () => {
   const { sourceRoot, markdown, service, post, get, remove } = await setup();
   const id = randomUUID();
+  for (const agent of ["a", "b"]) service.createAgent({ id: agent, engine: "codex" });
   await post("/resources/skills", { id, name: "Shared", sourceRoot });
-  for (const agent of ["a", "b"]) {
-    service.createAgent({ id: agent, engine: "codex" });
-    await post(`/agents/${agent}/resources`, { expectedRevision: 0, resourceIds: [id] });
-  }
+  for (const agent of ["a", "b"])
+    expect((await post(`/agents/${agent}/resources`, { expectedRevision: 0, resourceIds: [id] })).statusCode).toBe(200);
   expect((await remove(id)).statusCode).toBe(409);
   const changed = await post(`/resources/skills/${id}/remove`, { agentIds: ["a"] });
   expect(changed.statusCode, changed.body).toBe(409);
@@ -173,9 +172,9 @@ it("keeps native source removed until an explicit restore through HTTP", async (
 it("reconciles Agent bindings at initialization after the Skill tombstone was published before SQLite committed", async () => {
   const { root, sourceRoot, service, get, post } = await setup();
   const id = randomUUID();
-  await post("/resources/skills", { id, name: "Skill", sourceRoot });
   service.createAgent({ id: "a", engine: "codex" });
-  await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [id] });
+  await post("/resources/skills", { id, name: "Skill", sourceRoot });
+  expect((await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [id] })).statusCode).toBe(200);
   service.resources.skills.remove(id, () => {});
   service.resources.initializeNative(root, {});
   expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 2, resourceIds: [] });
@@ -231,6 +230,7 @@ it("lists stored MCP metadata, unbinds confirmed Agents and restores removed nat
     },
   });
   await writeFile(source, content);
+  service.createAgent({ id: "a", engine: "codex" });
   service.resources.initializeNative(root, {});
   const [original] = (await get("/resources/mcp")).json();
   expect(original).toMatchObject({
@@ -242,8 +242,7 @@ it("lists stored MCP metadata, unbinds confirmed Agents and restores removed nat
   expect(details.json()).toMatchObject({ id: original.id, revision: 1, transport: "http" });
   expect(details.body).not.toMatch(/private-mcp|private-token/);
   expect(details.json().lastTest).toBeUndefined();
-  service.createAgent({ id: "a", engine: "codex" });
-  await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [original.id] });
+  expect((await post("/agents/a/resources", { expectedRevision: 0, resourceIds: [original.id] })).statusCode).toBe(200);
   expect((await post(`/resources/mcp/${original.id}/remove`, { agentIds: [] })).statusCode).toBe(409);
   expect((await post(`/resources/mcp/${original.id}/remove`, { agentIds: ["a"] })).statusCode).toBe(200);
   expect((await get("/agents/a/resources")).json()).toMatchObject({ revision: 2, resourceIds: [] });

@@ -1,10 +1,17 @@
 import type { RuntimeStorage } from "@cwb/storage/runtime";
-import type { AgentResourceSelection, NativeMcpServer, NativeSkill, ResourceVersion } from "@cwb/runtime-core";
+import {
+  maxAgentResources,
+  type AgentResourceSelection,
+  type AgentSetupResourceWarning,
+  type NativeMcpServer,
+  type NativeSkill,
+  type ResourceVersion,
+} from "@cwb/runtime-core";
 import { McpTests } from "./mcp-test.js";
 import { McpResourceStore } from "./mcp-store.js";
 import { SkillResourceStore } from "./skill-store.js";
 import { readSkillSource } from "./skill-source.js";
-import { SkillStager } from "./skill-stage.js";
+import { exceedsSkillStageLimits, SkillStager } from "./skill-stage.js";
 import { NativeResourceDiscoveryService } from "./native-discovery.js";
 import { NativeMcpImports } from "./native-imports.js";
 import {
@@ -179,7 +186,12 @@ export class ResourceService {
     return this.selection(agentId);
   }
   validateSelection(ids: readonly string[]) {
-    if (!Array.isArray(ids) || ids.length > 100 || !ids.every(resourceId) || new Set(ids).size !== ids.length)
+    if (
+      !Array.isArray(ids) ||
+      ids.length > maxAgentResources ||
+      !ids.every(resourceId) ||
+      new Set(ids).size !== ids.length
+    )
       throw new ResourceError("Agent 资源清单格式无效。");
     const known = new Set([...this.store.list(), ...this.skills.list()].map((item) => item.id));
     if (ids.some((id) => !known.has(id))) throw new ResourceError("选中的资源不存在。", 404);
@@ -192,6 +204,53 @@ export class ResourceService {
         names.add(name);
       }
   }
+  initialAgentResources(): { ids: string[]; warning?: AgentSetupResourceWarning } {
+    const warning: AgentSetupResourceWarning = { skippedSkills: 0, duplicateSkills: 0, skippedMcp: 0 };
+    const groups = new Map<string, { id: string; bytes: number; entries: number }[]>();
+    for (const skill of this.skills.list()) {
+      try {
+        const { nativeName, bytes, files, directories } = readSkillSource(skill.sourceRoot).inspection;
+        const group = groups.get(nativeName) ?? [];
+        group.push({ id: skill.id, bytes, entries: files.length + directories.length });
+        groups.set(nativeName, group);
+      } catch (failure) {
+        if (!(failure instanceof ResourceError)) throw failure;
+        warning.skippedSkills++;
+      }
+    }
+    const ids: string[] = [];
+    let bytes = 0,
+      entries = 0;
+    for (const group of groups.values()) {
+      const [skill] = group;
+      if (!skill || group.length !== 1) {
+        warning.duplicateSkills += group.length;
+        continue;
+      }
+      ids.push(skill.id);
+      bytes += skill.bytes;
+      entries += skill.entries;
+    }
+    for (const resource of this.store.currentDefinitions()) {
+      if (resource.transport === "stdio") {
+        try {
+          resolveMcpCommandSync(resource.command, process.env.PATH ?? "");
+        } catch (failure) {
+          if (!(failure instanceof ResourceError)) throw failure;
+          warning.skippedMcp++;
+          continue;
+        }
+      }
+      ids.push(resource.id);
+    }
+    if (ids.length > maxAgentResources) warning.limit = "tool-count";
+    else if (exceedsSkillStageLimits(bytes, entries)) warning.limit = "skill-budget";
+    return {
+      ids: warning.limit ? [] : ids,
+      ...(warning.skippedSkills || warning.duplicateSkills || warning.skippedMcp || warning.limit ? { warning } : {}),
+    };
+  }
+
   freeze(
     agentId: string,
     existing: readonly ResourceVersion[] | undefined,

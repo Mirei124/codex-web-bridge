@@ -1,3 +1,4 @@
+import { validAgentSetupResourceWarning } from "@cwb/runtime-core";
 import type { DesktopBridge, DesktopState } from "@cwb/desktop-contracts";
 import type {
   AgentSetupInput,
@@ -50,6 +51,7 @@ const defaultName = (engine: State["engine"]) =>
 export class AgentSetupClient {
   private state: State = fresh();
   private listeners = new Set<() => void>();
+  private shownResourceWarnings = new Set<string>();
   private generation = 0;
   private reads = 0;
   private isFirst?: boolean;
@@ -160,6 +162,13 @@ export class AgentSetupClient {
         this.set({ loading: false, error: errorMessage(error, "无法读取引擎配置和默认设置，请重新读取") });
     }
   }
+  claimResourceWarning(receipt: Extract<AgentSetupReceipt, { state: "accepted" }>) {
+    const { resourceWarning, intent } = receipt;
+    if (!validAgentSetupResourceWarning(resourceWarning) || this.shownResourceWarnings.has(intent.id)) return;
+    this.shownResourceWarnings.add(intent.id);
+    return resourceWarning;
+  }
+
   private accept(receipt: AgentSetupReceipt, intent: AgentSetupInput, archived = false) {
     const fields: Array<keyof AgentSetupIdentity> = [
       "id",

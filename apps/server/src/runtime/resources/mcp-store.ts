@@ -58,7 +58,10 @@ export class McpResourceStore {
     return this.file.load(() => ({ version: 1, resources: [], deletedIds: [] }));
   }
   list(): McpResourceSummary[] {
-    return latestDefinitions(this.load().document.resources).map(summarizeMcp);
+    return this.currentDefinitions().map(summarizeMcp);
+  }
+  currentDefinitions(): McpDefinition[] {
+    return latestDefinitions(this.load().document.resources);
   }
   deletedIds(): ReadonlySet<string> {
     return new Set(this.load().document.deletedIds);

@@ -1,12 +1,14 @@
 # Electron IPC 通道
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-27
 >
 > 对应代码：`apps/desktop/src/preload.ts`, `apps/desktop/src/main.ts`, `packages/desktop-contracts/src/index.ts`, `packages/workbench-host/src/broker.ts`
 >
 > 历史记录：[桌面运行时检查点](../archive/implementation/desktop-runtime.md)
 
 ## 请求与返回
+
+`workbench:setup-agent` 和 `workbench:agent-setup-receipt` 的成功[创建回执](../../../packages/runtime-core/src/agent-setup.ts)可带 `resourceWarning`。`skippedSkills`、`duplicateSkills`、`skippedMcp` 分别是不可用 Skill、同名冲突 Skill 与不可用 MCP 的条目数。可选 `limit` 为 `tool-count` 或 `skill-budget`，见[默认工具规则](resources.md#创建时的选择)。旧回执缺少此字段仍可核对。
 
 `workbench:conversation-traces` 与 `workbench:remote-conversation-traces` 共用 `ConversationTraceQuery`。同时指定 `executionId` 和正整数 `contextAttempt` 可按需读取 `TracePage.context`。可选的 `attemptInfo`、`prompt`、`background` 和 `verifiedSkills` 提供执行时点、知识材料、启动提示、背景和引擎核实的技能。普通翻页不带这些材料。命令事件可含 `exitCode`，缺失表示没有可靠的退出码。参见[会话轨迹](conversations.md)。
 

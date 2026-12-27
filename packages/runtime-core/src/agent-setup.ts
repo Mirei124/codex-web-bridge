@@ -1,4 +1,5 @@
 import { isAgentAvatar, maxAgentAvatarLength } from "./agent-profile.js";
+import { maxAgentResources } from "./resource-contracts.js";
 import type { Agent } from "./contracts.js";
 import type { WorkbenchPreferences } from "./workbench-preferences.js";
 // Two 1 MB UTF-8 documents may each expand sixfold when JSON escaped.
@@ -18,11 +19,30 @@ export interface AgentSetupInput {
   resourceIds?: string[];
 }
 export type AgentSetupIdentity = Omit<AgentSetupInput, "initialPrompt" | "initialMemory">;
+export interface AgentSetupResourceWarning {
+  skippedSkills: number;
+  duplicateSkills: number;
+  skippedMcp: number;
+  limit?: "tool-count" | "skill-budget";
+}
+
+export function validAgentSetupResourceWarning(value: unknown): value is AgentSetupResourceWarning {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { skippedSkills, duplicateSkills, skippedMcp, limit } = value as Record<string, unknown>;
+  return (
+    [skippedSkills, duplicateSkills, skippedMcp].every(
+      (count) => Number.isSafeInteger(count) && (count as number) >= 0,
+    ) &&
+    (limit === undefined || limit === "tool-count" || limit === "skill-budget")
+  );
+}
+
 export interface AgentSetupRecord {
   intent: AgentSetupIdentity;
   agent: Agent;
   configurationId: string | null;
   preferences?: WorkbenchPreferences;
+  resourceWarning?: AgentSetupResourceWarning;
 }
 export type AgentSetupReceipt = { state: "not_found" } | ({ state: "accepted" } & AgentSetupRecord);
 
@@ -65,7 +85,7 @@ export function validAgentSetupInput(value: unknown): value is AgentSetupInput {
     text(v.initialMemory) &&
     (v.resourceIds === undefined ||
       (Array.isArray(v.resourceIds) &&
-        v.resourceIds.length <= 100 &&
+        v.resourceIds.length <= maxAgentResources &&
         v.resourceIds.every(id) &&
         new Set(v.resourceIds).size === v.resourceIds.length))
   );

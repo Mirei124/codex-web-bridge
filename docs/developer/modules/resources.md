@@ -18,9 +18,17 @@
 
 手动在 Worker 新建 MCP 被明确拒绝并返回 409 时，[远端适配器](../../../apps/web/src/workbench/features/resources/remote.ts)只读查询当前设备的公开登记列表。连接未变化且发现其他 ID 占用同名时，提示编辑已有登记或换名。比较时去掉名称首尾空白，使用 NFC 规范化并转为小写。无法核实或来源已变时保留脱敏的拒绝提示。核对不发起第二次写入。见[远端资源测试](../../../apps/web/src/workbench/features/resources/remote.test.ts)。
 
-设备级资源库登记 Skill 原目录和 MCP 配置；每个 Agent 显式选择启用项。Skill 原目录的修改在下一次新执行准备资源时生效。安全重试沿用原有快照，避免同一次执行混用两版工具。
+设备级资源库登记 Skill 原目录和 MCP 配置。新建 Agent 时由执行设备确定初始选择，之后每个 Agent 独立维护启用项。新增登记、重新登录、启动服务和恢复会话均不会重新填充已有 Agent 的清单。Skill 原目录的修改在下一次新执行准备资源时生效。安全重试沿用原有快照，避免同一次执行混用两版工具。
 
 资源发现结果、[批量导入 MCP](../../../apps/web/src/workbench/features/resources/mcp-import.tsx)和[管理 Agent 启动提示词](../../../apps/web/src/workbench/features/resources/agent-prompts.tsx)从导航进入，正文只显示当前任务。返回时优先聚焦原条目，无可见选中项时回到搜索框。切换任务保留登记草稿和导入预览，提示词与 Agent 详情共用同一份文档草稿。切换分类不会改变任何 Agent 的启用项。
+
+## 创建时的选择
+
+未指定 `resourceIds` 时，[执行设备](../../../apps/server/src/runtime/resources/service.ts)检查当时已登记的资源。Skill 重新读取原目录，跳过不可读或无效的来源，再按有效的原生名称分组，冲突组整体跳过。stdio MCP 使用与执行时相同的[命令解析](../../../apps/server/src/runtime/resources/mcp-definition.ts)，找不到可执行文件就跳过。HTTP MCP 按登记加入。此过程不启动 MCP 或发出网络请求，也不能保证外部服务在线。
+
+筛选后工具总数超过 100，或可用 Skill 合计超过[执行限制](../../../apps/server/src/runtime/resources/skill-stage.ts)的 64 MiB 或 5000 个文件及目录时，初始清单为空，保留 Agent 并提示手动选择。不按登记顺序截断。清单只保存登记身份。开始新执行时仍重新核对来源和限制。
+
+## 手动调整
 
 [Agent 工具页](../../../apps/web/src/workbench/features/agent-resources.tsx)使用两个独立的搜索框。按名称筛选和「仅看已启用」都只改变显示结果。每行标签关联右侧开关，开关改变当前 Agent 的草稿，只有「保存启用清单」提交整个选择。右上角「重新读取清单」同时重读目录与当前 Agent 的选择。未保存时保留草稿，版本不同时显示比较操作。重读成功即使版本不变也会清除原读取错误。写入失败单独显示，结果未知时先核对，不能重新提交。
 

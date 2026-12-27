@@ -1005,9 +1005,9 @@ it("removes a Worker Skill with confirmed bindings and restores automatic discov
   const sourceRoot = join(f.root, ".agents", "skills", "fixture");
   await mkdir(sourceRoot, { recursive: true });
   await writeFile(join(sourceRoot, "SKILL.md"), "---\nname: fixture\ndescription: Worker fixture\n---\nBody\n");
+  f.service.createAgent({ id: "a", engine: "codex" });
   f.service.resources.initializeNative(f.root, {});
   const [original] = await manager.runtimeSkills(hostId, instanceId);
-  f.service.createAgent({ id: "a", engine: "codex" });
   f.service.resources.select("a", 0, [original!.id]);
   const removal = await manager.mutateRuntime(
     hostId,
@@ -1153,6 +1153,8 @@ it("keeps trusted library/knowledge/file content exact, isolates Skill grants an
     { manager, hostId, instanceId } = f;
   const mutate = (action: Parameters<typeof manager.mutateRuntime>[3], input: unknown, target?: string) =>
     manager.mutateRuntime(hostId, instanceId, randomUUID(), action, input, target);
+  const agentId = randomUUID();
+  expect((await mutate("createAgent", { agent: { id: agentId, engine: "codex" } })).operation.state).toBe("accepted");
   const skillDir = join(f.root, "skill word");
   await mkdir(skillDir);
   await writeFile(join(skillDir, "SKILL.md"), "---\nname: word\ndescription: word example\n---\n# word\n");
@@ -1207,8 +1209,6 @@ it("keeps trusted library/knowledge/file content exact, isolates Skill grants an
   const journal = JSON.stringify(manager.runtimeOperations(hostId, instanceId));
   expect(journal).not.toContain(secret);
   expect(journal).not.toContain(text);
-  const agentId = randomUUID();
-  await mutate("createAgent", { agent: { id: agentId, engine: "codex" } });
   expect(
     (await mutate("selectAgentResources", { expectedRevision: 0, resourceIds: [skillId] }, agentId)).operation.state,
   ).toBe("accepted");
@@ -2267,6 +2267,18 @@ it("routes a complete Agent creation and its read-only receipt through the selec
   const app = Fastify();
   registerRemoteApi(app, f.manager, randomUUID());
   cleanup.push(() => app.close());
+  const registered = f.service.resources.create({
+    id: randomUUID(),
+    name: "Worker-local MCP",
+    transport: "http",
+    url: "https://fixture.invalid/mcp",
+  });
+  f.service.resources.create({
+    id: randomUUID(),
+    name: "Unavailable Worker MCP",
+    transport: "stdio",
+    command: join(f.root, "never-installed"),
+  });
   const url = `/remote-hosts/${f.hostId}/runtime/agent-setups`;
   const intent = {
     id: "routed-request",
@@ -2289,6 +2301,10 @@ it("routes a complete Agent creation and its read-only receipt through the selec
     intent: { avatar: intent.avatar },
     agent: { avatar: intent.avatar },
   });
+  expect(result.json().resourceWarning).toEqual({ skippedSkills: 0, duplicateSkills: 0, skippedMcp: 1 });
+  expect(result.json().intent).not.toHaveProperty("resourceIds");
+  expect(f.store.agentResources(intent.agentId).resourceIds).toEqual([registered.id]);
+  expect(result.body).not.toContain("never-installed");
   expect(result.body).not.toContain(intent.initialPrompt);
   expect(f.store.agents()[0]?.avatar).toBe(intent.avatar);
   const proof = await app.inject({ url: `${url}/${intent.id}?instanceId=${f.instanceId}` });
@@ -2314,7 +2330,12 @@ it("routes a complete Agent creation and its read-only receipt through the selec
   expect(f.store.agents()).toHaveLength(2);
   await f.manager.connect(f.hostId, "fixture-ssh-password");
   const recovered = await app.inject({ url: `${url}/${other.id}?instanceId=${f.instanceId}` });
-  expect(recovered.json()).toMatchObject({ state: "accepted", agent: { id: other.agentId } });
+  expect(recovered.json()).toMatchObject({
+    state: "accepted",
+    agent: { id: other.agentId },
+    resourceWarning: { skippedSkills: 0, duplicateSkills: 0, skippedMcp: 1 },
+  });
+  expect(f.store.agentResources(other.agentId).resourceIds).toEqual([registered.id]);
   expect(posts).toBe(1);
 });
 
