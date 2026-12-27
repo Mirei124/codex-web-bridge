@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-27
 >
-> 对应代码：`apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/resources-page.tsx`, `apps/web/src/workbench/features/resources/editor.tsx`, `apps/web/src/workbench/features/resources/client.ts`, `apps/web/src/workbench/features/resources/remote.ts`, `apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`, `apps/web/src/workbench/components/ui/document-markdown.tsx`
+> 对应代码：`apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/resources-page.tsx`, `apps/web/src/workbench/features/agent-resources.tsx`, `apps/web/src/workbench/features/resources/editor.tsx`, `apps/web/src/workbench/features/resources/client.ts`, `apps/web/src/workbench/features/resources/remote.ts`, `apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`, `apps/web/src/workbench/components/ui/document-markdown.tsx`
 >
 > 历史记录：[resource-library.md](../archive/implementation/resource-library.md)
 
@@ -21,6 +21,8 @@
 设备级资源库登记 Skill 原目录和 MCP 配置；每个 Agent 显式选择启用项。Skill 原目录的修改在下一次新执行准备资源时生效。安全重试沿用原有快照，避免同一次执行混用两版工具。
 
 资源发现结果、[批量导入 MCP](../../../apps/web/src/workbench/features/resources/mcp-import.tsx)和[管理 Agent 启动提示词](../../../apps/web/src/workbench/features/resources/agent-prompts.tsx)从导航进入，正文只显示当前任务。返回时优先聚焦原条目，无可见选中项时回到搜索框。切换任务保留登记草稿和导入预览，提示词与 Agent 详情共用同一份文档草稿。切换分类不会改变任何 Agent 的启用项。
+
+[Agent 工具页](../../../apps/web/src/workbench/features/agent-resources.tsx)使用两个独立的搜索框。按名称筛选和「仅看已启用」都只改变显示结果。每行标签关联右侧开关，开关改变当前 Agent 的草稿，只有「保存启用清单」提交整个选择。右上角「重新读取清单」同时重读目录与当前 Agent 的选择。未保存时保留草稿，版本不同时显示比较操作。重读成功即使版本不变也会清除原读取错误。写入失败单独显示，结果未知时先核对，不能重新提交。
 
 ## 边界与故障处理
 

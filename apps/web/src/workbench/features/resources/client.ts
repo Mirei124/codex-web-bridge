@@ -76,6 +76,7 @@ export interface SelectionDraft {
   busy: boolean;
   dirty: boolean;
   loaded?: boolean;
+  readError?: string;
   error?: string;
   notice?: string;
   latest?: AgentResourceSelection;
@@ -545,7 +546,8 @@ export class ResourceClient extends IntentStore<State> {
           loaded: true,
         });
       else if (value.revision !== current.base.revision || current.unknown)
-        this.agent(id, { ...current, latest: value });
+        this.agent(id, { ...current, latest: value, readError: undefined });
+      else if (current.readError) this.agent(id, { ...current, readError: undefined });
     } catch (error) {
       if (this.agentReads.get(id) === read && life === this.lifecycle) {
         const current = this.state.agents.get(id);
@@ -558,7 +560,7 @@ export class ResourceClient extends IntentStore<State> {
             busy: false,
             loaded: false,
           }),
-          error: knownResourceRejection(error)
+          readError: knownResourceRejection(error)
             ? errorMessage(error, "无法读取 Agent 资源清单")
             : "无法读取 Agent 资源清单，请检查服务后重新读取。",
         });

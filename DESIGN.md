@@ -28,7 +28,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 管理表单用 [Field](apps/web/src/workbench/components/ui/field.tsx) 组合 [Label](apps/web/src/workbench/components/ui/label.tsx) 和控件。一个字段有多项操作时用 FieldContent。需要保留原生选项、空值和键盘行为时用 [NativeSelect](apps/web/src/workbench/components/ui/native-select.tsx)。帮助文字用 [FieldDescription](apps/web/src/workbench/components/ui/field-description.tsx)，明确属于字段的错误用 FieldError。通过 `aria-describedby` 关联说明和当前错误，错误消失时移除对应引用。
 
-二态设置按生效时机选择控件。点击即生效用 [Switch](apps/web/src/workbench/components/ui/switch.tsx)，见[客户端通知](apps/web/src/workbench/features/notifications/preferences.tsx)。随创建、保存或批量操作一起提交用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)，见[新建 Agent](apps/web/src/workbench/features/create-forms.tsx)。两者都要关联可点击的标签，切换控件不改变写入范围或权限。
+二态设置按生效时机选择控件。点击即生效用 [Switch](apps/web/src/workbench/components/ui/switch.tsx)，见[客户端通知](apps/web/src/workbench/features/notifications/preferences.tsx)。随创建、保存或批量操作一起提交用 [Checkbox](apps/web/src/workbench/components/ui/checkbox.tsx)，见[新建 Agent](apps/web/src/workbench/features/create-forms.tsx)。[Agent 工具选择](apps/web/src/workbench/features/agent-resources.tsx)是例外。每行右侧用 Switch 编辑待保存清单，用户点「保存启用清单」后才写入。两者都要关联可点击的标签，切换控件不改变写入范围或权限。
 
 已确认的配置保存成功使用[共享 Sonner](apps/web/src/workbench/components/ui/sonner.tsx)，由工作台统一在右上角显示。完成保存时通知一次，切换页面或重新渲染不重播。保存冲突、结果未确认和仍有未保存修改时，在表单中保留可操作的说明。
 

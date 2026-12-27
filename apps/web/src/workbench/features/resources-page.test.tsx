@@ -3,9 +3,9 @@ import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testi
 import { afterEach } from "vitest";
 import { ResourceClient } from "./resources/client";
 import { ResourcesPage } from "./resources-page";
-import { AgentResources } from "./agent-resources";
+import { AgentResources, AgentResourcesReload } from "./agent-resources";
 import { PageSidebarContext } from "../components/ui/page-sidebar";
-import { makeBridge } from "../test-bridge";
+import { deferred, makeBridge } from "../test-bridge";
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 afterEach(cleanup);
 describe("real resource management forms", () => {
@@ -171,8 +171,8 @@ describe("real resource management forms", () => {
     ]);
     bridge.agentResources.mockResolvedValue({ agentId: "agent", revision: 0, resourceIds: [] });
     bridge.selectAgentResources.mockRejectedValue(Object.assign(new Error("清单已改变"), { statusCode: 409 }));
-    render(<AgentResources client={client} agentId="agent" ready onManage={() => {}} />);
-    const checkbox = await screen.findByRole("checkbox", { name: /选中 Skill/ });
+    render(<AgentResources client={client} agentId="agent" ready />);
+    const checkbox = await screen.findByRole("switch", { name: /选中 Skill/ });
     await waitFor(() => expect(checkbox).toBeEnabled());
     fireEvent.click(checkbox);
     bridge.agentResources.mockResolvedValue({ agentId: "agent", revision: 1, resourceIds: [] });
@@ -349,4 +349,45 @@ it("preserves explicit argument and write-only value replacement through shared 
       env: { SECRET: "fixture-only" },
     }),
   );
+});
+
+it("distinguishes unread or failed catalogs from empty catalogs and recovers a selection read without losing the draft", async () => {
+  const { bridge } = makeBridge();
+  const client = new ResourceClient(bridge);
+  const pending = deferred<Awaited<ReturnType<typeof bridge.skillResources>>>();
+  const skill = { id, name: "可暂存 Skill", kind: "skill" as const, revision: 1, sourceRoot: "/skill" };
+  bridge.skillResources.mockReturnValueOnce(pending.promise);
+  bridge.mcpResources.mockRejectedValueOnce(Error("MCP read unavailable"));
+  bridge.agentResources.mockResolvedValue({ agentId: "agent", revision: 1, resourceIds: ["unknown-id"] });
+  render(
+    <>
+      <AgentResourcesReload client={client} agentId="agent" ready />
+      <AgentResources client={client} agentId="agent" ready />
+    </>,
+  );
+  const skills = within(screen.getByRole("region", { name: "Skills" }));
+  const mcp = within(screen.getByRole("region", { name: "MCP" }));
+  expect(skills.getByText("正在读取…")).toBeVisible();
+  expect(screen.queryByText("资源库尚无登记。")).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch", { name: /unknown-id/ })).not.toBeInTheDocument();
+  await act(async () => pending.resolve([skill]));
+  expect(await mcp.findByText("读取失败，请重新读取。")).toBeVisible();
+  expect(screen.queryByRole("switch", { name: /unknown-id/ })).not.toBeInTheDocument();
+
+  const item = skills.getByRole("switch", { name: /可暂存 Skill/ });
+  fireEvent.click(item);
+  expect(item).toBeChecked();
+  bridge.skillResources.mockResolvedValue([skill]);
+  bridge.agentResources.mockRejectedValueOnce(Error("Selection read unavailable"));
+  const read = screen.getByRole("button", { name: "重新读取清单" });
+  fireEvent.click(read);
+  expect(await screen.findByText("无法读取 Agent 资源清单，请检查服务后重新读取。")).toBeVisible();
+  expect(await mcp.findByText("资源库尚无登记。")).toBeVisible();
+  expect(await screen.findByRole("switch", { name: /unknown-id/ })).toBeChecked();
+  await waitFor(() => expect(read).toBeEnabled());
+  fireEvent.click(read);
+  await waitFor(() => expect(screen.queryByText(/无法读取 Agent 资源清单/)).not.toBeInTheDocument());
+  expect(item).toBeChecked();
+  expect(screen.getByText("有未保存的工具选择。")).toBeVisible();
+  expect(bridge.selectAgentResources).not.toHaveBeenCalled();
 });

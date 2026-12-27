@@ -27,7 +27,6 @@ it("selects a remote Skill source through its dedicated chooser and keeps its dr
     ready: true,
     deviceLabel: "测试设备",
     onClose: vi.fn(),
-    onManage: vi.fn(),
     onPicking: vi.fn(),
   };
   const view = render(<RemoteResources {...props} mode="library" />);
@@ -112,7 +111,6 @@ it.each(["claude", "json"] as const)("imports MCP from %s through the real remot
       ready
       deviceLabel="设备"
       onClose={vi.fn()}
-      onManage={vi.fn()}
       onPicking={vi.fn()}
     />,
   );

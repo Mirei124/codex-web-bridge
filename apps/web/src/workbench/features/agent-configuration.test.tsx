@@ -186,7 +186,6 @@ it("reveals the still-focused Memory draft when management tabs resize, even in 
       client={new AgentDocumentsClient(bridge)}
       agent={agent}
       resources={new ResourceClient(bridge)}
-      onManageResources={() => {}}
     />,
   );
   const tabs = screen.getByRole("tablist", { name: "Agent 设置" });
@@ -239,13 +238,7 @@ it("fits embedded Agent tabs to their contents and shows a warning only while ar
   const client = new AgentDocumentsClient(bridge);
   const resources = new ResourceClient(bridge);
   const page = (archived: boolean) => (
-    <AgentConfiguration
-      client={client}
-      agent={{ ...agent, archived }}
-      embedded
-      resources={resources}
-      onManageResources={() => {}}
-    />
+    <AgentConfiguration client={client} agent={{ ...agent, archived }} embedded resources={resources} />
   );
   const view = render(page(false));
   const tabs = screen.getByRole("tablist", { name: "Agent 设置" });

@@ -282,7 +282,6 @@ export function WorkbenchContent({
           await bridge.setAgentPaused({ agentId: agent.id, paused });
           await refresh();
         }}
-        onManageResources={() => page("resources")}
         primaryConnection={{
           bridge,
           drafts: bindingDrafts.current,

@@ -4,7 +4,6 @@ import type { NativeMcpSource } from "@cwb/runtime-core";
 import type { DevicesClient, DeviceWorkspace } from "../devices/client";
 import { DirectoryPicker } from "../devices/directory-picker";
 import { ResourcesPage } from "../resources-page";
-import { AgentResources } from "../agent-resources";
 import { RemoteResourcesAdapter } from "./remote";
 import { EngineSourcePicker } from "../engine-configurations/source-picker";
 import type { AgentDocumentsClient } from "../agent-documents/client";
@@ -19,11 +18,9 @@ export function RemoteResources({
   connected,
   generation,
   mode,
-  agentId,
   ready,
   deviceLabel,
   onClose,
-  onManage,
   onPicking,
   documents,
   adapter: sharedAdapter,
@@ -32,12 +29,10 @@ export function RemoteResources({
   workspace: DeviceWorkspace;
   connected: boolean;
   generation: number;
-  mode?: "library" | "agent";
-  agentId?: string;
+  mode?: "library";
   ready: boolean;
   deviceLabel: string;
   onClose(): void;
-  onManage(): void;
   onPicking(value: boolean): void;
   documents?: AgentDocumentsClient;
   adapter?: RemoteResourcesAdapter;
@@ -132,15 +127,6 @@ export function RemoteResources({
             )}
           />
         </section>
-      )}
-      {mode === "agent" && agentId && (
-        <AgentResources
-          client={adapter.resources}
-          agentId={agentId}
-          ready={ready}
-          onManage={onManage}
-          headingLevel={2}
-        />
       )}
       {picker && (
         <DirectoryPicker

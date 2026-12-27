@@ -30,7 +30,7 @@ Agent 的 `executionPreferences` 独立于姓名、头像及绑定连接。旧�
 
 ## 边界与故障处理
 
-[文档草稿](../../../apps/web/src/workbench/features/agent-documents/client.ts)按 Agent 和文件区分。读取最新文件时保留本地改动，发生冲突后先比较再决定采用文件或保留草稿。保留草稿后还需显式保存。原提交结果未确认时先只读核对，不自动重发。[工具清单](../../../apps/web/src/workbench/features/agent-resources.tsx)保存后适用于该 Agent 后续执行，进行中的回合沿用启动时的工具。带有未保存的工具选择进入资源库时，[离开检查](../../../apps/web/src/workbench/features/agent-detail-leave.ts)会确认是否放弃这部分改动。
+[文档草稿](../../../apps/web/src/workbench/features/agent-documents/client.ts)按 Agent 和文件区分。读取最新文件时保留本地改动，发生冲突后先比较再决定采用文件或保留草稿。保留草稿后还需显式保存。原提交结果未确认时先只读核对，不自动重发。[工具清单](../../../apps/web/src/workbench/features/agent-resources.tsx)保存后适用于该 Agent 后续执行，进行中的回合沿用启动时的工具。在「Skills 与 MCP」中，右上角的刷新只用于工具，连接刷新只在「基本设置」出现。工具登记从功能栏的「资源库」进入。带有未保存的工具选择进入资源库时，[离开检查](../../../apps/web/src/workbench/features/agent-detail-leave.ts)会确认是否放弃这部分改动。
 
 ### 背景、写入与撤销
 

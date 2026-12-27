@@ -483,9 +483,20 @@ it("edits a Worker conversation tool list through the bound device and opens its
   f.view.rerender(<RemoteWorkspace {...f.props} requestedGroup={{ view: "agent-settings", nonce: 1 }} />);
   fireEvent.click(await screen.findByRole("button", { name: /Agent A/ }));
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Skills 与 MCP" }), { button: 0 });
-  const choice = await screen.findByRole("checkbox", { name: /Worker 阅读器/ });
+  const choice = await screen.findByRole("switch", { name: /Worker 阅读器/ });
   await waitFor(() => expect(choice).toBeEnabled());
   fireEvent.click(choice);
+  expect(f.bridge.selectRemoteAgentResources).not.toHaveBeenCalled();
+  const reads = f.bridge.remoteAgentResources.mock.calls.length;
+  const catalog = f.bridge.remoteSkills.mock.calls.length;
+  const reload = screen.getByRole("button", { name: "重新读取清单" });
+  await waitFor(() => expect(reload).toBeEnabled());
+  fireEvent.click(reload);
+  await waitFor(() => {
+    expect(f.bridge.remoteAgentResources.mock.calls.length).toBeGreaterThan(reads);
+    expect(f.bridge.remoteSkills.mock.calls.length).toBeGreaterThan(catalog);
+  });
+  expect(choice).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "保存启用清单" }));
   expect(await screen.findByText("已保存，下轮启动时读取此清单。")).toBeVisible();
   expect(f.bridge.selectRemoteAgentResources).toHaveBeenCalledExactlyOnceWith(
@@ -498,7 +509,8 @@ it("edits a Worker conversation tool list through the bound device and opens its
     }),
   );
   expect(f.bridge.selectAgentResources).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "管理资源库" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回远端会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "资源库" }));
   expect(await screen.findByRole("heading", { name: /的资源库/ })).toBeVisible();
 });
 

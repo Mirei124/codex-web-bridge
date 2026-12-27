@@ -338,7 +338,6 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           );
         }}
         resources={resourcesAdapter.resources}
-        onManageResources={() => setPanel("resources")}
         connection={{
           heading: `${agent.name ?? "Agent"} 的连接配置`,
           label: "连接配置",
@@ -715,11 +714,9 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         connected={connected}
         generation={connectionGeneration}
         mode={visible && panel === "resources" ? "library" : undefined}
-        agentId={agentId}
         ready={canWrite && !busy}
         deviceLabel={client.getSnapshot().hosts.find((host) => host.id === target.hostId)?.name ?? "远端设备"}
         onClose={() => setPanel("conversation")}
-        onManage={() => setPanel("resources")}
         onPicking={setResourcePicking}
       />
       {panel === "projects" ||

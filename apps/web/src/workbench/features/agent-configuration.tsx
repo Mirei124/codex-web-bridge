@@ -6,7 +6,7 @@ import { AgentBasicSettings } from "./agent-basic-settings";
 import { usePrimaryAgentBinding, type AgentBinding, type PrimaryAgentBindingOptions } from "./engine-binding";
 import { TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 import type { ResourceClient } from "./resources/client";
-import { AgentResources } from "./agent-resources";
+import { AgentResources, AgentResourcesReload } from "./agent-resources";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
 import { ManagementBody, ManagementContent, ManagementTabs, ManagementNavigation } from "../components/ui/management";
@@ -47,7 +47,6 @@ export function AgentConfiguration({
   profileScope,
   onSetArchived,
   resources,
-  onManageResources,
   leaveRegistration,
   bindingDirty,
   ready = true,
@@ -66,7 +65,6 @@ export function AgentConfiguration({
   profileScope?: string;
   onSaveProfile?: (profile: import("@cwb/runtime-core").AgentProfileUpdate) => Promise<Agent>;
   resources?: ResourceClient;
-  onManageResources?: () => void;
   leaveRegistration?: AgentDetailLeaveRef;
   bindingDirty?: () => boolean;
   ready?: boolean;
@@ -184,6 +182,9 @@ export function AgentConfiguration({
                 onClick={binding.refresh}
               />
             )}
+            {tab === "resources" && resources && (
+              <AgentResourcesReload client={resources} agentId={agent.id} ready={ready} />
+            )}
             {(onSetArchived || onSetPaused) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -257,7 +258,7 @@ export function AgentConfiguration({
   );
   return (
     <section className="agent-configuration @container/management flex h-full min-h-0 min-w-0 flex-col overflow-auto in-[.remote-workspace]:h-auto in-[.remote-workspace]:overflow-visible in-[.remote-workspace]:flex-none">
-      {resources && onManageResources ? (
+      {resources ? (
         <ManagementTabs orientation={embedded ? "horizontal" : undefined} value={tab} onValueChange={setTab}>
           {embedded ? (
             <div
@@ -296,7 +297,7 @@ export function AgentConfiguration({
               hidden={tab !== "resources"}
               className={tab !== "resources" ? "hidden" : undefined}
             >
-              <AgentResources client={resources} agentId={agent.id} ready={ready} onManage={onManageResources} />
+              <AgentResources client={resources} agentId={agent.id} ready={ready} />
             </TabsContent>
           </ManagementContent>
         </ManagementTabs>

@@ -106,7 +106,7 @@
 | [UI33 配置保存通知](docs/developer/requirements/UI33.md)              | 已关闭 | 配置保存右上角通知，双端与 UI35 联验通过       |
 | [UI34 Agent 分类、归档与署名](docs/developer/requirements/UI34.md)    | 已关闭 | 分类按内容占宽，警告与「关于」署名双端通过     |
 | [UI35 Agent 基本设置保存与刷新](docs/developer/requirements/UI35.md)  | 已关闭 | 合并保存、连接核对和 Worker 回执复验通过       |
-| [UI36 Agent 工具列表与保存](docs/developer/requirements/UI36.md)      | 待开发 | 统一搜索、逐项开关、显式保存和刷新             |
+| [UI36 Agent 工具列表与保存](docs/developer/requirements/UI36.md)      | 已关闭 | 双端工具开关、显式保存与刷新核对通过           |
 | [UI37 Agent 工具默认启用](docs/developer/requirements/UI37.md)        | 待开发 | 仅新建时启用当时全部可用工具                   |
 | [UI38 清理调整布局入口](docs/developer/requirements/UI38.md)          | 待开发 | 移除调整布局，拖动时临时隐藏原生网页           |
 
