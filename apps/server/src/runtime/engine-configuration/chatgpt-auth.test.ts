@@ -185,3 +185,49 @@ it("invalidates all already saved revisions sharing a token but preserves a sepa
   service.store.invalidate(first.id, 1);
   expect(service.list()[0]).toMatchObject({ revision: 3, needsReimport: false });
 });
+
+it("compacts legacy login versions while preserving original import receipts and invalidated tokens after deletion", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cwb-chatgpt-compact-"));
+  directories.push(dir);
+  const configPath = join(dir, "config.toml"),
+    authPath = join(dir, "auth.json"),
+    directory = join(dir, "app");
+  await writeFile(configPath, 'model="gpt-fixture"');
+  const old = auth();
+  await writeFile(authPath, old);
+  const legacy = new EngineConfigurationService(directory);
+  const request = legacy.previewNativeImport({ configPath, authPath }).id;
+  const first = legacy.confirmNativeImport(request);
+  const discarded = readChatgptAuthentication(old).accessToken;
+  legacy.store.invalidate(first.id, 1);
+  const next = auth(Math.floor(Date.now() / 1000) + 5000, "second-account");
+  const latestToken = readChatgptAuthentication(next).accessToken;
+  await writeFile(authPath, next);
+  const relogin = legacy.previewChatgptAuth(first.id, 1, authPath).id;
+  const latest = legacy.confirmChatgptAuth(first.id, relogin);
+
+  const service = new EngineConfigurationService(directory, undefined, undefined, undefined, () => new Set());
+  service.store.prune();
+  expect(service.store.versions()).toEqual(new Set([`${first.id}:2`]));
+  expect(service.list()).toEqual([latest]);
+  expect(service.store.secretValues()).not.toContain(discarded);
+  expect(service.store.invalidatedToken(discarded)).toBe(true);
+  expect(service.store.importReceipt(request, "codex")).toMatchObject({
+    state: "confirmed",
+    reference: { id: first.id, revision: 1 },
+    configuration: { id: first.id, revision: 1, needsReimport: true },
+  });
+  expect(service.confirmNativeImport(request)).toMatchObject({ id: first.id, revision: 1 });
+  expect(service.confirmChatgptAuth(first.id, relogin)).toEqual(latest);
+
+  service.store.invalidate(first.id, 2);
+  service.remove(first.id);
+  const restarted = new EngineConfigurationService(directory);
+  expect(restarted.store.invalidatedToken(discarded)).toBe(true);
+  expect(restarted.store.invalidatedToken(latestToken)).toBe(true);
+  expect(restarted.store.importReceipt(request, "codex")).toMatchObject({ state: "deleted" });
+  expect(() => restarted.confirmNativeImport(request)).toThrow("已删除");
+  const saved = await readFile(join(directory, "codex-configurations.json"), "utf8");
+  expect(saved).not.toContain(discarded);
+  expect(saved).not.toContain(latestToken);
+});

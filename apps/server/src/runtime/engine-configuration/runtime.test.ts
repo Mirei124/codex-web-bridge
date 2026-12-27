@@ -8,6 +8,7 @@ import { EngineFailure, EngineOutcomeUnknown, type EngineStartRequest } from "@c
 import type { CodexLaunchOptions } from "@cwb/codex-runtime";
 import { RuntimeService } from "../service.js";
 import { buildRuntimeApi } from "../api.js";
+import { EngineConfigurationService } from "./service.js";
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
@@ -177,6 +178,7 @@ it("keeps retry credentials fixed and redacts split output, errors and reconcili
   await vi.waitFor(() => expect(store.execution("e")?.status).toBe("unknown"));
   expect(JSON.stringify((await app.inject({ url: "/snapshot", headers })).json())).not.toContain(key);
   expect(JSON.stringify((await app.inject({ url: "/events", headers })).json())).not.toContain(key);
+  expect(service.engineConfigurations.store.resolve(id, 1).authentication).toEqual({ kind: "api-key", key });
   store.bindNativeTurn("e", "turn");
   setInspection({ status: "completed", output: `history ${key}` });
   expect((await post("/executions/e/reconcile", {})).statusCode).toBe(200);
@@ -186,7 +188,8 @@ it("keeps retry credentials fixed and redacts split output, errors and reconcili
   expect(starts[2]!.launch.environment).toMatchObject({ SSH_AUTH_SOCK: "/tmp/fixture-ssh-sock" });
   expect(starts[2]!.launch.environment.CWB_CODEX_API_KEY).toBeUndefined();
   expect(starts[2]!.launch.environment.OPENAI_API_KEY).toBeUndefined();
-  expect(service.engineConfigurations.store.resolve(id, 1).authentication).toEqual({ kind: "api-key", key });
+  expect(() => service.engineConfigurations.store.resolve(id, 1)).toThrow("配置版本不存在");
+  expect(service.engineConfigurations.store.secretValues()).not.toContain(key);
 });
 it("guards referenced deletion, unknown fields and credential readback through the HTTP boundary", async () => {
   const { post, createProfile, createAgent, app, headers } = await setup();
@@ -513,4 +516,55 @@ it("keeps same-Agent conversations serial with independent latest queued options
   expect(() => f.service.changeDirectory("second-conversation", f.directory)).toThrow("会话工作目录已固定");
   const changed = f.store.conversations().find((value) => value.id === "second-conversation")!;
   expect(changed.executionPreferences).toMatchObject({ model: "future/B", reasoningEffort: "xhigh", revision: 3 });
+});
+
+it("prunes an upgraded store at startup but preserves exact unknown and unfinished title dependencies", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "cwb-config-upgrade-"));
+  const configurationDirectory = join(directory, "engine-configuration");
+  const legacy = new EngineConfigurationService(configurationDirectory);
+  const id = randomUUID();
+  const profile = {
+    name: "Upgrade fixture",
+    model: "fixture-model",
+    baseUrl: "http://127.0.0.1:4567/v1",
+  };
+  const auth = (revision: number) => ({ kind: "api-key" as const, key: `fixture-credential-${revision}` });
+  legacy.create({ id, ...profile, authentication: auth(1) });
+  for (const previous of [1, 2, 3])
+    legacy.update(id, { ...profile, expectedRevision: previous, authentication: auth(previous + 1) });
+  const store = new RuntimeStorage(join(directory, "runtime.sqlite"));
+  store.initializeOwnedEngineConfiguration();
+  const conversation = { id: "c", agentId: "a", cwd: directory };
+  const execution = { conversationId: "c", agentId: "a", input: "fixture", attempts: 1 };
+  store.createAgent({ id: "a", engine: "codex" });
+  store.createConversation(conversation);
+  store.createExecution({ ...execution, id: "unknown", configuration: { id, revision: 2 }, status: "unknown" });
+  store.createExecution({ ...execution, id: "title", configuration: { id, revision: 3 }, status: "completed" });
+  const titleGeneration = {
+    executionId: "title",
+    state: "unknown" as const,
+    startedAt: new Date().toISOString(),
+    stopConfirmed: false,
+  };
+  store.updateConversation({ ...conversation, titleGeneration });
+  const service = new RuntimeService({ store, agentDataDirectory: join(directory, "agents") });
+  cleanup.push(async () => {
+    await service.stopOwnedExecutions();
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  expect(service.engineConfigurations.store.versions()).toEqual(
+    new Set([2, 3, 4].map((revision) => `${id}:${revision}`)),
+  );
+  expect(service.engineConfigurations.store.resolve(id, 2).authentication).toEqual(auth(2));
+  expect(service.engineConfigurations.store.resolve(id, 3).authentication).toEqual(auth(3));
+  expect(service.engineConfigurations.store.secretValues()).not.toContain(auth(1).key);
+
+  store.saveExecution({ ...store.execution("unknown")!, status: "completed" });
+  service.engineConfigurations.store.prune();
+  expect(service.engineConfigurations.store.versions()).toEqual(new Set([`${id}:3`, `${id}:4`]));
+  expect(() => service.engineConfigurations.remove(id)).toThrow("不能删除");
+  store.updateConversation({ ...conversation, titleGeneration: { ...titleGeneration, stopConfirmed: true } });
+  service.engineConfigurations.store.prune();
+  expect(service.engineConfigurations.store.versions()).toEqual(new Set([`${id}:4`]));
 });

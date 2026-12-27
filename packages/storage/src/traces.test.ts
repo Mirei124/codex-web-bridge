@@ -228,3 +228,34 @@ it("projects existing journal activity only on opt-in and paginates resolved int
     store.close();
   }
 });
+
+it("keeps unavailable and redacted previews private and stable across reopen and subsequent rotation", () => {
+  const directory = mkdtempSync(join(tmpdir(), "cwb-trace-previews-"));
+  const path = join(directory, "runtime.sqlite");
+  const store = fixture(path);
+  store.traces.initializePreviews(() => store.traces.savePreview("background", "e", null));
+  store.traces.savePreview("prompt", "c", { text: 'Example first / a"second', truncated: true });
+  store.close();
+  const restarted = new RuntimeStorage(path);
+  try {
+    restarted.traces.initializePreviews(() => {
+      throw new Error("already initialized");
+    });
+    restarted.traces.savePreview("background", "e", { text: "Unverified", truncated: false });
+    expect(restarted.traces.preview("background", "e")).toBeNull();
+    restarted.traces.preservePreviews(
+      ["first", 'a"second'],
+      (text) => text.replace(/first|a"second/g, "[REDACTED]"),
+      () => {},
+    );
+    expect(restarted.traces.preview("prompt", "c")).toEqual({
+      text: "Example [REDACTED] / [REDACTED]",
+      truncated: true,
+    });
+    expect(restarted.traces.page("c")).not.toHaveProperty("context");
+    expect(JSON.stringify(restarted.eventsAfter(0, 100))).not.toContain("Example");
+  } finally {
+    restarted.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

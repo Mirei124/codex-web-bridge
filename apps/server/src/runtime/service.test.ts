@@ -1434,3 +1434,97 @@ describe("manual Agent pause", () => {
     }
   });
 });
+
+it("retains only redacted historical previews when credentials disappear, including shared prompts and native threads", async () => {
+  const f = await setup();
+  await f.create();
+  const firstSecret = "RETIRED_ALPHA_PRIVATE_TOKEN";
+  const secondSecret = "RETIRED_BETA_PRIVATE_TOKEN";
+  const profile = configureFixtureAgent(f.service, "a", firstSecret);
+  const rotate = (expectedRevision: number, key: string) =>
+    f.service.engineConfigurations.update(profile.id, {
+      expectedRevision,
+      name: "Fixture",
+      model: `fixture-model-${expectedRevision}`,
+      authentication: { kind: "api-key", key },
+    });
+  const files = new AgentFiles(join(f.directory, "agents"));
+  await writeFile(files.paths("a").prompt, `Prompt example ${firstSecret} / ${secondSecret}`);
+  await writeFile(files.paths("a").memory, `Background example ${firstSecret} / ${secondSecret}`);
+  f.store.saveAgentMemorySettings("a", '{"memory":true,"recent":false}');
+  await f.post("/conversations", { id: "archive", agentId: "a", cwd: f.directory });
+  const callback = f.callbacks();
+  const read = (executionId: string) => f.service.tracePageWithContext("archive", { executionId, contextAttempt: 1 });
+  await f.post("/executions", { id: "alpha", conversationId: "archive", input: "first" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  await callback.sessions.save("archive", "saved-thread");
+  await callback.onTurnStarted!("alpha", "saved-thread", "alpha-turn");
+  callback.onTraceContext!({
+    executionId: "alpha",
+    attempt: 1,
+    nativeThreadId: "saved-thread",
+    nativeTurnId: "alpha-turn",
+    limited: false,
+  });
+  const sessions = join(f.directory, "codex-homes", "a", "sessions", "2026", "12", "17");
+  await mkdir(sessions, { recursive: true });
+  const rollout = join(sessions, "rollout-2026-12-17-saved-thread.jsonl");
+  const writeRollout = (text: string) =>
+    writeFile(
+      rollout,
+      JSON.stringify({ type: "session_meta", payload: { id: "saved-thread", base_instructions: { text } } }) + "\n",
+    );
+  await writeRollout(`Native example ${firstSecret} / ${secondSecret}`);
+  f.starts[0]!.result.resolve({ output: "done" });
+  await vi.waitFor(() => expect(f.store.execution("alpha")?.status).toBe("completed"));
+  rotate(1, firstSecret);
+  expect(f.store.traces.preview("prompt", "archive")).toBeUndefined();
+  const restartedStore = new RuntimeStorage(f.path);
+  const restarted = new RuntimeService({ store: restartedStore, agentDataDirectory: join(f.directory, "agents") });
+  try {
+    const context = (await restarted.tracePageWithContext("archive", { executionId: "alpha", contextAttempt: 1 }))
+      .context;
+    expect(context?.prompt?.text).toContain("Prompt example [REDACTED]");
+    expect(context?.baseInstructions?.text).toContain("Native example [REDACTED]");
+  } finally {
+    await restarted.stopOwnedExecutions();
+    restartedStore.close();
+  }
+  expect((await read("alpha")).context?.baseInstructions?.text).toContain("Native example [REDACTED]");
+  rotate(2, secondSecret);
+  const storedPreviews = [
+    f.store.traces.preview("prompt", "archive"),
+    f.store.traces.preview("background", "alpha"),
+    f.store.traces.preview("base", JSON.stringify(["archive", "saved-thread"])),
+  ];
+  for (const preview of storedPreviews) expect(preview?.text).toContain("[REDACTED] / [REDACTED]");
+  await writeRollout("Unverified replacement");
+  expect((await read("alpha")).context?.prompt?.text).toContain("Prompt example [REDACTED] / [REDACTED]");
+
+  await f.post("/executions", { id: "beta", conversationId: "archive", input: "second" });
+  await vi.waitFor(() => expect(f.starts).toHaveLength(2));
+  await callback.onTurnStarted!("beta", "saved-thread", "beta-turn");
+  callback.onTraceContext!({
+    executionId: "beta",
+    attempt: 1,
+    nativeThreadId: "saved-thread",
+    nativeTurnId: "beta-turn",
+    limited: false,
+  });
+  f.starts[1]!.result.resolve({ output: "done" });
+  await vi.waitFor(() => expect(f.store.execution("beta")?.status).toBe("completed"));
+  rotate(3, "KEEP_GAMMA_PRIVATE_TOKEN");
+
+  for (const id of ["alpha", "beta"]) {
+    const context = (await read(id)).context;
+    expect(context?.prompt?.text).toContain("Prompt example [REDACTED] / [REDACTED]");
+    expect(context?.baseInstructions?.text).toBe("Native example [REDACTED] / [REDACTED]");
+    expect(JSON.stringify(context)).not.toContain("Unverified replacement");
+  }
+  expect((await read("alpha")).context?.background?.text).toContain("Background example [REDACTED] / [REDACTED]");
+  expect((await read("beta")).context?.background).toBeUndefined();
+  expect((await read("beta")).context?.limited).toBe(true);
+  expect(
+    [...f.service.engineConfigurations.store.versions()].filter((key) => key.startsWith(profile.id + ":")),
+  ).toEqual([`${profile.id}:4`]);
+});

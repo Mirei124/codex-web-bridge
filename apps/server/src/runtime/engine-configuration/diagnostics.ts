@@ -80,7 +80,12 @@ export class EngineDiagnosticService {
   private active: Paths;
   private programs: Record<EngineProgram, EngineProgramStatus>;
   private probe?: Promise<EngineDiagnostics>;
-  private check?: { handle: EngineExecution; done: Promise<void>; stopped: boolean };
+  private check?: {
+    handle: EngineExecution;
+    done: Promise<void>;
+    stopped: boolean;
+    configuration: { id: string; revision: number };
+  };
   private sealed = false;
 
   constructor(
@@ -92,6 +97,7 @@ export class EngineDiagnosticService {
     private readonly assertWritable: () => void,
     private readonly modelCheck = nativeModelCheck,
     private readonly timeoutMs = 20_000,
+    private readonly releasedConfiguration: () => void = () => {},
   ) {
     this.saved = store.engineProgramPaths();
     this.preferred = { ...this.saved };
@@ -110,6 +116,9 @@ export class EngineDiagnosticService {
   }
   executable(engine: EngineProgram) {
     return process.platform === "win32" ? undefined : this.active[engine];
+  }
+  activeConfiguration() {
+    return this.check?.configuration;
   }
   read(): EngineDiagnostics {
     return { programs: engines.map((engine) => this.programs[engine]), modelChecks: this.store.engineModelChecks() };
@@ -200,7 +209,12 @@ export class EngineDiagnosticService {
       });
       return;
     }
-    const check = { handle, stopped: false, done: Promise.resolve() };
+    const check = {
+      handle,
+      stopped: false,
+      done: Promise.resolve(),
+      configuration: { id: summary.id, revision: summary.revision },
+    };
     this.check = check;
     check.done = (async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -233,7 +247,10 @@ export class EngineDiagnosticService {
         finishedAt: now(),
         ...(result === "failed" && isolationRefused ? { reason: "auxiliary-isolation-refused" } : {}),
       });
-      if (check.stopped) this.check = undefined;
+      if (check.stopped) {
+        this.check = undefined;
+        this.releasedConfiguration();
+      }
     })();
     void check.done.catch(() => {});
   }
@@ -245,5 +262,6 @@ export class EngineDiagnosticService {
     if (!check.stopped) await check.handle.cancel();
     await check.done;
     this.check = undefined;
+    this.releasedConfiguration();
   }
 }

@@ -7,8 +7,16 @@ import type {
   TracePage,
   TraceTextField,
   TraceActivity,
+  TraceMaterial,
 } from "@cwb/runtime-core";
-import { isNativeTraceContext, isTraceAttemptInfo, isTraceActivity, traceIdentityText } from "@cwb/runtime-core";
+import {
+  isNativeTraceContext,
+  isTraceAttemptInfo,
+  isTraceActivity,
+  traceIdentityText,
+  traceBaseInstructionLimit,
+  traceAttemptTextLimit,
+} from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 const fields = ["name", "text", "input", "output"] as const;
 const maxItems = 256,
@@ -20,6 +28,7 @@ interface Budget {
   bytes: number;
   limited: number;
 }
+type ContextMaterial = "prompt" | "background" | "base" | "migration";
 interface Row {
   payload: string;
   bytes: number;
@@ -49,8 +58,64 @@ export class TraceLedger {
       CREATE TABLE IF NOT EXISTS runtime_trace_events(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,thread_id TEXT NOT NULL,turn_id TEXT NOT NULL,event_id TEXT NOT NULL,PRIMARY KEY(execution_id,attempt,thread_id,turn_id,event_id));
       CREATE TABLE IF NOT EXISTS runtime_trace_context(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt));
       CREATE TABLE IF NOT EXISTS runtime_trace_attempts(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(execution_id,attempt));
+      CREATE TABLE IF NOT EXISTS runtime_trace_previews(kind TEXT NOT NULL,source_id TEXT NOT NULL,payload TEXT,PRIMARY KEY(kind,source_id));
       CREATE TABLE IF NOT EXISTS runtime_trace_limits(execution_id TEXT NOT NULL REFERENCES runtime_executions(id),attempt INTEGER NOT NULL,items INTEGER NOT NULL,events INTEGER NOT NULL,bytes INTEGER NOT NULL,limited INTEGER NOT NULL,PRIMARY KEY(execution_id,attempt));
     `);
+  }
+  preview(kind: ContextMaterial, sourceId: string): TraceMaterial | null | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_trace_previews WHERE kind=? AND source_id=?")
+      .get(kind, sourceId) as { payload: string | null } | undefined;
+    if (!row) return undefined;
+    if (row.payload === null) return null;
+    let value: unknown;
+    try {
+      value = JSON.parse(row.payload);
+    } catch {
+      return null;
+    }
+    if (
+      !value ||
+      typeof value !== "object" ||
+      !("text" in value) ||
+      typeof value.text !== "string" ||
+      Buffer.byteLength(value.text) > (kind === "base" ? traceBaseInstructionLimit : traceAttemptTextLimit) ||
+      !("truncated" in value) ||
+      typeof value.truncated !== "boolean"
+    )
+      return null;
+    return { text: value.text, truncated: value.truncated };
+  }
+  savePreview(kind: ContextMaterial, sourceId: string, value: TraceMaterial | null): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO runtime_trace_previews VALUES(?,?,?)")
+      .run(kind, sourceId, value ? JSON.stringify(value) : null);
+  }
+  initializePreviews(capture: () => void): void {
+    this.transaction(() => {
+      if (this.preview("migration", "credential-retention") !== undefined) return;
+      capture();
+      this.savePreview("migration", "credential-retention", null);
+    });
+  }
+  preservePreviews(secrets: readonly string[], redact: (text: string) => string, capture: () => void): void {
+    this.transaction(() => {
+      const matches = this.db.prepare(
+        "SELECT kind,source_id FROM runtime_trace_previews WHERE CASE WHEN json_valid(payload) THEN instr(json_extract(payload,'$.text'),?)>0 ELSE 0 END",
+      );
+      const update = this.db.prepare("UPDATE runtime_trace_previews SET payload=? WHERE kind=? AND source_id=?");
+      for (const secret of secrets) {
+        const rows = matches.all(secret) as Array<{ kind: ContextMaterial; source_id: string }>;
+        for (const { kind, source_id } of rows) {
+          const value = this.preview(kind, source_id);
+          if (!value) continue;
+          const safe = redact(value.text);
+          const text = tracePrefix(safe, kind === "base" ? traceBaseInstructionLimit : traceAttemptTextLimit);
+          update.run(JSON.stringify({ text, truncated: value.truncated || text !== safe }), kind, source_id);
+        }
+      }
+      capture();
+    });
   }
   saveAttempt(executionId: string, attempt: number, value: TraceAttemptInfo) {
     if (!isTraceAttemptInfo(value)) return;

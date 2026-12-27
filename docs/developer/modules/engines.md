@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-27
 >
-> 对应代码：`apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
+> 对应代码：`apps/server/src/runtime/engine-configuration/store.ts`, `apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
 > 历史记录：[engine-configuration.md](../archive/implementation/engine-configuration.md)
 
@@ -34,7 +34,11 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 
 ## 边界与故障处理
 
-[配置存储](../../../apps/server/src/runtime/engine-configuration/store.ts)保存更新时追加完整版本，包括该版的认证字段。换用新密钥后，旧版本仍可存在于执行设备上。[删除前检查](../../../apps/server/src/runtime/service.ts)会拒绝仍被绑定或存在非终态执行引用的配置。成功删除整份配置会移除该 ID 的全部本地配置版本。历史引用与删除回执的边界见[回归测试](../../../apps/server/src/runtime/engine-configuration/configuration.test.ts)。是否缩短凭据保存时间见 [R46](../requirements/R46.md)。
+[配置存储](../../../apps/server/src/runtime/engine-configuration/store.ts)按执行设备保留每份配置的最新版和仍被引用的旧版。主服务和 Worker 各自判断本地引用，重复的配置 ID 不跨设备合并。修改模型、轮换密钥或重新导入登录不会改变已启动执行的配置版本。尚未解析配置的排队消息仍在首次启动时选取配置。
+
+[运行时](../../../apps/server/src/runtime/service.ts)按配置 ID 和版本号核对非终态执行，包括等待重试和结果未知的任务，以及尚未确认停止的标题任务和[模型测试](../../../apps/server/src/runtime/engine-configuration/diagnostics.ts)。保存配置、依赖释放和服务启动时尝试清理旧版本。读取或写入冲突可能推迟清理。删除整份配置前仍须解除绑定并结束依赖。清理只影响工作台管理的配置文件，不撤销供应商处的密钥，也不清除用户自行写入提示词、文档和原生配置的文本。
+
+旧导入回执可用公开摘要核对历史版本，不能用回执恢复认证。已被判定失效的 ChatGPT 令牌在移除版本后保留不可用于登录的摘要，防止重新导入相同令牌。删除配置后原回执仍按已删除处理。见[历史凭据验收](../requirements/R46.md)和[轨迹预览](conversations.md#引擎提示与工具来源)。
 
 [Claude](../../../packages/claude-runtime/src/owned-process.ts) 和 [Codex](../../../packages/codex-runtime/src/stdio-transport.ts) 异步停止自有进程组时，macOS 上可能在退出瞬间返回 `EPERM`。两者在本阶段剩余时限内最多[复核 200 毫秒](../../../packages/runtime-core/src/native-process-stop.ts)。只有直接子进程已退出且进程组查询返回 `ESRCH` 才能消除这次权限错误。仍有后代、持续无权或超时均保留失败，允许重新停止，不重跑任务。Codex 的执行和读取各由传输层统一停止一次。
 

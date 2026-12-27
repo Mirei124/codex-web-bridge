@@ -58,7 +58,7 @@
 | [R43 浏览器安全填写带减号的文本](docs/developer/requirements/R43.md) | 已关闭 | Linux 真实表单 12 项，回环 MCP 80 项通过       |
 | [R44 Mac 原生引擎停止确认](docs/developer/requirements/R44.md)       | 已关闭 | 双端确认进程退出及真实模型自动命名             |
 | [R45 本机停止测试时序](docs/developer/requirements/R45.md)           | 已关闭 | 复现延迟并以执行信号同步，桌面全套与预检通过   |
-| [R46 历史配置凭据保留范围](docs/developer/requirements/R46.md)       | 待决策 | 更新配置保留旧版本，需界定轮换和重试边界       |
+| [R46 历史配置凭据保留范围](docs/developer/requirements/R46.md)       | 已关闭 | 按依赖清理与脱敏预览通过 12 组独立复核         |
 | [R47 应用重启后的会话布局](docs/developer/requirements/R47.md)       | 已关闭 | Mac 两窗重启、Linux 分栏和服务隔离通过         |
 | [R48 独立窗恢复后的标题](docs/developer/requirements/R48.md)         | 已关闭 | 独立窗标题随选中标签更新，Linux 和 Mac 已验    |
 | [R49 独立窗恢复后的工作区入口](docs/developer/requirements/R49.md)   | 已关闭 | 两平台恢复后四项工具入口可用                   |

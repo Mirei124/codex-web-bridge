@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { validClaudeModelId } from "@cwb/runtime-core";
 import type { EngineImportReceipt } from "@cwb/runtime-core";
 import { chatgptEndpoint } from "./chatgpt-auth.js";
@@ -9,7 +10,8 @@ import { EngineConfigurationError, summarize, type EngineConfiguration, type Con
 interface Document {
   version: 1;
   configurations: EngineConfiguration[];
-  receipts: Record<string, { id: string; revision: number }>;
+  receipts: Record<string, { id: string; revision: number; summary?: ConfigurationSummary }>;
+  invalidatedTokenHashes?: Record<string, true>;
   invalidated?: Record<string, true>;
   deletedIds?: string[];
   deletedEngines?: Record<string, "codex" | "claude">;
@@ -91,6 +93,52 @@ function validConfiguration(value: unknown): value is EngineConfiguration {
     return false;
   }
 }
+const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+const secretValues = (profiles: Iterable<EngineConfiguration>): Set<string> => {
+  const values = new Set<string>();
+  for (const { authentication } of profiles) {
+    if (authentication.kind === "chatgpt") values.add(authentication.accessToken);
+    else if (authentication.kind !== "none") values.add(authentication.key);
+  }
+  return values;
+};
+function validArchivedSummary(value: unknown, id: string, revision: number) {
+  if (
+    !object(value) ||
+    value.id !== id ||
+    value.revision !== revision ||
+    !["codex", "claude"].includes(value.engine as string) ||
+    typeof value.name !== "string" ||
+    typeof value.model !== "string" ||
+    typeof value.endpointOrigin !== "string" ||
+    !["none", "api-key", "bearer", "chatgpt"].includes(value.authentication as string) ||
+    (value.reasoningEffort !== undefined && typeof value.reasoningEffort !== "string") ||
+    (value.expiresAt !== undefined && !Number.isSafeInteger(value.expiresAt)) ||
+    (value.needsReimport !== undefined && typeof value.needsReimport !== "boolean") ||
+    Object.keys(value).some(
+      (key) =>
+        ![
+          "id",
+          "revision",
+          "engine",
+          "name",
+          "model",
+          "endpointOrigin",
+          "authentication",
+          "reasoningEffort",
+          "expiresAt",
+          "needsReimport",
+        ].includes(key),
+    )
+  )
+    return false;
+  try {
+    const endpoint = new URL(value.endpointOrigin);
+    return ["https:", "http:"].includes(endpoint.protocol) && endpoint.origin === value.endpointOrigin;
+  } catch {
+    return false;
+  }
+}
 function validDocument(value: unknown): value is Document {
   if (
     !object(value) ||
@@ -98,7 +146,16 @@ function validDocument(value: unknown): value is Document {
     !Array.isArray(value.configurations) ||
     !object(value.receipts) ||
     Object.keys(value).some(
-      (key) => !["version", "configurations", "receipts", "deletedIds", "deletedEngines", "invalidated"].includes(key),
+      (key) =>
+        ![
+          "version",
+          "configurations",
+          "receipts",
+          "deletedIds",
+          "deletedEngines",
+          "invalidated",
+          "invalidatedTokenHashes",
+        ].includes(key),
     ) ||
     !value.configurations.every(validConfiguration)
   )
@@ -130,22 +187,37 @@ function validDocument(value: unknown): value is Document {
       Object.entries(value.invalidated).some(([key, flag]) => flag !== true || !identities.has(key)))
   )
     return false;
+  if (
+    value.invalidatedTokenHashes !== undefined &&
+    (!object(value.invalidatedTokenHashes) ||
+      Object.entries(value.invalidatedTokenHashes).some(([key, flag]) => !/^[a-f0-9]{64}$/.test(key) || flag !== true))
+  )
+    return false;
   return Object.entries(value.receipts).every(
     ([id, receipt]) =>
       uuid(id) &&
       object(receipt) &&
-      Object.keys(receipt).every((key) => ["id", "revision"].includes(key)) &&
+      Object.keys(receipt).every((key) => ["id", "revision", "summary"].includes(key)) &&
       uuid(receipt.id) &&
       Number.isSafeInteger(receipt.revision) &&
       (receipt.revision as number) >= 1 &&
-      (identities.has(`${receipt.id}:${receipt.revision}`) ||
+      (receipt.summary === undefined ||
+        validArchivedSummary(receipt.summary, receipt.id, receipt.revision as number)) &&
+      ((receipt.summary !== undefined &&
+        (engines.get(receipt.id) ?? (value.deletedEngines as Document["deletedEngines"])?.[receipt.id]) ===
+          (receipt.summary as ConfigurationSummary).engine) ||
+        identities.has(`${receipt.id}:${receipt.revision}`) ||
         (Array.isArray(value.deletedIds) && value.deletedIds.includes(receipt.id))),
   );
 }
 /** File authority, private atomic replacement; no credential is copied into SQLite/events. */
 export class EngineConfigurationStore {
   private readonly path: string;
-  constructor(readonly directory: string) {
+  constructor(
+    readonly directory: string,
+    private readonly retainedVersions?: () => ReadonlySet<string>,
+    private readonly beforeDiscardVersions?: (knownSecrets: string[]) => void,
+  ) {
     this.path = join(directory, "codex-configurations.json");
     this.checkDirectory();
   }
@@ -172,42 +244,46 @@ export class EngineConfigurationStore {
   }
   /** Server-only values for removing inherited credentials; never expose through a public DTO. */
   secretValues(): readonly string[] {
-    return [
-      ...new Set(
-        this.load().document.configurations.flatMap((value) =>
-          value.authentication.kind === "api-key" || value.authentication.kind === "bearer"
-            ? [value.authentication.key]
-            : value.authentication.kind === "chatgpt"
-              ? [value.authentication.accessToken]
-              : [],
-        ),
-      ),
-    ];
+    return [...secretValues(this.load().document.configurations)];
+  }
+  versions(): ReadonlySet<string> {
+    return new Set(this.load().document.configurations.map(({ id, revision }) => `${id}:${revision}`));
   }
   list(): ConfigurationSummary[] {
+    const { document } = this.load();
     const latest = new Map<string, EngineConfiguration>();
-    for (const value of this.load().document.configurations)
+    for (const value of document.configurations)
       if (!latest.has(value.id) || latest.get(value.id)!.revision < value.revision) latest.set(value.id, value);
-    return [...latest.values()].map((value) => this.summary(value));
+    return [...latest.values()].map((value) => this.summary(value, document));
   }
-  private summary(value: EngineConfiguration): ConfigurationSummary {
+  private summary(value: EngineConfiguration, document = this.load().document): ConfigurationSummary {
     return {
       ...summarize(value),
       ...(value.authentication.kind === "chatgpt"
         ? {
             expiresAt: value.authentication.expiresAt,
-            needsReimport: this.invalidated(value.id, value.revision) || value.authentication.expiresAt <= Date.now(),
+            needsReimport:
+              this.tokenIsInvalidated(document, value.authentication.accessToken) ||
+              value.authentication.expiresAt <= Date.now(),
           }
         : {}),
     };
   }
+  private archivedSummary(value: ConfigurationSummary | undefined): ConfigurationSummary | undefined {
+    return value?.expiresAt !== undefined && value.expiresAt <= Date.now() ? { ...value, needsReimport: true } : value;
+  }
   invalidatedToken(accessToken: string): boolean {
-    const { document } = this.load();
-    return document.configurations.some(
-      (value) =>
-        value.authentication.kind === "chatgpt" &&
-        value.authentication.accessToken === accessToken &&
-        document.invalidated?.[`${value.id}:${value.revision}`],
+    return this.tokenIsInvalidated(this.load().document, accessToken);
+  }
+  private tokenIsInvalidated(document: Document, accessToken: string): boolean {
+    return (
+      document.invalidatedTokenHashes?.[tokenHash(accessToken)] === true ||
+      document.configurations.some(
+        (value) =>
+          value.authentication.kind === "chatgpt" &&
+          value.authentication.accessToken === accessToken &&
+          document.invalidated?.[`${value.id}:${value.revision}`],
+      )
     );
   }
   invalidated(id: string, revision: number) {
@@ -215,7 +291,7 @@ export class EngineConfigurationStore {
     const value = document.configurations.find((item) => item.id === id && item.revision === revision);
     return (
       document.invalidated?.[`${id}:${revision}`] === true ||
-      (value?.authentication.kind === "chatgpt" && this.invalidatedToken(value.authentication.accessToken))
+      (value?.authentication.kind === "chatgpt" && this.tokenIsInvalidated(document, value.authentication.accessToken))
     );
   }
   invalidate(id: string, revision: number) {
@@ -232,7 +308,8 @@ export class EngineConfigurationStore {
     this.persist({ ...document, invalidated }, hash);
   }
   private inheritedInvalidated(document: Document, value: EngineConfiguration) {
-    return value.authentication.kind === "chatgpt" && this.invalidatedToken(value.authentication.accessToken)
+    return value.authentication.kind === "chatgpt" &&
+      this.tokenIsInvalidated(document, value.authentication.accessToken)
       ? { ...document.invalidated, [`${value.id}:${value.revision}`]: true as const }
       : document.invalidated;
   }
@@ -260,12 +337,14 @@ export class EngineConfigurationStore {
     if (configurationId !== undefined && receipt.id !== configurationId)
       throw new EngineConfigurationError("导入回执不属于此配置。", 409);
     const value = document.configurations.find((item) => item.id === receipt.id && item.revision === receipt.revision);
-    const actualEngine = value?.engine ?? document.deletedEngines?.[receipt.id];
+    const actualEngine = value?.engine ?? receipt.summary?.engine ?? document.deletedEngines?.[receipt.id];
     if (!actualEngine) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
     if (actualEngine !== engine) throw new EngineConfigurationError("导入回执引擎不匹配。", 409);
-    if (document.deletedIds?.includes(receipt.id)) return { ...base, state: "deleted", reference: { ...receipt } };
-    if (!value) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
-    return { ...base, state: "confirmed", reference: { ...receipt }, configuration: this.summary(value) };
+    const reference = { id: receipt.id, revision: receipt.revision };
+    if (document.deletedIds?.includes(receipt.id)) return { ...base, state: "deleted", reference };
+    const configuration = value ? this.summary(value, document) : this.archivedSummary(receipt.summary);
+    if (!configuration) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
+    return { ...base, state: "confirmed", reference, configuration };
   }
   confirmed(previewId: string): ConfigurationSummary | undefined {
     const { document } = this.load(),
@@ -274,8 +353,9 @@ export class EngineConfigurationStore {
     const value = document.configurations.find((item) => item.id === receipt.id && item.revision === receipt.revision);
     if (!value && document.deletedIds?.includes(receipt.id))
       throw new EngineConfigurationError("该导入配置已删除，不会重复导入。", 410);
-    if (!value) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
-    return this.summary(value);
+    const configuration = value ? this.summary(value, document) : this.archivedSummary(receipt.summary);
+    if (!configuration) throw new EngineConfigurationError("配置确认记录不完整，需要检查。", 422);
+    return configuration;
   }
   confirm(previewId: string, value: EngineConfiguration, expectedRevision?: number): ConfigurationSummary {
     if (!uuid(previewId) || !validConfiguration(value))
@@ -300,7 +380,7 @@ export class EngineConfigurationStore {
     if (expectedRevision === undefined && (latest || value.revision !== 1))
       throw new EngineConfigurationError("导入配置身份已存在。", 409);
     const updated: Document = {
-      version: 1,
+      ...document,
       invalidated: this.inheritedInvalidated(document, value),
       configurations: [...document.configurations, value],
       receipts: { ...document.receipts, [previewId]: { id: value.id, revision: value.revision } },
@@ -343,10 +423,18 @@ export class EngineConfigurationStore {
     if (document.deletedIds?.includes(id)) return;
     if (!document.configurations.some((value) => value.id === id))
       throw new EngineConfigurationError("配置不存在。", 404);
+    const removed = document.configurations.filter((value) => value.id === id);
+    const invalidatedTokenHashes = { ...document.invalidatedTokenHashes };
+    for (const profile of removed)
+      if (profile.authentication.kind === "chatgpt" && document.invalidated?.[`${id}:${profile.revision}`])
+        invalidatedTokenHashes[tokenHash(profile.authentication.accessToken)] = true;
+    const configurations = document.configurations.filter((value) => value.id !== id);
+    this.discardSecrets(removed, configurations);
     this.persist(
       {
         ...document,
-        configurations: document.configurations.filter((value) => value.id !== id),
+        invalidatedTokenHashes,
+        configurations,
         deletedIds: [...(document.deletedIds ?? []), id],
         invalidated: Object.fromEntries(
           Object.entries(document.invalidated ?? {}).filter(([key]) => !key.startsWith(id + ":")),
@@ -359,7 +447,53 @@ export class EngineConfigurationStore {
       hash,
     );
   }
+  prune(): void {
+    if (!this.retainedVersions) return;
+    const { document, hash } = this.load();
+    const reduced = this.compact(document);
+    if (reduced !== document) this.writeFile(reduced, hash);
+  }
+  private compact(document: Document): Document {
+    if (!this.retainedVersions) return document;
+    const latest = new Map<string, number>();
+    for (const profile of document.configurations)
+      latest.set(profile.id, Math.max(latest.get(profile.id) ?? 0, profile.revision));
+    if (latest.size === document.configurations.length) return document;
+    const active = this.retainedVersions();
+    const removed = new Map<string, EngineConfiguration>();
+    const configurations = document.configurations.filter((profile) => {
+      const key = `${profile.id}:${profile.revision}`;
+      if (latest.get(profile.id) === profile.revision || active.has(key)) return true;
+      removed.set(key, profile);
+      return false;
+    });
+    if (!removed.size) return document;
+    this.discardSecrets(removed.values(), configurations);
+
+    const receipts = { ...document.receipts };
+    for (const [id, receipt] of Object.entries(receipts)) {
+      const profile = removed.get(`${receipt.id}:${receipt.revision}`);
+      if (profile) receipts[id] = { ...receipt, summary: this.summary(profile, document) };
+    }
+    const invalidated = { ...document.invalidated };
+    const invalidatedTokenHashes = { ...document.invalidatedTokenHashes };
+    for (const [key, profile] of removed) {
+      if (invalidated[key] && profile.authentication.kind === "chatgpt")
+        invalidatedTokenHashes[tokenHash(profile.authentication.accessToken)] = true;
+      delete invalidated[key];
+    }
+    return { ...document, configurations, receipts, invalidated, invalidatedTokenHashes };
+  }
+  private discardSecrets(removed: Iterable<EngineConfiguration>, retained: EngineConfiguration[]): void {
+    if (!this.beforeDiscardVersions) return;
+    const remaining = secretValues(retained);
+    const discarded = [...secretValues(removed)].filter((secret) => !remaining.has(secret));
+    if (discarded.length) this.beforeDiscardVersions([...remaining, ...discarded]);
+  }
   private persist(document: Document, hash: string | null): void {
+    this.writeFile(this.compact(document), hash);
+  }
+  private writeFile(document: Document, hash: string | null): void {
     saveMarkdown(this.path, hash, JSON.stringify(document), () => this.checkDirectory());
     chmodSync(this.path, 0o600);
     if (process.platform !== "win32") {

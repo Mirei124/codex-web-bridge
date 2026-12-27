@@ -76,16 +76,14 @@ import { GroupTools } from "./groups/tools.js";
 import { GroupService } from "./groups/service.js";
 import { groupConversations } from "./groups/conversations.js";
 import { BrowserService } from "./browser/service.js";
-import { normalizeTrace, safeTraceDisplay, traceMaterial } from "./traces.js";
-import { readCodexBaseInstructions } from "./trace-rollout.js";
+import { normalizeTrace, traceMaterial } from "./traces.js";
+import { TraceContextArchive, traceContextDisplay } from "./trace-context-archive.js";
 import {
   isNativeTraceObservation,
   isNativeTraceContext,
   traceIdentityText,
-  traceBaseInstructionLimit,
   type NativeTraceContext,
   type NativeTraceObservation,
-  type TraceContext,
   type TracePage,
   type TraceQuery,
 } from "@cwb/runtime-core";
@@ -147,6 +145,7 @@ export class RuntimeService {
   private readonly listeners = new Set<(event: RuntimeEventEnvelope) => void>();
   private readonly liveIds = new Set<string>();
   private browserTimer?: ReturnType<typeof setTimeout>;
+  private readonly traceArchive: TraceContextArchive;
   private readonly nativeCompletions = new Map<
     string,
     { completion: Promise<unknown>; attempt: number; settled: boolean; coreTerminal: boolean }
@@ -159,6 +158,12 @@ export class RuntimeService {
     this.instanceId = options.instanceId ?? randomUUID();
     this.connectionRole = options.groupCoordinator === false ? "worker" : "primary";
     this.store = options.store;
+    this.traceArchive = new TraceContextArchive(
+      this.store,
+      () => this.codexHomeDirectory,
+      () => [...this.engineConfigurations.store.secretValues(), ...this.resources.secrets()],
+      (id) => this.toolSecrets(id),
+    );
     this.preferences = new WorkbenchSettings(
       this.store,
       resolve(options.agentDataDirectory, ".."),
@@ -177,15 +182,12 @@ export class RuntimeService {
         this.assertWritable();
         if (
           this.store.configurationBound(id) ||
-          this.store
-            .executions()
-            .some(
-              (execution) =>
-                execution.configuration?.id === id && !["completed", "failed", "cancelled"].includes(execution.status),
-            )
+          [...this.retainedConfigurationVersions()].some((reference) => reference.startsWith(id + ":"))
         )
           throw new EngineConfigurationError("配置仍被 Agent 或未完成执行引用，不能删除。", 409);
       },
+      () => this.retainedConfigurationVersions(),
+      (known) => this.traceArchive.preserve(known),
     );
     const programs = (this.engineDiagnostics = new EngineDiagnosticService(
       this.store,
@@ -194,6 +196,9 @@ export class RuntimeService {
       options.explicitPrograms ?? [],
       (engine, path) => (path ? this.available.add(engine) : this.available.delete(engine)),
       () => this.assertWritable(),
+      undefined,
+      undefined,
+      () => this.pruneConfigurations(),
     ));
     this.resources = new ResourceService(
       options.resourceDirectory ?? resolve(options.agentDataDirectory, "../resources"),
@@ -615,6 +620,12 @@ export class RuntimeService {
       write: (operation) => this.write(operation),
       active: (id, attempt) => this.liveAttempt(id, attempt),
     });
+    try {
+      this.traceArchive.initialize(this.engineConfigurations.store.versions());
+    } catch {
+      // Keep the existing startup path when configuration cannot be read safely.
+    }
+    this.pruneConfigurations();
   }
   private liveAttempt(id: string, attempt: number) {
     return (
@@ -1079,11 +1090,9 @@ export class RuntimeService {
       const tools = observation.tools?.filter(
         ({ name, server, source: toolSource }) =>
           toolSource === source &&
-          [name, ...(server ? [server] : [])].every((text) => this.traceContextDisplay(text, secrets) === text),
+          [name, ...(server ? [server] : [])].every((text) => traceContextDisplay(text, secrets) === text),
       );
-      const verifiedSkills = observation.verifiedSkills?.filter(
-        (name) => this.traceContextDisplay(name, secrets) === name,
-      );
+      const verifiedSkills = observation.verifiedSkills?.filter((name) => traceContextDisplay(name, secrets) === name);
       this.store.traces.saveContext({
         ...observation,
         ...(verifiedSkills ? { verifiedSkills } : {}),
@@ -1104,9 +1113,6 @@ export class RuntimeService {
       ...this.toolSecrets(executionId),
     ];
   }
-  private traceContextDisplay(text: string, secrets: string[]) {
-    return safeTraceDisplay(new SecretOutput(secrets).push(text, true));
-  }
   async tracePageWithContext(conversationId: string, query: TraceQuery): Promise<TracePage> {
     const { contextAttempt: attempt, ...pageQuery } = query;
     const page = this.tracePage(conversationId, pageQuery);
@@ -1117,48 +1123,7 @@ export class RuntimeService {
       throw new RuntimeServiceError("执行尝试不存在。", 404);
     const engine = this.store.agents().find(({ id }) => id === execution.agentId)?.engine;
     if (engine !== "codex" && engine !== "claude") return page;
-    const identity = this.store.traces.context(conversationId, execution.id, attempt);
-    const savedAttempt = this.store.traces.attempt(execution.id, attempt);
-    const terminal =
-      execution.status === "completed" || execution.status === "cancelled" || execution.status === "failed";
-    const attemptInfo =
-      savedAttempt && ["running", "unknown"].includes(savedAttempt.state)
-        ? execution.attempts !== attempt || execution.status === "unknown"
-          ? { ...savedAttempt, state: "unknown" as const }
-          : terminal
-            ? { ...savedAttempt, state: execution.status as "completed" | "cancelled" | "failed" }
-            : savedAttempt
-        : savedAttempt;
-    const secrets = this.traceContextSecrets(execution.id);
-    const redactMaterial = (text: string) => new SecretOutput(secrets).push(text, true);
-    const frozenMemory = attemptInfo?.memoryIncluded ? this.store.frozenExecutionMemory(execution.id) : undefined;
-    const context: TraceContext = {
-      attempt,
-      ...(attemptInfo ? { attemptInfo } : {}),
-      ...(conversation.promptSnapshot && (attemptInfo || identity)
-        ? { prompt: traceMaterial(conversation.promptSnapshot.text, redactMaterial) }
-        : {}),
-      ...(frozenMemory ? { background: traceMaterial(frozenMemory, redactMaterial) } : {}),
-      ...(identity?.verifiedSkills ? { verifiedSkills: identity.verifiedSkills } : {}),
-      engine,
-      applicationPrompt: !!conversation.promptSnapshot?.text,
-      limited: identity?.limited ?? false,
-      ...(identity?.tools ? { tools: identity.tools } : {}),
-      ...(engine === "claude" && identity?.engineRecorded ? { preset: "claude_code" } : {}),
-    };
-    if (engine === "codex" && identity)
-      try {
-        const home = agentNativeHome(this.codexHomeDirectory, execution.agentId, false);
-        const raw = await readCodexBaseInstructions(home, identity.nativeThreadId);
-        if (raw) {
-          const safe = this.traceContextDisplay(raw, this.traceContextSecrets(execution.id));
-          const text = tracePrefix(safe, traceBaseInstructionLimit);
-          return { ...page, context: { ...context, baseInstructions: { text, truncated: text !== safe } } };
-        }
-      } catch {
-        // Native history is best effort and does not change the trace page or execution.
-      }
-    return { ...page, context };
+    return this.traceArchive.read(page, conversation, execution, engine, attempt);
   }
   tracePage(
     conversationId: string,
@@ -2205,10 +2170,46 @@ export class RuntimeService {
       throw error;
     }
   }
+  private retainedConfigurationVersions(): ReadonlySet<string> {
+    const titleJobs = new Set(
+      this.store
+        .conversations()
+        .flatMap(({ titleGeneration }) =>
+          titleGeneration && !titleGeneration.stopConfirmed ? [titleGeneration.executionId] : [],
+        ),
+    );
+    const retained = new Set(
+      this.store
+        .executions()
+        .flatMap(({ id, configuration, status }) =>
+          configuration && (titleJobs.has(id) || !["completed", "failed", "cancelled"].includes(status))
+            ? [`${configuration.id}:${configuration.revision}`]
+            : [],
+        ),
+    );
+    const modelCheck = this.engineDiagnostics.activeConfiguration();
+    if (modelCheck) retained.add(`${modelCheck.id}:${modelCheck.revision}`);
+    return retained;
+  }
+  private pruneConfigurations(): void {
+    try {
+      this.engineConfigurations.store.prune();
+    } catch {
+      // Keep an unreadable/conflicting file untouched. A subsequent configuration write or startup rechecks it.
+    }
+  }
   private commit(operation: () => RuntimeEventEnvelope | undefined): void {
     const persisted = this.write(operation);
     if (!persisted) return;
     const event = this.write(() => this.projectEvent(persisted));
+    const change = event.event;
+    if (
+      (change.type === "execution.stored" &&
+        change.execution.configuration &&
+        ["completed", "failed", "cancelled"].includes(change.execution.status)) ||
+      (change.type === "conversation.updated" && change.conversation.titleGeneration?.stopConfirmed)
+    )
+      this.pruneConfigurations();
     for (const listener of this.listeners) {
       try {
         listener(event);

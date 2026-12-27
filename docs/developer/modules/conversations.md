@@ -1,8 +1,8 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-27
 >
-> 对应代码：`apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/server/src/runtime/trace-context-archive.ts`, `apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -32,7 +32,13 @@
 
 `GET /conversations/:conversationId/traces` 通过 `executionId` 和 `contextAttempt` 点读某次尝试。服务核对归属及尝试编号。`runtime_trace_context` 按执行和尝试保存原生轮次标识、公开的工具名及来源和清单受限标志，最多 128 项。不会把工具定义、密钥或环境写入清单。工具调用沿用原有事件记录，不能用调用事件或当前配置重建历史清单。
 
-Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务标识。`trace-rollout.ts` 在所属 Agent 的原生目录中按线程读取首条 `session_meta` 的 `base_instructions.text`，脱敏后最多返回 32 KiB。该提示属于原生会话，不能据此还原某次完整模型请求。历史无确切身份、文件缺失或超出读取限制时省略正文。Claude 取本轮 `system.init` 工具名及启动预设标识 `claude_code`。引擎预设正文不另存入轨迹库，也不经全局事件广播。工具清单与 Skill 名称来自已有引擎事件及发现校验，不引入请求转发或额外调试接口。
+Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务标识。`trace-rollout.ts` 在所属 Agent 的原生目录中按线程读取首条 `session_meta` 的 `base_instructions.text`，脱敏后最多返回 32 KiB。该提示属于原生会话，不能据此还原某次完整模型请求。历史无确切身份、文件缺失或超出读取限制时省略正文。Claude 取本轮 `system.init` 工具名及启动预设标识 `claude_code`。Claude 预设正文不可用。按需查看的材料不经全局事件广播。工具清单与 Skill 名称来自已有引擎事件及发现校验，不引入请求转发或额外调试接口。
+
+[清理旧凭据](engines.md)前，执行设备使用仍可读取的密钥对[轨迹材料](../../../apps/server/src/runtime/trace-context-archive.ts)脱敏。[私有预览](../../../packages/storage/src/traces.ts)按会话保存启动提示、按执行保存背景，分别限制为 128 KiB。已按需读取的 Codex 预置指令可按会话与原生线程保留至多 32 KiB 的脱敏预览。清理本身不遍历原生历史文件。无法安全核实的材料省略，不从缺少凭据保护的原文重建。预览只用于轨迹展示，不参与执行或重试，也不会替换冻结原文。
+
+此处的密钥比对按执行设备进行，提示和记忆可能跨配置复用。只有某个值不再出现在该设备的配置集合时，才触发保护已有会话的预览。只更新模型而继续使用原密钥不会触发。清理时会再次检查已有预览，避免连续轮换重新暴露字段。已读预置指令的临时缓存上限为 128 个会话与线程组合，服务重启后未存盘的缓存不保留。
+
+旧版已删除配置且缺少可核对版本的历史执行在首次迁移时标记为不可用。保护过的会话即使继续发送，也不再从原生文件补读无法安全比对的预置指令，没有可靠预览的新背景也会省略。该限制仅影响轨迹内容的展示。见 [R46](../requirements/R46.md)。
 
 ## 执行尝试与注入材料
 

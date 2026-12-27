@@ -40,8 +40,10 @@ export class EngineConfigurationService {
     private readonly environment: () => Readonly<Record<string, string | undefined>> = () => process.env,
     private readonly now = Date.now,
     private readonly beforeDelete: (id: string) => void = () => {},
+    retainedVersions?: () => ReadonlySet<string>,
+    beforeDiscardVersions?: (knownSecrets: string[]) => void,
   ) {
-    this.store = new EngineConfigurationStore(directory);
+    this.store = new EngineConfigurationStore(directory, retainedVersions, beforeDiscardVersions);
   }
   list(): ConfigurationSummary[] {
     return this.store.list();
