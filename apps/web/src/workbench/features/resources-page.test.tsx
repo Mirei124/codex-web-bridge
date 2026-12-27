@@ -1,13 +1,65 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { ResourceClient } from "./resources/client";
 import { ResourcesPage } from "./resources-page";
 import { AgentResources } from "./agent-resources";
+import { PageSidebarContext } from "../components/ui/page-sidebar";
 import { makeBridge } from "../test-bridge";
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 afterEach(cleanup);
 describe("real resource management forms", () => {
+  it("switches associated resource panels by mouse and manual keyboard activation with separate searches", async () => {
+    const { bridge } = makeBridge();
+    const client = new ResourceClient(bridge);
+    const page = (collapsed: boolean) => (
+      <PageSidebarContext.Provider value={{ resources: collapsed }}>
+        <ResourcesPage client={client} ready />
+      </PageSidebarContext.Provider>
+    );
+    const { rerender } = render(page(false));
+    const tabs = within(screen.getByRole("tablist", { name: "资源类型" }));
+    const skills = tabs.getByRole("tab", { name: "Skills", selected: true });
+    const mcp = tabs.getByRole("tab", { name: "MCP", selected: false });
+    const skillPanel = screen.getByRole("tabpanel", { name: "Skills" });
+    expect(skills).toHaveAttribute("aria-controls", skillPanel.id);
+    expect(document.getElementById(mcp.getAttribute("aria-controls")!)).toHaveAttribute("hidden");
+    fireEvent.change(within(skillPanel).getByRole("searchbox"), { target: { value: "first" } });
+    fireEvent.mouseDown(mcp, { button: 0 });
+    act(() => mcp.focus());
+    expect(mcp).toHaveFocus();
+    const mcpPanel = screen.getByRole("tabpanel", { name: "MCP" });
+    expect(mcp).toHaveAttribute("aria-controls", mcpPanel.id);
+    expect(mcpPanel).toHaveAttribute("tabindex", "-1");
+    expect(within(mcpPanel).getByRole("button", { name: "登记 MCP" })).toBeVisible();
+    expect(within(mcpPanel).getByRole("searchbox")).toHaveValue("");
+    fireEvent.change(within(mcpPanel).getByRole("searchbox"), { target: { value: "second" } });
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 MCP" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回资源列表" }));
+    expect(within(mcpPanel).getByRole("searchbox")).toHaveFocus();
+    expect(within(mcpPanel).getByRole("searchbox")).toHaveValue("second");
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 MCP" }));
+    act(() => mcp.focus());
+    fireEvent.keyDown(mcp, { key: " " });
+    expect(screen.queryByRole("button", { name: "返回资源列表" })).not.toBeInTheDocument();
+    fireEvent.mouseDown(mcp, { button: 0 });
+    act(() => mcp.focus());
+    fireEvent.keyDown(mcp, { key: "ArrowLeft" });
+    await waitFor(() => expect(skills).toHaveFocus());
+    expect(mcp).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(skills, { key: "Enter" });
+    expect(skills).toHaveFocus();
+    expect(skills).toHaveAttribute("aria-selected", "true");
+    const restored = screen.getByRole("tabpanel", { name: "Skills" });
+    expect(within(restored).getByRole("button", { name: "登记 Skill" })).toBeVisible();
+    expect(within(restored).getByRole("searchbox")).toHaveValue("first");
+    rerender(page(true));
+    expect(screen.queryByRole("tablist", { name: "资源类型" })).not.toBeInTheDocument();
+    rerender(page(false));
+    expect(screen.getByRole("tab", { name: "Skills", selected: true })).toBeVisible();
+    expect(within(screen.getByRole("tabpanel", { name: "Skills" })).getByRole("searchbox")).toHaveValue("first");
+  });
+
   it("opens execution-device discovery outcomes without changing an unsaved resource draft", async () => {
     const { bridge } = makeBridge();
     bridge.nativeResourceDiscovery.mockResolvedValue({
@@ -25,7 +77,7 @@ describe("real resource management forms", () => {
     fireEvent.click(discovery);
     expect(await screen.findByText(/来源不存在/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "返回资源列表" }));
-    fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "Keep draft" } });
     fireEvent.click(screen.getByRole("button", { name: "重新读取资源库" }));
@@ -44,7 +96,7 @@ describe("real resource management forms", () => {
     fireEvent.click(screen.getByRole("button", { name: "登记 Skill" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "保留的 Skill" } });
     const kept = client.getState().selected!;
-    fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "丢弃的 MCP" } });
     fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
@@ -52,7 +104,7 @@ describe("real resource management forms", () => {
     expect(client.getState().drafts.get(kept)?.name).toBe("保留的 Skill");
     expect(bridge.deleteMcpResource).not.toHaveBeenCalled();
     expect(bridge.deleteSkillResource).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Skills" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Skills" }), { button: 0 });
     fireEvent.click(screen.getByRole("button", { name: "保留的 Skill" }));
     bridge.chooseSkillDirectory.mockResolvedValue("/selected/skill");
     fireEvent.click(screen.getByRole("button", { name: "选择 Skill 目录" }));
@@ -70,7 +122,7 @@ describe("real resource management forms", () => {
     const { bridge } = makeBridge(),
       client = new ResourceClient(bridge);
     render(<ResourcesPage client={client} ready />);
-    fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
     fireEvent.click(screen.getByRole("button", { name: "登记 MCP" }));
     fireEvent.click(screen.getByRole("radio", { name: "HTTP 服务" }));
     expect(client.getState().drafts.size).toBe(1);
@@ -197,7 +249,7 @@ it("runs MCP connection tests only on click and differentiates an incomplete too
     incomplete: true,
   });
   render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   expect(await screen.findByText("Fixture introduction")).toBeVisible();
   const filter = screen.getByRole("searchbox", { name: "筛选登记资源" });
   fireEvent.change(filter, { target: { value: "does not match" } });
@@ -274,7 +326,7 @@ it("preserves explicit argument and write-only value replacement through shared 
   bridge.updateMcpResource.mockResolvedValue({ ...summary, revision: 2 });
   const client = new ResourceClient(bridge);
   render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(await screen.findByRole("button", { name: /stdio fixture/ }));
   fireEvent.click(screen.getByRole("button", { name: "编辑登记" }));
   const value = screen.getByLabelText("环境变量值 1");

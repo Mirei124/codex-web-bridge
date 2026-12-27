@@ -32,7 +32,7 @@ it("selects, previews and confirms through the actual shared resource page witho
     return { state: "confirmed", previewId: id, source: "claude", resources: [resource], unavailableResourceIds: [] };
   });
   render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
   fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
@@ -57,7 +57,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   });
   bridge.confirmNativeMcpImport.mockRejectedValue(Error("lost"));
   let view = render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("button", { name: "选择 MCP 来源文件" }));
   await waitFor(() => expect(client.imports.getState().path).not.toBe(""));
@@ -65,14 +65,14 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   await screen.findByRole("button", { name: "确认创建 MCP 副本" });
   fireEvent.click(screen.getByRole("button", { name: "确认创建 MCP 副本" }));
   await screen.findByText("原确认待核对");
-  fireEvent.click(screen.getByRole("button", { name: "Skills" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Skills" }), { button: 0 });
   expect(screen.getByText("MCP 导入有待核对或未完成事项，请切换 MCP 查看。")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   expect(screen.getByRole("button", { name: "预览 MCP 导入" })).toBeDisabled();
   view.unmount();
   view = render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   expect(screen.getByRole("button", { name: "选择 MCP 来源文件" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "只读核对原确认" }));
@@ -86,7 +86,7 @@ it("keeps unknown confirmation across page unmount, never unlocks on not_found, 
   ]);
   const recovered = new ResourceClient(bridge);
   render(<ResourcesPage client={recovered} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   await waitFor(() => expect(recovered.imports.getState().records).toHaveLength(1));
   fireEvent.click(screen.getByText("原 MCP 导入确认记录（1）"));
@@ -116,14 +116,14 @@ it("previews pasted JSON, displays skipped names and clears pasted secrets after
     skippedNameConflicts: 1,
   });
   render(<ResourcesPage client={client} ready />);
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   fireEvent.click(screen.getByRole("radio", { name: "粘贴 JSON" }));
   const input = screen.getByRole("textbox", { name: "MCP JSON" });
   fireEvent.change(input, { target: { value: json } });
   fireEvent.click(screen.getByRole("button", { name: "返回资源列表" }));
-  fireEvent.click(screen.getByRole("button", { name: "Skills" }));
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Skills" }), { button: 0 });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "MCP" }), { button: 0 });
   fireEvent.click(screen.getByText("批量导入 MCP"));
   expect(screen.getByRole("textbox", { name: "MCP JSON" })).toHaveValue(json);
   expect(bridge.previewNativeMcpImport).not.toHaveBeenCalled();

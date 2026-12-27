@@ -5,7 +5,7 @@
 主 Agent 维护总表，详细条件与证据在对应工单。待核对项不计为已确认缺陷。2026-12-25 清点新增 R18–R38。各阶段内按下面的顺序逐单执行。遇到待决策、延期或外部阻塞，记录当前缺口，继续不依赖该决定的下一项。
 
 1. 稳定性。R16 本机回执 → R17 远端打开 → R18 刷新请求量。
-2. 前端收尾。R19–R23。UI24、UI25 已由用户确认关闭。UI26–UI38 仅登记，等用户通知后再开始。
+2. 前端收尾。R19–R23。UI24、UI25 已由用户确认关闭。UI26–UI38 从本地标签 `v1.0.0.alpha2`（`5f08dc32`）起逐单处理。
 3. 接口与 Agent 行为。R24–R25 先核对快照和工具合同。2026-12-25 确认的 R40–R43 依次处理历史读取、计划拆分、工具校验与减号输入，然后再做 R26–R27 的提示词和记忆。R28–R32 继续延期。
 4. 验收与交付。R05 在 Mac 上补证，先处理 R44 停止确认，R33–R36 处理手册与发布资料，R38 验收候选包，R37 根据真实证据同步项目记录。R34 等待下载地址，不阻塞本地验收。
 
@@ -96,7 +96,7 @@
 | [UI23 全仓复验](docs/developer/requirements/UI23.md)                  | 已关闭 | 全量设计检查及 Linux 双端 47 组复核通过        |
 | [UI24 工作台外框与焦点](docs/developer/requirements/UI24.md)          | 已关闭 | Linux 双端 13 组实测通过，用户确认             |
 | [UI25 页面导航与标签](docs/developer/requirements/UI25.md)            | 已关闭 | Linux 双端六项复核及完整回归通过，用户确认     |
-| [UI26 资源库分类切换](docs/developer/requirements/UI26.md)            | 待开发 | Skills 与 MCP 复用 Agent 设置的分类切换        |
+| [UI26 资源库分类切换](docs/developer/requirements/UI26.md)            | 已关闭 | 主服务和 Worker 双端 7 组复核通过              |
 | [UI27 引擎配置切换与导入预览](docs/developer/requirements/UI27.md)    | 待开发 | 切换新建与导入，精简预览                       |
 | [UI28 新建配置密钥显隐](docs/developer/requirements/UI28.md)          | 待开发 | 在 API Key 输入框内右侧提供显隐按钮            |
 | [UI29 测试模型确认框](docs/developer/requirements/UI29.md)            | 待开发 | 确认后才发起模型测试                           |
@@ -107,8 +107,8 @@
 | [UI34 Agent 分类、归档与署名](docs/developer/requirements/UI34.md)    | 待开发 | 分类适应内容，强化归档提示，署名移至关于       |
 | [UI35 Agent 基本设置保存与刷新](docs/developer/requirements/UI35.md)  | 待开发 | 合并资料与连接保存，刷新移至更多左侧           |
 | [UI36 Agent 工具列表与保存](docs/developer/requirements/UI36.md)      | 待开发 | 统一搜索、逐项开关、显式保存和刷新             |
-| [UI37 Agent 工具默认启用](docs/developer/requirements/UI37.md)        | 待核对 | 核对全量默认启用对既有选择的影响               |
-| [UI38 清理调整布局入口](docs/developer/requirements/UI38.md)          | 待核对 | 待复现，彻底移除最左栏调整布局按钮             |
+| [UI37 Agent 工具默认启用](docs/developer/requirements/UI37.md)        | 待开发 | 仅新建时启用当时全部可用工具                   |
+| [UI38 清理调整布局入口](docs/developer/requirements/UI38.md)          | 待开发 | 移除调整布局，拖动时临时隐藏原生网页           |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

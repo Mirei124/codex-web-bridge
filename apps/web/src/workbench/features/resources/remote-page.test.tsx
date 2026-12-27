@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { RemoteResources } from "./remote-page";
 import { makeBridge, emptySnapshot, makeDevicesClient } from "../../test-bridge";
 afterEach(() => {
@@ -116,8 +116,12 @@ it.each(["claude", "json"] as const)("imports MCP from %s through the real remot
       onPicking={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "MCP" }));
-  fireEvent.click(screen.getByText("批量导入 MCP"));
+  const tabs = within(screen.getByRole("tablist", { name: "资源类型" }));
+  expect(tabs.getByRole("tab", { name: "Skills", selected: true })).toBeVisible();
+  fireEvent.mouseDown(tabs.getByRole("tab", { name: "MCP" }), { button: 0 });
+  const panel = screen.getByRole("tabpanel", { name: "MCP" });
+  expect(tabs.getByRole("tab", { name: "MCP", selected: true })).toHaveAttribute("aria-controls", panel.id);
+  fireEvent.click(within(panel).getByRole("button", { name: "批量导入 MCP" }));
   const json = '{"Remote imported":{"command":"worker-command"}}';
   if (source === "claude") {
     fireEvent.click(screen.getByRole("radio", { name: "Claude" }));

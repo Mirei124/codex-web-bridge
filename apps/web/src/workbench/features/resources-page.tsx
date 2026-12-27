@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { DocumentMarkdown } from "../components/ui/document-markdown";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Badge } from "../components/ui/badge";
 import { ItemButton, ItemContent, ItemDescription, ItemTitle } from "../components/ui/item";
 import { FieldDescription } from "../components/ui/field-description";
@@ -102,7 +103,7 @@ export function ResourcesPage({
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
   }, [client, ready]);
-  return (
+  const page = (
     <section
       className={`flex min-h-0 min-w-0 flex-col overflow-hidden @container/management ${flow ? "h-120 flex-none" : "h-full"}`}
     >
@@ -120,194 +121,200 @@ export function ResourcesPage({
           >
             <Heading>{deviceLabel ? `${deviceLabel}的资源库` : "资源库"}</Heading>
           </PanelHeader>
-          <nav aria-label="资源类型" className="flex shrink-0 gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              aria-current={kind === "skill" ? "page" : undefined}
-              aria-pressed={kind === "skill"}
-              onClick={() => chooseKind("skill")}
-            >
-              Skills
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-current={kind === "mcp" ? "page" : undefined}
-              aria-pressed={kind === "mcp"}
-              onClick={() => chooseKind("mcp")}
-            >
-              MCP
-            </Button>
-          </nav>
-          {kind === "skill" && (imports.unknown || imports.error || imports.readError) && (
-            <FieldDescription role="status">MCP 导入有待核对或未完成事项，请切换 MCP 查看。</FieldDescription>
-          )}
-          <PanelHeader
-            actions={
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!ready}
-                onClick={() => {
-                  client.create(kind);
-                  show("resource");
-                }}
-              >
-                {kind === "skill" ? "登记 Skill" : "登记 MCP"}
-              </Button>
-            }
+          <TabsList
+            aria-label="资源类型"
+            className="shrink-0 self-start"
+            onClick={(event) => {
+              if (view !== "resource" && (event.target as HTMLElement).closest('[role="tab"][aria-selected="true"]'))
+                chooseKind(kind);
+            }}
+            onKeyDown={(event) => {
+              if (
+                view !== "resource" &&
+                (event.key === "Enter" || event.key === " ") &&
+                (event.target as HTMLElement).closest('[role="tab"][aria-selected="true"]')
+              )
+                chooseKind(kind);
+            }}
           >
-            <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
-          </PanelHeader>
-          <Input
-            ref={search}
-            className="shrink-0"
-            type="search"
-            aria-label="筛选登记资源"
-            placeholder="查找名称或简介"
-            value={queries[kind]}
-            onChange={(event) => setQueries({ ...queries, [kind]: event.target.value })}
-          />
-          <div
-            role="region"
-            aria-label="登记资源结果"
-            className="flex min-h-16 min-w-0 flex-col gap-2 overflow-y-auto @min-management-narrow/management:flex-1 @max-management-narrow/management:shrink-0 @max-management-narrow/management:max-h-[var(--management-nav-max-height)]"
+            <TabsTrigger value="skill">Skills</TabsTrigger>
+            <TabsTrigger value="mcp">MCP</TabsTrigger>
+          </TabsList>
+          <TabsContent
+            value={kind}
+            tabIndex={-1}
+            className="mt-0 flex min-w-0 flex-col gap-2 @min-management-narrow/management:flex-1 @max-management-narrow/management:shrink-0"
           >
-            <ul className="grid min-w-0 grid-cols-1 gap-1">
-              {matching.map((item) => {
-                const itemDraft = state.drafts.get(item.id);
-                return (
-                  <li key={item.id}>
-                    <ItemButton
-                      size="compact"
-                      ref={state.selected === item.id ? selectedRow : undefined}
-                      aria-current={view === "resource" && state.selected === item.id ? "page" : undefined}
-                      onClick={() => {
-                        client.open(item);
-                        show("resource");
-                      }}
-                    >
-                      <ItemContent>
-                        <ItemTitle title={item.name}>{item.name}</ItemTitle>
-                        <ItemDescription>
-                          <span className="shrink-0">
-                            {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
-                          </span>
-                          {item.kind === "mcp" && item.description && (
-                            <span className="min-w-0 truncate" title={item.description}>
-                              {item.description}
-                            </span>
-                          )}
-                        </ItemDescription>
-                        {(itemDraft?.unknown || itemDraft?.error || itemDraft?.dirty) && (
+            {kind === "skill" && (imports.unknown || imports.error || imports.readError) && (
+              <FieldDescription role="status">MCP 导入有待核对或未完成事项，请切换 MCP 查看。</FieldDescription>
+            )}
+            <PanelHeader
+              actions={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!ready}
+                  onClick={() => {
+                    client.create(kind);
+                    show("resource");
+                  }}
+                >
+                  {kind === "skill" ? "登记 Skill" : "登记 MCP"}
+                </Button>
+              }
+            >
+              <Subheading>{kind === "skill" ? "已登记的 Skill" : "已登记的 MCP"}</Subheading>
+            </PanelHeader>
+            <Input
+              ref={search}
+              className="shrink-0"
+              type="search"
+              aria-label="筛选登记资源"
+              placeholder="查找名称或简介"
+              value={queries[kind]}
+              onChange={(event) => setQueries({ ...queries, [kind]: event.target.value })}
+            />
+            <div
+              role="region"
+              aria-label="登记资源结果"
+              className="flex min-h-16 min-w-0 flex-col gap-2 overflow-y-auto @min-management-narrow/management:flex-1 @max-management-narrow/management:shrink-0 @max-management-narrow/management:max-h-[var(--management-nav-max-height)]"
+            >
+              <ul className="grid min-w-0 grid-cols-1 gap-1">
+                {matching.map((item) => {
+                  const itemDraft = state.drafts.get(item.id);
+                  return (
+                    <li key={item.id}>
+                      <ItemButton
+                        size="compact"
+                        ref={state.selected === item.id ? selectedRow : undefined}
+                        aria-current={view === "resource" && state.selected === item.id ? "page" : undefined}
+                        onClick={() => {
+                          client.open(item);
+                          show("resource");
+                        }}
+                      >
+                        <ItemContent>
+                          <ItemTitle title={item.name}>{item.name}</ItemTitle>
                           <ItemDescription>
-                            {itemDraft.unknown ? "需核对" : itemDraft.error ? "保存未完成" : "未保存"}
+                            <span className="shrink-0">
+                              {item.kind === "skill" ? "目录引用" : item.transport === "stdio" ? "stdio" : "HTTP"}
+                            </span>
+                            {item.kind === "mcp" && item.description && (
+                              <span className="min-w-0 truncate" title={item.description}>
+                                {item.description}
+                              </span>
+                            )}
                           </ItemDescription>
-                        )}
-                      </ItemContent>
-                    </ItemButton>
-                  </li>
-                );
-              })}
-            </ul>
-            {!matching.length && (
-              <ListStatus
-                loading={state.loading}
-                failed={state.catalogRead[kind] === "failed"}
-                loaded={state.catalogRead[kind] === "ready"}
-                ready={ready}
-                empty={registered.length ? "没有匹配的登记" : "尚无登记"}
-              />
-            )}
-            {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
-              <section>
-                <PanelHeader>
-                  <Subheading>未完成草稿</Subheading>
-                </PanelHeader>
-                <ul className="grid min-w-0 grid-cols-1 gap-1">
-                  {[...state.drafts.values()]
-                    .filter((item) => item.kind === kind && !item.revision)
-                    .map((item) => (
-                      <li key={item.id}>
-                        <ItemButton
-                          size="compact"
-                          ref={state.selected === item.id ? selectedRow : undefined}
-                          aria-current={view === "resource" && state.selected === item.id ? "page" : undefined}
-                          onClick={() => {
-                            client.selectDraft(item.id);
-                            show("resource");
-                          }}
-                        >
-                          <ItemContent>
-                            <ItemTitle title={item.name || undefined}>
-                              {item.name ||
-                                `未命名 ${item.kind === "skill" ? "Skill" : `MCP · ${item.transport === "stdio" ? "stdio" : "HTTP"}`}`}
-                              {item.unknown ? " · 需核对" : ""}
-                            </ItemTitle>
-                            {item.error && !item.unknown && <ItemDescription>保存未完成</ItemDescription>}
-                          </ItemContent>
-                        </ItemButton>
-                      </li>
-                    ))}
-                </ul>
-              </section>
-            )}
-          </div>
-          <nav aria-label="资源库辅助操作" className="grid min-w-0 shrink-0 grid-cols-1 gap-1">
-            {kind === "mcp" && (
-              <ItemButton
-                size="compact"
-                aria-current={view === "import" ? "page" : undefined}
-                onClick={() => show("import")}
-              >
-                <ItemContent>
-                  <ItemTitle>批量导入 MCP</ItemTitle>
-                  {(imports.unknown ||
-                    imports.error ||
-                    imports.readError ||
-                    imports.preview ||
-                    imports.busy ||
-                    imports.notice) && (
-                    <ItemDescription>
-                      {imports.unknown
-                        ? "需核对原确认"
-                        : imports.error || imports.readError
-                          ? "读取或操作未完成"
-                          : imports.busy
-                            ? "正在处理"
-                            : imports.preview
-                              ? "待确认预览"
-                              : "已有导入结果"}
-                    </ItemDescription>
-                  )}
-                </ItemContent>
-              </ItemButton>
-            )}
-            {state.discovery && (
-              <ItemButton
-                size="compact"
-                aria-current={view === "discovery" ? "page" : undefined}
-                onClick={() => show("discovery")}
-              >
-                <ItemContent>
-                  <ItemTitle title="原生资源发现与首次登记">原生资源发现与首次登记</ItemTitle>
-                </ItemContent>
-              </ItemButton>
-            )}
-            {documents && (
-              <ItemButton
-                size="compact"
-                aria-current={view === "prompts" ? "page" : undefined}
-                onClick={() => show("prompts")}
-              >
-                <ItemContent>
-                  <ItemTitle title="管理 Agent 启动提示词">管理 Agent 启动提示词</ItemTitle>
-                </ItemContent>
-              </ItemButton>
-            )}
-          </nav>
+                          {(itemDraft?.unknown || itemDraft?.error || itemDraft?.dirty) && (
+                            <ItemDescription>
+                              {itemDraft.unknown ? "需核对" : itemDraft.error ? "保存未完成" : "未保存"}
+                            </ItemDescription>
+                          )}
+                        </ItemContent>
+                      </ItemButton>
+                    </li>
+                  );
+                })}
+              </ul>
+              {!matching.length && (
+                <ListStatus
+                  loading={state.loading}
+                  failed={state.catalogRead[kind] === "failed"}
+                  loaded={state.catalogRead[kind] === "ready"}
+                  ready={ready}
+                  empty={registered.length ? "没有匹配的登记" : "尚无登记"}
+                />
+              )}
+              {[...state.drafts.values()].some((item) => item.kind === kind && !item.revision) && (
+                <section>
+                  <PanelHeader>
+                    <Subheading>未完成草稿</Subheading>
+                  </PanelHeader>
+                  <ul className="grid min-w-0 grid-cols-1 gap-1">
+                    {[...state.drafts.values()]
+                      .filter((item) => item.kind === kind && !item.revision)
+                      .map((item) => (
+                        <li key={item.id}>
+                          <ItemButton
+                            size="compact"
+                            ref={state.selected === item.id ? selectedRow : undefined}
+                            aria-current={view === "resource" && state.selected === item.id ? "page" : undefined}
+                            onClick={() => {
+                              client.selectDraft(item.id);
+                              show("resource");
+                            }}
+                          >
+                            <ItemContent>
+                              <ItemTitle title={item.name || undefined}>
+                                {item.name ||
+                                  `未命名 ${item.kind === "skill" ? "Skill" : `MCP · ${item.transport === "stdio" ? "stdio" : "HTTP"}`}`}
+                                {item.unknown ? " · 需核对" : ""}
+                              </ItemTitle>
+                              {item.error && !item.unknown && <ItemDescription>保存未完成</ItemDescription>}
+                            </ItemContent>
+                          </ItemButton>
+                        </li>
+                      ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+            <nav aria-label="资源库辅助操作" className="grid min-w-0 shrink-0 grid-cols-1 gap-1">
+              {kind === "mcp" && (
+                <ItemButton
+                  size="compact"
+                  aria-current={view === "import" ? "page" : undefined}
+                  onClick={() => show("import")}
+                >
+                  <ItemContent>
+                    <ItemTitle>批量导入 MCP</ItemTitle>
+                    {(imports.unknown ||
+                      imports.error ||
+                      imports.readError ||
+                      imports.preview ||
+                      imports.busy ||
+                      imports.notice) && (
+                      <ItemDescription>
+                        {imports.unknown
+                          ? "需核对原确认"
+                          : imports.error || imports.readError
+                            ? "读取或操作未完成"
+                            : imports.busy
+                              ? "正在处理"
+                              : imports.preview
+                                ? "待确认预览"
+                                : "已有导入结果"}
+                      </ItemDescription>
+                    )}
+                  </ItemContent>
+                </ItemButton>
+              )}
+              {state.discovery && (
+                <ItemButton
+                  size="compact"
+                  aria-current={view === "discovery" ? "page" : undefined}
+                  onClick={() => show("discovery")}
+                >
+                  <ItemContent>
+                    <ItemTitle title="原生资源发现与首次登记">原生资源发现与首次登记</ItemTitle>
+                  </ItemContent>
+                </ItemButton>
+              )}
+              {documents && (
+                <ItemButton
+                  size="compact"
+                  aria-current={view === "prompts" ? "page" : undefined}
+                  onClick={() => show("prompts")}
+                >
+                  <ItemContent>
+                    <ItemTitle title="管理 Agent 启动提示词">管理 Agent 启动提示词</ItemTitle>
+                  </ItemContent>
+                </ItemButton>
+              )}
+            </nav>
+          </TabsContent>
+          <TabsContent value={kind === "skill" ? "mcp" : "skill"} />
         </ManagementNavigation>
         <ManagementContent ref={content}>
           {view !== "resource" && (
@@ -497,6 +504,16 @@ export function ResourcesPage({
         </ManagementContent>
       </ManagementLayout>
     </section>
+  );
+  return (
+    <Tabs
+      value={kind}
+      activationMode="manual"
+      onValueChange={(next) => chooseKind(next === "mcp" ? "mcp" : "skill")}
+      asChild
+    >
+      {page}
+    </Tabs>
   );
 }
 

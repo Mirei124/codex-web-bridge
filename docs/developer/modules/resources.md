@@ -1,14 +1,14 @@
 # Skills 与 MCP 资源库
 
-> 状态：现行 | 最后核对：2026-12-23
+> 状态：现行 | 最后核对：2026-12-27
 >
-> 对应代码：`apps/web/src/workbench/features/resources-page.tsx`, `apps/web/src/workbench/features/resources/editor.tsx`, `apps/web/src/workbench/features/resources/client.ts`, `apps/web/src/workbench/features/resources/remote.ts`, `apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`, `apps/web/src/workbench/components/ui/document-markdown.tsx`
+> 对应代码：`apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/resources-page.tsx`, `apps/web/src/workbench/features/resources/editor.tsx`, `apps/web/src/workbench/features/resources/client.ts`, `apps/web/src/workbench/features/resources/remote.ts`, `apps/server/src/runtime/resources/service.ts`, `apps/server/src/runtime/resources/api.ts`, `apps/web/src/workbench/components/ui/document-markdown.tsx`
 >
 > 历史记录：[resource-library.md](../archive/implementation/resource-library.md)
 
 ## 职责与行为
 
-主服务和 Worker 共用[资源库](../../../apps/web/src/workbench/features/resources-page.tsx)。导航按 Skills 和 MCP 分开保存筛选文字，搜索只匹配已读取的名称和简介。登记入口在分类标题旁，未完成的新登记草稿独立列出。宽窗结果区单独滚动，空间不足时导航自身也可滚动，窄面板把导航放在正文上方。Worker 在[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)内打开[远端资源库](../../../apps/web/src/workbench/features/resources/remote-page.tsx)，保留该设备的来源选择与返回路径。
+主服务和 Worker 共用[资源库](../../../apps/web/src/workbench/features/resources-page.tsx)。Skills 与 MCP 使用和 Agent 设置相同的[手动激活标签](../../../apps/web/src/workbench/components/ui/tabs.tsx)。方向键只移动焦点，Enter 或空格才切换分类。在批量导入、发现或提示词页再次激活当前分类可返回资源视图。分类切换不会新开工作区标签。两类资源分别保存筛选文字，搜索只匹配已读取的名称和简介。登记入口在分类标题旁，未完成的新登记草稿独立列出。宽窗结果区单独滚动，空间不足时导航自身也可滚动，窄面板把导航放在正文上方。Worker 在[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)内打开[远端资源库](../../../apps/web/src/workbench/features/resources/remote-page.tsx)，保留该设备的来源选择与返回路径。
 
 资源默认打开只读详情，编辑草稿、冲突及回执未知的核对路径优先。Skill 详情可读取最新来源，使用与[知识库](knowledge-base.md)相同的[文档排版](../../../apps/web/src/workbench/components/ui/document-markdown.tsx)。标题层级从详情所在位置向下排列，链接只显示原文。连接本机主服务的 Electron 可打开已登记文件夹，其余入口可复制设备路径。目录、已读取来源和实际指向不同时分别显示。MCP 摘要沿用现有脱敏字段。
 
