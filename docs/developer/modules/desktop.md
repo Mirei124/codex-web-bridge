@@ -67,6 +67,8 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 主窗口和独立窗口使用 FlexLayout。Electron 按主服务和执行设备隔离保存布局。
 `cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。群聊和文档等标签保存类型和实体标识，恢复时校验标识并重新请求内容。独立窗口通过「标签导航」选择当前窗口的标签。Dashboard 不读取桌面布局。
 
+[独立窗口](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)用当前窗口活动分组的选中标签决定标题、标签导航的选中项和工作区工具的目标。重启恢复时可能还没有活动分组，此时读取该窗口第一组的选中标签。切换或改名时更新标题，无标题时显示应用名。主窗口仍沿用自己的活动组和标题。
+
 [布局视图](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)在开始读取原布局前禁止写回，并要求保存时所属数据源仍就绪。主窗口需要连接就绪且存在会话快照，Worker 按该设备的可用状态判断。退出时服务可能先清空快照，随后独立窗口才关闭。如果此时保存，无法核实所属 Agent 的会话标签会被过滤，覆盖上一次有效布局。正常使用时主动关闭标签或独立窗口仍会更新布局。见[关闭和恢复回归测试](../../../apps/web/src/workbench/layout/conversation-dock-view.test.tsx)。
 
 Electron 和 Dashboard 共享 [Claude + 全局配色](../../../apps/web/src/workbench/tokens.css)。浅色定义在 `:root`，深色在 `:root.dark`。客户端本地的 `cwb-workbench-theme` 保存 `light`、`dark` 或 `system`，未设置时使用浅色。工作台和 Dashboard 登录页跟随系统时共用颜色偏好监听。[独立窗口](../../../apps/web/src/workbench/components/design-provider.tsx)使用自己的文档根元素及弹层容器。页面和浮层不再单独启用主题。

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
-import { Actions, Model } from "flexlayout-react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { Actions, DockLocation, Model } from "flexlayout-react";
 import { ConversationDockModel } from "./conversation-dock";
 import { ConversationDockView } from "./conversation-dock-view";
 
@@ -60,7 +60,7 @@ it("preserves a mixed dock across stopping and remount, while recording an expli
   expect([...reboot.surfaces.values()].some(({ kind }) => kind === "devices")).toBe(true);
 });
 
-it("restores an independent window after shutdown and forgets it after an intentional close", () => {
+it("restores independent window title and follows selection until intentional close", async () => {
   vi.stubGlobal("cwbDockWindows", { counts: vi.fn() });
   const popouts: Window[] = [];
   vi.spyOn(window, "open").mockImplementation(() => {
@@ -69,6 +69,7 @@ it("restores an independent window after shutdown and forgets it after an intent
     const popout = frame.contentWindow!;
     Object.assign(popout, {
       focus: vi.fn(),
+      ResizeObserver: window.ResizeObserver,
       resizeTo: vi.fn(),
       resizeBy: vi.fn(),
       moveTo: vi.fn(),
@@ -78,7 +79,10 @@ it("restores an independent window after shutdown and forgets it after an intent
     popouts.push(popout);
     return popout;
   });
-  const conversations = [{ id: "a", agentId: "agent-a", title: "Alpha", cwd: "/alpha" }];
+  const conversations = [
+    { id: "a", agentId: "agent-a", title: "Alpha", cwd: "/alpha" },
+    { id: "b", agentId: "agent-b", title: "Beta", cwd: "/beta" },
+  ];
   const first = new ConversationDockModel();
   const view = (dock: ConversationDockModel, ready: boolean) => (
     <ConversationDockView
@@ -100,10 +104,25 @@ it("restores an independent window after shutdown and forgets it after an intent
   act(() => {
     first.showSurface({ kind: "devices", title: "设备" });
     first.open("a", "conversation", "Alpha");
+    first.open("b", "conversation", "Beta");
   });
   act(() => first.model.doAction(Actions.popoutTab(first.panelId("a", "conversation"), "window")));
   expect(popouts).toHaveLength(1);
   act(() => popouts[0]!.dispatchEvent(new Event("load")));
+  await waitFor(() => expect(popouts[0]!.document.title).toBe("Alpha"));
+  const firstTab = first.model.getNodeById(first.panelId("a", "conversation"))!;
+  act(() =>
+    first.model.doAction(
+      Actions.moveNode(
+        first.panelId("b", "conversation"),
+        firstTab.getParent()!.getId(),
+        DockLocation.CENTER,
+        -1,
+        true,
+      ),
+    ),
+  );
+  act(() => first.model.doAction(Actions.selectTab(first.panelId("a", "conversation"))));
   const last = localStorage.getItem(key);
   expect(last).toContain('"conversationId":"a"');
   rendered.rerender(view(first, false));
@@ -118,6 +137,21 @@ it("restores an independent window after shutdown and forgets it after an intent
   expect(restored?.getLayoutId()).not.toBe(Model.MAIN_LAYOUT_ID);
   expect(popouts).toHaveLength(2);
   act(() => popouts[1]!.dispatchEvent(new Event("load")));
+  await waitFor(() => expect(popouts[1]!.document.title).toBe("Alpha"));
+  expect(within(popouts[1]!.document.body).getByRole("group", { name: "打开此会话工作区" })).toBeVisible();
+  expect(within(document.body).queryAllByRole("group", { name: "打开此会话工作区" })).toHaveLength(0);
+  act(() => reboot.model.doAction(Actions.selectTab(reboot.panelId("b", "conversation"))));
+  expect(popouts[1]!.document.title).toBe("Beta");
+  act(() => reboot.model.doAction(Actions.renameTab(reboot.panelId("b", "conversation"), "Renamed Beta")));
+  expect(popouts[1]!.document.title).toBe("Renamed Beta");
+  act(() => reboot.model.doAction(Actions.deleteTab(reboot.panelId("b", "conversation"))));
+  await waitFor(() => expect(popouts[1]!.document.title).toBe("Alpha"));
+  const tools = within(popouts[1]!.document.body).getByRole("group", { name: "打开此会话工作区" });
+  for (const name of ["文件", "Git", "历史", "活动与审批"])
+    expect(within(tools).getByRole("button", { name })).toBeVisible();
+  fireEvent.click(within(tools).getByRole("button", { name: "Git" }));
+  const git = reboot.model.getNodeById(reboot.panelId("a", "git"));
+  expect(git?.getLayoutId()).toBe(restored?.getLayoutId());
   act(() => popouts[1]!.close());
   expect(localStorage.getItem(key)).not.toContain('"conversationId":"a"');
   expect(localStorage.getItem(key)).toContain('"surface":"devices"');

@@ -67,6 +67,17 @@ const tools = [
   { kind: "activity", icon: Activity },
 ] as const;
 const labels = { conversation: "会话", files: "文件", git: "Git", history: "历史", activity: "活动与审批" };
+function selectedPopoutTab(model: Model, layoutId: string) {
+  return (model.getActiveTabset(layoutId) ?? dockGroups(model, layoutId)[0])?.getSelectedNode();
+}
+
+function PopoutTitle({ document, title }: { document: Document; title?: string }) {
+  useLayoutEffect(() => {
+    document.title = title || "CWB Workbench";
+  }, [document, title]);
+  return null;
+}
+
 /** Source-independent library presentation. Business clients and route ownership stay with callers. */
 export function ConversationDockView(props: Props) {
   const { dock, visible, dark, conversations, navigationToken, requestedConversationId, selectedConversationId } =
@@ -317,7 +328,10 @@ export function ConversationDockView(props: Props) {
     window.cwbDockWindows?.focus(null);
   };
   const workspaceRail = (layoutId: string) => {
-    const active = dock.model.getActiveTabset(layoutId)?.getSelectedNode();
+    const active =
+      layoutId === Model.MAIN_LAYOUT_ID
+        ? dock.model.getActiveTabset(layoutId)?.getSelectedNode()
+        : selectedPopoutTab(dock.model, layoutId);
     const panel = active && dock.panels.get(active.getId());
     if (!panel) return;
     return (
@@ -435,6 +449,10 @@ export function ConversationDockView(props: Props) {
                   dock.nativeWindows
                     ? ({ children, popoutDocument, layout }) => (
                         <PopoutDesignProvider target={popoutDocument} dark={dark}>
+                          <PopoutTitle
+                            document={popoutDocument}
+                            title={selectedPopoutTab(dock.model, layout.getLayoutId())?.getName()}
+                          />
                           <div className={`dock-popout-shell absolute inset-0 flex flex-col ${styles.popout}`}>
                             <div
                               className={`dock-popout-header flex flex-none items-start justify-between gap-2 px-2 ${presentationClasses.navigationSurface}`}
@@ -455,9 +473,7 @@ export function ConversationDockView(props: Props) {
                                       variant="ghost"
                                       className="min-w-0 max-w-full justify-start"
                                       title={tab.getName()}
-                                      aria-pressed={
-                                        dock.model.getActiveTabset(layout.getLayoutId())?.getSelectedNode() === tab
-                                      }
+                                      aria-pressed={selectedPopoutTab(dock.model, layout.getLayoutId()) === tab}
                                       onClick={(event) => {
                                         dock.model.doAction(Actions.selectTab(tab.getId()));
                                         event.currentTarget.closest("details")?.removeAttribute("open");
@@ -574,9 +590,7 @@ export function ConversationDockView(props: Props) {
                 }}
                 onPopoutOpen={
                   dock.nativeWindows
-                    ? (layout, popout, document) => {
-                        const selected = dock.model.getActiveTabset(layout.getLayoutId())?.getSelectedNode();
-                        document.title = selected?.getName() || "CWB Workbench";
+                    ? (_layout, popout) => {
                         popout.addEventListener("resize", persist);
                       }
                     : undefined
