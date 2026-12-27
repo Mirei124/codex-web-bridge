@@ -94,6 +94,11 @@ export function ConversationDockView(props: Props) {
   const restored = useRef(false);
   const live = useRef(props);
   live.current = props;
+  const persist = () => {
+    const { layoutOwner, restoreReady, conversations } = live.current;
+    if (dock.nativeWindows && layoutOwner && restored.current && restoreReady)
+      saveConversationDock(layoutOwner, dock, conversations);
+  };
   const open = (conversationId: string, kind: Parameters<OpenDockPanel>[0], filePath?: string) => {
     const conversation = live.current.conversations.find((value) => value.id === conversationId && !value.purpose);
     if (!conversation) return;
@@ -103,8 +108,7 @@ export function ConversationDockView(props: Props) {
     } finally {
       programmatic.current = false;
     }
-    if (dock.nativeWindows && live.current.layoutOwner)
-      saveConversationDock(live.current.layoutOwner, dock, live.current.conversations);
+    persist();
     setRevision((value) => value + 1);
   };
   useEffect(() => {
@@ -179,8 +183,7 @@ export function ConversationDockView(props: Props) {
       programmatic.current = false;
     }
     if (!changed) return;
-    if (dock.nativeWindows && live.current.layoutOwner)
-      saveConversationDock(live.current.layoutOwner, dock, live.current.conversations);
+    persist();
     setRevision((value) => value + 1);
   }, [dock, selectedConversationId, props.requestedSurface?.kind, revision]);
   const activeSurface = props.requestedSurface;
@@ -225,8 +228,7 @@ export function ConversationDockView(props: Props) {
     if (action.type === Actions.MOVE_NODE) manual(action.data.fromNode);
     if (action.type === Actions.POPOUT_TAB) manual(action.data.node);
     updateCounts();
-    if (dock.nativeWindows && live.current.layoutOwner)
-      saveConversationDock(live.current.layoutOwner, dock, live.current.conversations);
+    persist();
     setRevision((value) => value + 1);
     if (
       programmatic.current ||
@@ -409,7 +411,7 @@ export function ConversationDockView(props: Props) {
                 return;
               }
               dock.surfaces.set(node.getId(), { ...surface, title, entity });
-              if (dock.nativeWindows && props.layoutOwner) saveConversationDock(props.layoutOwner, dock, conversations);
+              persist();
               setRevision((value) => value + 1);
             }
             if (node.getName() !== title) dock.model.doAction(Actions.renameTab(node.getId(), title));
@@ -575,10 +577,7 @@ export function ConversationDockView(props: Props) {
                     ? (layout, popout, document) => {
                         const selected = dock.model.getActiveTabset(layout.getLayoutId())?.getSelectedNode();
                         document.title = selected?.getName() || "CWB Workbench";
-                        popout.addEventListener("resize", () => {
-                          const owner = live.current.layoutOwner;
-                          if (owner) saveConversationDock(owner, dock, live.current.conversations);
-                        });
+                        popout.addEventListener("resize", persist);
                       }
                     : undefined
                 }

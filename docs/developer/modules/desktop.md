@@ -1,6 +1,6 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-27
 >
 > 对应代码：`apps/web/src/workbench/components/ui/workbench-frame.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/components/ui/dropdown-menu.tsx`, `apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock-view.tsx`, `apps/web/src/workbench/layout/flexlayout.module.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/workbench/features/preferences/client.ts`, `apps/web/src/workbench/features/local-server`, `apps/desktop/src/local-server`, `apps/desktop/src/runtime-session.ts`, `apps/desktop/src/primary-session.ts`, `apps/desktop/src/window-theme.ts`, `apps/desktop/src/workbench-window.ts`, `apps/desktop/src/dock-windows.ts`, `apps/web/src/workbench/components/design-provider.tsx`
 >
@@ -66,6 +66,8 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 
 主窗口和独立窗口使用 FlexLayout。Electron 按主服务和执行设备隔离保存布局。
 `cwb-formal-dock-v1:` 下的布局用分组索引树保留分栏方向和比例，仍可读取没有树的旧布局。恢复前检查会话和 Agent 是否匹配，并验证文件相对路径。群聊和文档等标签保存类型和实体标识，恢复时校验标识并重新请求内容。独立窗口通过「标签导航」选择当前窗口的标签。Dashboard 不读取桌面布局。
+
+[布局视图](../../../apps/web/src/workbench/layout/conversation-dock-view.tsx)在开始读取原布局前禁止写回，并要求保存时所属数据源仍就绪。主窗口需要连接就绪且存在会话快照，Worker 按该设备的可用状态判断。退出时服务可能先清空快照，随后独立窗口才关闭。如果此时保存，无法核实所属 Agent 的会话标签会被过滤，覆盖上一次有效布局。正常使用时主动关闭标签或独立窗口仍会更新布局。见[关闭和恢复回归测试](../../../apps/web/src/workbench/layout/conversation-dock-view.test.tsx)。
 
 Electron 和 Dashboard 共享 [Claude + 全局配色](../../../apps/web/src/workbench/tokens.css)。浅色定义在 `:root`，深色在 `:root.dark`。客户端本地的 `cwb-workbench-theme` 保存 `light`、`dark` 或 `system`，未设置时使用浅色。工作台和 Dashboard 登录页跟随系统时共用颜色偏好监听。[独立窗口](../../../apps/web/src/workbench/components/design-provider.tsx)使用自己的文档根元素及弹层容器。页面和浮层不再单独启用主题。
 

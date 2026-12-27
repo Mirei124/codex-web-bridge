@@ -17,7 +17,7 @@
 | [R02 远端 Agent 管理](docs/developer/requirements/R02.md)            | 已关闭 | 主服务与两台 Worker 验证通过                   |
 | [R03 返回导航](docs/developer/requirements/R03.md)                   | 已关闭 | 已验逐层返回、草稿和宽窄布局                   |
 | [R04 全局搜索](docs/developer/requirements/R04.md)                   | 已关闭 | 重开后已修正，全量 Web 696 项通过              |
-| [R05 Mac 补证](docs/developer/requirements/R05.md)                   | 待核对 | 已验真实提问与完成横幅，尚缺真人操作和带窗重启 |
+| [R05 Mac 补证](docs/developer/requirements/R05.md)                   | 待核对 | 四项实体操作与重启通过，通知点击证据仍有缺口   |
 | [R06 快照范围](docs/developer/requirements/R06.md)                   | 已关闭 | 调整前的快照调查，后续变更见 R24               |
 | [R07 设备名称逐字折行](docs/developer/requirements/R07.md)           | 已关闭 | 已验同地址不同端口和窄窗                       |
 | [R08 自动分栏恢复](docs/developer/requirements/R08.md)               | 已关闭 | 重新查询当前标签，真实宽度恢复通过             |
@@ -59,6 +59,8 @@
 | [R44 Mac 原生引擎停止确认](docs/developer/requirements/R44.md)       | 已关闭 | 双端确认进程退出及真实模型自动命名             |
 | [R45 本机停止测试时序](docs/developer/requirements/R45.md)           | 已关闭 | 复现延迟并以执行信号同步，桌面全套与预检通过   |
 | [R46 历史配置凭据保留范围](docs/developer/requirements/R46.md)       | 待决策 | 更新配置保留旧版本，需界定轮换和重试边界       |
+| [R47 应用重启后的会话布局](docs/developer/requirements/R47.md)       | 已关闭 | Mac 两窗重启、Linux 分栏和服务隔离通过         |
+| [R48 独立窗恢复后的标题](docs/developer/requirements/R48.md)         | 待核对 | 恢复后网页标题为应用名，待核对系统显示         |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)             | 已关闭 | 双端复核通过，用户确认提升为全局默认           |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)               | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续           |
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)               | 已关闭 | Linux 双端复核通过，用户确认继续               |
