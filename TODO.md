@@ -1,4 +1,4 @@
-# CWB 需求总清单
+# 栖台 Qitai 需求总清单
 
 [协作协议](docs/developer/collaboration.md) · [历史核对与决定变更](docs/developer/requirements/README.md) · [源码和测试](docs/developer/source-map.md)
 
@@ -62,6 +62,7 @@
 | [R47 应用重启后的会话布局](docs/developer/requirements/R47.md)        | 已关闭 | Mac 两窗重启、Linux 分栏和服务隔离通过         |
 | [R48 独立窗恢复后的标题](docs/developer/requirements/R48.md)          | 已关闭 | 独立窗标题随选中标签更新，Linux 和 Mac 已验    |
 | [R49 独立窗恢复后的工作区入口](docs/developer/requirements/R49.md)    | 已关闭 | 两平台恢复后四项工具入口可用                   |
+| [R50 栖台 Qitai 品牌和安装包图标](docs/developer/requirements/R50.md) | 已关闭 | 双平台安装包、窗口和 Dashboard 图标已核对      |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)              | 已关闭 | 双端复核通过，用户确认提升为全局默认           |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)                | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续           |
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)                | 已关闭 | Linux 双端复核通过，用户确认继续               |

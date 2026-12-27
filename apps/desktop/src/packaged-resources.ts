@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 const invalid = (): never => {
   throw Error("发行包资源不完整或校验失败；未启动本机服务。");
 };
-const uiPath = /^ui\/assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)$/;
+const uiPath = /^ui\/assets\/(?:[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)|qitai-[A-Za-z0-9_-]{8}\.png)$/;
 const fixed = {
   preload: "apps/desktop/dist/preload.cjs",
   server: "bin/cwb-server",
@@ -157,6 +157,7 @@ export function packagedResources(directory: string, indexSha256: string) {
   )
     return invalid();
   return {
+    icon: [...ui].find(([path]) => path.endsWith(".png"))?.[1],
     preload: join(root, fixed.preload),
     serverExecutable: join(root, fixed.server),
     browserExecutable: join(root, fixed.browser),
@@ -170,7 +171,9 @@ export function packagedResources(directory: string, indexSha256: string) {
                 ? "text/html; charset=utf-8"
                 : path.endsWith(".js")
                   ? "text/javascript; charset=utf-8"
-                  : "text/css; charset=utf-8",
+                  : path.endsWith(".png")
+                    ? "image/png"
+                    : "text/css; charset=utf-8",
             },
           })
         : new Response("Not found", { status: 404 });

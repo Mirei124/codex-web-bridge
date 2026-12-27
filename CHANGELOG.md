@@ -15,6 +15,7 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Renamed CWB Workbench to 栖台 Qitai. Desktop and Dashboard now share the new bird icon. Existing data directories and CLI commands stay the same.
 - Desktop and Dashboard share a Claude + theme, a consistent navigation rail, and filters for projects, conversations and Agents.
 - Ordinary conversation responses and events omit the frozen launch prompt. Inspect the trace on demand when troubleshooting.
 - Each build has a timestamped release directory. Distribute the manifest alongside the Linux AppImage and standalone CLIs for third-party notices. The macOS app retains its notices inside the package. Server installation also accepts older five-file packages.

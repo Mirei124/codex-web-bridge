@@ -126,11 +126,7 @@ test(
       assert.equal(reply.artifactCreated, true);
       assert.equal(manifest.distribution, "AppImage");
       assert.equal(reply.sha256, manifest.binarySha256);
-      assert.deepEqual((await readdir(output)).sort(), [
-        "CWB_Workbench-linux-x64.AppImage",
-        "SHA256SUMS",
-        "manifest.json",
-      ]);
+      assert.deepEqual((await readdir(output)).sort(), ["Qitai-linux-x64.AppImage", "SHA256SUMS", "manifest.json"]);
       for (const item of manifest.artifacts) {
         const file = join(output, item.name),
           digest = await fileDigest(file);
@@ -146,13 +142,21 @@ test(
       const notices = verifyManifestNotices(manifest.thirdPartyNotices, manifest.notices.combinedSha256);
       assert.equal(notices.length, manifest.notices.combinedBytes);
       const extracted = await mkdtemp(join(directory, "extract-"));
-      const extraction = spawnSync(join(output, "CWB_Workbench-linux-x64.AppImage"), ["--appimage-extract"], {
+      const extraction = spawnSync(join(output, "Qitai-linux-x64.AppImage"), ["--appimage-extract"], {
         cwd: extracted,
         encoding: "utf8",
         timeout: 30_000,
       });
       assert.equal(extraction.status, 0, extraction.stderr);
       const appDir = join(extracted, "squashfs-root");
+      assert.equal(manifest.displayName, "栖台 Qitai");
+      const icon = await readFile(join(root, "assets/brand/qitai.png"));
+      assert.deepEqual(await readFile(join(appDir, "cwb-workbench.png")), icon);
+      assert.deepEqual(await readFile(join(appDir, ".DirIcon")), icon);
+      assert.match(
+        await readFile(join(appDir, "cwb-workbench.desktop"), "utf8"),
+        /\nName=栖台 Qitai\n[\s\S]*\nExec=cwb-workbench\nIcon=cwb-workbench\nStartupWMClass=cwb-workbench\n/,
+      );
       const entries = await readdir(appDir);
       for (const unwanted of ["licenses", "LICENSE", "LICENSES.chromium.html", "THIRD_PARTY_NOTICES.txt"]) {
         assert.ok(!entries.includes(unwanted), unwanted);
@@ -166,7 +170,7 @@ test(
       assert.ok(manifest.notices.mainUiDependencies.some((dep) => dep.name === "react"));
       assert.equal(
         await readFile(join(output, "SHA256SUMS"), "utf8"),
-        `${manifest.binarySha256}  CWB_Workbench-linux-x64.AppImage\n`,
+        `${manifest.binarySha256}  Qitai-linux-x64.AppImage\n`,
       );
       assert.deepEqual(await readdir(directory), ["image"]);
       assert.equal(command(args).status, 2);

@@ -115,6 +115,10 @@ async function packageOwner(root, file) {
     }
     cursor = dirname(cursor);
   }
+  if (file === join(root, "assets/brand/web/qitai.png")) {
+    const value = JSON.parse((await sourceBytes(join(root, "package.json"), 1_048_576)).toString("utf8"));
+    return { name: value.name, path: "." };
+  }
   throw Error("Dashboard source package metadata is unavailable");
 }
 /** One production Vite invocation, isolated by its caller in a sanitized subprocess. */
@@ -196,7 +200,9 @@ export async function buildWorkbenchUi(work, target) {
               if (emitted.fileName === ".vite/manifest.json") continue;
               if (
                 emitted.fileName !== `${target}.html` &&
-                !/^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)$/.test(emitted.fileName)
+                !/^assets\/(?:[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(js|css)|qitai-[A-Za-z0-9_-]{8}\.png)$/.test(
+                  emitted.fileName,
+                )
               )
                 throw Error("Unexpected Dashboard production resource");
               const bytes = await sourceBytes(join(output, emitted.fileName), 8_000_000),
@@ -211,7 +217,13 @@ export async function buildWorkbenchUi(work, target) {
                 size: bytes.length,
                 sha256: sha(bytes),
                 kind:
-                  emitted.type === "chunk" ? "javascript" : emitted.fileName.endsWith(".css") ? "stylesheet" : "html",
+                  emitted.type === "chunk"
+                    ? "javascript"
+                    : emitted.fileName.endsWith(".css")
+                      ? "stylesheet"
+                      : emitted.fileName.endsWith(".png")
+                        ? "image"
+                        : "html",
                 modules,
                 ...(emitted.fileName.endsWith(".css") ? { cssInputs } : {}),
               });

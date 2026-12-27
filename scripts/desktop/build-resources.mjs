@@ -1,3 +1,4 @@
+import { brandName } from "./brand.mjs";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, chmod, readFile, writeFile, rm, realpath, copyFile, readdir } from "node:fs/promises";
@@ -166,8 +167,13 @@ export async function buildDesktopResources({
     await writeFile(join(app, "apps/desktop/dist/main.js"), main.outputFiles[0].contents, { flag: "wx", mode: 0o644 });
     await writeFile(
       join(app, "package.json"),
-      JSON.stringify({ name: "cwb-workbench", version: "0.1.0", type: "module", main: "apps/desktop/dist/main.js" }) +
-        "\n",
+      JSON.stringify({
+        name: "cwb-workbench",
+        productName: brandName,
+        version: "0.1.0",
+        type: "module",
+        main: "apps/desktop/dist/main.js",
+      }) + "\n",
       { flag: "wx", mode: 0o644 },
     );
     // SquashFS may assign root ownership. Explicit readable modes must not depend on umask.

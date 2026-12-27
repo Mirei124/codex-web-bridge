@@ -97,10 +97,7 @@
   --workbench-line-height: 1.55;
   --workbench-min-width: 360px;
   --brand-mark-size: 30px;
-  --brand-mark-radius: 9px;
-  --brand-mark-shadow: 0 2px 6px var(--workbench-mark-shadow);
   --brand-icon-size: 17px;
-  --brand-icon-large-size: 19px;
   --inline-status-size: 11px;
   --inline-status-radius: 4px;
   --inline-status-padding: 3px;
@@ -200,7 +197,6 @@
   --emphasis-label: var(--destructive);
   --attention-surface: color-mix(in srgb, var(--status-waiting) 18%, var(--background));
   --shadow-card: color-mix(in srgb, var(--shadow-color) 2.35%, transparent);
-  --workbench-mark-shadow: color-mix(in srgb, var(--shadow-color) 25.1%, transparent);
   --shadow-floating: 0 6px 22px color-mix(in srgb, var(--shadow-color) 13.333%, transparent);
   --shadow-menu: 0 8px 22px color-mix(in srgb, var(--shadow-color) 15%, transparent);
   --dock-splitter-size: 4px;

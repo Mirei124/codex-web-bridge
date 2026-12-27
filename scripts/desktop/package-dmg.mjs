@@ -1,7 +1,20 @@
+import { brandName, brandSource, macImageName as imageName } from "./brand.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { buildTool, checkedCopy, runBuild } from "../sea/build-tools.mjs";
 import { packageDestination, publishPackage } from "../sea/publication.mjs";
 import { auditMachO } from "../sea/macho.mjs";
@@ -11,7 +24,6 @@ import { copyServerPackageNotices } from "./server-package.mjs";
 
 const reviews = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"));
 const target = "darwin-arm64";
-const imageName = "CWB_Workbench-darwin-arm64.dmg";
 
 async function digest(path) {
   const hash = createHash("sha256");
@@ -21,6 +33,76 @@ async function digest(path) {
     bytes += chunk.length;
   }
   return { bytes, sha256: hash.digest("hex") };
+}
+
+async function createAppIcon(work, resourceDir) {
+  const iconset = join(work, "Qitai.iconset"),
+    sips = await buildTool("sips");
+  await mkdir(iconset);
+  for (const size of [16, 32, 128, 256, 512])
+    for (const scale of [1, 2]) {
+      const pixels = String(size * scale);
+      const name = `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`;
+      runBuild(sips, ["-z", pixels, pixels, brandSource, "--out", join(iconset, name)]);
+    }
+  const icon = join(resourceDir, "Qitai.icns");
+  runBuild(await buildTool("iconutil"), ["-c", "icns", "-o", icon, iconset]);
+  return icon;
+}
+
+async function withMountedImage(hdiutil, image, mount, readOnly, operation) {
+  runBuild(
+    hdiutil,
+    ["attach", "-quiet", "-nobrowse", "-noautoopen", "-mountpoint", mount, ...(readOnly ? ["-readonly"] : []), image],
+    { timeout: 120_000 },
+  );
+  try {
+    await operation();
+  } finally {
+    runBuild(hdiutil, ["detach", "-quiet", mount], { timeout: 120_000 });
+  }
+}
+
+async function createDiskImage(work, volume, icon) {
+  const image = join(work, imageName),
+    writable = join(work, "writable.dmg"),
+    hdiutil = await buildTool("hdiutil"),
+    xattr = await buildTool("xattr");
+  await copyFile(icon, join(volume, ".VolumeIcon.icns"));
+  runBuild(
+    hdiutil,
+    ["create", "-quiet", "-volname", brandName, "-fs", "HFS+", "-srcfolder", volume, "-format", "UDRW", writable],
+    { timeout: 180_000 },
+  );
+  // Keep the mount outside the build tree so teardown never recursively walks a live image.
+  const mount = await mkdtemp(join(dirname(work), "cwb-dmg-mount-"));
+  try {
+    const finderInfo = "com.apple.FinderInfo";
+    await withMountedImage(hdiutil, writable, mount, false, async () => {
+      // The HFS+ root directory uses Finder's kHasCustomIcon flag (0x0400).
+      const info = Buffer.alloc(32);
+      info.writeUInt16BE(0x0400, 8);
+      runBuild(xattr, ["-wx", finderInfo, info.toString("hex"), mount]);
+    });
+    runBuild(hdiutil, ["convert", "-quiet", writable, "-format", "UDZO", "-o", image], { timeout: 180_000 });
+    runBuild(hdiutil, ["verify", image], { timeout: 120_000 });
+    await withMountedImage(hdiutil, image, mount, true, async () => {
+      const value = runBuild(xattr, ["-px", finderInfo, mount]).replace(/\s/g, "");
+      if (!/^[0-9a-f]{64}$/i.test(value) || !(Buffer.from(value, "hex").readUInt16BE(8) & 0x0400))
+        throw Error("Packaged DMG did not preserve Finder's custom volume icon flag");
+      const data = await digest(icon);
+      if (
+        data.sha256 !== (await digest(join(mount, ".VolumeIcon.icns"))).sha256 ||
+        data.sha256 !== (await digest(join(mount, `${brandName}.app`, "Contents/Resources/Qitai.icns"))).sha256
+      )
+        throw Error("Packaged DMG icons do not match the generated Qitai app icon");
+    });
+  } finally {
+    await rmdir(mount).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+  }
+  return image;
 }
 
 export async function packageDmg(values, sameBuildServer) {
@@ -60,7 +142,7 @@ export async function packageDmg(values, sameBuildServer) {
     await mkdir(vendor);
     await mkdir(volume);
     runBuild(await buildTool("ditto"), ["-x", "-k", archive, vendor], { timeout: 60_000 });
-    const app = join(volume, "CWB Workbench.app");
+    const app = join(volume, `${brandName}.app`);
     await rename(join(vendor, "Electron.app"), app);
     const resourceDir = join(app, "Contents/Resources");
     await rm(join(resourceDir, "default_app.asar"), { force: true });
@@ -69,14 +151,19 @@ export async function packageDmg(values, sameBuildServer) {
     const architecture = runBuild(await buildTool("lipo"), ["-archs", executable]).trim();
     if (architecture !== "arm64") throw Error("Electron ZIP does not contain native arm64");
     const mainPlist = join(app, "Contents/Info.plist");
+    const plutil = await buildTool("plutil");
+    const original = JSON.parse(runBuild(plutil, ["-convert", "json", "-o", "-", mainPlist]));
+    if (Object.hasOwn(original, "CFBundleIconName")) runBuild(plutil, ["-remove", "CFBundleIconName", mainPlist]);
     for (const [key, value] of [
       ["CFBundleIdentifier", "com.cwb.workbench"],
-      ["CFBundleName", "CWB Workbench"],
-      ["CFBundleDisplayName", "CWB Workbench"],
+      ["CFBundleName", brandName],
+      ["CFBundleDisplayName", brandName],
+      ["CFBundleIconFile", "Qitai.icns"],
       ["CFBundleVersion", "0.1.0"],
       ["CFBundleShortVersionString", "0.1.0"],
     ])
-      runBuild(await buildTool("plutil"), ["-replace", key, "-string", value, mainPlist]);
+      runBuild(plutil, [Object.hasOwn(original, key) ? "-replace" : "-insert", key, "-string", value, mainPlist]);
+    const icon = await createAppIcon(work, resourceDir);
     const licenses = join(resourceDir, "licenses");
     const notices = await prepareDesktopNotices({
       platform: target,
@@ -96,14 +183,7 @@ export async function packageDmg(values, sameBuildServer) {
     sign(app);
     runBuild(codesign, ["--verify", "--deep", "--strict", app], { timeout: 60_000 });
     await symlink("/Applications", join(volume, "Applications"));
-    const image = join(work, imageName);
-    const hdiutil = await buildTool("hdiutil");
-    runBuild(
-      hdiutil,
-      ["create", "-quiet", "-volname", "CWB Workbench", "-srcfolder", volume, "-format", "UDZO", image],
-      { timeout: 180_000 },
-    );
-    runBuild(hdiutil, ["verify", image], { timeout: 120_000 });
+    const image = await createDiskImage(work, volume, icon);
     const binary = await digest(image);
     const sums = join(work, "SHA256SUMS");
     await writeFile(sums, `${binary.sha256}  ${imageName}\n`);
@@ -120,6 +200,7 @@ export async function packageDmg(values, sameBuildServer) {
         {
           formatVersion: 2,
           product: "cwb-workbench",
+          displayName: brandName,
           target,
           distribution: "dmg",
           binarySha256: binary.sha256,

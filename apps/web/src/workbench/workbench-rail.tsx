@@ -5,7 +5,7 @@ import { useWorkbenchClients } from "./clients-context";
 import { ChromeLayoutControls } from "./layout/resizable-navigation";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { NavigationAction } from "./components/ui/navigation-action";
-import { LogOut, MessageSquare, Moon, PanelLeft, Settings2, Sparkles, Sun } from "lucide-react";
+import { LogOut, MessageSquare, Moon, PanelLeft, Settings2, Sun } from "lucide-react";
 import { WorkbenchIcon } from "./components/workbench-icon";
 import { QuickNavigation, workbenchPages } from "./navigation/quick-navigation";
 
@@ -32,9 +32,7 @@ export function WorkbenchRail({
       <div
         className={`workbench-rail-content flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain [&>*]:shrink-0 ${expanded ? "items-stretch px-2" : ""}`}
       >
-        <BrandMark>
-          <Sparkles className="size-[var(--brand-icon-size)]" />
-        </BrandMark>
+        <BrandMark />
         <NavigationAction
           expanded={expanded}
           label="会话"

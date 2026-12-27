@@ -35,7 +35,7 @@ is per-file no-clobber publication, not a claim of group-atomic visibility.
 The formal build compiles only the Dashboard entry fresh in a private workspace:
 production mode, `.env` disabled, `VITE_*` environment variables removed, no reuse
 or emptying of `apps/web/dist`. The manifest binds Node/lock/gateway/index hashes,
-every reachable HTML/JS/CSS asset hash, and actual Rollup module/CSS provenance.
+the hashes of reachable HTML, JS, CSS and the Qitai PNG icon, and actual Rollup module/CSS provenance.
 CSS compiler/watch inputs include Tailwind imports and candidate scan dependencies;
 they are a conservative generator dependency set, not a claim that each declaration
 is copied into the output. Generated Vite helpers retain Vite's original combined

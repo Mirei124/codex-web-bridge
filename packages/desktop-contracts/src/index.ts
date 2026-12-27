@@ -341,3 +341,6 @@ export type DesktopBridgeWire = {
     ? (...args: A) => Promise<DesktopResult<R>>
     : DesktopBridge[K];
 };
+
+/** Display branding; persisted paths, protocols and package identifiers are independent. */
+export const workbenchName = "栖台 Qitai";

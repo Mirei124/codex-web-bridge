@@ -122,3 +122,20 @@ it("rejects actual content changes even when filename and byte length are unchan
     await writeFile(path, bytes);
     expect(() => packagedResources(root, digest)).toThrow();
   }));
+
+it("uses the integrity-checked Qitai icon for native windows and the local UI response", () =>
+  fixture(async (root, files, save) => {
+    const path = "ui/assets/qitai-abcdefgh.png";
+    const png = await readFile(new URL("../../../assets/brand/web/qitai.png", import.meta.url));
+    await writeFile(join(root, path), png);
+    files.push({ role: "ui", path, size: png.length, sha256: hash(png) });
+    const digest = await save();
+    const resources = packagedResources(root, digest);
+    expect(resources.icon).toEqual(png);
+    const response = resources.response("/" + path.slice(3));
+    expect(response.headers.get("Content-Type")).toBe("image/png");
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+    expect(resources.response("/assets/arbitrary-abcdefgh.png").status).toBe(404);
+    await writeFile(join(root, path), Buffer.alloc(png.length));
+    expect(() => packagedResources(root, digest)).toThrow();
+  }));

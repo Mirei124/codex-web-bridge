@@ -1,3 +1,4 @@
+import { workbenchName } from "@cwb/desktop-contracts";
 import { FormError, ListStatus } from "../../components/ui/status";
 import { Switch } from "../../components/ui/switch";
 import { FieldDescription } from "../../components/ui/field-description";
@@ -469,7 +470,7 @@ export function ConnectedPreferencesPage({
               {section === "about" && (
                 <section className="grid min-w-0 grid-cols-1 content-start gap-3">
                   <PanelHeader>
-                    <h1>CWB 工作台</h1>
+                    <h1>{workbenchName}</h1>
                   </PanelHeader>
                   <p>{desktopBridge ? "Electron 桌面客户端" : "Dashboard 网页客户端"}</p>
                   {native ? (
@@ -511,7 +512,7 @@ export function ConnectedPreferencesPage({
                       </div>
                     </>
                   ) : null}
-                  <p>CWB Workbench 源代码采用 MIT 许可。</p>
+                  <p>{workbenchName} 源代码采用 MIT 许可。</p>
                 </section>
               )}
             </ManagementContent>

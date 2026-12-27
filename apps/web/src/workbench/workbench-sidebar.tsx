@@ -1,3 +1,4 @@
+import { workbenchName } from "@cwb/desktop-contracts";
 import { presentationClasses } from "./components/ui/color-classes";
 import { FieldDescription } from "./components/ui/field-description";
 import { FormError, StatusDot } from "./components/ui/status";
@@ -342,7 +343,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   return (
     <WorkbenchSidebarSurface id="workbench-navigation" hidden={sidebarCollapsed || !shell.workspaceMode}>
       <header className="flex min-h-12 shrink-0 items-center px-3 py-2">
-        <strong>CWB 工作台</strong>
+        <strong>{workbenchName}</strong>
       </header>
       <Tabs value={section} onValueChange={(value) => setView(value as typeof section)} asChild>
         <div className="flex min-h-44 flex-1 flex-col">

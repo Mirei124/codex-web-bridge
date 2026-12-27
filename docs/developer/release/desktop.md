@@ -45,7 +45,7 @@ with that same Server directory, then compare the AppImage manifest's Server
 hash to the standalone binary. Electron, agent-browser and the AppImage tool
 and source archive pins follow their separate upstream review process.
 
-Three files are published: `CWB_Workbench-linux-x64.AppImage`, `SHA256SUMS` and `manifest.json`. Files appear without
+Three files are published: `Qitai-linux-x64.AppImage`, `SHA256SUMS` and `manifest.json`. Files appear without
 replacement; the manifest is the last completion marker. Failed publication rolls
 back only owned inodes, preserving foreign concurrent content. This is per-file
 no-clobber publication rather than a group-atomic rename.
@@ -94,8 +94,8 @@ The fixed runtime index pins preload, UI, Server and helper path/size/hashes. Ma
 embeds its index hash and checks it before creating a window or starting services.
 Main is deliberately not included in that index; its final integrity belongs to the
 outer AppImage/release hash. Binaries are hashed in bounded chunks, not kept as large
-Buffers. Only verified HTML/JS/CSS are served through the private memory allowlist;
-manifest, executables, source, maps and arbitrary filesystem paths are not served.
+Buffers. The private memory allowlist serves verified HTML, JS, CSS and the hashed Qitai PNG icon.
+The manifest, executables, source, maps and arbitrary filesystem paths are not served.
 
 Packaged main uses the fixed Server/helper defaults. Explicit development overrides
 CWB_NODE_EXECUTABLE, CWB_AGENT_BROWSER_EXECUTABLE and CWB_DESKTOP_UI_URL are rejected,
@@ -125,7 +125,7 @@ Before extraction, a bounded classic-ZIP directory review rejects traversal,
 duplicate paths, links/special types and excessive sizes. The platform `unzip`
 extractor is followed by an exact file/type/size audit. The owned staging tree drops
 Electron's default demo app and adds only the fresh verified `resources/app`, a
-static CWB wordmark SVG, desktop entry and AppRun. AppRun uses POSIX shell builtins
+Qitai application icon, desktop entry and AppRun. AppRun uses POSIX shell builtins
 and a literal executable/argument vector, preserves the caller's cwd, works with an
 empty PATH and adds no sandbox-disabling flag.
 
@@ -149,7 +149,7 @@ notices in the external manifest and publishes the three release files.
 Run the native build after `pnpm -r build` with the reviewed macOS Electron zip,
 standalone darwin-arm64 Server and agent-browser executable. The package expects
 Apple command-line build tools, including `ditto`, `plutil`, `codesign`,
-`lipo`, `otool` and `hdiutil`. Follow the same embedded Server review procedure
+`lipo`, `otool`, `sips`, `iconutil`, `xattr` and `hdiutil`. Follow the same embedded Server review procedure
 using the `darwin-arm64.server` pin.
 
 ```sh
@@ -157,6 +157,12 @@ pnpm package:desktop --target darwin-arm64 --electron "$ELECTRON_ZIP" \
   --server-package "$SERVER_PACKAGE" --browser "$BROWSER_HELPER" --output-dir "$NEW_RELEASE"
 ```
 
-Mount the image and copy `CWB Workbench.app` to Applications. The app is ad-hoc
+[The DMG builder](../../../scripts/desktop/package-dmg.mjs) generates ten icon representations
+from the [master PNG](../../../assets/brand/qitai.png) and sets `CFBundleIconFile` to `Qitai.icns` before signing.
+It mounts a writable image to mark the root as having a custom Finder icon, then converts it to UDZO.
+A read-only remount checks the flag and compares the application and volume icons with the original ICNS.
+The custom volume icon appears after mounting. The downloaded file can retain Finder’s disk image icon.
+
+Mount `Qitai-darwin-arm64.dmg` and copy `栖台 Qitai.app` to Applications. The app is ad-hoc
 signed. The disk image is unsigned. Developer ID signing and notarization are
 separate release steps, and Gatekeeper can deny downloaded local-validation builds.

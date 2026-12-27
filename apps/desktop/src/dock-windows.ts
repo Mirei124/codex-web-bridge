@@ -1,4 +1,5 @@
-import { dialog, ipcMain, type BaseWindow, type BrowserWindow, type WebContents } from "electron";
+import { workbenchName } from "@cwb/desktop-contracts";
+import { dialog, ipcMain, type BaseWindow, type NativeImage, type BrowserWindow, type WebContents } from "electron";
 import { workbenchStartupBackground } from "./window-theme.js";
 import { trustedFrame } from "./bridge-policy.js";
 
@@ -10,7 +11,12 @@ const shellLayout = (url: URL) => {
 };
 export const dockWindowShell = (url: URL) => !!shellLayout(url);
 
-export function attachDockWindows(contents: WebContents, mainWindow: BaseWindow, disposing: () => boolean) {
+export function attachDockWindows(
+  contents: WebContents,
+  mainWindow: BaseWindow,
+  disposing: () => boolean,
+  icon?: NativeImage,
+) {
   const openWindows = new Map<string, BrowserWindow>();
   ipcMain.on("workbench:dock-window-focus", (event, id: unknown) => {
     if (!trustedFrame(event.senderFrame, contents.id, event.sender.id)) return;
@@ -49,9 +55,11 @@ export function attachDockWindows(contents: WebContents, mainWindow: BaseWindow,
     return {
       action: "allow",
       overrideBrowserWindowOptions: {
+        title: workbenchName,
         minWidth: 400,
         minHeight: 320,
         autoHideMenuBar: true,
+        ...(icon ? { icon } : {}),
         backgroundColor: workbenchStartupBackground,
         webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
       },

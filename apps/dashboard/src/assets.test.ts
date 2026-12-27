@@ -183,3 +183,42 @@ describe("Dashboard source and embedded closed assets", () => {
     }
   });
 });
+
+it("serves the bounded Qitai favicon from the verified graph and rejects alternate image URLs", () => {
+  const path = "assets/qitai-abcdefgh.png";
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+  const source = bundle();
+  const manifest = source.manifest as Record<string, object>;
+  manifest["dashboard.html"] = { ...manifest["dashboard.html"], assets: [path] };
+  const files = source.files as Map<string, Uint8Array>;
+  files.set(path, png);
+  const html = Buffer.from(files.get("dashboard.html")!).toString();
+  const link = `<link rel="icon" type="image/png" href="/${path}" />`;
+  files.set("dashboard.html", Buffer.from(html.replace("</head>", link + "</head>")));
+  const e = embedded(source);
+  const serve = dashboardAssets(readEmbeddedDashboardBundle(e.bytes, e.hash, e.load));
+  const types: string[] = [];
+  const bodies: unknown[] = [];
+  const response = {
+    setHeader: () => {},
+    writeHead: (_code: number, headers: Record<string, string>) => types.push(headers["Content-Type"]!),
+    end: (body: unknown) => bodies.push(body),
+  } as unknown as ServerResponse;
+  expect(serve("/" + path, response, false)).toBe(true);
+  expect(serve("/" + path, response, true)).toBe(true);
+  expect(types).toEqual(["image/png", "image/png"]);
+  expect(bodies).toEqual([png, undefined]);
+  expect(serve("/assets/other-abcdefgh.png", response, false)).toBe(false);
+  for (const invalid of [
+    link.replace("/" + path, "//example.invalid/qitai.png"),
+    link.replace("/" + path, "/" + entry),
+    link.replace('type="image/png"', 'type="image/svg+xml"'),
+    link + link,
+  ]) {
+    files.set("dashboard.html", Buffer.from(html.replace("</head>", invalid + "</head>")));
+    expect(() => dashboardBundleIndex(source)).toThrow();
+  }
+  files.set("dashboard.html", Buffer.from(html.replace("</head>", link + "</head>")));
+  files.set(path, Buffer.from("<svg/>"));
+  expect(() => dashboardBundleIndex(source)).toThrow();
+});

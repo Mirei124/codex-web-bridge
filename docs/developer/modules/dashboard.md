@@ -1,12 +1,14 @@
 # 浏览器工作台网关
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-27
 >
-> 对应代码：`apps/web/src/dashboard/app.tsx`, `apps/web/src/dashboard/bridge.ts`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`, `apps/web/src/dashboard/main.tsx`, `apps/web/src/workbench/components/design-provider.tsx`, `apps/web/tailwind.css`, `packages/runtime-core/src/knowledge-contracts.ts`
+> 对应代码：`apps/web/dashboard.html`, `apps/dashboard/src/assets.ts`, `scripts/sea/dashboard-ui.mjs`, `apps/web/src/dashboard/app.tsx`, `apps/web/src/dashboard/bridge.ts`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`, `apps/web/src/dashboard/main.tsx`, `apps/web/src/workbench/components/design-provider.tsx`, `apps/web/tailwind.css`, `packages/runtime-core/src/knowledge-contracts.ts`
 >
 > 历史记录：[zero-argument-startup.md](../archive/implementation/zero-argument-startup.md)
 
 ## 职责与行为
+
+浏览器标签显示「栖台 Qitai」。网站图标和工作台使用同一份[小图](../../../assets/brand/web/qitai.png)。网关验证图标路径、资源清单和 PNG 文件头，通过 `image/png` 返回。登录页只需访问本机网关，无需外部图标服务。命令仍为 `cwb-dashboard`。
 
 每个 Dashboard 实例连接一个主 Server。网关生成启动口令，维护浏览器会话、CSRF、固定 RPC 和事件流。工作台渲染共享客户端页面，凭据和服务连接由网关持有。
 

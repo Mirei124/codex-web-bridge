@@ -135,6 +135,16 @@ test(
         assert.ok(
           sources.some((source) => source.id === "generated:vite/preload-helper.js" && source.normalizedCodeSha256),
         );
+        const brand = record.assets.find((asset) => asset.kind === "image");
+        assert.match(brand?.path ?? "", /^assets\/qitai-[A-Za-z0-9_-]{8}\.png$/);
+        assert.ok(brand.size < 32 * 1024);
+        assert.equal(
+          brand.sha256,
+          digest(await readFile(new URL("../../assets/brand/web/qitai.png", import.meta.url))),
+        );
+        const html = await readFile(join(directory, "dashboard-ui/dashboard.html"), "utf8");
+        assert.ok(html.includes("<title>栖台 Qitai</title>"));
+        assert.ok(html.includes(`rel="icon" type="image/png" href="/${brand.path}"`));
         for (const asset of record.assets) {
           const actual = await readFile(join(directory, "dashboard-ui", asset.path));
           assert.equal(digest(actual), asset.sha256);

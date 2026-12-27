@@ -1,3 +1,4 @@
+import { workbenchName } from "@cwb/desktop-contracts";
 import { presentationClasses } from "../components/ui/color-classes";
 import { Activity, ArrowDownLeft, ArrowUpRight, FolderTree, GitBranch, History } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader } from "../components/ui/empty";
@@ -73,7 +74,7 @@ function selectedPopoutTab(model: Model, layoutId: string) {
 
 function PopoutTitle({ document, title }: { document: Document; title?: string }) {
   useLayoutEffect(() => {
-    document.title = title || "CWB Workbench";
+    document.title = title || workbenchName;
   }, [document, title]);
   return null;
 }
@@ -443,7 +444,7 @@ export function ConversationDockView(props: Props) {
                 model={dock.model}
                 supportsPopout={dock.nativeWindows}
                 popoutURL="cwb://workbench/dock-window.html"
-                popoutWindowName="CWB Workbench"
+                popoutWindowName={workbenchName}
                 popoutClassName={`conversation-dock workspace-dock absolute inset-0 flex min-h-0 min-w-0 flex-1 flex-col ${styles.adapter}`}
                 renderPopoutContent={
                   dock.nativeWindows

@@ -12,7 +12,7 @@ import { registerLocalServerHandlers } from "./local-server/handlers.js";
 import { packagedResources, validatePackagedEnvironment } from "./packaged-resources.js";
 import { createWorkbenchBroker } from "@cwb/workbench-host";
 import { readServerDescriptor, serverConnectionArguments } from "./server-startup.js";
-import { clientNotificationTitles, type ClientNotification } from "@cwb/desktop-contracts";
+import { clientNotificationTitles, workbenchName, type ClientNotification } from "@cwb/desktop-contracts";
 import {
   app,
   type BaseWindow,
@@ -23,6 +23,7 @@ import {
   Menu,
   net,
   Notification,
+  nativeImage,
   protocol,
   shell,
 } from "electron";
@@ -60,7 +61,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 protocol.registerSchemesAsPrivileged([
   { scheme: "cwb", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
-app.setName("CWB Workbench");
+app.setName(workbenchName);
+if (process.platform === "linux") app.setDesktopName("cwb-workbench.desktop");
 const dataDirectory = process.env.CWB_DESKTOP_DATA_DIR
   ? resolve(process.env.CWB_DESKTOP_DATA_DIR)
   : join(app.getPath("appData"), "cwb_workbench");
@@ -110,6 +112,14 @@ if (!app.requestSingleInstanceLock()) {
       const resources = distribution
         ? packagedResources(app.getAppPath(), __CWB_DESKTOP_ASSET_INDEX_SHA256__)
         : undefined;
+      const developmentIcon = join(root, "assets/brand/qitai.png");
+      if (process.platform === "darwin" && !distribution) app.dock?.setIcon(developmentIcon);
+      const icon =
+        process.platform === "linux"
+          ? resources?.icon
+            ? nativeImage.createFromBuffer(resources.icon)
+            : nativeImage.createFromPath(developmentIcon)
+          : undefined;
       // A failed initialization still has an explicit, retryable owned cleanup path.
       quit = new QuitController({
         confirm: async () =>
@@ -170,8 +180,8 @@ if (!app.requestSingleInstanceLock()) {
           height: 900,
           minWidth: 720,
           minHeight: 560,
-          title: "CWB Workbench",
-          ...(process.platform === "linux" ? { autoHideMenuBar: true, show: false } : {}),
+          title: workbenchName,
+          ...(process.platform === "linux" ? { autoHideMenuBar: true, show: false, icon } : {}),
           backgroundColor: workbenchStartupBackground,
         },
         webPreferences: {
@@ -202,7 +212,7 @@ if (!app.requestSingleInstanceLock()) {
           : undefined,
       );
       contents.on("did-start-navigation", () => localManager?.revokeAllSources());
-      const dockWindows = attachDockWindows(contents, window, () => mayExit || closingDockWindows);
+      const dockWindows = attachDockWindows(contents, window, () => mayExit || closingDockWindows, icon);
       contents.on("will-navigate", (event) => event.preventDefault());
       contents.on("will-attach-webview", (event) => event.preventDefault());
       contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));

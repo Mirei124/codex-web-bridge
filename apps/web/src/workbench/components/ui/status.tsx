@@ -1,3 +1,4 @@
+import brandImage from "../../../../../../assets/brand/web/qitai.png";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./empty";
@@ -90,13 +91,6 @@ export function StatusDot({ connected }: { connected: boolean }) {
   );
 }
 
-export function BrandMark({ children }: { children: ReactNode }) {
-  return (
-    <div
-      aria-hidden
-      className="grid size-[var(--brand-mark-size)] shrink-0 place-items-center rounded-[var(--brand-mark-radius)] bg-primary text-primary-foreground shadow-[var(--brand-mark-shadow)] mb-4"
-    >
-      {children}
-    </div>
-  );
+export function BrandMark() {
+  return <img src={brandImage} alt="" className="mb-4 size-[var(--brand-mark-size)] shrink-0 object-contain" />;
 }

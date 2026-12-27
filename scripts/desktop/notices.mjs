@@ -1,3 +1,4 @@
+import { brandName } from "./brand.mjs";
 import { readFile, writeFile, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,7 @@ export async function prepareDesktopNotices(context) {
   }
   const chunks = [
       Buffer.from(
-        "CWB Workbench — original third-party declarations\nNo legal interpretation is supplied." +
+        `${brandName} — original third-party declarations\nNo legal interpretation is supplied.` +
           (mac
             ? "\n"
             : " Runtime reference-notice versions are not asserted as prebuilt component versions. Upstream source references are listed below.\n"),

@@ -1,4 +1,4 @@
-# CWB Workbench
+# <img src="assets/brand/qitai.png" width="48" height="48" alt=""> 栖台 Qitai
 
 在项目文件夹里与 Codex 或 Claude 对话，在同一个工作台查看文件和 Git 变更。你也可以组织多个 Agent 群聊、安排定时任务，或把工作交给另一台设备。
 
@@ -8,20 +8,22 @@
 
 **在自己的电脑上使用，选桌面版即可。** 它会自动启动本机服务。当前测试版的公开下载地址待定，请向提供测试版的人索取对应平台的安装包及校验文件。在执行任务的电脑上，先安装 Codex 或 Claude 命令行工具，任选一个，确认能用自己的账号或供应商配置完成一次对话。
 
+从旧版 CWB Workbench 升级时，请先退出旧版，再启动栖台 Qitai。原有数据目录和命令行工具名称保持不变。
+
 ### macOS（Apple 芯片）
 
-打开 `CWB_Workbench-darwin-arm64.dmg`，将 **CWB Workbench.app** 拖入“应用程序”，从那里启动。当前测试包未经 Apple 公证。如果首次打开被 Gatekeeper 阻止，确认包来自可信提供者并通过随包校验后，到“系统设置 → 隐私与安全性”选择“仍要打开”，再确认打开。
+打开 `Qitai-darwin-arm64.dmg`，将 **栖台 Qitai.app** 拖入“应用程序”，从那里启动。当前测试包未经 Apple 公证。如果首次打开被 Gatekeeper 阻止，确认包来自可信提供者并通过随包校验后，到“系统设置 → 隐私与安全性”选择“仍要打开”，再确认打开。
 
 ### Linux（x64）
 
 在安装包所在文件夹打开终端，赋予执行权限并启动：
 
 ```sh
-chmod +x CWB_Workbench-linux-x64.AppImage
-./CWB_Workbench-linux-x64.AppImage
+chmod +x Qitai-linux-x64.AppImage
+./Qitai-linux-x64.AppImage
 ```
 
-若提示缺少 FUSE，可直接运行 `./CWB_Workbench-linux-x64.AppImage --appimage-extract-and-run`。
+若提示缺少 FUSE，可直接运行 `./Qitai-linux-x64.AppImage --appimage-extract-and-run`。
 
 ### 浏览器（含 Windows）
 

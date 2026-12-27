@@ -1,6 +1,6 @@
 # Repository Agent Instructions
 
-CWB Workbench is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, with Electron 45.2.3, React 19 with shadcn/ui, Radix and Tailwind CSS 4, TypeScript compilation and Vite builds, and esbuild for packaging.
+栖台 Qitai is a TypeScript and Node.js 24 monorepo managed with pnpm 11.3.0, with Electron 45.2.3, React 19 with shadcn/ui, Radix and Tailwind CSS 4, TypeScript compilation and Vite builds, and esbuild for packaging.
 
 Follow the [collaboration and acceptance protocol](docs/developer/collaboration.md) and [active work orders](TODO.md) before implementing a requirement.
 

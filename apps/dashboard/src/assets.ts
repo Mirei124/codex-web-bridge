@@ -9,7 +9,9 @@ const invalid = (): never => {
   throw Error("Invalid or incomplete Dashboard WebUI assets");
 };
 const maximum = { manifest: 1_000_000, html: 1_000_000, file: 8_000_000, total: 32_000_000, nodes: 200 };
-const assetPath = /^assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
+const assetPath = /^assets\/(?:[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(?:js|css)|qitai-[A-Za-z0-9_-]{8}\.png)$/;
+const brandIconPath = /^assets\/qitai-[A-Za-z0-9_-]{8}\.png$/;
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -101,6 +103,7 @@ function graph(manifest: unknown, load: (path: string, limit: number) => Uint8Ar
     const bytes = Buffer.from(load(path, maximum.file));
     total += bytes.length;
     if (bytes.length > maximum.file || total > maximum.total) return invalid();
+    if (brandIconPath.test(path) && !bytes.subarray(0, pngSignature.length).equals(pngSignature)) return invalid();
     files.set(path, bytes);
   };
   const visit = (key: string) => {
@@ -118,7 +121,8 @@ function graph(manifest: unknown, load: (path: string, limit: number) => Uint8Ar
     if (
       !exact(raw, ["file", "css", "assets", "imports", "dynamicImports", "src", "name", "isEntry", "isDynamicEntry"]) ||
       !object(raw) ||
-      typeof raw.file !== "string"
+      typeof raw.file !== "string" ||
+      !/\.(?:js|css)$/.test(raw.file)
     )
       return invalid();
     for (const field of ["css", "assets", "imports", "dynamicImports"]) {
@@ -166,6 +170,7 @@ function attributes(text: string) {
   }
   return values;
 }
+const linkAttributes = (text: string) => attributes(text.replace(/\s*\/\s*$/, ""));
 /** Accept the finite Vite entry format, not arbitrary author-supplied HTML. */
 function validateHtml(html: string, entry: string, files: ReadonlyMap<string, Buffer>) {
   // Vite emits a single active head entry. Reject inert/raw-text containers rather
@@ -207,11 +212,25 @@ function validateHtml(html: string, entry: string, files: ReadonlyMap<string, Bu
     return invalid();
   const links = [...html.matchAll(/<link\b([^>]*)>/g)];
   if ([...html.matchAll(/<link\b/gi)].length !== links.length) return invalid();
+  let icon = false;
   for (const tag of links) {
-    const attrs = attributes(tag[1]!);
-    if ([...attrs.keys()].some((key) => !["rel", "crossorigin", "href"].includes(key))) return invalid();
+    const attrs = linkAttributes(tag[1]!);
     const rel = attrs.get("rel"),
       href = attrs.get("href");
+    if (rel === "icon") {
+      if (
+        icon ||
+        attrs.size !== 3 ||
+        attrs.get("type") !== "image/png" ||
+        !href?.startsWith("/") ||
+        !brandIconPath.test(href.slice(1)) ||
+        !files.has(href.slice(1))
+      )
+        return invalid();
+      icon = true;
+      continue;
+    }
+    if ([...attrs.keys()].some((key) => !["rel", "crossorigin", "href"].includes(key))) return invalid();
     if (
       (rel !== "modulepreload" && rel !== "stylesheet") ||
       !href?.startsWith("/") ||
@@ -320,7 +339,7 @@ export function dashboardAssets(input: string | DashboardBundle) {
       html = template
         .replace(/<script\b/g, `<script nonce="${nonce}"`)
         .replace(/<link\b([^>]*)>/g, (tag, raw: string) =>
-          attributes(raw).get("rel") === "modulepreload" ? tag.replace("<link", `<link nonce="${nonce}"`) : tag,
+          linkAttributes(raw).get("rel") === "modulepreload" ? tag.replace("<link", `<link nonce="${nonce}"`) : tag,
         );
     const data = path === "/" ? Buffer.from(html) : path.startsWith("/") ? bundle.files.get(path.slice(1)) : undefined;
     if (!data || path === "/dashboard.html") return false;
@@ -333,7 +352,9 @@ export function dashboardAssets(input: string | DashboardBundle) {
           ? "text/html; charset=utf-8"
           : path.endsWith(".js")
             ? "text/javascript; charset=utf-8"
-            : "text/css; charset=utf-8",
+            : path.endsWith(".png")
+              ? "image/png"
+              : "text/css; charset=utf-8",
       "Content-Length": data.length,
     });
     response.end(head ? undefined : data);

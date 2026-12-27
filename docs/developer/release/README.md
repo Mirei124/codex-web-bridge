@@ -14,7 +14,9 @@ pnpm package:server --platform linux-x64
 pnpm package:dashboard --platform mac-arm64
 ```
 
-首次简化构建按固定 URL 自动准备输入，并核对内容摘要；后续复用校验通过的缓存。桌面命令先从本次工作树构建内置 Server，再组装 Electron，无需手填 Node、Electron、浏览器或 AppImage 工具路径。默认输出在 `release/<组件>-<平台>-YYYY-MM-DD-HHmm-<六位随机后缀>/`，重复执行会得到新目录；缓存位于 `release/.package-cache/`，可用 `--cache-dir` 或 `CWB_PACKAGE_CACHE_DIR` 指向绝对路径。可用 `--output-dir` 指定尚不存在的绝对输出目录。例如 `release/desktop-linux-x64-2026-12-12-1710-tiYau7/CWB_Workbench-linux-x64.AppImage`。日期和时间取构建机本地时间。目录直接包含程序、`SHA256SUMS` 和 `manifest.json`。Linux AppImage 和两个 CLI 的第三方声明随 `manifest.json` 分发，请将清单与程序一同提供。macOS 继续在安装包内保留声明。
+首次简化构建按固定 URL 自动准备输入，并核对内容摘要；后续复用校验通过的缓存。桌面命令先从本次工作树构建内置 Server，再组装 Electron，无需手填 Node、Electron、浏览器或 AppImage 工具路径。默认输出在 `release/<组件>-<平台>-YYYY-MM-DD-HHmm-<六位随机后缀>/`，重复执行会得到新目录；缓存位于 `release/.package-cache/`，可用 `--cache-dir` 或 `CWB_PACKAGE_CACHE_DIR` 指向绝对路径。可用 `--output-dir` 指定尚不存在的绝对输出目录。例如 `release/desktop-linux-x64-2026-12-12-1710-tiYau7/Qitai-linux-x64.AppImage`。日期和时间取构建机本地时间。目录直接包含程序、`SHA256SUMS` 和 `manifest.json`。Linux AppImage 和两个 CLI 的第三方声明随 `manifest.json` 分发，请将清单与程序一同提供。macOS 继续在安装包内保留声明。
+
+桌面包文件名为 `Qitai-linux-x64.AppImage` 和 `Qitai-darwin-arm64.dmg`。macOS 验收时挂载 DMG，分别检查「栖台 Qitai」卷与「栖台 Qitai.app」的图标，再核对签名和校验和。[图标生成与挂载验证](desktop.md#macos-arm64-dmg)
 
 **同时交付两个平台**：本地用 `pnpm package:desktop --platform linux-x64 mac-arm64 --plan` 查看两份原生构建计划。实际执行分别需要 Linux x64 和 macOS arm64。要一次发起两份构建，推送含该工作流的分支，登录 GitHub CLI 后运行 `pnpm package:desktop --platform linux-x64 mac-arm64`。该命令通过 GitHub Actions 构建所选分支的已推送提交；不上传工作区。也可以在 GitHub Actions 选择 **Build native workbench packages → Run workflow**，选 desktop、server 或 dashboard。两个原生 runner 独立打包，完成后下载对应平台的压缩包。[工作流](../../../.github/workflows/native-packages.yml)
 

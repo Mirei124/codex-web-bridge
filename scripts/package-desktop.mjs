@@ -1,3 +1,4 @@
+import { brandName, linuxImageName } from "./desktop/brand.mjs";
 import { readFile, writeFile, chmod, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { packageDmg } from "./desktop/package-dmg.mjs";
@@ -117,11 +118,12 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
       };
     };
     // The builder's binary is linked to the fixed distribution name without copying user paths.
-    const binary = await artifact("CWB_Workbench-linux-x64.AppImage", undefined, 0o755);
-    const sums = await artifact("SHA256SUMS", `${binary.sha256}  CWB_Workbench-linux-x64.AppImage\n`);
+    const binary = await artifact(linuxImageName, undefined, 0o755);
+    const sums = await artifact("SHA256SUMS", `${binary.sha256}  ${linuxImageName}\n`);
     const manifest = {
       formatVersion: 2,
       product: "cwb-workbench",
+      displayName: brandName,
       target: "linux-x64",
       distribution: "AppImage",
       binarySha256: binary.sha256,
@@ -171,7 +173,7 @@ export async function packageDesktop(args, { sameBuildServer } = {}) {
       status: "built",
       artifactCreated: true,
       outputDirectory: output,
-      binary: join(output, "CWB_Workbench-linux-x64.AppImage"),
+      binary: join(output, linuxImageName),
       sha256: binary.sha256,
       manifest: join(output, "manifest.json"),
     };

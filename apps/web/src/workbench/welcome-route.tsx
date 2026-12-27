@@ -5,7 +5,6 @@ import { FieldDescription } from "./components/ui/field-description";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { useId } from "react";
-import { Sparkles } from "lucide-react";
 import { WorkbenchIcon } from "./components/workbench-icon";
 import { ComposerField, ComposerSendButton, MessageComposer } from "./components/message-composer";
 import { ConversationTranscript } from "./features/messages/transcript";
@@ -58,9 +57,7 @@ export function WelcomeRoute({
       <ConversationTranscript active shown label="聊天记录" executions={[]} steering={[]}>
         <Empty className="w-full">
           <EmptyHeader>
-            <BrandMark>
-              <Sparkles className="size-[var(--brand-icon-large-size)]" />
-            </BrandMark>
+            <BrandMark />
             <EmptyTitle asChild>
               <h1>新会话</h1>
             </EmptyTitle>

@@ -119,6 +119,7 @@ async function dispatchMatrix(component, root) {
     "--untracked-files=normal",
     "--",
     "apps",
+    "assets/brand",
     "packages",
     "scripts",
     "package.json",

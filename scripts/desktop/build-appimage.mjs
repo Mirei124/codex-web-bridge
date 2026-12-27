@@ -1,3 +1,4 @@
+import { brandName, brandSource, linuxImageName } from "./brand.mjs";
 import { spawnSync } from "node:child_process";
 import {
   mkdtemp,
@@ -23,10 +24,7 @@ import { fileDigest, inspectZip, auditExtractedZip } from "./archive.mjs";
 const pinned = JSON.parse(await readFile(new URL("./reviewed-assets.json", import.meta.url), "utf8"))["linux-x64"];
 export const appRun =
   '#!/bin/sh\nset -eu\ncase "$0" in */*) location=${0%/*} ;; *) location=. ;; esac\nlocation=$(CDPATH= cd -P -- "$location" && pwd -P) || exit 1\nexec "$location/cwb-workbench" "$@"\n';
-const desktop =
-  "[Desktop Entry]\nType=Application\nName=CWB Workbench\nComment=Agent workbench\nExec=cwb-workbench\nIcon=cwb-workbench\nTerminal=false\nCategories=Development;Utility;\n";
-const icon =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#4f46e5"/><text x="128" y="148" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="62" fill="white">CWB</text></svg>\n';
+const desktop = `[Desktop Entry]\nType=Application\nName=${brandName}\nComment=Agent workbench\nExec=cwb-workbench\nIcon=cwb-workbench\nStartupWMClass=cwb-workbench\nTerminal=false\nCategories=Development;Utility;\n`;
 function toolEnvironment() {
   const env = buildEnvironment();
   for (const key of ["APPIMAGE", "APPDIR", "APPIMAGE_EXTRACT_AND_RUN", "APPIMAGE_TMPDIR"]) delete env[key];
@@ -145,7 +143,7 @@ export async function buildAppImage({
       workParent: work,
     });
     const entries = await inspectZip(zip),
-      appDir = join(work, "CWB_Workbench.AppDir");
+      appDir = join(work, "Qitai.AppDir");
     await mkdir(appDir, { mode: 0o755 });
     const unzip = await buildTool("unzip");
     runBuild(unzip, ["-q", zip, "-d", appDir], { cwd: work, timeout: 60000 });
@@ -156,8 +154,8 @@ export async function buildAppImage({
     await writeFile(join(appDir, "AppRun"), appRun, { mode: 0o755, flag: "wx" });
     await chmod(join(appDir, "AppRun"), 0o755);
     await writeFile(join(appDir, "cwb-workbench.desktop"), desktop, { mode: 0o644, flag: "wx" });
-    await writeFile(join(appDir, "cwb-workbench.svg"), icon, { mode: 0o644, flag: "wx" });
-    await copyFile(join(appDir, "cwb-workbench.svg"), join(appDir, ".DirIcon"));
+    await copyFile(brandSource, join(appDir, "cwb-workbench.png"));
+    await copyFile(brandSource, join(appDir, ".DirIcon"));
     const { thirdPartyNotices, ...notices } = await prepareDesktopNotices({
       work,
       appDir,
@@ -173,7 +171,7 @@ export async function buildAppImage({
     await mkdir(toolDirectory, { mode: 0o700 });
     runBuild(tool, ["--appimage-extract"], { cwd: toolDirectory, env: toolEnvironment(), timeout: 30000 });
     const toolRoot = join(toolDirectory, "squashfs-root"),
-      image = join(work, "CWB_Workbench-linux-x64.AppImage");
+      image = join(work, linuxImageName);
     runBuild(
       join(toolRoot, "usr/bin/appimagetool"),
       [
