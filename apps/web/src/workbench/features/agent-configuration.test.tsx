@@ -233,3 +233,37 @@ it("reveals the still-focused Memory draft when management tabs resize, even in 
     outside.remove();
   }
 });
+
+it("fits embedded Agent tabs to their contents and shows a warning only while archived", async () => {
+  const { bridge } = makeBridge();
+  const client = new AgentDocumentsClient(bridge);
+  const resources = new ResourceClient(bridge);
+  const page = (archived: boolean) => (
+    <AgentConfiguration
+      client={client}
+      agent={{ ...agent, archived }}
+      embedded
+      resources={resources}
+      onManageResources={() => {}}
+    />
+  );
+  const view = render(page(false));
+  const tabs = screen.getByRole("tablist", { name: "Agent 设置" });
+  expect(tabs).toHaveAttribute("aria-orientation", "horizontal");
+  const viewport = tabs.parentElement!;
+  expect(viewport).toHaveClass("w-fit", "max-w-full", "overflow-x-auto");
+  Object.defineProperties(viewport, { clientWidth: { value: 160 }, scrollWidth: { value: 310 } });
+  const lastTab = screen.getByRole("tab", { name: "Skills 与 MCP" });
+  lastTab.scrollIntoView = vi.fn();
+  act(() => lastTab.focus({ preventScroll: true }));
+  expect(lastTab).toHaveFocus();
+  expect(lastTab.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  expect(screen.queryByText("此 Agent 已归档。")).not.toBeInTheDocument();
+  view.rerender(page(true));
+  const warning = screen.getByText("此 Agent 已归档。");
+  expect(warning).toHaveAttribute("role", "status");
+  expect(warning.querySelector("svg.lucide-triangle-alert")).toHaveAttribute("aria-hidden", "true");
+  view.rerender(page(false));
+  expect(screen.queryByText("此 Agent 已归档。")).not.toBeInTheDocument();
+  await waitFor(() => expect(bridge.agentDocuments).toHaveBeenCalled());
+});

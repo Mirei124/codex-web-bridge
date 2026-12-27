@@ -232,6 +232,41 @@ export function PreferencesPage({
   );
 }
 
+function AgentAvatarAttribution({ openPreviewAddress }: Pick<DesktopBridge, "openPreviewAddress">) {
+  const [licenseError, setLicenseError] = useState(false);
+  const openLicense = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!openPreviewAddress) return;
+    event.preventDefault();
+    setLicenseError(false);
+    void openPreviewAddress({ address: event.currentTarget.href }).catch(() => setLicenseError(true));
+  };
+  return (
+    <FieldDescription>
+      内置头像由{" "}
+      <a
+        className="underline"
+        href="https://openmoji.org/"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={openLicense}
+      >
+        OpenMoji
+      </a>{" "}
+      提供 ·{" "}
+      <a
+        className="underline"
+        href="https://creativecommons.org/licenses/by-sa/4.0/"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={openLicense}
+      >
+        CC BY-SA 4.0
+      </a>
+      {licenseError && <span role="status">无法打开链接，请复制地址。</span>}
+    </FieldDescription>
+  );
+}
+
 /** Production entry; the underlying view remains independently testable. */
 export function ConnectedPreferencesPage({
   theme,
@@ -513,6 +548,7 @@ export function ConnectedPreferencesPage({
                     </>
                   ) : null}
                   <p>{workbenchName} 源代码采用 MIT 许可。</p>
+                  <AgentAvatarAttribution openPreviewAddress={desktopBridge?.openPreviewAddress} />
                 </section>
               )}
             </ManagementContent>

@@ -14,11 +14,9 @@ import {
   profileFromAgent,
   type AgentProfileDraft,
 } from "./agent-profile-drafts";
-import { FieldDescription } from "../components/ui/field-description";
 import { FormError } from "../components/ui/status";
 import { Confirmation, ConfirmationActions } from "../components/ui/confirmation";
 import { errorMessage } from "../client";
-import { unwrap } from "../wire-result";
 import cat from "./avatar-assets/cat.svg?inline";
 import dog from "./avatar-assets/dog.svg?inline";
 import fox from "./avatar-assets/fox.svg?inline";
@@ -187,42 +185,6 @@ export function AgentAvatarPicker({
   );
 }
 
-function AgentAvatarAttribution() {
-  const [licenseError, setLicenseError] = useState(false);
-  const openLicense = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const bridge = window.workbench;
-    if (!bridge?.openPreviewAddress) return;
-    event.preventDefault();
-    setLicenseError(false);
-    void unwrap(bridge.openPreviewAddress({ address: event.currentTarget.href })).catch(() => setLicenseError(true));
-  };
-  return (
-    <FieldDescription>
-      内置头像由{" "}
-      <a
-        className="underline"
-        href="https://openmoji.org/"
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={openLicense}
-      >
-        OpenMoji
-      </a>{" "}
-      提供 ·{" "}
-      <a
-        className="underline"
-        href="https://creativecommons.org/licenses/by-sa/4.0/"
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={openLicense}
-      >
-        CC BY-SA 4.0
-      </a>
-      {licenseError && <span role="status">无法打开链接，请复制地址。</span>}
-    </FieldDescription>
-  );
-}
-
 export function AgentProfileForm({
   agent,
   ready,
@@ -301,7 +263,6 @@ export function AgentProfileForm({
         onBusy={(busy) => update((current) => ({ ...current, busy }))}
         onChange={(avatar) => update((current) => ({ ...current, draft: { ...current.draft, avatar } }))}
       />
-      <AgentAvatarAttribution />
       {conflict && (
         <Confirmation role="status">
           Agent 资料已更新。当前草稿仍保留。

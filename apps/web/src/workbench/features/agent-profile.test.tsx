@@ -31,7 +31,8 @@ it("writes the real profile update with the observed revision, then restores ini
   const catButton = screen.getByRole("button", { name: "选择头像 🐱" });
   const source = catButton.querySelector("img")?.getAttribute("src");
   expect(source).toBeTruthy();
-  expect(screen.getByRole("link", { name: "OpenMoji" })).toHaveAttribute("href", "https://openmoji.org/");
+  expect(screen.queryByRole("link", { name: "OpenMoji" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "CC BY-SA 4.0" })).not.toBeInTheDocument();
   fireEvent.click(catButton);
   expect(preview.querySelector("img")).toHaveAttribute("src", source);
   expect(catButton).toHaveAttribute("aria-pressed", "true");
@@ -85,21 +86,6 @@ it("renders all stored animal values as distinct SVG images and keeps initials f
   view.rerender(<AgentAvatar agent={{ name: "助手", avatar: png }} />);
   expect(view.container.querySelector("img")).toHaveAttribute("src", png);
   expect(view.container.querySelector("img")).toHaveClass("object-cover");
-});
-
-it("opens only the clicked attribution link via the existing desktop bridge", async () => {
-  const openPreviewAddress = vi.fn(async () => ({ ok: true, value: undefined }));
-  vi.stubGlobal("workbench", { openPreviewAddress });
-  render(
-    <AgentProfileForm agent={{ id: "a", name: "助手", engine: "codex" }} save={vi.fn()} ready onDirty={() => {}} />,
-  );
-  expect(openPreviewAddress).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("link", { name: "CC BY-SA 4.0" }));
-  await waitFor(() =>
-    expect(openPreviewAddress).toHaveBeenCalledExactlyOnceWith({
-      address: "https://creativecommons.org/licenses/by-sa/4.0/",
-    }),
-  );
 });
 
 it("keeps first-character and preview in sync for whitespace, non-BMP names and uploaded PNG across remount", async () => {

@@ -8,7 +8,7 @@ import { AgentResources } from "./agent-resources";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
 import { ManagementBody, ManagementContent, ManagementTabs, ManagementNavigation } from "../components/ui/management";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, TriangleAlert } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -216,7 +216,11 @@ export function AgentConfiguration({
         </div>
       </PanelHeader>
 
-      {agent.archived && <FieldDescription role="status">此 Agent 已归档。</FieldDescription>}
+      {agent.archived && (
+        <FieldDescription role="status" className="flex items-center gap-1.5">
+          <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />此 Agent 已归档。
+        </FieldDescription>
+      )}
       {agent.manuallyPaused && <FieldDescription role="status">已手动暂停，新任务排队等待恢复。</FieldDescription>}
       {lifecycle.error && <FormError>{lifecycle.error}</FormError>}
     </>
@@ -238,7 +242,19 @@ export function AgentConfiguration({
     <section className="agent-configuration @container/management flex h-full min-h-0 min-w-0 flex-col overflow-auto in-[.remote-workspace]:h-auto in-[.remote-workspace]:overflow-visible in-[.remote-workspace]:flex-none">
       {resources && onManageResources ? (
         <ManagementTabs orientation={embedded ? "horizontal" : undefined} value={tab} onValueChange={setTab}>
-          {embedded ? navigation : <ManagementNavigation asChild>{navigation}</ManagementNavigation>}
+          {embedded ? (
+            <div
+              className="w-fit max-w-full shrink-0 overflow-x-auto scroll-px-1.5"
+              onFocus={(event) => {
+                const { clientWidth, scrollWidth } = event.currentTarget;
+                if (scrollWidth > clientWidth) event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+              }}
+            >
+              {navigation}
+            </div>
+          ) : (
+            <ManagementNavigation asChild>{navigation}</ManagementNavigation>
+          )}
           <ManagementContent>
             {identity}
             <TabsContent

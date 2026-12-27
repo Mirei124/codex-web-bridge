@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DesktopClientSettings } from "@cwb/desktop-contracts";
 import { Workbench } from "../../Workbench";
@@ -426,4 +426,35 @@ it("applies a supported login switch once and waits for the native result", asyn
   await act(async () => result.resolve({ ...settings, openAtLogin: true }));
   expect(login).toBeEnabled();
   expect(login).toBeChecked();
+});
+
+it.each(["electron", "dashboard"] as const)("shows avatar attribution in the %s About page", async (clientKind) => {
+  const { bridge } = makeBridge();
+  const openPreviewAddress = vi.fn<(input: { address: string }) => Promise<void>>().mockResolvedValue(undefined);
+  render(<Workbench bridge={{ ...bridge, openPreviewAddress }} clientKind={clientKind} />);
+  fireEvent.click(await screen.findByRole("button", { name: "默认设置" }));
+  expect(screen.queryByRole("link", { name: "OpenMoji" })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "关于" }));
+  const source = await screen.findByRole("link", { name: "OpenMoji" });
+  const license = screen.getByRole("link", { name: "CC BY-SA 4.0" });
+  expect(source).toHaveAttribute("href", "https://openmoji.org/");
+  expect(license).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/4.0/");
+  expect(openPreviewAddress).not.toHaveBeenCalled();
+  if (clientKind === "dashboard") {
+    expect(source).toHaveAttribute("target", "_blank");
+    expect(license).toHaveAttribute("target", "_blank");
+    expect(source).toHaveAttribute("rel", "noopener noreferrer");
+    expect(license).toHaveAttribute("rel", "noopener noreferrer");
+    return;
+  }
+  fireEvent.click(license);
+  await waitFor(() =>
+    expect(openPreviewAddress).toHaveBeenCalledExactlyOnceWith({ address: license.getAttribute("href") }),
+  );
+  openPreviewAddress.mockRejectedValueOnce(new Error("injected open failure"));
+  fireEvent.click(source);
+  expect(await screen.findByText("无法打开链接，请复制地址。")).toBeVisible();
+  expect(openPreviewAddress).toHaveBeenLastCalledWith({ address: source.getAttribute("href") });
+  fireEvent.click(source);
+  await waitFor(() => expect(screen.queryByText("无法打开链接，请复制地址。")).not.toBeInTheDocument());
 });
