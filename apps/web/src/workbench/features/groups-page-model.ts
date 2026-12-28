@@ -1,3 +1,5 @@
+import { sameGroupMentionRanges } from "@cwb/runtime-core";
+import { composerProjection } from "../components/composer-editor";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { CreateGroupInput, Group, GroupMember, StoredPendingRequest } from "@cwb/runtime-core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -5,7 +7,13 @@ import { randomId } from "../random-id";
 import { useAction } from "../use-workbench";
 import { knownRejection, type DevicesClient } from "./devices/client";
 import { freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
-import { GroupsClient, creationProof, messageProof, type GroupMessageDraft } from "./groups-client";
+import {
+  GroupsClient,
+  creationProof,
+  groupIntentWithMentionRanges,
+  messageProof,
+  type GroupMessageDraft,
+} from "./groups-client";
 interface CreateDraft {
   id: string;
   name: string;
@@ -145,17 +153,22 @@ export function useGroupsModel({
       settingsUnknown[selected]
     )
       return;
-    const intent = {
-      groupId: selected,
-      id: messageDraft.id,
-      text: messageDraft.text,
-      mentions: [...messageDraft.mentions],
-      ...(messageDraft.paths.length ? { paths: [...messageDraft.paths] } : {}),
-      ...(messageDraft.knowledgeReferences?.length
-        ? { knowledgeReferences: [...messageDraft.knowledgeReferences] }
-        : {}),
-      ...(messageDraft.quoteMessageId ? { quoteMessageId: messageDraft.quoteMessageId } : {}),
-    };
+    const projected = messageDraft.document && composerProjection(messageDraft.document);
+    const ranges = projected?.text === messageDraft.text ? projected.mentionRanges : [];
+    const intent = groupIntentWithMentionRanges(
+      {
+        groupId: selected,
+        id: messageDraft.id,
+        text: messageDraft.text,
+        mentions: [...messageDraft.mentions],
+        ...(messageDraft.paths.length ? { paths: [...messageDraft.paths] } : {}),
+        ...(messageDraft.knowledgeReferences?.length
+          ? { knowledgeReferences: [...messageDraft.knowledgeReferences] }
+          : {}),
+        ...(messageDraft.quoteMessageId ? { quoteMessageId: messageDraft.quoteMessageId } : {}),
+      },
+      ranges,
+    );
     void act(async () => {
       if (
         (!intent.text.trim() && !intent.paths?.length && !intent.knowledgeReferences?.length) ||
@@ -171,7 +184,8 @@ export function useGroupsModel({
           result.text !== intent.text ||
           result.quote?.messageId !== intent.quoteMessageId ||
           result.author !== "user" ||
-          JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions)
+          JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions) ||
+          !sameGroupMentionRanges(result.mentionRanges, intent.mentionRanges)
         )
           throw new Error("消息回执内容未确认，请只读核对原身份。");
       } catch (failure) {

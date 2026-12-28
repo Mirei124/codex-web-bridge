@@ -1,3 +1,4 @@
+import type { GroupMentionRange } from "@cwb/runtime-core";
 import { Extension, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from "@tiptap/react";
 import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
@@ -113,24 +114,29 @@ export function composerDocument(text = ""): JSONContent {
 export function composerProjection(document: JSONContent) {
   const mentions = new Set<string>();
   const paths = new Set<string>();
-  const text = (document.content ?? [])
-    .map(({ content }) =>
-      (content ?? [])
-        .map((node) => {
-          if (node.type === "hardBreak") return "\n";
-          if (node.type !== "composerToken") return node.text ?? "";
-          const token = node.attrs as ComposerToken;
-          if (token.kind === "path") {
-            paths.add(token.id);
-            return "";
-          }
+  const mentionRanges: GroupMentionRange[] = [];
+  let text = "";
+  (document.content ?? []).forEach(({ content }, index) => {
+    if (index) text += "\n";
+    for (const node of content ?? []) {
+      if (node.type === "hardBreak") {
+        text += "\n";
+      } else if (node.type !== "composerToken") {
+        text += node.text ?? "";
+      } else {
+        const token = node.attrs as ComposerToken;
+        if (token.kind === "path") {
+          paths.add(token.id);
+        } else {
           mentions.add(token.id);
-          return "@" + token.label;
-        })
-        .join(""),
-    )
-    .join("\n");
-  return { text, mentions: [...mentions], paths };
+          const start = text.length;
+          text += "@" + token.label;
+          mentionRanges.push({ memberId: token.id, start, end: text.length });
+        }
+      }
+    }
+  });
+  return { text, mentions: [...mentions], paths, mentionRanges };
 }
 
 export function withoutComposerToken(document: JSONContent, kind: ComposerToken["kind"], id: string): JSONContent {

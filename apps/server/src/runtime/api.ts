@@ -1,4 +1,4 @@
-import { isAgentMemoryUndoInput } from "@cwb/runtime-core";
+import { isAgentMemoryUndoInput, runtimeRequestBodyLimit } from "@cwb/runtime-core";
 import { registerKnowledgeApi } from "./knowledge/api.js";
 import { registerConversationImageApi } from "./conversation-images/api.js";
 import type { ConversationProjectInput } from "@cwb/runtime-core";
@@ -59,7 +59,7 @@ export function buildRuntimeApi({
   if (token.length < 32) throw new Error("A local runtime token must contain at least 32 characters");
   const app = Fastify({
     logger: false,
-    bodyLimit: 1_100_000,
+    bodyLimit: runtimeRequestBodyLimit,
     ajv: { customOptions: { allowUnionTypes: true } },
   });
   const api = app as typeof app & { runtimeProbeAuthority?: string };

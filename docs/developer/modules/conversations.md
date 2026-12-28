@@ -1,6 +1,6 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-27
+> 状态：现行 | 最后核对：2026-12-28
 >
 > 对应代码：`apps/server/src/runtime/trace-context-archive.ts`, `apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
@@ -51,6 +51,8 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 [按轮查询](../../../apps/server/src/runtime/service.ts) 复用会话冻结的 `promptSnapshot` 及本次执行冻结的记忆和近期对话背景。知识库引用在每次尝试时读取，另存当时实际组装的路径与材料预览，之后编辑文档不会改写历史。启动提示、背景与知识材料各最多预览 128 KiB，脱敏及截断后可能与原文不同。旧记录缺少证据时不使用当前文件补齐。新增材料仅随指定尝试的轨迹查询返回。
 
 ## 职责与行为
+
+从[群成员名片](group.md#成员名片与独立私聊)进入私聊时，[首发客户端](../../../apps/web/src/workbench/features/quick-conversation/client.ts)以独立的随机标识创建空草稿，预选原成员的 Agent 和目录。草稿不带群专属会话的标识、原生线程、项目、引用或附件。用户仍可在首发前调整选择，首次发送后沿用普通会话的绑定规则。已有同一 Agent 的私聊草稿不被覆盖。
 
 欢迎页的消息框只编辑草稿。完成 Agent 和默认目录设置后，由用户在新会话中主动发送。切换到配置页或从配置页返回都不能提交首条消息。
 

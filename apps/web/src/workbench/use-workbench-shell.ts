@@ -59,7 +59,10 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
         bridge,
         snapshot,
         clientKind,
-        hasDirectoryDraft: (id) => !!quickClient.getState().drafts.get(id)?.sourceConversationId,
+        hasDirectoryDraft: (id) => {
+          const draft = quickClient.getState().drafts.get(id);
+          return !!(draft?.sourceConversationId || draft?.memberPrivate);
+        },
       }),
     collapse: (target) => {
       if (
@@ -175,6 +178,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
             view: route.remoteView,
             cronRunId: route.remoteCronRunId,
             documentId: route.remoteDocumentId,
+            draftId: route.remoteDraftId,
             instanceId: route.remoteInstanceId,
             groupId: route.groupId,
             groupName: groupsState.groups.find((group) => group.id === route.groupId)?.name,
@@ -185,6 +189,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
               route.remoteView ||
               route.remoteCronRunId ||
               route.remoteDocumentId ||
+              route.remoteDraftId ||
               route.groupId
             ),
             nonce:

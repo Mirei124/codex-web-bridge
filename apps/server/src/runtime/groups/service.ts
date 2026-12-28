@@ -8,6 +8,8 @@ import { randomUUID } from "node:crypto";
 import {
   groupAliasKey,
   validKnowledgeReferences,
+  validGroupMentionRanges,
+  sameGroupMentionRanges,
   groupTurn,
   groupTurnFits,
   plainGroupMessage,
@@ -519,6 +521,7 @@ export class GroupService {
       old.text !== input.text ||
       old.quote?.messageId !== input.quoteMessageId ||
       JSON.stringify(old.mentions) !== JSON.stringify(input.mentions) ||
+      !sameGroupMentionRanges(old.mentionRanges, input.mentionRanges) ||
       ledger.pathPublicationProof(input.id) !== digest
     )
       throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
@@ -610,6 +613,8 @@ export class GroupService {
       input.mentions.some((id) => !members.some((m) => m.id === id))
     )
       throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
+    if (input.mentionRanges !== undefined && !validGroupMentionRanges(input.mentionRanges, input.text, input.mentions))
+      throw new RuntimeServiceError("群消息的提及位置无效。", 400);
     if (ledger.steering(input.id)) throw new RuntimeServiceError("消息身份已被群插话使用。", 409);
     const { quoteMessageId } = input;
     const quoted = quoteMessageId ? ledger.message(quoteMessageId) : undefined;
@@ -641,6 +646,7 @@ export class GroupService {
       id: input.id,
       text: input.text,
       mentions: input.mentions,
+      ...(input.mentionRanges?.length ? { mentionRanges: input.mentionRanges } : {}),
       groupId,
       author: "user",
       ...(quoted ? { quote: plainGroupMessage(quoted) } : {}),

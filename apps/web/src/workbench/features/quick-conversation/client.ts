@@ -35,6 +35,7 @@ export interface QuickDraft {
   initialAgentId: string;
   projectId?: string;
   sourceConversationId?: string;
+  memberPrivate?: true;
   archiveReselection?: boolean;
   cwd?: string;
   manualCwd?: boolean;
@@ -189,7 +190,15 @@ export class QuickConversationClient extends IntentStore<State> {
   private createDraft(
     input: Pick<
       QuickDraft,
-      "key" | "agentId" | "projectId" | "cwd" | "defaultCwd" | "preferencesRevision" | "sourceConversationId"
+      | "key"
+      | "agentId"
+      | "projectId"
+      | "cwd"
+      | "defaultCwd"
+      | "preferencesRevision"
+      | "sourceConversationId"
+      | "manualCwd"
+      | "memberPrivate"
     >,
   ) {
     this.put({
@@ -203,6 +212,17 @@ export class QuickConversationClient extends IntentStore<State> {
       picking: false,
     });
     return input.key;
+  }
+  beginPrivateInDirectory(agentId: string, cwd: string) {
+    return this.createDraft({
+      key: randomId(),
+      agentId,
+      cwd,
+      defaultCwd: cwd,
+      preferencesRevision: 0,
+      manualCwd: true,
+      memberPrivate: true,
+    });
   }
   beginInDirectory(source: Conversation, cwd: string) {
     return this.createDraft({
@@ -246,7 +266,7 @@ export class QuickConversationClient extends IntentStore<State> {
       (draft.agentId !== draft.initialAgentId ||
         draft.text.trim() ||
         draft.images?.length ||
-        draft.cwd !== undefined ||
+        (draft.cwd !== undefined && (!draft.memberPrivate || draft.cwd !== draft.defaultCwd)) ||
         draft.initialExecutionPreferences ||
         draft.candidateExecutionPreferences) &&
       !confirmDiscard()

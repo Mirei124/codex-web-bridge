@@ -2284,3 +2284,45 @@ it("freezes saved private knowledge only for the approved group recipients and p
   expect(stored.statusCode).toBe(200);
   expect(stored.body).not.toContain(marker);
 });
+
+it("persists explicit mention positions as display metadata and checks the same positions on replay", async () => {
+  const f = await setup();
+  await f.create();
+  const route = "/groups/g/messages";
+  const text = "🙂 @伪装\n@助手 和 @助手";
+  const start = text.indexOf("@助手");
+  const last = text.lastIndexOf("@助手");
+  const first = { memberId: "m", start, end: start + 3 };
+  const second = { memberId: "m", start: last, end: last + 3 };
+  const input = { id: "explicit-ranges", text, mentions: ["m"], mentionRanges: [first, second] };
+  for (const mentionRanges of [
+    [second, first],
+    [first, first],
+    [{ ...first, memberId: "extra" }],
+    [{ ...first, start: 1 }],
+    [{ ...first, end: text.length + 1 }],
+    [{ ...first, end: String(first.end) }],
+    [{ ...first, private: true }],
+  ])
+    expect((await f.post(route, { ...input, mentionRanges })).statusCode).toBe(400);
+  expect(f.store.groups.message(input.id)).toBeUndefined();
+  const response = await f.post(route, input);
+  expect(response.statusCode).toBeLessThan(300);
+  expect(response.json().mentionRanges).toEqual(input.mentionRanges);
+  expect(f.store.groups.message(input.id)?.mentionRanges).toEqual(input.mentionRanges);
+  expect((await f.post(route + "/proof", input)).json()).toEqual({ accepted: true });
+  expect((await f.post(route + "/proof", { ...input, mentionRanges: [first] })).statusCode).toBe(409);
+  expect((await f.post(route, { ...input, mentionRanges: [first] })).statusCode).toBe(409);
+  expect((await f.post(route, input)).json()).toEqual(response.json());
+  const old = await f.post(route, { id: "old-format", text, mentions: ["m"] });
+  expect(old.json()).not.toHaveProperty("mentionRanges");
+  f.service.groups.tick();
+  await flush();
+  const execution = f.starts.find(({ request }) => request.execution.input.includes(input.id));
+  expect(execution).toBeDefined();
+  const modelMessage = JSON.parse(execution!.request.execution.input).messages.find(
+    ({ id }: { id: string }) => id === input.id,
+  );
+  expect(modelMessage).toMatchObject({ text, mentions: ["m"] });
+  expect(modelMessage).not.toHaveProperty("mentionRanges");
+});

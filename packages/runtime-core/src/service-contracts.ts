@@ -5,6 +5,8 @@ import type { ResourceVersion } from "./resource-contracts.js";
 import type { Project } from "./project-contracts.js";
 import type { Agent, Conversation, Execution, ExecutionStatus, RuntimeEvent } from "./contracts.js";
 
+export const runtimeRequestBodyLimit = 1_100_000;
+
 export interface StoredExecution extends Omit<Execution, "status"> {
   readonly humanMessage?: true;
   readonly cronSource?: { readonly planId: string; readonly runId: string; readonly kind?: "bash" };

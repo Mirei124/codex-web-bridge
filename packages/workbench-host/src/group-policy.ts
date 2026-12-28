@@ -1,6 +1,7 @@
 import {
   isGroupMembershipChange,
   validKnowledgeReferences,
+  validGroupMentionRanges,
   isGroupProfileUpdate,
   isGroupSidebarPreferencesPatch,
   type CreateGroupInput,
@@ -77,7 +78,16 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
   return { id: groupId(input.id), name: input.name, members };
 }
 export function groupMessageInput(value: unknown) {
-  const input = object(value, ["groupId", "id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences"]);
+  const input = object(value, [
+    "groupId",
+    "id",
+    "text",
+    "mentions",
+    "quoteMessageId",
+    "paths",
+    "knowledgeReferences",
+    "mentionRanges",
+  ]);
   const references = input.knowledgeReferences;
   if (references !== undefined && !validKnowledgeReferences(references))
     throw new GroupInputError("知识库引用格式无效。");
@@ -90,6 +100,9 @@ export function groupMessageInput(value: unknown) {
     new Set(input.mentions).size !== input.mentions.length
   )
     throw new GroupInputError("群消息或@成员清单无效。");
+  const ranges = input.mentionRanges;
+  if (ranges !== undefined && !validGroupMentionRanges(ranges, input.text, input.mentions))
+    throw new GroupInputError("群消息的提及位置无效。");
   if (input.paths !== undefined && (!Array.isArray(input.paths) || input.paths.length > 20))
     throw new GroupInputError("路径引用数量无效。");
   const paths = (input.paths as unknown[] | undefined)?.map((raw): GroupPathReference => {
@@ -131,6 +144,7 @@ export function groupMessageInput(value: unknown) {
     ...(paths?.length ? { paths } : {}),
     ...(references?.length ? { knowledgeReferences: references } : {}),
     mentions: input.mentions.map(groupId),
+    ...(ranges?.length ? { mentionRanges: ranges } : {}),
     ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
   };
 }

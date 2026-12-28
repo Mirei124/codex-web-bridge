@@ -184,6 +184,7 @@ export interface DesktopBridge
     id: string;
     text: string;
     mentions: string[];
+    mentionRanges?: readonly import("@cwb/runtime-core").GroupMentionRange[];
     quoteMessageId?: string;
     paths?: import("@cwb/runtime-core").GroupPathReference[];
     knowledgeReferences?: string[];

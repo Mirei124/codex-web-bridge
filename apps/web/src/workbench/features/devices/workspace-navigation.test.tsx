@@ -243,3 +243,37 @@ it("uses the existing Worker directory grant to open a blank independent first-s
   expect(f.bridge.changeRemoteDirectory).not.toHaveBeenCalled();
   expect(f.bridge.startRemoteConversation).not.toHaveBeenCalled();
 });
+
+it("opens an independent member private draft in a cold Worker with only group conversations", () => {
+  const f = fixture();
+  const { client, workspace } = f.props;
+  const adapter = client.quickAdapter(workspace.target);
+  client.syncQuickConnections();
+  const draftId = adapter.quick.beginPrivateInDirectory("a", "/g");
+  const requestedGroup = { draftId, instanceId: workspace.target.instanceId, nonce: 0 };
+  const remote = {
+    ...workspace,
+    snapshot: {
+      ...workspace.snapshot,
+      conversations: workspace.snapshot.conversations.filter((entry) => entry.purpose),
+    },
+  };
+  const view = renderHook((props) => useRemoteWorkspaceModel(props), {
+    initialProps: { ...f.props, workspace: remote, requestedGroup },
+  });
+  expect(view.result.current.panel).toBe("new-conversation");
+  expect(view.result.current.quickDraftKey).toBe(draftId);
+  const draft = view.result.current.quickAdapter.quick.getState().drafts.get(draftId);
+  expect(draft).toMatchObject({ agentId: "a", cwd: "/g", text: "" });
+  expect(draft?.sourceConversationId).toBeUndefined();
+  expect(draft?.projectId).toBeUndefined();
+  expect(draft?.conversationId).not.toBe("dedicated");
+  expect(f.bridge.startRemoteConversation).not.toHaveBeenCalled();
+  view.rerender({
+    ...f.props,
+    workspace: remote,
+    requestedGroup: { ...requestedGroup, instanceId: "another-instance" },
+  });
+  expect(view.result.current.panel).toBe("conversation");
+  expect(f.bridge.startRemoteConversation).not.toHaveBeenCalled();
+});

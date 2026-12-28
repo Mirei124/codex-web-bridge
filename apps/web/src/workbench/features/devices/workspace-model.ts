@@ -72,6 +72,8 @@ export function useRemoteWorkspaceModel({
     view?: "projects" | "agent-settings" | "conversation";
     cronRunId?: string;
     documentId?: string;
+    draftId?: string;
+    instanceId?: string;
     groupName?: string;
     groupId?: string;
     nonce: number;
@@ -221,9 +223,23 @@ export function useRemoteWorkspaceModel({
       requestedGroup.view,
       requestedGroup.cronRunId,
       requestedGroup.documentId,
+      requestedGroup.draftId,
+      requestedGroup.instanceId,
       requestedGroup.nonce,
     ]);
     if (appliedRoute.current === key) return;
+    if (requestedGroup.draftId) {
+      appliedRoute.current = key;
+      if (
+        requestedGroup.instanceId === target.instanceId &&
+        quickAdapter.quick.getState().drafts.get(requestedGroup.draftId)?.memberPrivate
+      ) {
+        setQuickDraftKey(requestedGroup.draftId);
+        setConversationIdState(undefined);
+        setPanelState("new-conversation");
+      } else setPanelState("conversation");
+      return;
+    }
     if (requestedGroup.documentId) {
       appliedRoute.current = key;
       setPanelState("knowledge");
@@ -277,7 +293,15 @@ export function useRemoteWorkspaceModel({
     setConversationIdState(value?.id);
     setDockRequest((previous) => ({ conversationId: value?.id, nonce: previous.nonce + 1 }));
     setPanelState("conversation");
-  }, [requestedGroup, visible, snapshot.agents, snapshot.conversations, snapshot.projects]);
+  }, [
+    requestedGroup,
+    visible,
+    target.instanceId,
+    quickAdapter,
+    snapshot.agents,
+    snapshot.conversations,
+    snapshot.projects,
+  ]);
   const [quickDraftKey, setQuickDraftKey] = useState("private");
   const quickDraft = quickState.drafts.get(quickDraftKey);
   const newConversationAgent =

@@ -36,6 +36,8 @@ export function GroupThreadMessage({
   message,
   text,
   agent,
+  authorAvatar,
+  publicText,
   memberName,
   assistant,
   continuation,
@@ -47,6 +49,8 @@ export function GroupThreadMessage({
   message: GroupMessage;
   text: string;
   agent?: Pick<Agent, "name" | "avatar">;
+  authorAvatar?: ReactNode;
+  publicText?: ReactNode;
   memberName?: string;
   assistant: boolean;
   continuation: boolean;
@@ -93,6 +97,8 @@ export function GroupThreadMessage({
         <Message align={outgoing ? "end" : "start"}>
           {continuation ? (
             <div className="size-6 shrink-0" aria-hidden="true" />
+          ) : authorAvatar ? (
+            authorAvatar
           ) : (
             <AgentAvatar
               size="small"
@@ -102,7 +108,7 @@ export function GroupThreadMessage({
           <MessageContent>
             {!continuation && (
               <MessageHeader className="flex-wrap">
-                {!outgoing && <span>{memberName}</span>}
+                {!outgoing && <span className="min-w-0 wrap-anywhere">{memberName}</span>}
                 {assistant && (
                   <Badge variant="secondary" title="当前群助理">
                     群助理
@@ -119,7 +125,7 @@ export function GroupThreadMessage({
               <BubbleContent>
                 {children}
                 {outgoing ? (
-                  <MessageText data-message-selection="">{text}</MessageText>
+                  <MessageText data-message-selection="">{publicText ?? text}</MessageText>
                 ) : (
                   <div
                     ref={bodyStart}

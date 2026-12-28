@@ -196,6 +196,7 @@ it("groups @ candidates by source and retains ordered paths without silently sel
         author: "user",
         text: intent.text,
         mentions: intent.mentions,
+        mentionRanges: intent.mentionRanges,
         sequence: 1,
         createdAt: "2026-12-09T00:00:00Z",
       },
@@ -422,6 +423,7 @@ it("quotes a departed member without swallowing the draft or retargeting the rep
         author: "user",
         text: intent.text,
         mentions: intent.mentions,
+        mentionRanges: intent.mentionRanges,
         quote: { messageId: "original", sequence: 1, authorName: "原成员", text: "保留这句" },
         createdAt: "2026-12-09T00:00:00Z",
       },
@@ -467,6 +469,7 @@ it("uses explicit inline member IDs, ignores textual @ and IME confirmation, and
         author: "user",
         text: intent.text,
         mentions: intent.mentions,
+        mentionRanges: intent.mentionRanges,
         createdAt: "2026-11-12T00:00:00Z",
       },
     ],
@@ -1603,6 +1606,7 @@ it("selects a saved knowledge title from a later page, keeps it private, and che
     id: expect.any(String),
     text: "@助手一 ",
     mentions: ["member"],
+    mentionRanges: [{ memberId: "member", start: 0, end: 4 }],
     knowledgeReferences: ["nested/saved.md"],
   });
   expect(f.client.draft("test-runtime", "g").knowledgeTitles).toEqual({ "nested/saved.md": "项目核验指南" });
@@ -1615,6 +1619,7 @@ it("selects a saved knowledge title from a later page, keeps it private, and che
         sequence: 1,
         text: intent.text,
         mentions: intent.mentions,
+        mentionRanges: intent.mentionRanges,
         author: "user",
         createdAt: "2026-12-28T00:00:00Z",
       },
@@ -1678,11 +1683,12 @@ it("cancels toolbar pickers without adding text and resets undo after successful
   expect(f.client.draft("test-runtime", "g").mentions).toEqual([]);
   fireEvent.keyDown(editor, { key: "z", ctrlKey: true });
   expect(await screen.findByRole("button", { name: "移除提及 助手一" })).toBeVisible();
-  f.bridge.postGroupMessage.mockImplementationOnce(async ({ id, groupId, text, mentions }) => ({
+  f.bridge.postGroupMessage.mockImplementationOnce(async ({ id, groupId, text, mentions, mentionRanges }) => ({
     id,
     groupId,
     text,
     mentions,
+    mentionRanges,
     sequence: 1,
     author: "user",
     createdAt: "2026-12-28T00:00:00Z",
@@ -1937,4 +1943,83 @@ it("opens one compact mixed delivery summary and hides it when all deliveries su
   fireEvent.keyDown(row, { key: "ContextMenu" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "执行详情" }));
   expect(await screen.findByRole("complementary", { name: "执行详情" })).toBeVisible();
+});
+
+it("opens member cards from the author and an actual mention without interpreting plain text as a recipient", async () => {
+  const f = setup();
+  const base = { groupId: "g", createdAt: "2026-12-28T00:00:00Z" };
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      { ...base, id: "literal", sequence: 1, author: "user", text: "@助手一", mentions: [] },
+      { ...base, id: "directed", sequence: 2, author: "user", text: "@助手一 请看", mentions: ["member"] },
+      {
+        ...base,
+        id: "reply",
+        sequence: 3,
+        author: "member",
+        text: "收到",
+        mentions: [],
+        memberId: "member",
+        authorName: "旧称",
+      },
+    ],
+  };
+  await f.client.reload("g");
+  const plain = (await screen.findByText("@助手一", { selector: "[data-message-selection]" })).closest("li")!;
+  expect(within(plain).queryByRole("button", { name: /查看.*名片/ })).toBeNull();
+  const reply = screen.getByText("收到").closest("li")!;
+  const author = within(reply).getByRole("button", { name: "查看旧称名片" });
+  fireEvent.click(author);
+  const card = await screen.findByRole("dialog", { name: "助手一" });
+  expect(within(card).getByText("/tmp/chosen")).toBeVisible();
+  fireEvent.keyDown(card, { key: "Escape" });
+  await waitFor(() => expect(author).toHaveFocus());
+  const directed = screen.getByText("@助手一 请看").closest("li")!;
+  fireEvent.click(within(directed).getByRole("button", { name: "查看助手一名片" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "助手一" })).getByRole("button", { name: "提及该成员" }),
+  );
+  const editor = screen.getByRole("textbox", { name: "群消息" });
+  await waitFor(() => expect(editor.querySelector('[data-kind="member"]')).toHaveTextContent("@助手一"));
+  expect(editor).toHaveFocus();
+});
+
+it("opens only authorized inline mentions and keeps old member links on their original identity", async () => {
+  const f = setup();
+  const base = { groupId: "g", createdAt: "2026-12-28T00:00:00Z" };
+  const text = "🙂 @助手一\n@助手一、@助手一";
+  const first = text.indexOf("@助手一", text.indexOf("\n"));
+  const second = text.lastIndexOf("@助手一");
+  f.groups.g = {
+    ...f.groups.g,
+    formerMembers: [{ ...f.groups.g.members[0]!, id: "former-member", departedAt: base.createdAt }],
+    messages: [
+      {
+        ...base,
+        id: "formatted",
+        sequence: 1,
+        text,
+        author: "user",
+        mentions: ["member"],
+        mentionRanges: [first, second].map((start) => ({ memberId: "member", start, end: start + 4 })),
+      },
+      { ...base, id: "old", sequence: 2, text: "历史收件人", author: "user", mentions: ["former-member"] },
+    ],
+  };
+  await f.client.reload("g");
+  const inline = document.getElementById("group-message-formatted")!;
+  const body = inline.querySelector("[data-message-selection]")!;
+  expect(body.textContent).toBe(text);
+  const mentions = within(body as HTMLElement).getAllByRole("button", { name: "查看助手一名片" });
+  expect(mentions).toHaveLength(2);
+  fireEvent.click(mentions[1]!);
+  expect(within(await screen.findByRole("dialog", { name: "助手一" })).getByText("/tmp/chosen")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "关闭名片" }));
+  const legacy = document.getElementById("group-message-old")!;
+  fireEvent.click(within(legacy).getByRole("button", { name: "查看助手一名片" }));
+  const old = await screen.findByRole("dialog", { name: "助手一" });
+  expect(within(old).getByText("已离群或身份不可用")).toBeVisible();
+  expect(within(old).queryByRole("button", { name: /提及该成员|成员详情|与该 Agent 私聊/ })).toBeNull();
+  expect(within(old).queryByText("/tmp/chosen")).toBeNull();
 });

@@ -5,6 +5,7 @@ import {
   isGroupProfileUpdate,
   knowledgeReferenceLimit,
   validKnowledgeReferences,
+  validGroupMentionRanges,
   type GroupPathSearchInput,
   type GroupMessageInput,
   type GroupSteeringInput,
@@ -37,6 +38,14 @@ const messageBody = object(
     id,
     text: { type: "string", maxLength: 1_000_000 },
     mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
+    mentionRanges: {
+      type: "array",
+      items: object({ memberId: id, start: { type: "integer" }, end: { type: "integer" } }, [
+        "memberId",
+        "start",
+        "end",
+      ]),
+    },
     quoteMessageId: id,
     knowledgeReferences: {
       type: "array",
@@ -83,7 +92,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       path === "/groups"
         ? ["id", "name", "members"]
         : publication
-          ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences"]
+          ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences", "mentionRanges"]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
@@ -109,6 +118,18 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       !validKnowledgeReferences(body.knowledgeReferences)
     )
       throw new RuntimeServiceError("知识库引用格式无效。", 400);
+    if (
+      publication &&
+      body &&
+      typeof body === "object" &&
+      "mentionRanges" in body &&
+      (!("text" in body) ||
+        typeof body.text !== "string" ||
+        !("mentions" in body) ||
+        !Array.isArray(body.mentions) ||
+        !validGroupMentionRanges(body.mentionRanges, body.text, body.mentions))
+    )
+      throw new RuntimeServiceError("群消息的提及位置无效。", 400);
     if (publication && body && typeof body === "object" && "paths" in body && Array.isArray(body.paths))
       for (const reference of body.paths) rejectExtras(reference, referenceKeys);
     if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))

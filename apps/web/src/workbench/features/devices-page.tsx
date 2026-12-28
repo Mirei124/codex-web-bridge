@@ -74,6 +74,7 @@ export function DevicesPage({
     projectId?: string;
     cronRunId?: string;
     documentId?: string;
+    draftId?: string;
     instanceId?: string;
     groupName?: string;
     groupId?: string;

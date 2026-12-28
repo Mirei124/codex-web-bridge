@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { makeBridge, deferred } from "../test-bridge";
-import { GroupsClient } from "./groups-client";
+import { groupIntentWithMentionRanges, GroupsClient } from "./groups-client";
 afterEach(() => vi.useRealTimers());
 it("polls only read projections and stops when its view is released", async () => {
   vi.useFakeTimers();
@@ -75,4 +75,18 @@ it("uses actionable group-read feedback for Server failures while retaining expl
   bridge.groupSidebar.mockRejectedValueOnce(Object.assign(Error("禁止读取群聊"), { statusCode: 403 }));
   await expect(client.reload()).rejects.toThrow("禁止读取群聊");
   expect(client.getSnapshot().error).toBe("禁止读取群聊");
+});
+
+it("retains normal inline coordinates but leaves an oversized envelope on the original publication intent", () => {
+  const intent = { groupId: "g", id: "m", text: "@甲", mentions: ["member"], quoteMessageId: "quote" };
+  const range = { memberId: "member", start: 0, end: 2 };
+  expect(groupIntentWithMentionRanges(intent, [range])).toEqual({ ...intent, mentionRanges: [range] });
+  const repeated = "@甲 ".repeat(50_000);
+  const large = { ...intent, text: repeated, knowledgeReferences: ["file.md"] };
+  const ranges = Array.from({ length: 50_000 }, (_, index) => ({
+    ...range,
+    start: index * 3,
+    end: index * 3 + 2,
+  }));
+  expect(groupIntentWithMentionRanges(large, ranges)).toBe(large);
 });

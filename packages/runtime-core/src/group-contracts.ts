@@ -146,10 +146,60 @@ export interface GroupKnowledgeReference {
   readonly id: string;
   readonly text: string;
 }
+export interface GroupMentionRange {
+  readonly memberId: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+export function validGroupMentionRanges(
+  value: unknown,
+  text: string,
+  mentions: readonly unknown[],
+): value is readonly GroupMentionRange[] {
+  if (!Array.isArray(value) || value.length > Math.floor(text.length / 2)) return false;
+  const members = new Set(mentions);
+  let previousEnd = 0;
+  for (const range of value) {
+    if (
+      !range ||
+      typeof range !== "object" ||
+      Array.isArray(range) ||
+      Object.keys(range).length !== 3 ||
+      typeof range.memberId !== "string" ||
+      !members.has(range.memberId) ||
+      !Number.isSafeInteger(range.start) ||
+      !Number.isSafeInteger(range.end) ||
+      range.start < previousEnd ||
+      range.end <= range.start + 1 ||
+      range.end > text.length ||
+      text[range.start] !== "@" ||
+      !/^@[^\r\n]+$/u.test(text.slice(range.start, range.end)) ||
+      !text.slice(range.start + 1, range.end).trim() ||
+      (range.end < text.length && /[\uDC00-\uDFFF]/u.test(text[range.end]!))
+    )
+      return false;
+    previousEnd = range.end;
+  }
+  return true;
+}
+
+export function sameGroupMentionRanges(a?: readonly GroupMentionRange[], b?: readonly GroupMentionRange[]) {
+  return (
+    (a?.length ?? 0) === (b?.length ?? 0) &&
+    (a?.every((range, index) => {
+      const other = b?.[index];
+      return range.memberId === other?.memberId && range.start === other.start && range.end === other.end;
+    }) ??
+      true)
+  );
+}
+
 export interface GroupMessageInput {
   readonly id: string;
   readonly text: string;
   readonly mentions: readonly string[];
+  readonly mentionRanges?: readonly GroupMentionRange[];
   readonly quoteMessageId?: string;
   readonly paths?: readonly GroupPathReference[];
   readonly knowledgeReferences?: readonly string[];
@@ -177,6 +227,7 @@ export interface GroupMessage {
   readonly deliveryId?: string;
   readonly text: string;
   readonly mentions: readonly string[];
+  readonly mentionRanges?: readonly GroupMentionRange[];
   readonly createdAt: string;
 }
 export type GroupDeliverySource =

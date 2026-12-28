@@ -477,6 +477,32 @@ export function WorkbenchContent({
             if (hostId) navigate({ kind: "devices", hostId, remoteInstanceId, remoteAgentId: agentId });
             else navigate({ kind: "agent-configuration", agentId });
           }}
+          onPrivateConversation={({ agentId, cwd, remote }) => {
+            if (!ready || desktop.status !== "ready" || !desktop.instanceId) return;
+            if (remote) {
+              const source = devicesClient.getSnapshot();
+              const state = source.states[remote.hostId];
+              if (state?.phase !== "connected" || state.runtime?.instanceId !== remote.instanceId) return;
+              const adapter = devicesClient.quickAdapter(remote);
+              devicesClient.syncQuickConnections();
+              const draftId = adapter.quick.beginPrivateInDirectory(agentId, cwd);
+              void Promise.resolve(
+                navigate({
+                  kind: "devices",
+                  hostId: remote.hostId,
+                  remoteInstanceId: remote.instanceId,
+                  remoteDraftId: draftId,
+                }),
+              ).then((accepted) => {
+                if (accepted === false) adapter.quick.close(draftId, () => true);
+              });
+            } else {
+              const draftId = quickClient.beginPrivateInDirectory(agentId, cwd);
+              void Promise.resolve(navigate({ kind: "directory-conversation", draftId })).then((accepted) => {
+                if (accepted === false) quickClient.close(draftId, () => true);
+              });
+            }
+          }}
           instanceId={desktop.instanceId}
           onBrowser={(agentId) => {
             navigate({ kind: "browser", ...context, browserAgentId: agentId });

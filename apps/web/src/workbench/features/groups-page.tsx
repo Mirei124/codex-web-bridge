@@ -1,3 +1,5 @@
+import { validGroupMentionRanges } from "@cwb/runtime-core";
+import { GroupMemberCard } from "./group-member-card";
 import { Copy, FileCode, Info, Quote, Reply, Route, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { copyWorkbenchMessage } from "../components/clipboard";
@@ -150,11 +152,17 @@ type OpenGroupCronRun = (runId: string, hostId?: string) => void;
 export function GroupsPage({
   onCronRun,
   onOpenGroup,
+  onPrivateConversation,
   preparePresentation,
   ...props
 }: Parameters<typeof useGroupsModel>[0] & {
   onCronRun?: OpenGroupCronRun;
   onOpenGroup?(id: string): void;
+  onPrivateConversation?(target: {
+    agentId: string;
+    cwd: string;
+    remote?: { hostId: string; instanceId: string };
+  }): void;
   preparePresentation?: () => Promise<() => void>;
 }) {
   return (
@@ -163,6 +171,7 @@ export function GroupsPage({
         model={useGroupsModel(props)}
         onCronRun={onCronRun}
         onOpenGroup={onOpenGroup}
+        onPrivateConversation={onPrivateConversation}
         preparePresentation={preparePresentation}
       />
     </TooltipProvider>
@@ -174,11 +183,17 @@ function GroupsPageView({
   preparePresentation,
   onCronRun,
   onOpenGroup,
+  onPrivateConversation,
 }: {
   model: ReturnType<typeof useGroupsModel>;
   preparePresentation?: () => Promise<() => void>;
   onCronRun?: OpenGroupCronRun;
   onOpenGroup?(id: string): void;
+  onPrivateConversation?(target: {
+    agentId: string;
+    cwd: string;
+    remote?: { hostId: string; instanceId: string };
+  }): void;
 }) {
   const [managementView, setManagementView] = useState<{
     groupId: string;
@@ -415,7 +430,7 @@ function GroupsPageView({
           routingField.current.focus({ preventScroll: true });
           routingField.current.scrollIntoView?.({ block: "nearest" });
         } else if (pane === "search") messageSearch.current?.focus({ preventScroll: true });
-        else panel.focus({ preventScroll: true });
+        else if (!panel.contains(panel.ownerDocument.activeElement)) panel.focus({ preventScroll: true });
       }
     });
     return () => owner.cancelAnimationFrame(frame);
@@ -499,6 +514,82 @@ function GroupsPageView({
     entryBox.current?.focus();
   };
   const roster = [...members, ...(current?.formerMembers ?? [])];
+  const [card, setCard] = useState<{
+    anchor: HTMLButtonElement;
+    memberId: string;
+    groupId: string;
+    instanceId?: string;
+    label: string;
+  }>();
+  const cardEntry =
+    active && card && card.instanceId === instanceId && card.groupId === group?.id && card.anchor.isConnected
+      ? card
+      : undefined;
+  useEffect(() => {
+    if (card && (!active || card.groupId !== group?.id || card.instanceId !== instanceId)) setCard(undefined);
+  }, [active, card, group?.id, instanceId]);
+  const cardMember = members.find(
+    (member) => member.id === cardEntry?.memberId && member.groupId === cardEntry.groupId,
+  );
+  const cardTarget = cardMember?.remote;
+  const remoteCardWorkspace = cardTarget && deviceState.workspaces[cardTarget.hostId];
+  const cardConnected = !!(
+    cardTarget?.state === "ready" &&
+    deviceState.states[cardTarget.hostId]?.phase === "connected" &&
+    deviceState.states[cardTarget.hostId]?.runtime?.instanceId === cardTarget.instanceId
+  );
+  const cardSnapshot = cardTarget
+    ? cardConnected && remoteCardWorkspace?.target.instanceId === cardTarget.instanceId
+      ? remoteCardWorkspace.snapshot
+      : undefined
+    : snapshot;
+  const cardAgent = cardSnapshot?.agents.find(({ id }) => id === cardMember?.agentId);
+  const cardConversation = cardSnapshot?.conversations.find(
+    (value) =>
+      value.id === cardMember?.conversationId &&
+      value.agentId === cardMember.agentId &&
+      value.purpose?.groupId === cardMember.groupId &&
+      value.purpose.memberId === cardMember.id,
+  );
+  useEffect(() => {
+    if (cardEntry && ready && cardTarget && cardConnected && !cardSnapshot)
+      void devices
+        .refreshPendingSnapshot({ hostId: cardTarget.hostId, instanceId: cardTarget.instanceId })
+        .catch(() => {});
+  }, [cardEntry, ready, cardTarget, cardConnected, cardSnapshot, devices]);
+  const openCard = (anchor: HTMLButtonElement, memberId: string, label: string) => {
+    if (!active || !group) return;
+    if (cardEntry?.anchor === anchor) setCard(undefined);
+    else setCard({ anchor, memberId, label, groupId: group.id, instanceId });
+  };
+  const closeCard = (restore: boolean) => {
+    setCard(undefined);
+    if (restore && cardEntry?.anchor.isConnected) cardEntry.anchor.focus({ preventScroll: true });
+  };
+  const currentCardMember = !!(ready && cardMember && !cardMember.pendingMove);
+  const cardCwd = cardConversation?.cwd;
+  const mentionLabel = (id: string) => {
+    const member = roster.find((value) => value.id === id);
+    return member ? (member.alias ?? memberAgent(member)?.name ?? member.agentId) : "原成员";
+  };
+  const mentionButton = (id: string, text: string, key: string | number) => (
+    <Button
+      key={key}
+      type="button"
+      size={null}
+      variant="link"
+      className="max-w-full"
+      title={text}
+      aria-label={`查看${mentionLabel(id)}名片`}
+      aria-haspopup="dialog"
+      aria-expanded={cardEntry?.anchor.dataset.mentionKey === String(key)}
+      data-mention-key={key}
+      onClick={(event) => openCard(event.currentTarget, id, mentionLabel(id))}
+    >
+      <span className="truncate">{text}</span>
+    </Button>
+  );
+
   const activeDeliveries =
     current?.deliveries.filter(
       ({ state, requests }) =>
@@ -1216,11 +1307,29 @@ function GroupsPageView({
                     cronDelivery && roster.find((member) => member.id === cronDelivery.memberId)?.remote?.hostId;
                   const authorMember = roster.find((member) => member.id === message.memberId);
                   const authorAgent = memberAgent(authorMember);
-                  const unrepresented = message.mentions.filter((id) => {
-                    const member = roster.find((entry) => entry.id === id);
-                    const label = member?.alias ?? memberAgent(member)?.name;
-                    return !label || !message.text.includes(`@${label}`);
-                  });
+                  const ranges =
+                    message.author === "user" &&
+                    !original &&
+                    validGroupMentionRanges(message.mentionRanges, message.text, message.mentions)
+                      ? message.mentionRanges
+                      : [];
+                  const represented = new Set(ranges.map(({ memberId }) => memberId));
+                  const unrepresented =
+                    message.author === "system" ? [] : message.mentions.filter((id) => !represented.has(id));
+                  let offset = 0;
+                  const publicText = ranges.length
+                    ? [
+                        ...ranges.flatMap(({ memberId, start, end }) => {
+                          const before = message.text.slice(offset, start);
+                          offset = end;
+                          return [
+                            before,
+                            mentionButton(memberId, message.text.slice(start, end), `${message.id}:${start}`),
+                          ];
+                        }),
+                        message.text.slice(offset),
+                      ]
+                    : undefined;
                   return (
                     <MessageActionEntry
                       key={message.id}
@@ -1235,6 +1344,35 @@ function GroupsPageView({
                           message={message}
                           text={(original?.text ?? message.text).trim() ? (original?.text ?? message.text) : "无正文"}
                           agent={authorAgent}
+                          publicText={publicText}
+                          authorAvatar={
+                            message.author === "member" && message.memberId ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-haspopup="dialog"
+                                aria-expanded={cardEntry?.anchor.dataset.authorMessage === message.id}
+                                data-author-message={message.id}
+                                aria-label={`查看${message.authorName ?? mentionLabel(message.memberId)}名片`}
+                                onClick={(event) =>
+                                  openCard(
+                                    event.currentTarget,
+                                    message.memberId!,
+                                    message.authorName ?? mentionLabel(message.memberId!),
+                                  )
+                                }
+                              >
+                                <AgentAvatar
+                                  size="small"
+                                  agent={{
+                                    name: message.authorName ?? mentionLabel(message.memberId),
+                                    avatar: authorAgent?.avatar,
+                                  }}
+                                />
+                              </Button>
+                            ) : undefined
+                          }
                           memberName={message.authorName ?? memberName(authorMember)}
                           assistant={
                             message.author === "member" &&
@@ -1263,12 +1401,11 @@ function GroupsPageView({
                             </MessageNotice>
                           )}
                           {unrepresented.length > 0 && (
-                            <MessageNotice>
-                              @{" "}
-                              {unrepresented
-                                .map((id) => memberName(roster.find((member) => member.id === id)))
-                                .join("、")}
-                            </MessageNotice>
+                            <div className="flex flex-wrap gap-1">
+                              {unrepresented.map((id) =>
+                                mentionButton(id, `@${mentionLabel(id)}`, `${message.id}:${id}`),
+                              )}
+                            </div>
                           )}
                           {message.quote && (
                             <MessageSource>
@@ -1447,6 +1584,78 @@ function GroupsPageView({
                 }
               />
             </section>
+            {cardEntry && (
+              <GroupMemberCard
+                anchor={cardEntry.anchor}
+                name={cardMember ? mentionLabel(cardMember.id) : cardEntry.label}
+                avatar={cardAgent?.avatar}
+                status={
+                  !cardMember
+                    ? "已离群或身份不可用"
+                    : cardAgent?.archived
+                      ? "Agent 已归档"
+                      : cardTarget && !cardSnapshot
+                        ? "远端资料不可用"
+                        : !cardAgent
+                          ? "Agent 不可用"
+                          : cardMember.paused || cardAgent.manuallyPaused
+                            ? "暂停接单"
+                            : "可接收"
+                }
+                device={
+                  cardMember &&
+                  (cardTarget
+                    ? (deviceState.hosts.find(({ id }) => id === cardTarget.hostId)?.name ?? "远端设备")
+                    : "主 Server")
+                }
+                engine={cardAgent && (cardAgent.engine === "claude" ? "Claude Code" : "Codex")}
+                cwd={cardCwd}
+                close={closeCard}
+                onMention={
+                  currentCardMember &&
+                  cardMember &&
+                  cardAgent &&
+                  !cardAgent.archived &&
+                  !settingsLocked &&
+                  !messageDraft?.unknown &&
+                  !messageDraft?.sending
+                    ? () => {
+                        closeCard(false);
+                        entryBox.current?.insertToken({
+                          kind: "member",
+                          id: cardMember.id,
+                          label: mentionLabel(cardMember.id),
+                        });
+                      }
+                    : undefined
+                }
+                onDetails={
+                  currentCardMember && cardMember
+                    ? () => {
+                        closeCard(false);
+                        memberInvoker.current = null;
+                        memberFocus.current = "detail";
+                        openManagement(cardMember.groupId, "members", cardEntry.anchor);
+                        setMemberView({ instanceId, groupId: cardMember.groupId, memberId: cardMember.id });
+                      }
+                    : undefined
+                }
+                onPrivate={
+                  currentCardMember && cardAgent && !cardAgent.archived && cardCwd && onPrivateConversation
+                    ? () => {
+                        closeCard(true);
+                        onPrivateConversation({
+                          agentId: cardAgent.id,
+                          cwd: cardCwd,
+                          ...(cardTarget
+                            ? { remote: { hostId: cardTarget.hostId, instanceId: cardTarget.instanceId } }
+                            : {}),
+                        });
+                      }
+                    : undefined
+                }
+              />
+            )}
             <aside
               ref={management}
               id={managementId}

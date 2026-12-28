@@ -1,5 +1,6 @@
+import { runtimeRequestBodyLimit, sameGroupMentionRanges } from "@cwb/runtime-core";
 import type { JSONContent } from "@tiptap/core";
-import type { DesktopBridge } from "@cwb/desktop-contracts";
+import { workbenchOperations, type DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   CreateGroupInput,
   Group,
@@ -7,6 +8,7 @@ import type {
   GroupProfile,
   Conversation,
   GroupPathReference,
+  GroupMentionRange,
   GroupSidebarEntry,
 } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
@@ -14,6 +16,13 @@ import { errorMessage } from "../client";
 import { GroupDeliveryControls } from "./group-delivery-controls";
 import type { GroupDetailTab } from "./group-detail-tabs";
 export type GroupMessageIntent = Parameters<DesktopBridge["postGroupMessage"]>[0];
+export function groupIntentWithMentionRanges(intent: GroupMessageIntent, ranges: readonly GroupMentionRange[]) {
+  if (!ranges.length) return intent;
+  const candidate = { ...intent, mentionRanges: ranges };
+  // The Dashboard proof envelope is larger than its publish envelope and the Server request.
+  const body = JSON.stringify({ operation: workbenchOperations.groupMessageProof, input: candidate });
+  return new TextEncoder().encode(body).byteLength <= runtimeRequestBodyLimit ? candidate : intent;
+}
 export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent): boolean {
   const message = snapshot.messages.find((value) => value.id === intent.id);
   if (!message) return false;
@@ -23,7 +32,8 @@ export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent
     message.steeringDeliveryId !== undefined ||
     message.text !== intent.text ||
     message.quote?.messageId !== intent.quoteMessageId ||
-    JSON.stringify(message.mentions) !== JSON.stringify(intent.mentions)
+    JSON.stringify(message.mentions) !== JSON.stringify(intent.mentions) ||
+    !sameGroupMentionRanges(message.mentionRanges, intent.mentionRanges)
   )
     throw Object.assign(new Error("原消息身份存在但内容不同，请保留草稿并核对。"), { statusCode: 409 });
   return true;

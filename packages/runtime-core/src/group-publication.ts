@@ -36,6 +36,12 @@ const envelope = (turn: Turn) => ({
     (turn.knowledgeReferences?.length ? "知识附件仅发送给本次收件人，是发送时保存的资料，不得自动转发到群聊。" : ""),
 });
 
+function withoutMentionRanges(message: GroupMessage): GroupMessage {
+  if (!message.mentionRanges) return message;
+  const { mentionRanges: _ranges, ...content } = message;
+  return content;
+}
+
 export function groupTurnFits(
   trigger: GroupMessage,
   memberId: string,
@@ -49,7 +55,9 @@ export function groupTurnFits(
     ...(pathReferences?.length ? { pathReferences } : {}),
     ...(knowledgeReferences?.length ? { knowledgeReferences } : {}),
   });
-  return byteLength(JSON.stringify({ ...turn, messages: [trigger] })) + omissionReserve <= maxTurnBytes;
+  return (
+    byteLength(JSON.stringify({ ...turn, messages: [withoutMentionRanges(trigger)] })) + omissionReserve <= maxTurnBytes
+  );
 }
 
 /** Scan backwards once. No discarded prefix is stringified, and the final envelope is serialized once. */
@@ -58,6 +66,7 @@ export function groupTurn(
   trigger: GroupMessage,
   { recent, first }: { recent: Iterable<GroupMessage>; first?: number },
 ) {
+  trigger = withoutMentionRanges(trigger);
   let metadata: Turn & { note?: string } = envelope(turn);
   const contents = (before: GroupMessage[], after: GroupMessage[]) =>
     turn.summary === undefined
@@ -77,7 +86,8 @@ export function groupTurn(
   if (first === undefined) return { input: minimal, messages: [trigger] };
   const newest: GroupMessage[] = [];
   let omitted: { from: number; through: number } | undefined;
-  for (const candidate of recent) {
+  for (const message of recent) {
+    const candidate = withoutMentionRanges(message);
     const next = byteLength(JSON.stringify(candidate)) + 1;
     const remainingMarker = candidate.sequence === first ? 0 : omissionReserve;
     if (bytes + next + remainingMarker > maxTurnBytes) {

@@ -1,4 +1,9 @@
-import { agentSetupBodyLimit, conversationImageBodyLimit, canonicalServerOrigin } from "@cwb/runtime-core";
+import {
+  agentSetupBodyLimit,
+  conversationImageBodyLimit,
+  canonicalServerOrigin,
+  runtimeRequestBodyLimit,
+} from "@cwb/runtime-core";
 import { workbenchOperations } from "@cwb/desktop-contracts";
 import { dashboardAssets, defaultDashboardBundle, type DashboardBundle } from "./assets.js";
 import { DashboardEvents } from "./events.js";
@@ -61,7 +66,7 @@ function json(response: ServerResponse, status: number, value: unknown) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(value));
 }
-async function body(request: IncomingMessage, limit = 1_100_000): Promise<Record<string, unknown>> {
+async function body(request: IncomingMessage, limit = runtimeRequestBodyLimit): Promise<Record<string, unknown>> {
   if (request.headers["content-type"] !== "application/json") throw new RequestError(415, "JSON body required");
   if (Number(request.headers["content-length"]) > limit) throw new RequestError(413, "Request too large");
   const chunks: Buffer[] = [];

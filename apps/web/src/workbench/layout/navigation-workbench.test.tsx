@@ -388,3 +388,68 @@ it("renames the real group dock tab and header with the confirmed profile update
   expect(screen.queryByRole("tab", { name: "原群名" })).not.toBeInTheDocument();
   expect(bridge.updateGroupProfile).toHaveBeenCalledOnce();
 });
+
+it("opens a fresh private first-message draft for the exact local group member", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [
+      { id: "member-agent", name: "同名助手", engine: "codex" as const },
+      { id: "other", name: "同名助手", engine: "codex" as const },
+    ],
+    conversations: [
+      {
+        id: "member-history",
+        agentId: "member-agent",
+        cwd: "/member/current-cwd",
+        purpose: { kind: "group-member" as const, groupId: "group", memberId: "member" },
+      },
+    ],
+  };
+  const { bridge } = makeBridge(snapshot);
+  const group = { id: "group", name: "私聊验收群", revision: 1, paused: false, mode: "mentions" as const };
+  bridge.groups.mockResolvedValue([group]);
+  bridge.groupSnapshot.mockResolvedValue({
+    group,
+    members: [
+      {
+        id: "member",
+        groupId: group.id,
+        conversationId: "member-history",
+        agentId: "member-agent",
+        completedThrough: 0,
+      },
+    ],
+    messages: [
+      {
+        id: "prior",
+        groupId: group.id,
+        sequence: 1,
+        author: "member",
+        memberId: "member",
+        authorName: "同名助手",
+        text: "不带入私聊的群内合成内容",
+        mentions: [],
+        createdAt: "2026-12-28T00:00:00Z",
+      },
+    ],
+    deliveries: [],
+    capabilities: { localMentions: true, crossDevice: true, memberTools: true, automaticRouting: true },
+  });
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "群聊" }));
+  fireEvent.click(await screen.findByRole("button", { name: "私聊验收群" }));
+  fireEvent.click(await screen.findByRole("button", { name: "查看同名助手名片" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "同名助手" })).getByRole("button", { name: "与该 Agent 私聊" }),
+  );
+  const draft = await screen.findByLabelText("第一条消息");
+  expect(draft).toHaveValue("");
+  expect(window.location.hash).toMatch(/#\/directory-conversation\?draftId=/);
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  expect(bridge.selectPrimarySource).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("/member/current-cwd")).toBeVisible();
+  expect(
+    screen.queryAllByText("不带入私聊的群内合成内容").filter((element) => element.closest("[hidden]") === null),
+  ).toHaveLength(0);
+});
