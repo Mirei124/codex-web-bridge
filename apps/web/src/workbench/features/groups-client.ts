@@ -11,6 +11,7 @@ import type {
 } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { errorMessage } from "../client";
+import { GroupDeliveryControls } from "./group-delivery-controls";
 import type { GroupDetailTab } from "./group-detail-tabs";
 export type GroupMessageIntent = Parameters<DesktopBridge["postGroupMessage"]>[0];
 export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent): boolean {
@@ -95,6 +96,7 @@ interface State {
 }
 /** Read-only renderer projection. No polling callback ever connects, submits or retries business. */
 export class GroupsClient {
+  readonly deliveryControls = new GroupDeliveryControls();
   private state: State = { groups: [], sidebar: [], snapshots: {}, drafts: {} };
   private readonly defaults = new Map<string, GroupMessageDraft>();
   private ticket = 0;

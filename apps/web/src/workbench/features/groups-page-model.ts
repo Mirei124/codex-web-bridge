@@ -1,5 +1,5 @@
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { CreateGroupInput, Group, GroupMember } from "@cwb/runtime-core";
+import type { CreateGroupInput, Group, GroupMember, StoredPendingRequest } from "@cwb/runtime-core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { randomId } from "../random-id";
 import { useAction } from "../use-workbench";
@@ -51,6 +51,7 @@ export function useGroupsModel({
     groupName?: string,
     groupId?: string,
     instanceId?: string,
+    pendingRequest?: StoredPendingRequest,
   ) => void;
   instanceId?: string;
   onBrowser?: (agentId: string) => void;

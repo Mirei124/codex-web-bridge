@@ -2,13 +2,14 @@ import { Field } from "../components/ui/field";
 import { Textarea } from "../components/ui/textarea";
 import { FieldDescription } from "../components/ui/field-description";
 import { FormError } from "../components/ui/status";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { GroupDelivery, GroupMember, GroupSteering, GroupSteeringInput } from "@cwb/runtime-core";
+import type { GroupDelivery, GroupMember, GroupSteering } from "@cwb/runtime-core";
 import { Button } from "../components/ui/button";
 import { randomId } from "../random-id";
-import { useAction } from "../use-workbench";
+import { deliveryControlKey, type GroupDeliveryControls } from "./group-delivery-controls";
 import { type DevicesClient, knownRejection } from "./devices/client";
+import { groupDeliveryCapabilities, groupSteeringReview, type ActivityControlsRequest } from "./group-activity";
 import { ExecutionTraceDetails } from "./traces/execution-details";
 import { primaryTraceSource, remoteTraceSource } from "./traces/sources";
 import { useConversationTraces } from "./traces/view";
@@ -24,6 +25,9 @@ export function GroupDeliveryDetails({
   remoteConnected,
   steering,
   reload,
+  focusRequest,
+  controls,
+  onFocusRequestHandled,
 }: {
   delivery: GroupDelivery;
   member: GroupMember | undefined;
@@ -35,23 +39,42 @@ export function GroupDeliveryDetails({
   remoteConnected: boolean;
   steering: readonly GroupSteering[];
   reload(): Promise<unknown>;
+  focusRequest?: ActivityControlsRequest;
+  controls: GroupDeliveryControls;
+  onFocusRequestHandled?(id: string): void;
 }) {
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [unknown, setUnknown] = useState<GroupSteeringInput>();
-  const [notice, setNotice] = useState<string>();
-  const [uncertainStop, setUncertainStop] = useState(false);
-  const { run, busy, error } = useAction();
+  const key = deliveryControlKey(instanceId, delivery);
+  const { input, unknown, notice, stopReceipt, withdrawReceipt, busy, error } = useSyncExternalStore(
+    controls.subscribe,
+    () => controls.get(key),
+  );
+  const run = (action: () => Promise<void>) => controls.run(key, action);
+  const verifyOwner = async () => {
+    const owner = await bridge.state();
+    if (owner.status !== "ready" || !instanceId || owner.instanceId !== instanceId)
+      throw Object.assign(Error("该群的原服务已变化，请重新打开。"), { statusCode: 409 });
+  };
+  const withdrawButton = useRef<HTMLButtonElement>(null);
+  const checkWithdraw = useRef<HTMLButtonElement>(null);
+  const checkExecution = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const steerField = useRef<HTMLTextAreaElement>(null);
+  const executionDetails = useRef<HTMLElement>(null);
+  const focusedRequest = useRef<string | undefined>(undefined);
   const field = useId();
   const conversationId = delivery.conversationId ?? member?.conversationId;
   const execution = snapshot?.executions.find(
-    (entry) => entry.id === delivery.executionId && entry.conversationId === conversationId,
+    (entry) =>
+      entry.id === delivery.executionId && entry.conversationId === conversationId && entry.agentId === member?.agentId,
   );
   const conversation = snapshot?.conversations.find(
-    (entry) => entry.id === conversationId && entry.purpose?.groupId === delivery.groupId,
+    (entry) =>
+      entry.id === conversationId &&
+      entry.agentId === member?.agentId &&
+      entry.purpose?.groupId === delivery.groupId &&
+      entry.purpose.memberId === delivery.memberId,
   );
-  const agent = snapshot?.agents.find((entry) => entry.id === execution?.agentId);
-  const engine = snapshot?.engines.find((entry) => entry.id === agent?.engine);
   const hostId = member?.remote?.hostId;
   const workerId = member?.remote?.instanceId;
   const target = useMemo(() => (hostId && workerId ? { hostId, instanceId: workerId } : undefined), [hostId, workerId]);
@@ -75,28 +98,44 @@ export function GroupDeliveryDetails({
     if (open && target && remoteConnected) void devices.refreshPendingSnapshot(target, true).catch(() => undefined);
   }, [devices, open, remoteConnected, target]);
   const traces = useConversationTraces(source, conversationId ?? "", !!conversationId && open, delivery.executionId);
-  const writable = ready && !!execution && !!conversation && (!hostId || remoteConnected);
-  const outstanding = steering.find(
-    (entry) =>
-      entry.deliveryId === delivery.id &&
-      entry.attempt === execution?.attempts &&
-      ["sending", "unknown"].includes(entry.state),
+  const capabilities = groupDeliveryCapabilities(
+    delivery,
+    { owner: member, snapshot, execution: conversation ? execution : undefined, target, remoteConnected },
+    ready,
+    steering,
   );
-  const proven = unknown && steering.find((entry) => entry.id === unknown.id);
-  const unresolved = (!!unknown && !proven) || !!outstanding;
-  const canSteer =
-    writable &&
-    delivery.state === "active" &&
-    execution?.status === "running" &&
-    !!execution.nativeTurnId &&
-    !!engine?.nativeSteering &&
-    !agent?.manuallyPaused;
+  const { proven, unresolved } = groupSteeringReview(unknown, steering, capabilities.outstandingSteering);
   const stopUnresolved =
-    uncertainStop && (!execution || !["completed", "failed", "cancelled"].includes(execution.status));
-  const canStop =
-    writable &&
-    !!execution &&
-    ["running", "queued", "retrying", "configuration-blocked", "paused"].includes(execution.status);
+    stopReceipt && (!execution || !["completed", "failed", "cancelled"].includes(execution.status));
+  const canSteer = capabilities.steer && !stopUnresolved;
+  const canStop = capabilities.stop;
+  useLayoutEffect(() => {
+    if (!focusRequest || focusedRequest.current === focusRequest.id) return;
+    const pendingWithdrawal =
+      focusRequest.action === "withdraw" || (focusRequest.action === "verify" && delivery.state === "pending");
+    if (!pendingWithdrawal && !open) {
+      setOpen(true);
+      return;
+    }
+    const button = pendingWithdrawal
+      ? withdrawReceipt
+        ? checkWithdraw.current
+        : withdrawButton.current
+      : focusRequest.action === "stop"
+        ? stopButton.current
+        : focusRequest.action === "steer"
+          ? steerField.current
+          : focusRequest.action === "verify" || focusRequest.action === "verifySteer"
+            ? checkExecution.current
+            : null;
+    const target =
+      button && !button.disabled ? button : (executionDetails.current ?? button?.closest<HTMLElement>("[data-author]"));
+    if (!target) return;
+    focusedRequest.current = focusRequest.id;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+    onFocusRequestHandled?.(focusRequest.id);
+  }, [delivery.state, focusRequest, onFocusRequestHandled, open, withdrawReceipt]);
   const submit = () => {
     if (!canSteer || !execution?.nativeTurnId || !input.trim() || busy || unresolved) return;
     const intent = {
@@ -108,38 +147,63 @@ export function GroupDeliveryDetails({
       input,
     };
     void run(async () => {
+      const prior = controls.get(key);
+      if (prior.stopReceipt || (prior.unknown && (proven?.id !== prior.unknown.id || proven.state !== "rejected")))
+        return;
+      await verifyOwner();
+      if (prior.unknown) controls.update(key, { unknown: undefined, notice: undefined });
       let receipt: GroupSteering;
       try {
         receipt = await bridge.steerGroupDelivery(intent);
-        if (receipt.id !== intent.id || receipt.deliveryId !== intent.deliveryId || receipt.input !== intent.input)
+        if (
+          receipt.id !== intent.id ||
+          receipt.groupId !== intent.groupId ||
+          receipt.deliveryId !== intent.deliveryId ||
+          receipt.executionId !== execution.id ||
+          receipt.conversationId !== execution.conversationId ||
+          receipt.attempt !== intent.attempt ||
+          receipt.nativeTurnId !== intent.nativeTurnId ||
+          receipt.input !== intent.input
+        )
           throw new Error("插话回执身份不符。");
       } catch (failure) {
-        if (!knownRejection(failure)) setUnknown(intent);
+        if (!knownRejection(failure)) controls.update(key, { unknown: intent });
         throw failure;
       }
       if (receipt.state === "accepted") {
-        setInput("");
-        setNotice("已插话，公开记录已保存。");
-      } else if (receipt.state === "rejected") setNotice(receipt.error ?? "原执行未接受插话。");
-      else setUnknown(intent);
+        controls.update(key, { input: "", notice: "已插话，公开记录已保存。" });
+      } else if (receipt.state === "rejected") controls.update(key, { notice: receipt.error ?? "原执行未接受插话。" });
+      else controls.update(key, { unknown: intent });
       await reload();
     });
   };
   const stop = () => {
     if (!canStop || !execution || stopUnresolved) return;
     void run(async () => {
+      if (controls.get(key).stopReceipt) return;
+      await verifyOwner();
+      controls.update(key, { notice: undefined });
       try {
-        if (target) {
-          const requestId = randomId();
-          await devices.mutation(
-            target,
-            () => bridge.cancelRemoteExecution({ ...target, executionId: execution.id, requestId }),
-            { requestId, action: "cancelExecution" },
-          );
-        } else await bridge.cancelExecution(execution.id);
-        setNotice("已核对原执行的停止回执。");
+        const requestId = target ? randomId() : undefined;
+        const receipt =
+          target && requestId
+            ? await devices.mutation(
+                target,
+                () => bridge.cancelRemoteExecution({ ...target, executionId: execution.id, requestId }),
+                { requestId, action: "cancelExecution", target: execution.id },
+              )
+            : await bridge.cancelExecution(execution.id);
+        if (
+          !receipt ||
+          receipt.id !== execution.id ||
+          receipt.conversationId !== execution.conversationId ||
+          receipt.agentId !== execution.agentId ||
+          !["completed", "failed", "cancelled"].includes(receipt.status)
+        )
+          throw new Error("未能核对原执行的停止回执。");
+        controls.update(key, { stopReceipt: "confirmed" });
       } catch (failure) {
-        if (!knownRejection(failure)) setUncertainStop(true);
+        if (!knownRejection(failure)) controls.update(key, { stopReceipt: "unknown" });
         throw failure;
       }
       if (target) await devices.refreshPendingSnapshot(target, true);
@@ -148,8 +212,9 @@ export function GroupDeliveryDetails({
   };
   return (
     <>
-      {delivery.state === "pending" && (
+      {delivery.state === "pending" && !withdrawReceipt && (
         <Button
+          ref={withdrawButton}
           type="button"
           variant="ghost"
 
@@ -157,13 +222,54 @@ export function GroupDeliveryDetails({
           disabled={!ready || busy}
           onClick={() =>
             void run(async () => {
-              await bridge.withdrawGroupDelivery({ groupId: delivery.groupId, deliveryId: delivery.id });
+              if (controls.get(key).withdrawReceipt) return;
+              await verifyOwner();
+              try {
+                const receipt = await bridge.withdrawGroupDelivery({
+                  groupId: delivery.groupId,
+                  deliveryId: delivery.id,
+                });
+                if (
+                  receipt.id !== delivery.id ||
+                  receipt.groupId !== delivery.groupId ||
+                  receipt.executionId !== delivery.executionId ||
+                  receipt.state !== "cancelled"
+                )
+                  throw new Error("未能核对原投递的撤回回执。");
+              } catch (failure) {
+                if (!knownRejection(failure)) controls.update(key, { withdrawReceipt: "unknown" });
+                throw failure;
+              }
+              controls.update(key, { withdrawReceipt: "confirmed" });
               await reload();
             })
           }
         >
           撤回未入队投递
         </Button>
+      )}
+      {delivery.state === "pending" && withdrawReceipt && (
+        <>
+          <p role="status">
+            {withdrawReceipt === "confirmed"
+              ? "已确认撤回，等待原投递状态同步。"
+              : "撤回结果待核对，请读取原投递，勿重复操作。"}
+          </p>
+          <Button
+            ref={checkWithdraw}
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!ready || busy}
+            onClick={() =>
+              void run(async () => {
+                await reload();
+              })
+            }
+          >
+            只读核对撤回
+          </Button>
+        </>
       )}
       {delivery.state !== "pending" && (
         <Button
@@ -178,8 +284,8 @@ export function GroupDeliveryDetails({
         </Button>
       )}
       {open && (
-        <section className="grid min-w-0 gap-2" aria-label="本轮执行详情">
-          {hostId && !remoteConnected && <p>原执行设备离线，显示已知记录。</p>}
+        <section ref={executionDetails} tabIndex={-1} className="grid min-w-0 gap-2" aria-label="本轮执行详情">
+          {hostId && !remoteConnected && <p>原执行设备离线，显示原实例的已知记录。</p>}
           {error && <FormError>{error}</FormError>}
           {notice && <p role="status">{notice}</p>}
           {!execution ? (
@@ -205,16 +311,23 @@ export function GroupDeliveryDetails({
             </Button>
           )}
           {canStop && !stopUnresolved && (
-            <Button type="button" size="sm" disabled={busy} onClick={stop}>
-              停止本轮执行
+            <Button ref={stopButton} type="button" size="sm" disabled={busy} onClick={stop}>
+              {execution?.status === "queued" ? "取消本轮排队" : "停止本轮执行"}
             </Button>
           )}
-          {stopUnresolved && <p role="status">停止结果待核对，请刷新原执行，勿重复操作。</p>}
+          {stopUnresolved && (
+            <p role="status">
+              {stopReceipt === "confirmed"
+                ? "已确认原执行结束，等待状态同步。"
+                : "停止结果待核对，请刷新原执行，勿重复操作。"}
+            </p>
+          )}
           {unresolved && <p role="status">插话结果待核对，请读取原回执，不会重发。</p>}
           {proven?.state === "accepted" && <p role="status">已核对原插话，公开记录已保存。</p>}
           {proven?.state === "rejected" && <p role="status">{proven.error ?? "原执行未接受插话。"}</p>}
           {(unresolved || stopUnresolved) && (
             <Button
+              ref={checkExecution}
               type="button"
               size="sm"
               disabled={busy || !ready}
@@ -240,13 +353,12 @@ export function GroupDeliveryDetails({
               <Field>
                 <label htmlFor={field}>公开插话</label>
                 <Textarea
+                  ref={steerField}
                   id={field}
                   value={proven?.state === "accepted" ? "" : input}
                   maxLength={16_000}
                   onChange={(event) => {
-                    setNotice(undefined);
-                    setUnknown(undefined);
-                    setInput(event.target.value);
+                    controls.update(key, { notice: undefined, unknown: undefined, input: event.target.value });
                   }}
                 />
                 <FieldDescription>只送入本轮原生执行，确认后公开显示。</FieldDescription>

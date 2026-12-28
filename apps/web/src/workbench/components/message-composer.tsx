@@ -1,20 +1,33 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { ArrowUp } from "lucide-react";
 import { Button } from "./ui/button";
 import { IconButton } from "./ui/icon-button";
 import { Label } from "./ui/label";
+import { ComposerActivityLayout } from "./ui/composer-activity";
 import { cn } from "../lib/utils";
 import { InputGroup, InputGroupTextarea, InputGroupText } from "./ui/input-group";
 
-export function MessageComposer({ children, className, ...props }: ComponentProps<"form">) {
+const composerWidth =
+  "mx-auto mt-[var(--input-group-margin-top)] mb-[var(--input-group-margin-bottom)] w-[calc(100%_-_var(--input-group-gutter))] max-w-conversation-reading flex-none min-w-0 @max-input-group-compact:w-[calc(100%_-_var(--input-group-compact-gutter))] @max-input-group-compact:mb-[var(--input-group-compact-margin-bottom)]";
+
+export function MessageComposer({
+  children,
+  className,
+  activity,
+  ...props
+}: ComponentProps<"form"> & { activity?: ReactNode }) {
+  // null opts into the stable execution layout even when there is no active work.
+  if (activity !== undefined) {
+    return (
+      <ComposerActivityLayout activity={activity} className={composerWidth}>
+        <form className={cn("min-w-0", className)} {...props}>
+          <InputGroup>{children}</InputGroup>
+        </form>
+      </ComposerActivityLayout>
+    );
+  }
   return (
-    <form
-      className={cn(
-        "mx-auto mt-[var(--input-group-margin-top)] mb-[var(--input-group-margin-bottom)] w-[calc(100%_-_var(--input-group-gutter))] max-w-conversation-reading flex-none min-w-0 @max-input-group-compact:w-[calc(100%_-_var(--input-group-compact-gutter))] @max-input-group-compact:mb-[var(--input-group-compact-margin-bottom)]",
-        className,
-      )}
-      {...props}
-    >
+    <form className={cn(composerWidth, className)} {...props}>
       <InputGroup>{children}</InputGroup>
     </form>
   );

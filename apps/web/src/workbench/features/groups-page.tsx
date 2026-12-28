@@ -25,6 +25,14 @@ import {
 } from "../components/composer-editor";
 import { GroupComposer } from "./group-composer";
 import {
+  GroupActivity,
+  groupDeliverySource,
+  shouldShowGroupActivity,
+  type GroupActivityEntry,
+  type ActivityControl,
+  type ActivityControlsRequest,
+} from "./group-activity";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -499,6 +507,65 @@ function GroupsPageView({
         requests?.pendingInput ||
         requests?.pendingApproval,
     ) ?? [];
+  const [activityRequest, setActivityRequest] = useState<{
+    owner?: string;
+    groupId: string;
+    deliveryId: string;
+    executionId: string;
+    request: ActivityControlsRequest;
+  }>();
+  const activityCounter = useRef(0);
+  const primaryDeliverySnapshot =
+    snapshot && "instanceId" in snapshot && snapshot.instanceId !== instanceId ? undefined : snapshot;
+  const activityDeliverySources = activeDeliveries.map((delivery) => {
+    const member = roster.find((value) => value.id === delivery.memberId);
+    const source = groupDeliverySource(group!.id, delivery, member, primaryDeliverySnapshot, deviceState);
+    const execution = source.execution;
+    const pendingRequest =
+      execution &&
+      !["completed", "failed", "cancelled"].includes(execution.status) &&
+      (!source.target || source.remoteConnected)
+        ? source.snapshot?.pending.find(
+            (request) =>
+              request.executionId === execution.id &&
+              request.conversationId === execution.conversationId &&
+              (request.attempt === undefined || request.attempt === execution.attempts) &&
+              (!request.nativeTurnId || request.nativeTurnId === execution.nativeTurnId) &&
+              ["pending", "responding", "unknown"].includes(request.state) &&
+              !request.responseAccepted,
+          )
+        : undefined;
+    return {
+      delivery,
+      memberLabel: memberName(member),
+      avatar: memberAgent(member),
+      sequence: current?.messages.find((message) => message.id === delivery.triggerMessageId)?.sequence,
+      source,
+      pendingRequest,
+      ready: active && ready,
+      steering: current?.steering ?? [],
+    } satisfies GroupActivityEntry;
+  });
+  const currentActivity = activityDeliverySources.filter(shouldShowGroupActivity);
+  const focusActivityControl = (entry: GroupActivityEntry, action: ActivityControl) => {
+    if (!active || !group || entry.delivery.groupId !== group.id) return;
+    setActivityRequest({
+      owner: instanceId,
+      groupId: group.id,
+      deliveryId: entry.delivery.id,
+      executionId: entry.delivery.executionId,
+      request: { id: String(++activityCounter.current), action },
+    });
+  };
+  const refreshActivity = () => {
+    if (!active || !ready) return;
+    const targets = new Map(
+      currentActivity.flatMap(({ source }) =>
+        source.target && source.remoteConnected ? [[source.target.hostId, source.target] as const] : [],
+      ),
+    );
+    for (const target of targets.values()) void devices.refreshPendingSnapshot(target).catch(() => undefined);
+  };
   const summaries = new Map(current?.summaries?.map((summary) => [summary.dispatchMessageId, summary]));
   const replies = new Map(
     current?.messages.filter((message) => message.deliveryId).map((message) => [message.deliveryId, message.id]),
@@ -668,25 +735,15 @@ function GroupsPageView({
         : []),
     ];
   };
-  const renderDelivery = (delivery: GroupDelivery) => {
+  const renderDelivery = (delivery: GroupDelivery, timeline = false) => {
     if (!group) return null;
     const member = roster.find((value) => value.id === delivery.memberId);
     const remote = member?.remote;
-    const cached = remote && deviceState.workspaces[remote.hostId];
-    const remoteConnected =
-      !!remote &&
-      deviceState.states[remote.hostId]?.phase === "connected" &&
-      deviceState.states[remote.hostId]?.runtime?.instanceId === remote.instanceId;
-    const deviceSnapshot = remote
-      ? cached?.target.instanceId === remote.instanceId
-        ? cached?.snapshot
-        : undefined
-      : snapshot;
-    const execution = deviceSnapshot?.executions.find(
-      (value) =>
-        value.id === delivery.executionId &&
-        value.conversationId === (delivery.conversationId ?? member?.conversationId),
-    );
+    const {
+      snapshot: deviceSnapshot,
+      execution,
+      remoteConnected,
+    } = groupDeliverySource(group.id, delivery, member, primaryDeliverySnapshot, deviceState);
     const replyId = replies.get(delivery.id);
     const localRequest = !remote && snapshot?.pending.find((request) => request.executionId === delivery.executionId);
     const waiting =
@@ -740,7 +797,20 @@ function GroupsPageView({
         )}
         <GroupDeliveryDetails
           delivery={delivery}
+          controls={client.deliveryControls}
+          onFocusRequestHandled={(id) =>
+            setActivityRequest((previous) => (previous?.request.id === id ? undefined : previous))
+          }
           member={member}
+          focusRequest={
+            timeline &&
+            activityRequest?.owner === instanceId &&
+            activityRequest?.groupId === group.id &&
+            activityRequest.deliveryId === delivery.id &&
+            activityRequest.executionId === delivery.executionId
+              ? activityRequest.request
+              : undefined
+          }
           bridge={bridge}
           devices={devices}
           ready={active && ready}
@@ -1184,7 +1254,9 @@ function GroupsPageView({
                         </Button>
                       )}
                       {!!deliveryRows.length && deliveryRows.some(needsDeliverySummary) && (
-                        <ul className="grid min-w-0 gap-2">{deliveryRows.map(renderDelivery)}</ul>
+                        <ul className="grid min-w-0 gap-2">
+                          {deliveryRows.map((delivery) => renderDelivery(delivery, true))}
+                        </ul>
                       )}
                       {summary && (
                         <div>
@@ -1231,6 +1303,33 @@ function GroupsPageView({
               )}
               <GroupComposer
                 key={JSON.stringify([instanceId, group.id])}
+                activity={
+                  currentActivity.length ? (
+                    <GroupActivity
+                      key={JSON.stringify([instanceId, group.id])}
+                      entries={currentActivity}
+                      instanceId={instanceId}
+                      controls={client.deliveryControls}
+                      onOpen={refreshActivity}
+                      onControl={focusActivityControl}
+                      onPending={(entry, trigger) => {
+                        const { delivery, source, pendingRequest } = entry;
+                        if (!entry.ready || !source.owner || !pendingRequest || delivery.groupId !== group.id) return;
+                        if (source.target) {
+                          if (!source.remoteConnected) return;
+                          onDevices(
+                            source.target.hostId,
+                            pendingRequest.conversationId,
+                            group.name,
+                            group.id,
+                            source.target.instanceId,
+                            pendingRequest,
+                          );
+                        } else jumpToRequest(pendingRequest, trigger);
+                      }}
+                    />
+                  ) : null
+                }
                 bridge={bridge}
                 instanceId={instanceId}
                 groupId={group.id}
@@ -1370,7 +1469,9 @@ function GroupsPageView({
                     )}
                     {pane === "execution" ? (
                       detailDeliveries.length ? (
-                        <ul className="grid min-w-0 gap-2">{detailDeliveries.map(renderDelivery)}</ul>
+                        <ul className="grid min-w-0 gap-2">
+                          {detailDeliveries.map((delivery) => renderDelivery(delivery))}
+                        </ul>
                       ) : (
                         <MessageNotice>当前群记录中没有可用的执行详情。</MessageNotice>
                       )

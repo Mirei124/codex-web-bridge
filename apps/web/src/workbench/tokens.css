@@ -173,6 +173,7 @@
   --input-group-margin-top: 4px;
   --input-group-margin-bottom: 10px;
   --input-group-compact-margin-bottom: 6px;
+  --composer-activity-max-height: min(10rem, 28dvh);
   --input-group-radius: 24px;
   --control-compact-size: 28px;
   --floating-panel-width: 340px;

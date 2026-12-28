@@ -30,7 +30,11 @@ import { devicePendingItems, type PendingItem } from "./items";
 import { primaryPendingSource, workerPendingSource, type PendingFocus } from "./target";
 import { BrowserTakeoverContext } from "./takeover-card";
 
-const PendingCenterContext = createContext<{ count: number; open(trigger?: HTMLElement): void }>({
+const PendingCenterContext = createContext<{
+  count: number;
+  open(trigger?: HTMLElement): void;
+  focusRequest?(owner: string, item: PendingFocus): void;
+}>({
   count: 0,
   open() {},
 });
@@ -231,7 +235,15 @@ export function PendingCenter({
   };
   return (
     <NotificationPreferencesContext.Provider value={settings}>
-      <PendingCenterContext.Provider value={{ open, count: items.length }}>
+      <PendingCenterContext.Provider
+        value={{
+          open,
+          count: items.length,
+          focusRequest: (owner, item) => {
+            if (current.current.primaryId === owner) reveal(item);
+          },
+        }}
+      >
         <PendingFocusContext.Provider value={focus}>
           <BrowserTakeoverContext.Provider
             value={{

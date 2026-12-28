@@ -41,6 +41,7 @@ export function GroupComposer({
   editorRef,
   quote,
   settings,
+  activity,
   attachments,
   preparePresentation,
   paused,
@@ -62,6 +63,7 @@ export function GroupComposer({
   editorRef: Ref<ComposerEditorHandle>;
   quote?: ReactNode;
   settings?: ReactNode;
+  activity?: ReactNode;
   attachments?: ReactNode;
   preparePresentation?: () => Promise<() => void>;
   paused?: boolean;
@@ -197,6 +199,7 @@ export function GroupComposer({
   return (
     <MessageComposer
       aria-label="发送群消息"
+      activity={activity ?? null}
       onSubmit={(event) => {
         event.preventDefault();
         submit();

@@ -12,6 +12,7 @@ import { ConnectedGroupsPage as GroupsPage } from "./features/groups-page";
 import { ConnectedBrowserPage as BrowserPage } from "./features/browser/page";
 import type { WorkbenchSurface } from "./layout/conversation-dock";
 import { CronSourceNavigation } from "./features/cron/source";
+import { workerPendingSource, requestKey } from "./features/pending/target";
 import { PendingCenterButton, usePendingCenter } from "./features/pending/center";
 import { hasLocalPrimaryServer } from "@cwb/desktop-contracts";
 import { ExecutionOptionsArchives } from "./features/execution-preferences/archives";
@@ -449,8 +450,8 @@ export function WorkbenchContent({
               navigate({ kind: "cron", ...context });
             }
           }}
-          onDevices={(hostId, conversationId, _groupName, groupId, remoteInstanceId) => {
-            navigate({
+          onDevices={(hostId, conversationId, _groupName, groupId, remoteInstanceId, request) => {
+            const navigation = navigate({
               kind: "devices",
               ...context,
               hostId,
@@ -458,6 +459,19 @@ export function WorkbenchContent({
               groupId,
               remoteInstanceId,
             });
+            const owner = desktop.instanceId;
+            if (owner && hostId && remoteInstanceId && request && conversationId === request.conversationId) {
+              void Promise.resolve(navigation)
+                .then((accepted) => {
+                  if (accepted === false) return;
+                  pendingCenter.focusRequest?.(owner, {
+                    source: workerPendingSource(owner, hostId, remoteInstanceId),
+                    conversationId,
+                    key: requestKey(request),
+                  });
+                })
+                .catch(() => undefined);
+            }
           }}
           onConfigureAgent={(agentId, hostId, remoteInstanceId) => {
             if (hostId) navigate({ kind: "devices", hostId, remoteInstanceId, remoteAgentId: agentId });

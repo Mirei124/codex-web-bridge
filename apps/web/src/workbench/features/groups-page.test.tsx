@@ -276,13 +276,20 @@ it("reads only the selected original group execution and submits public steering
   ];
   await f.client.reload("g");
   const row = (await screen.findByText("current")).closest("li")!;
-  fireEvent.click(within(row).getByRole("button", { name: "打开本轮待办" }));
+  fireEvent.click(screen.getByRole("button", { name: /运行动态.*1 位成员/ }));
+  const active = screen.getByRole("list", { name: "当前群执行" });
+  expect(within(active).getByText(/消息 #2 · 待你回答/)).toBeVisible();
+  expect(within(active).queryByText(/echo group/)).toBeNull();
+  fireEvent.click(within(active).getByRole("button", { name: "去处理 · 消息 #2" }));
   const groupAside = screen.getByRole("complementary", { name: "群成员与设置" });
   expect(within(groupAside).getByRole("tab", { name: "协作" })).toHaveAttribute("aria-selected", "true");
   expect(within(groupAside).getByText("当前投递")).toBeVisible();
   const card = groupAside.querySelector<HTMLElement>("[data-slot=confirmation][data-pending-target]")!;
   await waitFor(() => expect(card).toHaveFocus());
   expect(within(card).getByRole("button", { name: "允许本次" })).toBeVisible();
+  fireEvent.click(within(groupAside).getByRole("button", { name: "返回群消息" }));
+  fireEvent.click(within(row).getByRole("button", { name: "打开本轮待办" }));
+  await waitFor(() => expect(groupAside.querySelector("[data-slot=confirmation][data-pending-target]")).toHaveFocus());
   expect(screen.getByText("本机执行与授权").closest("details")).toHaveAttribute("open");
   expect(within(row).getByText(/待你回答/)).toBeInTheDocument();
   fireEvent.click(within(row).getByRole("button", { name: "查看本轮执行" }));
@@ -1636,4 +1643,155 @@ it("cancels toolbar pickers without adding text and resets undo after successful
   fireEvent.keyDown(newEditor, { key: "z", ctrlKey: true });
   expect(screen.queryByRole("button", { name: "移除提及 助手一" })).toBeNull();
   expect(f.bridge.postGroupMessage).toHaveBeenCalledTimes(1);
+});
+
+it("shows one member with two separate pending deliveries above the composer", async () => {
+  const f = setup("g", undefined, false, true);
+  const composer = await screen.findByRole("form", { name: "发送群消息" });
+  expect(screen.queryByRole("button", { name: /运行动态/ })).toBeNull();
+  f.groups.g = {
+    ...f.groups.g!,
+    messages: ["one", "two"].map((id, index) => ({
+      id,
+      groupId: "g",
+      sequence: index + 1,
+      author: "user",
+      text: `请求 ${id}`,
+      mentions: ["member"],
+      createdAt: "2026-12-28T00:00:00Z",
+    })),
+    deliveries: ["one", "two"].map((id) => ({
+      id,
+      executionId: `execution-${id}`,
+      triggerMessageId: id,
+      groupId: "g",
+      memberId: "member",
+      conversationId: "group-conv",
+      state: "pending",
+    })),
+  };
+  refreshGroups();
+  const activity = await screen.findByRole("button", { name: /运行动态.*1 位成员/ });
+  expect(composer).not.toContainElement(activity);
+  fireEvent.click(activity);
+  const list = screen.getByRole("list", { name: "当前群执行" });
+  expect(within(list).getAllByText(/消息 #/)).toHaveLength(2);
+  fireEvent.click(within(list).getByRole("button", { name: "查看撤回操作 · 消息 #2" }));
+  const original = document.getElementById("group-message-two")!;
+  expect(within(original).getByRole("button", { name: "撤回未入队投递" })).toHaveFocus();
+  expect(f.bridge.withdrawGroupDelivery).not.toHaveBeenCalled();
+
+  f.bridge.withdrawGroupDelivery.mockRejectedValueOnce(new Error("lost withdrawal receipt"));
+  fireEvent.click(within(original).getByRole("button", { name: "撤回未入队投递" }));
+  expect(await within(original).findByText(/撤回结果待核对/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "其他群" }));
+  await screen.findByRole("heading", { name: "其他群" });
+  fireEvent.click(screen.getByRole("button", { name: "设计群" }));
+  fireEvent.click(await screen.findByRole("button", { name: /运行动态.*1 位成员/ }));
+  fireEvent.click(
+    within(screen.getByRole("list", { name: "当前群执行" })).getByRole("button", {
+      name: "查看撤回核对 · 消息 #2",
+    }),
+  );
+  const returned = document.getElementById("group-message-two")!;
+  expect(within(returned).queryByRole("button", { name: "撤回未入队投递" })).toBeNull();
+  const verify = within(returned).getByRole("button", { name: "只读核对撤回" });
+  expect(verify).toHaveFocus();
+  fireEvent.click(verify);
+  await waitFor(() => expect(verify).toBeEnabled());
+  expect(within(returned).queryByRole("button", { name: "撤回未入队投递" })).toBeNull();
+  expect(f.bridge.withdrawGroupDelivery).toHaveBeenCalledExactlyOnceWith({ groupId: "g", deliveryId: "two" });
+});
+
+it("keeps a lost stop read-only and does not enable a pending action without its matching request", async () => {
+  const f = setup("g", undefined, false, true);
+  const execution = {
+    id: "running-execution",
+    conversationId: "group-conv",
+    agentId: "a",
+    status: "running" as const,
+    attempts: 2,
+    input: "waiting",
+    nativeTurnId: "turn-2",
+  };
+  f.workspace.executions = [execution];
+  f.workspace.pending = [
+    {
+      executionId: execution.id,
+      conversationId: execution.conversationId,
+      attempt: 1,
+      nativeTurnId: "turn-1",
+      requestId: "stale",
+      state: "pending",
+      method: "item/commandExecution/requestApproval",
+      params: { command: "other attempt" },
+    },
+  ];
+  f.groups.g = {
+    ...f.groups.g!,
+    messages: [
+      {
+        id: "stop-message",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "停止前的原文",
+        mentions: ["member"],
+        createdAt: "2026-12-28T00:00:00Z",
+      },
+    ],
+    deliveries: [
+      {
+        id: "stop-delivery",
+        groupId: "g",
+        memberId: "member",
+        conversationId: execution.conversationId,
+        executionId: execution.id,
+        triggerMessageId: "stop-message",
+        state: "active",
+        requests: { pendingApproval: true, pendingInput: false, answeredInput: false },
+      },
+    ],
+  };
+  await f.client.reload("g");
+  const expand = () => fireEvent.click(screen.getByRole("button", { name: /运行动态.*1 位成员/ }));
+  expand();
+  const rows = () => screen.getByRole("list", { name: "当前群执行" });
+  expect(within(rows()).getByRole("button", { name: "去处理 · 消息 #1" })).toBeDisabled();
+  expect(within(rows()).getByText("待办尚未同步")).toBeVisible();
+  expect(within(rows()).queryByText("other attempt")).toBeNull();
+  fireEvent.click(within(rows()).getByRole("button", { name: "查看插话操作 · 消息 #1" }));
+  const steering = screen.getByRole("textbox", { name: "公开插话" });
+  expect(steering).toHaveFocus();
+  fireEvent.change(steering, { target: { value: "请求尚待核对" } });
+  f.bridge.steerGroupDelivery.mockRejectedValueOnce(new Error("lost steering receipt"));
+  fireEvent.click(screen.getByRole("button", { name: "插话到本轮" }));
+  await screen.findByText(/插话结果待核对/);
+  expect(within(rows()).queryByRole("button", { name: "查看插话操作 · 消息 #1" })).toBeNull();
+  fireEvent.click(within(rows()).getByRole("button", { name: "查看插话核对 · 消息 #1" }));
+  expect(screen.getByRole("button", { name: "只读核对" })).toHaveFocus();
+  expect(f.bridge.steerGroupDelivery).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(rows()).getByRole("button", { name: "查看停止操作 · 消息 #1" }));
+  const stop = screen.getByRole("button", { name: "停止本轮执行" });
+  expect(stop).toHaveFocus();
+  f.bridge.cancelExecution.mockRejectedValueOnce(new Error("lost stop receipt"));
+  fireEvent.click(stop);
+  await screen.findByText(/停止结果待核对/);
+  expect(screen.queryByRole("button", { name: "停止本轮执行" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "公开插话" })).toBeNull();
+  expect(within(rows()).queryByRole("button", { name: "查看插话操作 · 消息 #1" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "其他群" }));
+  await screen.findByRole("heading", { name: "其他群" });
+  fireEvent.click(screen.getByRole("button", { name: "设计群" }));
+  await screen.findByRole("heading", { name: "设计群" });
+  expand();
+  fireEvent.click(within(rows()).getByRole("button", { name: "查看停止核对 · 消息 #1" }));
+  const check = screen.getByRole("button", { name: "只读核对" });
+  expect(check).toHaveFocus();
+  fireEvent.click(check);
+  await waitFor(() => expect(check).toBeEnabled());
+  expect(f.bridge.cancelExecution).toHaveBeenCalledExactlyOnceWith(execution.id);
+  expect(screen.queryByRole("button", { name: "停止本轮执行" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "公开插话" })).toBeNull();
 });
