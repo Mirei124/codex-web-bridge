@@ -90,3 +90,46 @@ it("retains normal inline coordinates but leaves an oversized envelope on the or
   }));
   expect(groupIntentWithMentionRanges(large, ranges)).toBe(large);
 });
+
+it("retains valid concurrent reads for different group tabs and rejects an old primary reply", async () => {
+  const { bridge } = makeBridge();
+  const client = new GroupsClient(bridge);
+  const snapshot = (id: string) => ({
+    group: { id, name: id, mode: "mentions" as const, revision: 1, paused: false },
+    members: [],
+    deliveries: [],
+    messages: [],
+    capabilities: { localMentions: true, crossDevice: true, memberTools: true, automaticRouting: true } as const,
+  });
+  const first = deferred<ReturnType<typeof snapshot>>();
+  bridge.groupSnapshot.mockReturnValueOnce(first.promise).mockResolvedValueOnce(snapshot("second"));
+  const fromFirst = client.reload("first");
+  await client.reload("second");
+  first.resolve(snapshot("first"));
+  await fromFirst;
+  expect(Object.keys(client.getSnapshot().snapshots).sort()).toEqual(["first", "second"]);
+
+  const old = deferred<ReturnType<typeof snapshot>>();
+  bridge.groupSnapshot.mockReturnValueOnce(old.promise);
+  const previous = client.reload("from-old-primary");
+  const stop = client.watch(undefined, "new-primary");
+  old.resolve(snapshot("from-old-primary"));
+  await previous;
+  expect(client.getSnapshot().snapshots).toEqual({});
+  stop();
+});
+
+it("refreshes the open group on foreground return without waiting for the background poll", async () => {
+  vi.useFakeTimers();
+  const { bridge } = makeBridge();
+  const client = new GroupsClient(bridge);
+  const stop = client.watch(undefined, "primary", document);
+  await vi.advanceTimersByTimeAsync(0);
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(bridge.groupSidebar).toHaveBeenCalledTimes(2);
+  stop();
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(bridge.groupSidebar).toHaveBeenCalledTimes(2);
+});

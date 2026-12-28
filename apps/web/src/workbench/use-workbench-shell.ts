@@ -45,6 +45,7 @@ export function useWorkbenchShell(bridge: DesktopBridge, clientKind: "electron" 
   const [projectDraftKey, setProjectDraftKey] = useState<string>();
 
   const groupsState = useSyncExternalStore(groupsClient.subscribe, groupsClient.getSnapshot);
+  useLayoutEffect(() => groupsClient.connectPrimary(desktop.instanceId), [groupsClient, desktop.instanceId]);
   const bindingDrafts = useRef<BindingDrafts>(new Map());
   const agentDetailLeave = useRef<AgentDetailLeave | undefined>(undefined);
   const [quitting, setQuitting] = useState(false);

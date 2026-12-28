@@ -120,8 +120,7 @@ interface State {
   snapshots: Record<string, GroupSnapshot>;
   drafts: Record<string, GroupMessageDraft>;
   error?: string;
-  snapshotErrors?: Record<string, true>;
-  errorGroupId?: string;
+  snapshotErrors?: Record<string, string>;
 }
 /** Read-only renderer projection. No polling callback ever connects, submits or retries business. */
 export class GroupsClient {
@@ -129,6 +128,9 @@ export class GroupsClient {
   private state: State = { groups: [], sidebar: [], snapshots: {}, drafts: {} };
   private readonly defaults = new Map<string, GroupMessageDraft>();
   private ticket = 0;
+  private sidebarTicket = 0;
+  private ownerEpoch = 0;
+  private readonly snapshotTickets = new Map<string, number>();
   private readonly lastReadAttempt = new Map<string, number>();
   private listeners = new Set<() => void>();
   constructor(readonly bridge: DesktopBridge) {}
@@ -163,48 +165,45 @@ export class GroupsClient {
       this.setDraft(instanceId, groupId, { ...draft, paths: [...draft.paths, reference] });
     return true;
   }
-  async reload(id?: string) {
+  async reload(id?: string, current = () => true) {
     const ticket = ++this.ticket;
-    let snapshotFailed = false;
-    try {
-      const [sidebar, snapshot] = await Promise.all([
-        this.bridge.groupSidebar(),
-        id
-          ? this.bridge.groupSnapshot(id).catch((failure) => {
-              snapshotFailed = true;
-              throw failure;
-            })
-          : Promise.resolve(undefined),
-      ]);
-      if (ticket === this.ticket) {
-        const snapshotErrors = { ...this.state.snapshotErrors };
-        if (snapshot && id) delete snapshotErrors[id];
-        this.update({
-          snapshotErrors,
-          sidebar,
-          groups: sidebar.map(({ group }) => group),
-          loaded: true,
-          ...(snapshot ? { snapshots: { ...this.state.snapshots, [id!]: snapshot } } : {}),
-          error: undefined,
-          errorGroupId: undefined,
-        });
-      }
-      return snapshot;
-    } catch (error) {
-      const fallback = "无法读取群聊，请检查主服务后重新读取。";
+    this.sidebarTicket = ticket;
+    if (id) this.snapshotTickets.set(id, ticket);
+    const epoch = this.ownerEpoch;
+    const fallback = "无法读取群聊，请检查主服务后重新读取。";
+    const failure = (error: unknown) => {
       const status = error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined;
-      const failure =
-        typeof status === "number" && status >= 500
-          ? Object.assign(new Error(fallback, { cause: error }), { statusCode: status })
-          : error;
-      if (ticket === this.ticket)
-        this.update({
-          error: errorMessage(failure, fallback),
-          errorGroupId: snapshotFailed ? id : undefined,
-          ...(snapshotFailed && id ? { snapshotErrors: { ...this.state.snapshotErrors, [id]: true } } : {}),
-        });
-      throw failure;
+      return typeof status === "number" && status >= 500
+        ? Object.assign(new Error(fallback, { cause: error }), { statusCode: status })
+        : error;
+    };
+    const [sidebar, snapshot] = await Promise.allSettled([
+      this.bridge.groupSidebar(),
+      id ? this.bridge.groupSnapshot(id) : Promise.resolve(undefined),
+    ]);
+    if (epoch === this.ownerEpoch && current()) {
+      const patch: Partial<State> = {};
+      if (this.sidebarTicket === ticket) {
+        if (sidebar.status === "fulfilled") {
+          patch.sidebar = sidebar.value;
+          patch.groups = sidebar.value.map(({ group }) => group);
+          patch.loaded = true;
+          patch.error = undefined;
+        } else patch.error = errorMessage(failure(sidebar.reason), fallback);
+      }
+      if (id && this.snapshotTickets.get(id) === ticket) {
+        const errors = { ...this.state.snapshotErrors };
+        if (snapshot.status === "fulfilled") {
+          if (snapshot.value) patch.snapshots = { ...this.state.snapshots, [id]: snapshot.value };
+          delete errors[id];
+        } else errors[id] = errorMessage(failure(snapshot.reason), fallback);
+        patch.snapshotErrors = errors;
+      }
+      if (Object.keys(patch).length) this.update(patch);
     }
+    if (sidebar.status === "rejected") throw failure(sidebar.reason);
+    if (snapshot.status === "rejected") throw failure(snapshot.reason);
+    return snapshot.value;
   }
   acceptProfile(instanceId: string | undefined, id: string, profile: GroupProfile, previousRevision?: number) {
     if (!instanceId || this.state.instanceId !== instanceId) return;
@@ -219,7 +218,8 @@ export class GroupsClient {
       };
     };
     const current = this.state.snapshots[id];
-    ++this.ticket;
+    this.sidebarTicket = ++this.ticket;
+    this.snapshotTickets.delete(id);
     this.update({
       groups: this.state.groups.map(renamed),
       sidebar: this.state.sidebar.map((row) => {
@@ -260,37 +260,53 @@ export class GroupsClient {
       // A failed automatic receipt is never replayed. The row's explicit Mark as read remains available.
     });
   }
-  watch(id?: string, instanceId?: string) {
-    if (this.state.instanceId !== instanceId) {
-      this.lastReadAttempt.clear();
-      this.update({
-        instanceId,
-        groups: [],
-        sidebar: [],
-        snapshots: {},
-        snapshotErrors: {},
-        errorGroupId: undefined,
-        loaded: false,
-        error: undefined,
-        detailIntent: this.state.detailIntent?.instanceId === instanceId ? this.state.detailIntent : undefined,
-      });
-    }
-    let active = true,
-      timer: ReturnType<typeof setTimeout> | undefined;
+  connectPrimary(instanceId?: string) {
+    if (this.state.instanceId === instanceId) return;
+    this.ownerEpoch++;
+    this.snapshotTickets.clear();
+    this.lastReadAttempt.clear();
+    this.update({
+      instanceId,
+      groups: [],
+      sidebar: [],
+      snapshots: {},
+      snapshotErrors: {},
+      loaded: false,
+      error: undefined,
+      detailIntent: this.state.detailIntent?.instanceId === instanceId ? this.state.detailIntent : undefined,
+      createFocus: this.state.createFocus?.instanceId === instanceId ? this.state.createFocus : undefined,
+    });
+  }
+  watch(id?: string, instanceId?: string, owner?: Document) {
+    this.connectPrimary(instanceId);
+    let active = true;
+    let running = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const current = () => active && instanceId === this.state.instanceId;
     const poll = async () => {
+      if (!current() || running) return;
+      running = true;
+      clearTimeout(timer);
       try {
-        await this.reload(id);
+        await this.reload(id, current);
       } catch {
-        /* Visible read error; never replay. */
+        /* Visible read error; never replay a write. */
       } finally {
-        if (active) timer = setTimeout(() => void poll(), 1500);
+        running = false;
+        if (current()) timer = setTimeout(() => void poll(), 1500);
       }
     };
+    const resume = () => {
+      if (owner?.visibilityState !== "hidden") void poll();
+    };
+    owner?.addEventListener("visibilitychange", resume);
+    owner?.defaultView?.addEventListener("focus", resume);
     void poll();
     return () => {
       active = false;
-      this.ticket++;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
+      owner?.removeEventListener("visibilitychange", resume);
+      owner?.defaultView?.removeEventListener("focus", resume);
     };
   }
 }

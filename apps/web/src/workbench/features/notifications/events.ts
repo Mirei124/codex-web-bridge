@@ -8,6 +8,12 @@ export interface NotificationTarget extends PendingFocus {
   readonly kind: ClientNotificationKind;
   readonly route: WorkbenchRoute;
   readonly sourceLabel: string;
+  readonly groupCompletion?: {
+    readonly groupId: string;
+    readonly memberId: string;
+    readonly agentId: string;
+    readonly worker?: { hostId: string; instanceId: string };
+  };
 }
 
 export interface NotificationSource {
@@ -27,7 +33,22 @@ export function notificationTargets(
     const conversation = snapshot.conversations.find(({ id }) => id === conversationId);
     if (!conversation) return;
     keys?.add(key);
+    const purpose = conversation.purpose;
+    const ownedGroupCandidate =
+      kind === "completed" &&
+      purpose &&
+      ((!target && purpose.kind === "group-member") || (!!target && purpose.kind === "group-worker"));
     targets.push({
+      ...(ownedGroupCandidate
+        ? {
+            groupCompletion: {
+              groupId: purpose.groupId,
+              memberId: purpose.memberId,
+              agentId: conversation.agentId,
+              ...(target ? { worker: target } : {}),
+            },
+          }
+        : {}),
       source: id,
       conversationId,
       kind,

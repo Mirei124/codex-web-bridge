@@ -2189,3 +2189,14 @@ it("keeps keyboard focus on newly revealed older search results when the paging 
   expect(within(pane).queryByRole("button", { name: "显示更早结果" })).toBeNull();
   expect(within(pane).getByRole("button", { name: /分页正文 0 ·/ })).toHaveFocus();
 });
+
+it("shows the selected group read error even without an initial snapshot", async () => {
+  const f = setup(null);
+  await screen.findByRole("button", { name: "设计群" });
+  f.bridge.groupSnapshot.mockRejectedValueOnce(Object.assign(Error("Runtime operation failed"), { statusCode: 500 }));
+  fireEvent.click(screen.getByRole("button", { name: "设计群" }));
+  expect(await screen.findByText("无法读取群聊，请检查主服务后重新读取。")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "设计群" })).toBeNull();
+  refreshGroups();
+  expect(await screen.findByRole("heading", { name: "设计群" })).toBeVisible();
+});

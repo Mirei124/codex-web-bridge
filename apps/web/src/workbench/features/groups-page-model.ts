@@ -4,6 +4,7 @@ import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { Group, GroupMember, StoredPendingRequest } from "@cwb/runtime-core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAction } from "../use-workbench";
+import { usePortalContainer } from "../components/ui/portal-container";
 import { knownRejection, type DevicesClient } from "./devices/client";
 import { freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
 import { GroupsClient, groupIntentWithMentionRanges, messageProof, type GroupMessageDraft } from "./groups-client";
@@ -51,9 +52,23 @@ export function useGroupsModel({
   onBrowser?: (agentId: string) => void;
   onConfigureAgent?: (agentId: string, hostId?: string, instanceId?: string) => void;
 }) {
-  const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
+  const portal = usePortalContainer();
+  const owner = portal?.ownerDocument ?? document;
+  const observed = useSyncExternalStore(client.subscribe, client.getSnapshot),
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
     { run, busy, error, clearError } = useAction();
+  const state =
+    observed.instanceId === instanceId
+      ? observed
+      : {
+          ...observed,
+          groups: [],
+          sidebar: [],
+          snapshots: {},
+          snapshotErrors: {},
+          error: undefined,
+          loaded: false,
+        };
   const [defaultCwd, setDefaultCwd] = useState("");
   const [routingDrafts, setRoutingDrafts] = useState<Record<string, RoutingDraft>>({}),
     [remoteDrafts, setRemoteDrafts] = useState<Record<string, GroupRemoteDraft>>({}),
@@ -73,9 +88,9 @@ export function useGroupsModel({
   useEffect(() => {
     if (active && ready) {
       void devices.inventory();
-      return client.watch(selected, instanceId);
+      return client.watch(selected, instanceId, owner);
     }
-  }, [client, devices, active, ready, selected, instanceId]);
+  }, [client, devices, active, ready, selected, instanceId, owner]);
   useEffect(() => {
     setDefaultCwd("");
     if (!ready || !active) return;

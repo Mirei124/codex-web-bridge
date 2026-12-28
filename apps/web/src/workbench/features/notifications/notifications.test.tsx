@@ -22,8 +22,8 @@ const snapshot = (): RuntimeSnapshot => ({
   agents: [{ id: "agent", name: "私有 Agent", engine: "codex" as const }],
   conversations: [{ id: "conversation", agentId: "agent", cwd: "/tmp/private", title: "私有会话" }],
 });
-const show = async (kind: "electron" | "dashboard") => {
-  const { bridge, emit } = makeBridge(snapshot());
+const show = async (kind: "electron" | "dashboard", initial = snapshot()) => {
+  const { bridge, emit } = makeBridge(initial);
   let click: ((id: string) => void) | undefined;
   const native = vi.fn<(notification: ClientNotification) => Promise<void>>().mockResolvedValue(undefined);
   render(
@@ -359,4 +359,113 @@ it("projects Agent takeover into the pending source card and sends only the noti
   );
   expect(screen.queryByRole("heading", { name: "浏览器接管请求" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "待处理 1 项" })).not.toBeInTheDocument();
+});
+
+it("applies the current group mute to completed notifications while the group page is closed", async () => {
+  window.history.replaceState(null, "", "#/preferences");
+  const initial = snapshot();
+  initial.conversations.push({
+    id: "group-session",
+    agentId: "agent",
+    cwd: "/tmp/private",
+    purpose: { kind: "group-member", groupId: "g", memberId: "member" },
+  });
+  const { bridge, emit, native } = await show("electron", initial);
+  const row = {
+    group: { id: "g", name: "合成群", revision: 1, mode: "mentions" as const, paused: false },
+    preferences: { muted: true, archived: false, pinned: false, readThrough: 0 },
+    unread: 3,
+    members: [],
+    running: false,
+    pending: true,
+  };
+  bridge.groupSidebar.mockResolvedValue([row]);
+  fireEvent.click(screen.getByRole("switch", { name: "执行完成时也提醒" }));
+  const execution = {
+    id: "group-completion",
+    conversationId: "group-session",
+    agentId: "agent",
+    status: "completed" as const,
+    input: "synthetic",
+    attempts: 1,
+  };
+  await act(async () =>
+    emit({ sequence: 1, event: { type: "execution.stored", conversationId: execution.conversationId, execution } }),
+  );
+  expect(native).not.toHaveBeenCalled();
+  expect(bridge.groupSidebar).toHaveBeenCalledOnce();
+  act(() =>
+    emit({
+      sequence: 2,
+      event: {
+        type: "request.pending",
+        conversationId: execution.conversationId,
+        request: { ...request, conversationId: execution.conversationId, executionId: execution.id },
+      },
+    }),
+  );
+  expect(native).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    kind: "approval",
+    sourceLabel: "主 Server",
+  });
+  expect(bridge.groupSidebar).toHaveBeenCalledOnce();
+
+  bridge.groupSidebar.mockResolvedValue([{ ...row, preferences: { ...row.preferences, muted: false } }]);
+  await act(async () =>
+    emit({
+      sequence: 3,
+      event: {
+        type: "execution.stored",
+        conversationId: execution.conversationId,
+        execution: { ...execution, id: "group-next-completion" },
+      },
+    }),
+  );
+  expect(native.mock.calls.map(([notice]) => notice.kind)).toEqual(["approval", "completed"]);
+  expect(bridge.groupSidebar).toHaveBeenCalledTimes(2);
+});
+
+it("discards a deferred group completion after preferences are disabled while leaving private completion immediate", async () => {
+  window.history.replaceState(null, "", "#/preferences");
+  const initial = snapshot();
+  initial.conversations.push({
+    id: "coordinated",
+    agentId: "agent",
+    cwd: "/tmp/private",
+    purpose: { kind: "group-member", groupId: "g", memberId: "member" },
+  });
+  const { bridge, emit, native } = await show("electron", initial);
+  const response = deferred<Awaited<ReturnType<typeof bridge.groupSidebar>>>();
+  bridge.groupSidebar.mockReturnValueOnce(response.promise);
+  fireEvent.click(screen.getByRole("switch", { name: "执行完成时也提醒" }));
+  const complete = (sequence: number, conversationId: string, id: string) =>
+    emit({
+      sequence,
+      event: {
+        type: "execution.stored",
+        conversationId,
+        execution: { id, conversationId, agentId: "agent", status: "completed", input: "private", attempts: 1 },
+      },
+    });
+  act(() => complete(1, "coordinated", "held-group"));
+  expect(bridge.groupSidebar).toHaveBeenCalledOnce();
+  act(() => complete(2, "conversation", "ordinary"));
+  expect(native.mock.calls.map(([notice]) => notice.kind)).toEqual(["completed"]);
+  fireEvent.click(screen.getByRole("switch", { name: "执行完成时也提醒" }));
+  await act(async () =>
+    response.resolve([
+      {
+        group: { id: "g", name: "测试群", revision: 1, mode: "mentions", paused: false },
+        preferences: { muted: false, archived: false, pinned: false, readThrough: 0 },
+        unread: 0,
+        running: false,
+        pending: false,
+        members: [],
+      },
+    ]),
+  );
+  expect(native).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("switch", { name: "执行完成时也提醒" }));
+  expect(native).toHaveBeenCalledOnce();
 });

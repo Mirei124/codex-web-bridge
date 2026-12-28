@@ -342,6 +342,7 @@ function GroupsPageView({
     void act(async () => {
       if (!instanceId || client.getSnapshot().instanceId !== instanceId) return;
       await bridge.updateGroupSidebar({ groupId: id, patch });
+      if (client.getSnapshot().instanceId !== instanceId) return;
       if (patch.archived && id === selected) {
         setManagementView(undefined);
         onSelect(undefined);
@@ -1055,15 +1056,14 @@ function GroupsPageView({
       owner.removeEventListener("focus", markVisibleLatest);
     };
   }, [active, ready, selected, sequence, state.sidebar, pane]);
+  const groupReadError = selected && pane !== "search" ? state.snapshotErrors?.[selected] : undefined;
   return (
     <section
       className="@container/management flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden hidden:hidden"
       hidden={!active}
       aria-label="群聊工作区"
     >
-      {(error || (state.error && (!state.errorGroupId || (state.errorGroupId === group?.id && pane !== "search")))) && (
-        <FormError>{error ?? state.error}</FormError>
-      )}
+      {(error || state.error || groupReadError) && <FormError>{error ?? state.error ?? groupReadError}</FormError>}
       {notice && <ConnectionNotice role="status">{notice}</ConnectionNotice>}
       <ManagementLayout>
         <GroupSidebar
@@ -1072,7 +1072,7 @@ function GroupsPageView({
           selected={selected}
           ready={ready}
           loaded={state.loaded}
-          failed={!!state.error && !state.errorGroupId}
+          failed={!!state.error}
           busy={busy}
           profile={sidebarProfile}
           create={startCreate}

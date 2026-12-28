@@ -2352,3 +2352,38 @@ it("creates configured group details in one explicit request and rejects changed
   expect((await f.post("/groups", { ...input, assistantMemberId: undefined })).statusCode).toBe(409);
   expect(JSON.parse(result.body)).not.toHaveProperty("avatar");
 });
+
+it("keeps archived muted groups hidden while new work and unread replies continue until manual restoration", async () => {
+  const f = await setup();
+  await f.create();
+  f.service.groups.updateSidebar("g", { archived: true, pinned: true, muted: true });
+  expect((await f.message("queued-after-archive")).statusCode).toBe(200);
+  f.service.groups.tick();
+  await flush();
+  expect(f.starts).toHaveLength(1);
+  f.starts[0]!.resolve({ output: "completed while archived" });
+  await vi.waitFor(() => expect(f.service.groups.snapshot("g").deliveries[0]?.state).toBe("completed"));
+  expect(f.service.groups.sidebar().find(({ group }) => group.id === "g")).toMatchObject({
+    preferences: { archived: true, muted: true, pinned: true, readThrough: 0 },
+    unread: 1,
+    latest: { author: "member", text: "completed while archived" },
+  });
+  const state = f.service.groups.snapshot("g").group;
+  expect(state.paused).toBe(false);
+  const reopened = new RuntimeStorage(join(f.dir, "runtime.sqlite"));
+  try {
+    expect(reopened.groups.sidebar().find(({ group }) => group.id === "g")?.preferences).toMatchObject({
+      archived: true,
+      pinned: true,
+      muted: true,
+    });
+  } finally {
+    reopened.close();
+  }
+  f.service.groups.updateSidebar("g", { archived: false });
+  expect(f.service.groups.sidebar().find(({ group }) => group.id === "g")).toMatchObject({
+    group: state,
+    preferences: { archived: false, pinned: true, muted: true },
+    unread: 1,
+  });
+});

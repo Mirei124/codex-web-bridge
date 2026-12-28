@@ -148,7 +148,7 @@ export function PendingCenter({
       setNotificationStatus("未能读取通知来源的最新状态。请检查设备连接后再试。");
     }
   };
-  useNotifications({ bridge, settings, sources, open: (item) => void openNotification(item) });
+  useNotifications({ bridge, settings, sources, primaryId, open: (item) => void openNotification(item) });
   const count = useRef(items.length);
   count.current = items.length;
   useEffect(() => {
