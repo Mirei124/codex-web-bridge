@@ -44,7 +44,7 @@ export function useGroupsModel({
   active: boolean;
   ready: boolean;
   selected?: string;
-  onSelect: (id: string | undefined) => void;
+  onSelect: (id: string | undefined) => void | boolean | Promise<void | boolean>;
   onDevices: (
     hostId?: string,
     conversationId?: string,

@@ -10,6 +10,9 @@ function refreshGroups() {
   fireEvent.keyDown(screen.getByRole("button", { name: "更多群聊操作" }), { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: "读取群聊状态" }));
 }
+function chooseDetailTab(name: string) {
+  fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+}
 const makeGroup = (id = "g"): GroupSnapshot => ({
   group: {
     id,
@@ -24,7 +27,12 @@ const makeGroup = (id = "g"): GroupSnapshot => ({
   deliveries: [],
   capabilities: { localMentions: true, crossDevice: true, memberTools: true, automaticRouting: true },
 });
-function setup(initial: string | null = "g", onBrowser?: (agentId: string) => void, includeRemote = false) {
+function setup(
+  initial: string | null = "g",
+  onBrowser?: (agentId: string) => void,
+  includeRemote = false,
+  remountOnSelect = false,
+) {
   const workspace = {
       ...emptySnapshot(),
       agents: [{ id: "a", engine: "codex", name: "助手一", avatar: "🐼" }],
@@ -78,6 +86,7 @@ function setup(initial: string | null = "g", onBrowser?: (agentId: string) => vo
           切换群页显示
         </button>
         <GroupsPage
+          key={remountOnSelect ? (selected ?? "none") : undefined}
           client={client}
           bridge={bridge}
           devices={devices}
@@ -247,6 +256,8 @@ it("reads only the selected original group execution and submits public steering
   const row = (await screen.findByText("current")).closest("li")!;
   fireEvent.click(within(row).getByRole("button", { name: "打开本轮待办" }));
   const groupAside = screen.getByRole("complementary", { name: "群成员与设置" });
+  expect(within(groupAside).getByRole("tab", { name: "协作" })).toHaveAttribute("aria-selected", "true");
+  expect(within(groupAside).getByText("当前投递")).toBeVisible();
   const card = groupAside.querySelector<HTMLElement>("[data-slot=confirmation][data-pending-target]")!;
   await waitFor(() => expect(card).toHaveFocus());
   expect(within(card).getByRole("button", { name: "允许本次" })).toBeVisible();
@@ -440,6 +451,8 @@ it("requires exact local members and actual cwd for creation proof", () => {
 it("keeps unsaved routing across a pause and requires explicit comparison on CAS conflict", async () => {
   const f = setup();
   await screen.findByRole("heading", { name: "设计群" });
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseDetailTab("设置");
   fireEvent.change(screen.getByLabelText("回复模式"), { target: { value: "assistant" } });
   fireEvent.change(screen.getByLabelText("群助理"), { target: { value: "member" } });
   f.bridge.setGroupPaused.mockImplementation(async () => {
@@ -454,13 +467,14 @@ it("keeps unsaved routing across a pause and requires explicit comparison on CAS
     };
     return f.groups.g.group;
   });
-  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseDetailTab("协作");
   fireEvent.click(screen.getByRole("button", { name: "暂停后续派发" }));
   await screen.findByRole("button", { name: "解除手动暂停" });
   const progress = screen.getByRole("progressbar", { name: "自动协作回合" });
   expect(progress).toHaveAttribute("aria-valuemax", "50");
   expect(progress).toHaveAttribute("aria-valuenow", "25");
   expect(progress.querySelector('[data-slot="progress-indicator"]')).toHaveStyle("transform: translateX(-50%)");
+  chooseDetailTab("设置");
   expect(screen.getByLabelText("回复模式")).toHaveValue("assistant");
   f.bridge.configureGroupRouting.mockRejectedValueOnce(Object.assign(new Error("群配置已变化"), { statusCode: 409 }));
   fireEvent.click(screen.getByRole("button", { name: "保存回复模式" }));
@@ -524,6 +538,7 @@ it("keeps manual pause separate from limit continuation and never treats unknown
   await screen.findByRole("heading", { name: "设计群" });
   refreshGroups();
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseDetailTab("协作");
   await screen.findByRole("button", { name: "继续自动协作，增加50回合" });
   const progress = screen.getByRole("progressbar", { name: "自动协作回合" });
   expect(progress).toHaveAttribute("aria-valuemax", "50");
@@ -853,6 +868,7 @@ it("shows the real sidebar summary, prioritizes pending above running, and opens
   fireEvent.contextMenu(newer);
   fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
   expect(await screen.findByRole("button", { name: "返回群消息" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "设置" })).toHaveAttribute("aria-selected", "true");
 });
 
 it("keeps an initial system entry visible together with the empty-group introduction and composer", async () => {
@@ -876,4 +892,40 @@ it("keeps an initial system entry visible together with the empty-group introduc
   expect(within(messages).getByText("成员已加入")).toBeVisible();
   expect(within(messages).getByText(/还没有消息/)).toBeVisible();
   expect(screen.getByRole("form", { name: "发送群消息" })).toBeVisible();
+});
+
+it("keeps member edits mounted when switching the detail pane and closes via Escape", async () => {
+  setup();
+  const toggle = await screen.findByRole("button", { name: "群成员与设置" });
+  fireEvent.click(toggle);
+  const pane = screen.getByRole("complementary", { name: "群成员与设置" });
+  fireEvent.click(within(pane).getByText("管理 助手一"));
+  const memberForm = within(pane).getByRole("form", { name: "群成员资料" });
+  const alias = within(memberForm).getByRole("textbox", { name: "群内别名" });
+  fireEvent.change(alias, { target: { value: "保留成员草稿" } });
+
+  fireEvent.mouseDown(within(pane).getByRole("tab", { name: "协作" }), {
+    button: 0,
+  });
+  expect(within(pane).getByRole("tabpanel", { name: "协作" })).toHaveTextContent("自动协作额度");
+  expect(within(pane).queryByRole("textbox", { name: "群内别名" })).not.toBeInTheDocument();
+  fireEvent.mouseDown(within(pane).getByRole("tab", { name: "成员" }), {
+    button: 0,
+  });
+  expect(within(memberForm).getByRole("textbox", { name: "群内别名" })).toBe(alias);
+  expect(alias).toHaveValue("保留成员草稿");
+  fireEvent.keyDown(alias, { key: "Escape" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).toHaveFocus();
+});
+
+it("reaches Settings for an unopened group when the workbench replaces the previous tab component", async () => {
+  setup("g", undefined, false, true);
+  await screen.findByRole("heading", { name: "设计群" });
+  const target = await screen.findByRole("button", { name: "其他群" });
+  fireEvent.contextMenu(target);
+  fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
+  expect(await screen.findByRole("heading", { name: "其他群" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "设置" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tabpanel", { name: "设置" })).toBeVisible();
 });

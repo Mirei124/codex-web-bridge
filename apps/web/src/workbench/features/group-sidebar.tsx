@@ -69,7 +69,7 @@ type GroupSidebarProps = {
   reload(): void;
   select(id: string): void;
   openTab?(id: string): void;
-  settings(id: string): void;
+  settings(id: string, trigger?: HTMLElement): void;
   update(id: string, patch: GroupSidebarPreferencesPatch): void;
 };
 
@@ -193,7 +193,7 @@ function GroupSidebarRow({
       icon: preferences.archived ? RotateCcw : Archive,
       run: () => update(group.id, { archived: !preferences.archived }),
     },
-    { label: "群设置", icon: Settings2, run: () => settings(group.id) },
+    { label: "群设置", icon: Settings2, run: () => settings(group.id, source.current ?? undefined) },
   ];
   const summary = latest
     ? `${latest.author === "user" ? "我" : (latest.authorName ?? (latest.author === "system" ? "系统" : "成员"))}：${snippet(latest.text)}`

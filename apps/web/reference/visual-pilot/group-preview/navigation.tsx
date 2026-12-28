@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Archive, ChevronDown, RefreshCw, SquareArrowOutUpRight, Settings2 } from "lucide-react";
 import { BellOff, Ellipsis, Pin, Plus, Search, Users, UserRoundPlus, Check, AlertCircle } from "lucide-react";
 import { AgentAvatar } from "@/workbench/features/agent-profile";
@@ -115,7 +116,7 @@ export function GroupNavigation({
               disabled,
             })),
             {
-              label: "查看群成员",
+              label: "群设置",
               icon: Settings2,
               run: () =>
                 settings(
@@ -238,11 +239,12 @@ export function GroupHeading({
 }: {
   group: Group;
   onBack(): void;
-  onSidebar(pane: "search" | "members"): void;
+  onSidebar(pane: "search" | "members" | "collaboration", trigger?: HTMLElement): void;
   open?: "search" | "members" | "detail";
   receive(): void;
   patch(update: Partial<Group>): void;
 }) {
+  const more = useRef<HTMLButtonElement>(null);
   return (
     <header className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border px-3 py-2.5">
       <IconButton
@@ -296,9 +298,12 @@ export function GroupHeading({
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton label="当前群聊更多操作" icon={<Ellipsis />} size="icon-sm" />
+          <IconButton ref={more} label="当前群聊更多操作" icon={<Ellipsis />} size="icon-sm" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => onSidebar("collaboration", more.current ?? undefined)}>
+            查看协作
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={receive}>模拟收到新消息</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => patch({ muted: !group.muted })}>
             {group.muted ? "取消静音" : "静音群聊"}

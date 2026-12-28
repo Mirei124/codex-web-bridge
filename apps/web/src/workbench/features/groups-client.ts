@@ -9,6 +9,7 @@ import type {
 } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { errorMessage } from "../client";
+import type { GroupDetailTab } from "./group-detail-tabs";
 export type GroupMessageIntent = Parameters<DesktopBridge["postGroupMessage"]>[0];
 export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent): boolean {
   const message = snapshot.messages.find((value) => value.id === intent.id);
@@ -71,10 +72,16 @@ export const groupPathKey = (value: GroupPathReference) =>
     value.path,
     value.kind,
   ]);
+interface GroupDetailIntent {
+  instanceId: string;
+  groupId: string;
+  tab: GroupDetailTab;
+}
 interface State {
   instanceId?: string;
   groups: Group[];
   sidebar: GroupSidebarEntry[];
+  detailIntent?: GroupDetailIntent;
   loaded?: boolean;
   snapshots: Record<string, GroupSnapshot>;
   drafts: Record<string, GroupMessageDraft>;
@@ -146,6 +153,16 @@ export class GroupsClient {
       throw failure;
     }
   }
+  requestDetail(instanceId: string, groupId: string, tab: GroupDetailTab) {
+    const intent = { instanceId, groupId, tab };
+    this.update({ detailIntent: intent });
+    return intent;
+  }
+  takeDetail(intent: GroupDetailIntent) {
+    if (this.state.detailIntent !== intent) return false;
+    this.update({ detailIntent: undefined });
+    return true;
+  }
   markViewed(instanceId: string | undefined, id: string, sequence: number) {
     if (!instanceId || this.state.instanceId !== instanceId) return;
     const row = this.state.sidebar.find(({ group }) => group.id === id);
@@ -158,7 +175,15 @@ export class GroupsClient {
   watch(id?: string, instanceId?: string) {
     if (this.state.instanceId !== instanceId) {
       this.lastReadAttempt.clear();
-      this.update({ instanceId, groups: [], sidebar: [], snapshots: {}, loaded: false, error: undefined });
+      this.update({
+        instanceId,
+        groups: [],
+        sidebar: [],
+        snapshots: {},
+        loaded: false,
+        error: undefined,
+        detailIntent: this.state.detailIntent?.instanceId === instanceId ? this.state.detailIntent : undefined,
+      });
     }
     let active = true,
       timer: ReturnType<typeof setTimeout> | undefined;

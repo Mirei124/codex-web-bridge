@@ -1,3 +1,4 @@
+import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { Field, FieldContent } from "../components/ui/field";
 import { MessageComposer, ComposerField, ComposerSendButton } from "../components/message-composer";
@@ -25,11 +26,18 @@ import { IconButton } from "../components/ui/icon-button";
 import { Users } from "lucide-react";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
 import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
+import { GroupDetailTabs, type GroupDetailTab } from "./group-detail-tabs";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { type StoredPendingRequest } from "@cwb/runtime-core";
 import { primaryPendingSource, requestKey } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
-import { plainGroupMessage, type Group, type GroupMessage, type GroupSidebarMember } from "@cwb/runtime-core";
+import {
+  plainGroupMessage,
+  type Group,
+  type GroupMessage,
+  type GroupSidebarMember,
+  type GroupSidebarPreferencesPatch,
+} from "@cwb/runtime-core";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Button } from "../components/ui/button";
@@ -108,7 +116,14 @@ function GroupsPageView({
   onCronRun?: OpenGroupCronRun;
   onOpenGroup?(id: string): void;
 }) {
-  const [managingGroup, setManagingGroup] = useState<string>();
+  const [managementView, setManagementView] = useState<{
+    groupId: string;
+    tab: GroupDetailTab;
+  }>();
+  const [memberSearch, setMemberSearch] = useState<{
+    groupId: string;
+    text: string;
+  }>();
   const {
     client,
     bridge,
@@ -165,9 +180,9 @@ function GroupsPageView({
     clearError();
   };
   const selectGroup = (id: string) => {
-    onSelect(id);
     setCreating(false);
     clearError();
+    return onSelect(id);
   };
   const sidebarProfile = (member: GroupSidebarMember) => {
     const workspace = member.hostId ? deviceState.workspaces[member.hostId] : undefined;
@@ -179,6 +194,21 @@ function GroupsPageView({
     const agent = source?.agents.find(({ id }) => id === member.agentId);
     return { name: member.name, avatar: agent?.avatar };
   };
+  const groupTab = managementView?.groupId === group?.id ? managementView?.tab : undefined;
+  const memberQuery = memberSearch?.groupId === group?.id ? (memberSearch?.text ?? "") : "";
+  const matchesMember = (member: (typeof members)[number]) =>
+    memberName(member).toLocaleLowerCase().includes(memberQuery.trim().toLocaleLowerCase());
+  const groupPreferences = state.sidebar.find(({ group: value }) => value.id === group?.id)?.preferences;
+  const updateGroupPreferences = (id: string, patch: GroupSidebarPreferencesPatch) =>
+    void act(async () => {
+      if (!instanceId || client.getSnapshot().instanceId !== instanceId) return;
+      await bridge.updateGroupSidebar({ groupId: id, patch });
+      if (patch.archived && id === selected) {
+        setManagementView(undefined);
+        onSelect(undefined);
+      }
+      await reload();
+    });
   const list = useRef<HTMLOListElement>(null),
     positions = useRef<Record<string, { top: number; follow: boolean; hasNew: boolean }>>({}),
     loadedGroup = useRef<string | undefined>(undefined),
@@ -187,13 +217,56 @@ function GroupsPageView({
     [newMessages, setNewMessages] = useState(false);
   const management = useRef<HTMLElement>(null);
   const managementToggle = useRef<HTMLButtonElement>(null);
-  const returnToThread = () => {
-    setManagingGroup(undefined);
-    managementToggle.current?.focus({ preventScroll: true });
-    managementToggle.current?.scrollIntoView?.({ block: "nearest" });
+  const invoker = useRef<HTMLElement | null>(null);
+  const closeFocus = useRef(false);
+  const requestedEntry = useRef<{ groupId: string; request?: { id: string; source: string } } | undefined>(undefined);
+  const openManagement = (
+    groupId: string,
+    tab: GroupDetailTab,
+    source?: HTMLElement,
+    request?: { id: string; source: string },
+  ) => {
+    invoker.current = source ?? null;
+    requestedEntry.current = { groupId, request };
+    setManagementView({ groupId, tab });
   };
+  const returnToThread = () => {
+    closeFocus.current = true;
+    requestedEntry.current = undefined;
+    setManagementView(undefined);
+  };
+  useLayoutEffect(() => {
+    if (groupTab || !closeFocus.current) return;
+    closeFocus.current = false;
+    const source = invoker.current;
+    invoker.current = null;
+    const target = source?.isConnected && !source.matches(":disabled") ? source : managementToggle.current;
+    target?.focus({ preventScroll: true });
+    if (target?.ownerDocument.activeElement !== target) managementToggle.current?.focus({ preventScroll: true });
+  }, [groupTab]);
+  useLayoutEffect(() => {
+    const pane = management.current;
+    const intent = requestedEntry.current;
+    const owner = pane?.ownerDocument.defaultView;
+    if (!active || !groupTab || !pane || !owner || !intent || intent.groupId !== group?.id) return;
+    requestedEntry.current = undefined;
+    const frame = owner.requestAnimationFrame(() => {
+      if (!pane.isConnected || pane.hidden) return;
+      const target =
+        intent.request &&
+        Array.from(pane.querySelectorAll<HTMLElement>("[data-slot=confirmation][data-pending-target]")).find(
+          (element) =>
+            element.dataset.pendingTarget === intent.request?.id &&
+            element.dataset.pendingSource === intent.request?.source,
+        );
+      if (target) revealPendingCard(target);
+      else pane.focus({ preventScroll: true });
+    });
+    return () => owner.cancelAnimationFrame(frame);
+  }, [active, group?.id, groupTab, managementView]);
   const entryBox = useRef<HTMLTextAreaElement>(null);
   const pathsId = useId();
+  const managementId = useId();
   const titleId = useId();
   const formId = useId();
   const messageFieldId = useId();
@@ -219,8 +292,23 @@ function GroupsPageView({
       ? group?.id
       : undefined;
   useLayoutEffect(() => {
-    if (active && focusedGroup) setManagingGroup(focusedGroup);
+    if (!active || !focusedGroup) return;
+    invoker.current = null;
+    requestedEntry.current = undefined;
+    setManagementView({ groupId: focusedGroup, tab: "collaboration" });
   }, [active, pendingFocus, focusedGroup]);
+  useLayoutEffect(() => {
+    const intent = state.detailIntent;
+    if (
+      active &&
+      ready &&
+      selected &&
+      intent?.instanceId === instanceId &&
+      intent?.groupId === selected &&
+      client.takeDetail(intent)
+    )
+      openManagement(selected, intent.tab);
+  }, [active, ready, selected, instanceId, state.detailIntent, client]);
   const lastMessage = current?.messages.at(-1)?.id;
   const hasCurrent = !!current;
   const quoted = current?.messages.find((message) => message.id === messageDraft?.quoteMessageId);
@@ -237,6 +325,16 @@ function GroupsPageView({
     });
   };
   const roster = [...members, ...(current?.formerMembers ?? [])];
+  const activeDeliveries =
+    current?.deliveries.filter(
+      ({ state, requests }) =>
+        state === "pending" ||
+        state === "dispatching" ||
+        state === "active" ||
+        state === "unknown" ||
+        requests?.pendingInput ||
+        requests?.pendingApproval,
+    ) ?? [];
   const summaries = new Map(current?.summaries?.map((summary) => [summary.dispatchMessageId, summary]));
   const replies = new Map(
     current?.messages.filter((message) => message.deliveryId).map((message) => [message.deliveryId, message.id]),
@@ -250,18 +348,11 @@ function GroupsPageView({
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "nearest" });
   };
-  const jumpToRequest = (request: StoredPendingRequest) => {
+  const jumpToRequest = (request: StoredPendingRequest, trigger: HTMLElement) => {
     if (!instanceId || !group) return;
-    setManagingGroup(group.id);
-    const source = primaryPendingSource(instanceId);
-    const panel = management.current;
-    panel?.ownerDocument.defaultView?.requestAnimationFrame(() => {
-      const card = Array.from(
-        panel.querySelectorAll<HTMLElement>("[data-slot=confirmation][data-pending-target]"),
-      ).find(
-        (element) => element.dataset.pendingTarget === requestKey(request) && element.dataset.pendingSource === source,
-      );
-      if (card) revealPendingCard(card);
+    openManagement(group.id, "collaboration", trigger, {
+      id: requestKey(request),
+      source: primaryPendingSource(instanceId),
     });
   };
   useLayoutEffect(() => {
@@ -306,6 +397,7 @@ function GroupsPageView({
       !element?.clientHeight ||
       !latest ||
       positions.current[selected]?.follow === false ||
+      element.ownerDocument.defaultView?.getComputedStyle(element).visibility !== "visible" ||
       !element.ownerDocument.hasFocus() ||
       element.ownerDocument.visibilityState === "hidden"
     )
@@ -324,7 +416,7 @@ function GroupsPageView({
       owner.cancelAnimationFrame(frame);
       owner.removeEventListener("focus", markVisibleLatest);
     };
-  }, [active, ready, selected, sequence, state.sidebar, managingGroup]);
+  }, [active, ready, selected, sequence, state.sidebar, groupTab]);
   return (
     <section
       className="@container/management flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden hidden:hidden"
@@ -346,18 +438,19 @@ function GroupsPageView({
           reload={() => void act(reload)}
           select={selectGroup}
           openTab={onOpenGroup}
-          settings={(id) => {
-            selectGroup(id);
-            setManagingGroup(id);
+          settings={(id, trigger) => {
+            if (id === group?.id) {
+              selectGroup(id);
+              openManagement(id, "settings", trigger);
+            } else if (instanceId) {
+              const intent = client.requestDetail(instanceId, id, "settings");
+              const cancel = () => client.takeDetail(intent);
+              void Promise.resolve(selectGroup(id)).then((accepted) => {
+                if (accepted === false) cancel();
+              }, cancel);
+            }
           }}
-          update={(id, patch) =>
-            void act(async () => {
-              if (!instanceId || client.getSnapshot().instanceId !== instanceId) return;
-              await bridge.updateGroupSidebar({ groupId: id, patch });
-              if (patch.archived && id === selected) onSelect(undefined);
-              await reload();
-            })
-          }
+          update={updateGroupPreferences}
         />
         {creating ? (
           <ManagementContent>
@@ -515,29 +608,26 @@ function GroupsPageView({
         ) : group && current && messageDraft ? (
           <div
             className={
-              managingGroup === group.id
-                ? "grid min-h-0 min-w-0 grid-cols-1 @min-detail-workspace/management:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @max-detail-workspace/management:grid-rows-[minmax(50dvh,1fr)_minmax(40dvh,1fr)] @max-detail-workspace/management:overflow-auto"
-                : "grid min-h-0 min-w-0 grid-cols-1"
+              groupTab
+                ? "relative grid min-h-0 min-w-0 grid-cols-1 @min-detail-workspace/management:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]"
+                : "relative grid min-h-0 min-w-0 grid-cols-1"
             }
           >
-            <section className="@container flex min-h-0 min-w-0 flex-col overflow-auto" aria-labelledby={titleId}>
+            <section
+              className={`@container flex min-h-0 min-w-0 flex-col overflow-auto ${groupTab ? "@max-detail-workspace/management:invisible" : ""}`}
+              aria-labelledby={titleId}
+            >
               <PanelHeader
                 actions={
                   <IconButton
                     ref={managementToggle}
                     icon={<Users />}
                     label="群成员与设置"
-                    aria-expanded={managingGroup === group.id}
-                    onClick={() => {
-                      if (managingGroup === group.id) returnToThread();
-                      else {
-                        setManagingGroup(group.id);
-                        const panel = management.current;
-                        panel?.ownerDocument.defaultView?.requestAnimationFrame(() => {
-                          panel.scrollIntoView?.({ block: "nearest" });
-                          panel.focus({ preventScroll: true });
-                        });
-                      }
+                    aria-controls={managementId}
+                    aria-expanded={!!groupTab}
+                    onClick={(event) => {
+                      if (groupTab === "members") returnToThread();
+                      else openManagement(group.id, "members", event.currentTarget);
                     }}
                   />
                 }
@@ -783,7 +873,7 @@ function GroupsPageView({
                                     size="sm"
                                     variant="ghost"
 
-                                    onClick={() => jumpToRequest(localRequest)}
+                                    onClick={(event) => jumpToRequest(localRequest, event.currentTarget)}
                                   >
                                     打开本轮待办
                                   </Button>
@@ -1092,376 +1182,518 @@ function GroupsPageView({
             </section>
             <aside
               ref={management}
-              className="@container min-h-0 min-w-0 overflow-auto wrap-anywhere flex flex-col gap-3 p-3 hidden:hidden"
+              id={managementId}
+              className="@container flex min-h-0 min-w-0 flex-col gap-3 overflow-auto overscroll-contain wrap-anywhere bg-background p-3 hidden:hidden @max-detail-workspace/management:absolute @max-detail-workspace/management:inset-0 @max-detail-workspace/management:z-10"
               aria-label="群成员与设置"
               tabIndex={-1}
-              hidden={managingGroup !== group.id}
+              hidden={!groupTab}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Escape" ||
+                  event.defaultPrevented ||
+                  !event.currentTarget.contains(event.target as Node)
+                )
+                  return;
+                event.stopPropagation();
+                returnToThread();
+              }}
             >
               <PanelHeader back={{ label: "返回群消息", onBack: returnToThread }}>
                 <h2>群成员与设置</h2>
               </PanelHeader>
-              <ConfirmationDisclosure open>
-                <ConfirmationSummary>成员与运行状态</ConfirmationSummary>
-                <ul className="grid min-w-0 gap-3 p-2">
-                  {members.map((member) => {
-                    const agent = memberAgent(member);
-                    return (
-                      <li key={member.id} className="grid min-w-0 gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <AgentAvatar agent={agent ?? { name: member.alias ?? member.agentId }} />
-                          <strong>{memberName(member)}</strong>
-                        </div>
-                        {member.duty && <FieldDescription>{member.duty}</FieldDescription>}
-                        {member.paused && <FieldDescription>本群已暂停接单</FieldDescription>}
-                        <ManageGroupMember
-                          key={member.id + member.conversationId}
-                          group={group}
-                          member={member}
-                          displayName={member.alias ?? agent?.name ?? member.agentId}
-                          bridge={bridge}
-                          devices={devices}
-                          target={
-                            member.remote && deviceState.states[member.remote.hostId]?.phase === "connected"
-                              ? deviceState.workspaces[member.remote.hostId]?.target
-                              : undefined
+              <GroupDetailTabs
+                key={group.id}
+                value={groupTab ?? "members"}
+                onChange={(tab) => setManagementView({ groupId: group.id, tab })}
+                panels={{
+                  members: (
+                    <div className="grid min-w-0 gap-3">
+                      {" "}
+                      <ConfirmationDisclosure open>
+                        <ConfirmationSummary>成员与运行状态</ConfirmationSummary>
+                        <Input
+                          type="search"
+                          aria-label="搜索群成员"
+                          placeholder="搜索群成员"
+                          value={memberQuery}
+                          onChange={(event) =>
+                            setMemberSearch({
+                              groupId: group.id,
+                              text: event.target.value,
+                            })
                           }
-                          deliveries={current.deliveries}
+                        />
+                        {!!memberQuery.trim() && !members.some(matchesMember) && (
+                          <p role="status">没有匹配的群成员。</p>
+                        )}
+                        <ul className="grid min-w-0 gap-3 p-2">
+                          {members.map((member) => {
+                            const agent = memberAgent(member);
+                            return (
+                              <li
+                                key={member.id}
+                                hidden={!matchesMember(member)}
+                                className="grid min-w-0 gap-2 hidden:hidden"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <AgentAvatar
+                                    agent={
+                                      agent ?? {
+                                        name: member.alias ?? member.agentId,
+                                      }
+                                    }
+                                  />
+                                  <strong>{memberName(member)}</strong>
+                                  {group.assistantMemberId === member.id && <Badge variant="secondary">群助理</Badge>}
+                                </div>
+                                {member.duty && <FieldDescription>{member.duty}</FieldDescription>}
+                                {member.paused && <FieldDescription>本群已暂停接单</FieldDescription>}
+                                <ManageGroupMember
+                                  key={member.id + member.conversationId}
+                                  group={group}
+                                  member={member}
+                                  displayName={member.alias ?? agent?.name ?? member.agentId}
+                                  bridge={bridge}
+                                  devices={devices}
+                                  target={
+                                    member.remote && deviceState.states[member.remote.hostId]?.phase === "connected"
+                                      ? deviceState.workspaces[member.remote.hostId]?.target
+                                      : undefined
+                                  }
+                                  deliveries={current.deliveries}
+                                  run={act}
+                                  reload={reload}
+                                  busy={locked}
+                                />
+                                <AgentPauseNotice
+                                  agent={agent}
+                                  onConfigure={
+                                    onConfigureAgent && ((id) => onConfigureAgent(id, member.remote?.hostId))
+                                  }
+                                />
+                                <FieldDescription>
+                                  {member.remote
+                                    ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
+                                    : "本机专用群会话"}
+                                </FieldDescription>
+                                {member.remote?.error && <FormError>{member.remote.error}</FormError>}
+                                {member.remote?.outboxError && (
+                                  <FormError>工具消息同步：{member.remote.outboxError}</FormError>
+                                )}
+                                {!member.remote && onBrowser && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+
+                                    onClick={() => onBrowser(member.agentId)}
+                                  >
+                                    查看浏览器
+                                  </Button>
+                                )}
+                                {member.remote && (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+
+                                      onClick={() =>
+                                        onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
+                                      }
+                                    >
+                                      到设备处理执行/授权
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+
+                                      disabled={locked}
+                                      onClick={() =>
+                                        void act(async () => {
+                                          await bridge.reconcileRemoteGroupMember({
+                                            groupId: group.id,
+                                            memberId: member.id,
+                                          });
+                                          await reload();
+                                        })
+                                      }
+                                    >
+                                      核对成员绑定
+                                    </Button>
+                                    {member.remote.state === "rejected" && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+
+                                        disabled={locked}
+                                        onClick={() =>
+                                          setRemoteDrafts((existing) => ({
+                                            ...existing,
+                                            [group.id]: {
+                                              id: member.id,
+                                              conversationId: member.conversationId,
+                                              hostId: member.remote!.hostId,
+                                              agentId: member.agentId,
+                                            },
+                                          }))
+                                        }
+                                      >
+                                        重选此成员目录
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </ConfirmationDisclosure>
+                      <ConfirmationDisclosure>
+                        <ConfirmationSummary>添加本机成员</ConfirmationSummary>
+                        <AddLocalGroupMember
+                          key={group.id}
+                          group={group}
+                          agents={snapshot?.agents ?? []}
+                          defaultCwd={defaultCwd}
+                          members={members}
+                          bridge={bridge}
                           run={act}
                           reload={reload}
                           busy={locked}
                         />
-                        <AgentPauseNotice
-                          agent={agent}
-                          onConfigure={onConfigureAgent && ((id) => onConfigureAgent(id, member.remote?.hostId))}
+                      </ConfirmationDisclosure>
+                      <ConfirmationDisclosure>
+                        <ConfirmationSummary>添加远端成员</ConfirmationSummary>
+                        <GroupRemoteMember
+                          key={group.id}
+                          groupId={group.id}
+                          bridge={bridge}
+                          devices={devices}
+                          value={remoteDrafts[group.id] ?? stableRemote.current[group.id]}
+                          onChange={(value) =>
+                            setRemoteDrafts((existing) => ({
+                              ...existing,
+                              [group.id]: value,
+                            }))
+                          }
+                          run={act}
+                          onDone={reload}
+                          busy={locked}
+                          onDevices={(hostId) => onDevices(hostId)}
                         />
-                        <FieldDescription>
-                          {member.remote
-                            ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
-                            : "本机专用群会话"}
-                        </FieldDescription>
-                        {member.remote?.error && <FormError>{member.remote.error}</FormError>}
-                        {member.remote?.outboxError && <FormError>工具消息同步：{member.remote.outboxError}</FormError>}
-                        {!member.remote && onBrowser && (
+                      </ConfirmationDisclosure>
+                    </div>
+                  ),
+                  collaboration: (
+                    <div className="grid min-w-0 gap-3">
+                      {" "}
+                      <ConfirmationDisclosure open>
+                        <ConfirmationSummary>协作额度与暂停</ConfirmationSummary>
+                        <section className="grid min-w-0 gap-3 p-2">
+                          <h3>自动协作额度</h3>
+                          <Progress
+                            max={50}
+                            value={group.rounds?.used ?? 0}
+                            aria-label="自动协作回合"
+                            getValueLabel={(value, max) => `${value} / ${max} 回合`}
+                          />
+                          <p>{group.rounds?.used ?? 0} / 50 回合</p>
+                          <p>
+                            {group.rounds?.manualPaused ? "手动暂停后续派发，已入队继续。" : "未手动暂停。"}
+                            {group.rounds?.limitPaused ? "自动回合额度用完，后续自动回复暂停。" : ""}
+                          </p>
+                          <FieldDescription>
+                            真人新消息重置自动额度并解除上限暂停，保留手动暂停；真人显式@不扣额度。
+                          </FieldDescription>
                           <Button
                             type="button"
-                            size="sm"
-                            variant="ghost"
+                            variant="outline"
 
-                            onClick={() => onBrowser(member.agentId)}
+                            disabled={settingsLocked}
+                            onClick={() => control("pause")}
                           >
-                            查看浏览器
+                            {group.rounds?.manualPaused ? "解除手动暂停" : "暂停后续派发"}
                           </Button>
-                        )}
-                        {member.remote && (
-                          <>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-
-                              onClick={() =>
-                                onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
-                              }
-                            >
-                              到设备处理执行/授权
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-
-                              disabled={locked}
-                              onClick={() =>
-                                void act(async () => {
-                                  await bridge.reconcileRemoteGroupMember({ groupId: group.id, memberId: member.id });
-                                  await reload();
-                                })
-                              }
-                            >
-                              核对成员绑定
-                            </Button>
-                            {member.remote.state === "rejected" && (
+                          {group.rounds?.limitPaused && (
+                            <>
                               <Button
                                 type="button"
-                                size="sm"
-                                variant="ghost"
-
-                                disabled={locked}
-                                onClick={() =>
-                                  setRemoteDrafts((existing) => ({
+                                disabled={settingsLocked || !!group.rounds.manualPaused}
+                                onClick={() => control("continue")}
+                              >
+                                继续自动协作，增加50回合
+                              </Button>
+                              {group.rounds.manualPaused && (
+                                <FieldDescription>先恢复手动暂停，再增加自动额度。</FieldDescription>
+                              )}
+                            </>
+                          )}
+                        </section>
+                      </ConfirmationDisclosure>
+                      {!!activeDeliveries.length && (
+                        <ConfirmationDisclosure open>
+                          <ConfirmationSummary>当前投递</ConfirmationSummary>
+                          <ul className="grid gap-2 p-2">
+                            {activeDeliveries.map((delivery) => (
+                              <li key={delivery.id} className="flex min-w-0 flex-wrap items-center gap-2">
+                                <span>{memberName(roster.find(({ id }) => id === delivery.memberId))}</span>
+                                <Badge variant="outline">
+                                  {delivery.requests?.pendingInput
+                                    ? "待你回答"
+                                    : delivery.requests?.pendingApproval
+                                      ? "待审批"
+                                      : deliveryLabels[delivery.state]}
+                                </Badge>
+                              </li>
+                            ))}
+                          </ul>
+                        </ConfirmationDisclosure>
+                      )}
+                      <ConfirmationDisclosure>
+                        <ConfirmationSummary>本机执行与授权</ConfirmationSummary>
+                        <div className="grid min-w-0 gap-2 p-2">
+                          <BrowserTakeoverCards
+                            source={instanceId ? primaryPendingSource(instanceId) : undefined}
+                            active={active && groupTab === "collaboration"}
+                            groupId={group.id}
+                          />
+                          <ActivityPanel
+                            embedded
+                            label="本群本机执行与授权"
+                            source={instanceId ? primaryPendingSource(instanceId) : undefined}
+                            responseOwner={bridge}
+                            focusRequests={active && groupTab === "collaboration"}
+                            offline={!ready}
+                            onContinueConfiguration={async (id) => {
+                              await bridge.continueConfigurationConflict(id);
+                            }}
+                            conversations={snapshot?.conversations}
+                            agents={snapshot?.agents}
+                            onConfigureAgent={onConfigureAgent}
+                            canReconcileFor={(execution) =>
+                              !!snapshot?.engines.find(
+                                (engine) =>
+                                  engine.id === snapshot.agents.find((agent) => agent.id === execution.agentId)?.engine,
+                              )?.readOnlyReconciliation
+                            }
+                            bridge={bridge}
+                            disabled={!ready}
+                            executions={
+                              snapshot?.executions.filter(
+                                (execution) =>
+                                  snapshot.conversations.some(
+                                    (value) =>
+                                      value.id === execution.conversationId && value.purpose?.groupId === group.id,
+                                  ) ||
+                                  current.deliveries.some(
+                                    (delivery) =>
+                                      !members.find((member) => member.id === delivery.memberId)?.remote &&
+                                      delivery.executionId === execution.id,
+                                  ),
+                              ) ?? []
+                            }
+                            requests={
+                              snapshot?.pending.filter(
+                                (request) =>
+                                  snapshot.conversations.some(
+                                    (value) =>
+                                      value.id === request.conversationId && value.purpose?.groupId === group.id,
+                                  ) ||
+                                  members.some(
+                                    (member) => !member.remote && member.conversationId === request.conversationId,
+                                  ),
+                              ) ?? []
+                            }
+                          />
+                        </div>
+                      </ConfirmationDisclosure>
+                    </div>
+                  ),
+                  settings: (
+                    <div className="grid min-w-0 gap-3">
+                      {" "}
+                      <form
+                        className="grid min-w-0 gap-2"
+                        aria-label="群回复模式"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          control("routing");
+                        }}
+                      >
+                        <fieldset className="grid min-w-0 gap-2" disabled={settingsLocked}>
+                          <legend>后续新消息的回复模式</legend>
+                          <Field>
+                            <Label htmlFor={`${formId}-group-routing`}>回复模式</Label>
+                            <NativeSelect
+                              id={`${formId}-group-routing`}
+                              value={modeDraft!.mode}
+                              onChange={(event) =>
+                                setRoutingDrafts((existing) => ({
+                                  ...existing,
+                                  [group.id]: {
+                                    ...modeDraft!,
+                                    mode: event.target.value as "mentions" | "assistant",
+                                    assistantMemberId:
+                                      event.target.value === "assistant" ? modeDraft!.assistantMemberId : undefined,
+                                  },
+                                }))
+                              }
+                            >
+                              <option value="mentions">仅@</option>
+                              <option value="assistant">助理分派</option>
+                            </NativeSelect>
+                          </Field>
+                          {modeDraft!.mode === "assistant" && (
+                            <Field>
+                              <Label htmlFor={`${formId}-group-assistant`}>群助理</Label>
+                              <NativeSelect
+                                id={`${formId}-group-assistant`}
+                                required
+                                value={modeDraft!.assistantMemberId ?? ""}
+                                onChange={(event) =>
+                                  setRoutingDrafts((existing) => ({
                                     ...existing,
                                     [group.id]: {
-                                      id: member.id,
-                                      conversationId: member.conversationId,
-                                      hostId: member.remote!.hostId,
-                                      agentId: member.agentId,
+                                      ...modeDraft!,
+                                      assistantMemberId: event.target.value,
                                     },
                                   }))
                                 }
                               >
-                                重选此成员目录
-                              </Button>
-                            )}
-                          </>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </ConfirmationDisclosure>
-              <ConfirmationDisclosure open>
-                <ConfirmationSummary>回复模式与派发</ConfirmationSummary>
-                <section className="grid min-w-0 gap-3 p-2">
-                  <h3>自动协作额度</h3>
-                  <Progress
-                    max={50}
-                    value={group.rounds?.used ?? 0}
-                    aria-label="自动协作回合"
-                    getValueLabel={(value, max) => `${value} / ${max} 回合`}
-                  />
-                  <p>{group.rounds?.used ?? 0} / 50 回合</p>
-                  <p>
-                    {group.rounds?.manualPaused ? "手动暂停后续派发，已入队继续。" : "未手动暂停。"}
-                    {group.rounds?.limitPaused ? "自动回合额度用完，后续自动回复暂停。" : ""}
-                  </p>
-                  <FieldDescription>
-                    真人新消息重置自动额度并解除上限暂停，保留手动暂停；真人显式@不扣额度。
-                  </FieldDescription>
-                  <Button
-                    type="button"
-                    variant="outline"
-
-                    disabled={settingsLocked}
-                    onClick={() => control("pause")}
-                  >
-                    {group.rounds?.manualPaused ? "解除手动暂停" : "暂停后续派发"}
-                  </Button>
-                  {group.rounds?.limitPaused && (
-                    <>
-                      <Button
-                        type="button"
-                        disabled={settingsLocked || !!group.rounds.manualPaused}
-                        onClick={() => control("continue")}
-                      >
-                        继续自动协作，增加50回合
-                      </Button>
-                      {group.rounds.manualPaused && (
-                        <FieldDescription>先恢复手动暂停，再增加自动额度。</FieldDescription>
-                      )}
-                    </>
-                  )}
-                  <form
-                    className="grid min-w-0 gap-2"
-                    aria-label="群回复模式"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      control("routing");
-                    }}
-                  >
-                    <fieldset className="grid min-w-0 gap-2" disabled={settingsLocked}>
-                      <legend>后续新消息的回复模式</legend>
-                      <Field>
-                        <Label htmlFor={`${formId}-group-routing`}>回复模式</Label>
-                        <NativeSelect
-                          id={`${formId}-group-routing`}
-                          value={modeDraft!.mode}
-                          onChange={(event) =>
-                            setRoutingDrafts((existing) => ({
-                              ...existing,
-                              [group.id]: {
-                                ...modeDraft!,
-                                mode: event.target.value as "mentions" | "assistant",
-                                assistantMemberId:
-                                  event.target.value === "assistant" ? modeDraft!.assistantMemberId : undefined,
-                              },
-                            }))
+                                <option value="">选择本群成员</option>
+                                {members.map((member) => (
+                                  <option key={member.id} value={member.id}>
+                                    {memberName(member)}
+                                  </option>
+                                ))}
+                              </NativeSelect>
+                            </Field>
+                          )}
+                        </fieldset>
+                        <Button
+                          type="submit"
+                          disabled={
+                            settingsLocked ||
+                            !!comparisons[group.id] ||
+                            (modeDraft!.mode === "assistant" && !modeDraft!.assistantMemberId)
                           }
                         >
-                          <option value="mentions">仅@</option>
-                          <option value="assistant">助理分派</option>
-                        </NativeSelect>
-                      </Field>
-                      {modeDraft!.mode === "assistant" && (
-                        <Field>
-                          <Label htmlFor={`${formId}-group-assistant`}>群助理</Label>
-                          <NativeSelect
-                            id={`${formId}-group-assistant`}
-                            required
-                            value={modeDraft!.assistantMemberId ?? ""}
-                            onChange={(event) =>
-                              setRoutingDrafts((existing) => ({
-                                ...existing,
-                                [group.id]: { ...modeDraft!, assistantMemberId: event.target.value },
-                              }))
+                          保存回复模式
+                        </Button>
+                      </form>
+                      {settingsUnknown[group.id] && (
+                        <div role="status">
+                          <p>设置结果未确认，先读取并比较当前设置，不会重发设置请求。</p>
+                          <Button
+                            type="button"
+                            disabled={locked}
+                            onClick={() =>
+                              void act(async () => {
+                                const value = await client.reload(group.id);
+                                if (value)
+                                  setComparisons((existing) => ({
+                                    ...existing,
+                                    [group.id]: value.group,
+                                  }));
+                              })
                             }
                           >
-                            <option value="">选择本群成员</option>
-                            {members.map((member) => (
-                              <option key={member.id} value={member.id}>
-                                {memberName(member)}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </Field>
+                            读取当前群设置核对
+                          </Button>
+                        </div>
                       )}
-                    </fieldset>
-                    <Button
-                      type="submit"
-                      disabled={
-                        settingsLocked ||
-                        !!comparisons[group.id] ||
-                        (modeDraft!.mode === "assistant" && !modeDraft!.assistantMemberId)
-                      }
-                    >
-                      保存回复模式
-                    </Button>
-                  </form>
-                  {settingsUnknown[group.id] && (
-                    <div role="status">
-                      <p>设置结果未确认，先读取并比较当前设置，不会重发设置请求。</p>
-                      <Button
-                        type="button"
-                        disabled={locked}
-                        onClick={() =>
-                          void act(async () => {
-                            const value = await client.reload(group.id);
-                            if (value) setComparisons((existing) => ({ ...existing, [group.id]: value.group }));
-                          })
-                        }
-                      >
-                        读取当前群设置核对
-                      </Button>
-                    </div>
-                  )}
-                  {comparisons[group.id] && (
-                    <div className="grid min-w-0 gap-2" role="status">
-                      <p>
-                        已读取版本 {comparisons[group.id].revision}：
-                        {comparisons[group.id].mode === "assistant" ? "助理分派" : "仅@"}，
-                        {comparisons[group.id].rounds?.manualPaused ? "手动暂停" : "未手动暂停"}。当前设置草稿已保留。
-                      </p>
-                      <Button
-                        type="button"
-                        disabled={locked}
-                        onClick={() => {
-                          setRoutingDrafts((existing) => ({
-                            ...existing,
-                            [group.id]: { ...modeDraft!, expectedRevision: comparisons[group.id].revision },
-                          }));
-                          setComparisons((existing) => {
-                            const next = { ...existing };
-                            delete next[group.id];
-                            return next;
-                          });
-                          setSettingsUnknown((existing) => ({ ...existing, [group.id]: false }));
-                        }}
-                      >
-                        已比较，保留模式草稿
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
+                      {comparisons[group.id] && (
+                        <div className="grid min-w-0 gap-2" role="status">
+                          <p>
+                            已读取版本 {comparisons[group.id].revision}：
+                            {comparisons[group.id].mode === "assistant" ? "助理分派" : "仅@"}，
+                            {comparisons[group.id].rounds?.manualPaused ? "手动暂停" : "未手动暂停"}
+                            。当前设置草稿已保留。
+                          </p>
+                          <Button
+                            type="button"
+                            disabled={locked}
+                            onClick={() => {
+                              setRoutingDrafts((existing) => ({
+                                ...existing,
+                                [group.id]: {
+                                  ...modeDraft!,
+                                  expectedRevision: comparisons[group.id].revision,
+                                },
+                              }));
+                              setComparisons((existing) => {
+                                const next = { ...existing };
+                                delete next[group.id];
+                                return next;
+                              });
+                              setSettingsUnknown((existing) => ({
+                                ...existing,
+                                [group.id]: false,
+                              }));
+                            }}
+                          >
+                            已比较，保留模式草稿
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
 
-                        disabled={locked}
-                        onClick={() => {
-                          setRoutingDrafts((existing) => ({ ...existing, [group.id]: routing(comparisons[group.id]) }));
-                          setComparisons((existing) => {
-                            const next = { ...existing };
-                            delete next[group.id];
-                            return next;
-                          });
-                          setSettingsUnknown((existing) => ({ ...existing, [group.id]: false }));
-                        }}
-                      >
-                        采用读取到的设置
-                      </Button>
+                            disabled={locked}
+                            onClick={() => {
+                              setRoutingDrafts((existing) => ({
+                                ...existing,
+                                [group.id]: routing(comparisons[group.id]),
+                              }));
+                              setComparisons((existing) => {
+                                const next = { ...existing };
+                                delete next[group.id];
+                                return next;
+                              });
+                              setSettingsUnknown((existing) => ({
+                                ...existing,
+                                [group.id]: false,
+                              }));
+                            }}
+                          >
+                            采用读取到的设置
+                          </Button>
+                        </div>
+                      )}
+                      {groupPreferences && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={locked}
+                            onClick={() =>
+                              updateGroupPreferences(group.id, {
+                                muted: !groupPreferences.muted,
+                              })
+                            }
+                          >
+                            {groupPreferences.muted ? "取消免打扰" : "免打扰"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={locked}
+                            onClick={() =>
+                              updateGroupPreferences(group.id, {
+                                archived: !groupPreferences.archived,
+                              })
+                            }
+                          >
+                            {groupPreferences.archived ? "恢复群聊" : "归档群聊"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </section>
-              </ConfirmationDisclosure>
-              <ConfirmationDisclosure>
-                <ConfirmationSummary>本机执行与授权</ConfirmationSummary>
-                <div className="grid min-w-0 gap-2 p-2">
-                  <BrowserTakeoverCards
-                    source={instanceId ? primaryPendingSource(instanceId) : undefined}
-                    active={active}
-                    groupId={group.id}
-                  />
-                  <ActivityPanel
-                    embedded
-                    label="本群本机执行与授权"
-                    source={instanceId ? primaryPendingSource(instanceId) : undefined}
-                    responseOwner={bridge}
-                    focusRequests={active && managingGroup === group.id}
-                    offline={!ready}
-                    onContinueConfiguration={async (id) => {
-                      await bridge.continueConfigurationConflict(id);
-                    }}
-                    conversations={snapshot?.conversations}
-                    agents={snapshot?.agents}
-                    onConfigureAgent={onConfigureAgent}
-                    canReconcileFor={(execution) =>
-                      !!snapshot?.engines.find(
-                        (engine) =>
-                          engine.id === snapshot.agents.find((agent) => agent.id === execution.agentId)?.engine,
-                      )?.readOnlyReconciliation
-                    }
-                    bridge={bridge}
-                    disabled={!ready}
-                    executions={
-                      snapshot?.executions.filter(
-                        (execution) =>
-                          snapshot.conversations.some(
-                            (value) => value.id === execution.conversationId && value.purpose?.groupId === group.id,
-                          ) ||
-                          current.deliveries.some(
-                            (delivery) =>
-                              !members.find((member) => member.id === delivery.memberId)?.remote &&
-                              delivery.executionId === execution.id,
-                          ),
-                      ) ?? []
-                    }
-                    requests={
-                      snapshot?.pending.filter(
-                        (request) =>
-                          snapshot.conversations.some(
-                            (value) => value.id === request.conversationId && value.purpose?.groupId === group.id,
-                          ) ||
-                          members.some((member) => !member.remote && member.conversationId === request.conversationId),
-                      ) ?? []
-                    }
-                  />
-                </div>
-              </ConfirmationDisclosure>
-              <ConfirmationDisclosure>
-                <ConfirmationSummary>添加本机成员</ConfirmationSummary>
-                <AddLocalGroupMember
-                  key={group.id}
-                  group={group}
-                  agents={snapshot?.agents ?? []}
-                  defaultCwd={defaultCwd}
-                  members={members}
-                  bridge={bridge}
-                  run={act}
-                  reload={reload}
-                  busy={locked}
-                />
-              </ConfirmationDisclosure>
-              <ConfirmationDisclosure>
-                <ConfirmationSummary>添加远端成员</ConfirmationSummary>
-                <GroupRemoteMember
-                  key={group.id}
-                  groupId={group.id}
-                  bridge={bridge}
-                  devices={devices}
-                  value={remoteDrafts[group.id] ?? stableRemote.current[group.id]}
-                  onChange={(value) => setRemoteDrafts((existing) => ({ ...existing, [group.id]: value }))}
-                  run={act}
-                  onDone={reload}
-                  busy={locked}
-                  onDevices={(hostId) => onDevices(hostId)}
-                />
-              </ConfirmationDisclosure>
+                  ),
+                }}
+              />
             </aside>
           </div>
         ) : state.loaded && !state.error && !state.sidebar.some(({ preferences }) => !preferences.archived) ? (

@@ -290,3 +290,70 @@ it("keeps one management tab and restores the active Agent category and selected
   expect(screen.getByRole("tab", { name: "Agent 配置", selected: true })).toHaveFocus();
   expect(screen.getAllByRole("tab", { name: "Agent 设置" })).toHaveLength(1);
 });
+
+it("opens Settings across real group dock tabs and focuses the exact global approval in Collaboration", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const snapshot = {
+    ...emptySnapshot(),
+    agents: [{ id: "a", name: "助手", engine: "codex" }],
+    conversations: [
+      {
+        id: "group-conversation",
+        agentId: "a",
+        cwd: "/fixture",
+        purpose: { kind: "group-member" as const, groupId: "target", memberId: "member" },
+      },
+    ],
+    pending: [
+      {
+        executionId: "run",
+        conversationId: "group-conversation",
+        requestId: "approval",
+        method: "item/commandExecution/requestApproval",
+        state: "pending" as const,
+        attempt: 1,
+        nativeTurnId: "turn",
+        params: { command: "echo approval" },
+      },
+    ],
+  };
+  const groups = [
+    { id: "first", name: "起始群", revision: 1, paused: false, mode: "mentions" as const },
+    { id: "target", name: "目标群", revision: 1, paused: false, mode: "mentions" as const },
+  ];
+  const { bridge } = makeBridge(snapshot);
+  bridge.groups.mockResolvedValue(groups);
+  bridge.groupSnapshot.mockImplementation(async (id) => ({
+    group: groups.find((group) => group.id === id)!,
+    members:
+      id === "target"
+        ? [{ id: "member", groupId: id, agentId: "a", conversationId: "group-conversation", completedThrough: 0 }]
+        : [],
+    messages: [],
+    deliveries: [],
+    capabilities: { localMentions: true, crossDevice: true, automaticRouting: true, memberTools: true },
+  }));
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "群聊" }));
+  await screen.findByRole("complementary", { name: "群列表" });
+  const groupsList = () => within(screen.getByRole("complementary", { name: "群列表" }));
+  fireEvent.click(await groupsList().findByRole("button", { name: "起始群" }));
+  await screen.findByRole("heading", { name: "起始群" });
+  fireEvent.contextMenu(groupsList().getByRole("button", { name: "目标群" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
+  expect(await screen.findByRole("heading", { name: "目标群" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "设置" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("button", { name: "返回群消息" }));
+
+  fireEvent.click(groupsList().getByRole("button", { name: "起始群" }));
+  await screen.findByRole("heading", { name: "起始群" });
+  fireEvent.click(await screen.findByRole("button", { name: "待处理 1 项" }));
+  const pending = await screen.findByRole("dialog", { name: "待处理" });
+  fireEvent.click(within(pending).getByRole("button", { name: /原生审批/ }));
+  const collaboration = await screen.findByRole("tabpanel", { name: "协作" });
+  const approve = await within(collaboration).findByRole("button", { name: "允许本次" });
+  const card = approve.closest("[data-pending-target]");
+  await waitFor(() => expect(card).toHaveFocus());
+  expect(card?.closest("details")).toHaveAttribute("open");
+  expect(bridge.respond).not.toHaveBeenCalled();
+});

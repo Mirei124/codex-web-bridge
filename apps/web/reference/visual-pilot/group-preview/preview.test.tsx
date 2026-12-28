@@ -138,3 +138,28 @@ it("places the message actions after the bubble and the activity surface before 
   fireEvent.click(screen.getByRole("button", { name: "发布手册校核" }));
   expect(screen.queryByLabelText("运行动态")).not.toBeInTheDocument();
 });
+
+it("opens the group detail with accessible Members, Collaboration and Settings tabs", () => {
+  render(<GroupPreview />);
+  fireEvent.click(screen.getByRole("button", { name: "群成员" }));
+  const details = screen.getByRole("complementary", { name: "群详情" });
+  expect(within(details).getByRole("tab", { name: "成员" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.mouseDown(within(details).getByRole("tab", { name: "协作" }), { button: 0 });
+  expect(within(details).getByRole("tabpanel", { name: "协作" })).toHaveTextContent("执行中");
+  fireEvent.mouseDown(within(details).getByRole("tab", { name: "设置" }), { button: 0 });
+  expect(within(details).getByRole("tabpanel", { name: "设置" })).toHaveTextContent("回复模式");
+});
+
+it("returns focus to the persistent group heading menu after leaving Collaboration", async () => {
+  render(<GroupPreview />);
+  const trigger = screen.getByRole("button", { name: "当前群聊更多操作" });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "查看协作" }));
+  const pane = screen.getByRole("complementary", { name: "群详情" });
+  expect(within(pane).getByRole("tab", { name: "协作" })).toHaveAttribute("aria-selected", "true");
+  const pause = within(pane).getByRole("button", { name: "暂停后续协作" });
+  fireEvent.click(pause);
+  fireEvent.keyDown(pause, { key: "Escape" });
+  expect(pane).not.toBeInTheDocument();
+  await waitFor(() => expect(trigger).toHaveFocus());
+});

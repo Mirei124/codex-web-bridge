@@ -32,6 +32,7 @@ import { ItemButton } from "@/workbench/components/ui/item";
 import { Label } from "@/workbench/components/ui/label";
 import { Badge } from "@/workbench/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/workbench/components/ui/dialog";
+import { GroupDetailTabs, type GroupDetailTab } from "@/workbench/features/group-detail-tabs";
 import { DropdownMenuItem } from "@/workbench/components/ui/dropdown-menu";
 import { Toaster, toast } from "@/workbench/components/ui/sonner";
 import { GroupComposer, type ComposedText, type ComposerInsert, type GroupDraft, type MentionChoice } from "./composer";
@@ -47,7 +48,10 @@ import {
 import { Avatars, GroupHeading, GroupNavigation } from "./navigation";
 import { MessageQuote, Timeline, type ReadingPosition } from "./timeline";
 
-type Pane = { kind: "members" } | { kind: "search" } | { kind: "detail"; message: ChatMessage; execution: boolean };
+type Pane =
+  | { kind: "group"; tab: GroupDetailTab }
+  | { kind: "search" }
+  | { kind: "detail"; message: ChatMessage; execution: boolean };
 type Draft = GroupDraft & { quote?: ChatMessage["quote"] };
 const emptyDraft: Draft = { knowledge: [], attachments: [] };
 
@@ -100,8 +104,12 @@ export function GroupPreview({ empty = false }: { empty?: boolean }) {
       }
     }
   };
-  const openPane = (value: Pane, invoker?: HTMLElement) => {
-    if (value.kind !== "detail" && pane?.kind === value.kind) {
+  const openPane = (value: Pane, invoker?: HTMLElement, toggle = false) => {
+    if (
+      toggle &&
+      pane?.kind === value.kind &&
+      (pane.kind !== "group" || (value.kind === "group" && pane.tab === value.tab))
+    ) {
       closePane();
       return;
     }
@@ -112,7 +120,13 @@ export function GroupPreview({ empty = false }: { empty?: boolean }) {
     const invoker = paneActivator.current;
     paneActivator.current = null;
     setPane(undefined);
-    if (restore) requestAnimationFrame(() => invoker?.focus({ preventScroll: true }));
+    if (!restore || !invoker) return;
+    const owner = invoker.ownerDocument.defaultView;
+    if (!owner) return;
+    if (invoker.closest('[aria-label="群聊列表"]') && !invoker.getClientRects().length) showList(true);
+    owner.requestAnimationFrame(() => {
+      if (invoker.isConnected) invoker.focus({ preventScroll: true });
+    });
   };
   const jump = (id: string) => {
     setJumpId({ id });
@@ -289,7 +303,7 @@ export function GroupPreview({ empty = false }: { empty?: boolean }) {
                 openTab={(id) => select(id, true)}
                 settings={(id, invoker) => {
                   select(id);
-                  openPane({ kind: "members" }, invoker);
+                  openPane({ kind: "group", tab: "settings" }, invoker);
                 }}
                 refresh={() => toast.info("已刷新本地样例。")}
               />
@@ -302,9 +316,14 @@ export function GroupPreview({ empty = false }: { empty?: boolean }) {
             >
               <GroupHeading
                 group={group}
-                onBack={() => showList(true)}
-                onSidebar={(kind) => openPane({ kind })}
-                open={pane?.kind}
+                onBack={() => {
+                  closePane(false);
+                  showList(true);
+                }}
+                onSidebar={(kind, trigger) =>
+                  openPane(kind === "search" ? { kind } : { kind: "group", tab: kind }, trigger, true)
+                }
+                open={pane?.kind === "group" ? "members" : pane?.kind}
                 receive={receive}
                 patch={(value) => updateGroup(group.id, value)}
               />
@@ -369,11 +388,13 @@ export function GroupPreview({ empty = false }: { empty?: boolean }) {
                 </div>
                 {pane && (
                   <GroupSidePane
-                    key={pane.kind === "detail" ? `${pane.message.id}-${pane.execution}` : pane.kind}
+                    key={`${group.id}-${pane.kind === "detail" ? `${pane.message.id}-${pane.execution}` : pane.kind}`}
                     group={group}
                     pane={pane}
                     close={closePane}
                     jump={jump}
+                    changeTab={(tab) => setPane({ kind: "group", tab })}
+                    patch={(value) => updateGroup(group.id, value)}
                   />
                 )}
               </div>
@@ -417,26 +438,25 @@ function GroupSidePane({
   pane,
   close,
   jump,
+  changeTab,
+  patch,
 }: {
   group: Group;
   pane: Pane;
   close(restore?: boolean): void;
   jump(id: string): void;
+  changeTab(tab: GroupDetailTab): void;
+  patch(value: Partial<Group>): void;
 }) {
   const [query, setQuery] = useState("");
+  const [memberQuery, setMemberQuery] = useState("");
   const focus = useRef<HTMLElement>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => focus.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, []);
   const title =
-    pane.kind === "members"
-      ? "群成员"
-      : pane.kind === "search"
-        ? "搜索群消息"
-        : pane.execution
-          ? "执行详情"
-          : "消息详情";
+    pane.kind === "group" ? "群详情" : pane.kind === "search" ? "搜索群消息" : pane.execution ? "执行详情" : "消息详情";
   return (
     <aside
       className="absolute inset-y-0 end-0 z-20 flex w-full max-w-76 min-w-0 flex-col gap-3 overflow-y-auto border-s border-border bg-background p-3 @min-[68rem]/groups:static @min-[68rem]/groups:z-auto @min-[68rem]/groups:w-64 @min-[68rem]/groups:shrink-0"
@@ -454,26 +474,79 @@ function GroupSidePane({
         <h3 className="font-semibold">{title}</h3>
         <IconButton label="关闭右栏" icon={<X />} size="icon-sm" onClick={() => close()} />
       </header>
-      {pane.kind === "members" && (
-        <ul className="grid gap-3">
-          {group.members.map((member) => (
-            <li key={member.id} className="flex items-center gap-2">
-              <AgentAvatar agent={member} />
-              <div>
-                <p>{member.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {member.offline
-                    ? "离线"
-                    : member.assistant
-                      ? "群助理"
-                      : member.kind === "agent"
-                        ? "Agent"
-                        : "当前用户"}
-                </p>
+      {pane.kind === "group" && (
+        <GroupDetailTabs
+          value={pane.tab}
+          onChange={changeTab}
+          panels={{
+            members: (
+              <div className="grid gap-3">
+                <Input
+                  type="search"
+                  aria-label="搜索群成员"
+                  placeholder="搜索群成员"
+                  value={memberQuery}
+                  onChange={(event) => setMemberQuery(event.target.value)}
+                />
+                <ul className="grid gap-3">
+                  {group.members
+                    .filter((member) => member.name.includes(memberQuery.trim()))
+                    .map((member) => (
+                      <li key={member.id} className="flex min-w-0 items-center gap-2">
+                        <AgentAvatar agent={member} />
+                        <div className="min-w-0 wrap-anywhere">
+                          <p>{member.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {member.offline
+                              ? "离线"
+                              : member.assistant
+                                ? "群助理"
+                                : member.kind === "agent"
+                                  ? "Agent"
+                                  : "当前用户"}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                </ul>
               </div>
-            </li>
-          ))}
-        </ul>
+            ),
+            collaboration: (
+              <div className="grid gap-3">
+                {group.activity?.length ? (
+                  <ul className="grid gap-2">
+                    {group.activity.map(({ member, status }) => (
+                      <li key={member} className="flex justify-between gap-2">
+                        <span>{personFor(group, member)?.name}</span>
+                        <Badge variant="outline">{status}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>当前没有执行或待办。</p>
+                )}
+                <Button type="button" variant="outline" onClick={() => patch({ paused: !group.paused })}>
+                  {group.paused ? "继续协作" : "暂停后续协作"}
+                </Button>
+              </div>
+            ),
+            settings: (
+              <div className="grid gap-3">
+                <p>回复模式 · {group.routing ?? "仅 @ 指派"}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => patch({ routing: group.routing === "助理分派" ? "仅 @ 指派" : "助理分派" })}
+                >
+                  {group.routing === "助理分派" ? "改为仅 @ 指派" : "改为助理分派"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => patch({ muted: !group.muted })}>
+                  {group.muted ? "取消免打扰" : "免打扰"}
+                </Button>
+              </div>
+            ),
+          }}
+        />
       )}
       {pane.kind === "search" && (
         <>
