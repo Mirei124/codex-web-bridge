@@ -12,7 +12,7 @@ import { MessageNotice, MessageSource } from "../components/ui/message";
 import { Checkbox } from "../components/ui/checkbox";
 import { NativeSelect } from "../components/ui/native-select";
 import { FieldDescription } from "../components/ui/field-description";
-import { ConfirmationDisclosure, ConfirmationSummary } from "../components/ui/confirmation";
+import { Confirmation, ConfirmationDisclosure, ConfirmationSummary } from "../components/ui/confirmation";
 import { EmptyState, FormError, ConnectionNotice } from "../components/ui/status";
 import { ManagementLayout, ManagementContent } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
@@ -23,6 +23,7 @@ import {
   composerToken,
   type ComposerEditorHandle,
 } from "../components/composer-editor";
+import { GroupExecutionSummary, deliveryFeedback, originalDeliveryPending } from "./group-execution-feedback";
 import { GroupComposer } from "./group-composer";
 import {
   GroupActivity,
@@ -357,7 +358,8 @@ function GroupsPageView({
   const invoker = useRef<HTMLElement | null>(null);
   const closeFocus = useRef(false);
   const requestedEntry = useRef<
-    { groupId: string; request?: { id: string; source: string }; routing?: boolean } | undefined
+    | { groupId: string; request?: { id: string; source: string }; routing?: boolean; deliveryControl?: boolean }
+    | undefined
   >(undefined);
   const openManagement = (
     groupId: string,
@@ -407,7 +409,7 @@ function GroupsPageView({
             element.dataset.pendingSource === intent.request?.source,
         );
       if (target) revealPendingCard(target);
-      else {
+      else if (!intent.deliveryControl) {
         panel.scrollTop = 0;
         if (intent.routing && routingField.current) {
           routingField.current.focus({ preventScroll: true });
@@ -520,21 +522,7 @@ function GroupsPageView({
   const activityDeliverySources = activeDeliveries.map((delivery) => {
     const member = roster.find((value) => value.id === delivery.memberId);
     const source = groupDeliverySource(group!.id, delivery, member, primaryDeliverySnapshot, deviceState);
-    const execution = source.execution;
-    const pendingRequest =
-      execution &&
-      !["completed", "failed", "cancelled"].includes(execution.status) &&
-      (!source.target || source.remoteConnected)
-        ? source.snapshot?.pending.find(
-            (request) =>
-              request.executionId === execution.id &&
-              request.conversationId === execution.conversationId &&
-              (request.attempt === undefined || request.attempt === execution.attempts) &&
-              (!request.nativeTurnId || request.nativeTurnId === execution.nativeTurnId) &&
-              ["pending", "responding", "unknown"].includes(request.state) &&
-              !request.responseAccepted,
-          )
-        : undefined;
+    const pendingRequest = originalDeliveryPending(source);
     return {
       delivery,
       memberLabel: memberName(member),
@@ -547,8 +535,12 @@ function GroupsPageView({
     } satisfies GroupActivityEntry;
   });
   const currentActivity = activityDeliverySources.filter(shouldShowGroupActivity);
-  const focusActivityControl = (entry: GroupActivityEntry, action: ActivityControl) => {
+  const focusActivityControl = (entry: GroupActivityEntry, action: ActivityControl, trigger: HTMLElement) => {
     if (!active || !group || entry.delivery.groupId !== group.id) return;
+    const origin = publicMessages.get(entry.delivery.triggerMessageId);
+    if (!origin) return;
+    showMessageDetail(origin, "execution", trigger);
+    if (requestedEntry.current) requestedEntry.current.deliveryControl = true;
     setActivityRequest({
       owner: instanceId,
       groupId: group.id,
@@ -570,7 +562,9 @@ function GroupsPageView({
   const replies = new Map(
     current?.messages.filter((message) => message.deliveryId).map((message) => [message.deliveryId, message.id]),
   );
-  const publicMessages = new Map(current?.messages.map((message) => [message.id, message]));
+  const publicMessages = new Map(
+    current?.messages.filter((message) => message.groupId === group?.id).map((message) => [message.id, message]),
+  );
   const requestMessageJump = (messageId: string, backToLatest: boolean) => {
     if (!group || !publicMessages.has(messageId)) return;
     pendingMessageJump.current = { groupId: group.id, messageId, fromSearch: backToLatest };
@@ -617,7 +611,7 @@ function GroupsPageView({
   };
   const jumpToRequest = (request: StoredPendingRequest, trigger: HTMLElement) => {
     if (!instanceId || !group) return;
-    openManagement(group.id, "collaboration", trigger, {
+    openManagement(group.id, "collaboration", pane === "execution" ? (invoker.current ?? trigger) : trigger, {
       id: requestKey(request),
       source: primaryPendingSource(instanceId),
     });
@@ -659,17 +653,21 @@ function GroupsPageView({
     if (sameMessage) sameMessage.push(delivery);
     else deliveriesByMessage.set(delivery.triggerMessageId, [delivery]);
   }
-  const needsDeliverySummary = ({ state, requests }: GroupDelivery) =>
-    state !== "completed" || !!requests?.pendingInput || !!requests?.pendingApproval;
   const detailMessage =
     detailTarget && detailTarget.groupId === group?.id && detailTarget.instanceId === instanceId
       ? publicMessages.get(detailTarget.messageId)
       : undefined;
   const detailDeliveries = detailMessage
     ? (current?.deliveries.filter(
-        ({ id, triggerMessageId }) => triggerMessageId === detailMessage.id || id === detailMessage.deliveryId,
+        (delivery) =>
+          delivery.groupId === group?.id &&
+          (delivery.triggerMessageId === detailMessage.id ||
+            (detailMessage.author === "member" &&
+              delivery.id === detailMessage.deliveryId &&
+              delivery.memberId === detailMessage.memberId)),
       ) ?? [])
     : [];
+  const detailSummary = detailMessage ? summaries.get(detailMessage.id) : undefined;
   const showMessageDetail = (message: GroupMessage, tab: "message" | "execution", source: HTMLElement) => {
     if (!group) return;
     setDetailTarget({ instanceId, groupId: group.id, messageId: message.id });
@@ -735,17 +733,21 @@ function GroupsPageView({
         : []),
     ];
   };
-  const renderDelivery = (delivery: GroupDelivery, timeline = false) => {
+  const renderDelivery = (delivery: GroupDelivery) => {
     if (!group) return null;
     const member = roster.find((value) => value.id === delivery.memberId);
     const remote = member?.remote;
-    const {
-      snapshot: deviceSnapshot,
-      execution,
-      remoteConnected,
-    } = groupDeliverySource(group.id, delivery, member, primaryDeliverySnapshot, deviceState);
-    const replyId = replies.get(delivery.id);
-    const localRequest = !remote && snapshot?.pending.find((request) => request.executionId === delivery.executionId);
+    const deliverySource = groupDeliverySource(group.id, delivery, member, primaryDeliverySnapshot, deviceState);
+    const { snapshot: deviceSnapshot, execution, remoteConnected } = deliverySource;
+    const candidate = publicMessages.get(replies.get(delivery.id) ?? "");
+    const reply = candidate?.author === "member" && candidate.memberId === delivery.memberId ? candidate : undefined;
+    const origin = publicMessages.get(delivery.triggerMessageId);
+    const forwarded =
+      delivery.source === "assistant-dispatch" && origin?.causeMessageId
+        ? publicMessages.get(origin.causeMessageId)
+        : undefined;
+    const pendingRequest = originalDeliveryPending(deliverySource);
+    const localRequest = !remote ? pendingRequest : undefined;
     const waiting =
       delivery.state === "pending" &&
       (group.paused
@@ -757,88 +759,129 @@ function GroupsPageView({
             : undefined);
     return (
       <li key={delivery.id}>
-        <span>
-          {delivery.source === "assistant-summary" ? "汇总 · " : ""}
-          {memberName(member)} ·{" "}
-          {delivery.state === "active" &&
-          execution &&
-          ["queued", "running", "retrying", "configuration-blocked", "paused"].includes(execution.status)
-            ? executionLabels[execution.status]
-            : deliveryLabels[delivery.state]}
-        </span>
-        {waiting && !delivery.error && <FieldDescription>{waiting}</FieldDescription>}
-        {delivery.error && ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
-          <FormError>{delivery.error}</FormError>
-        )}
-        {delivery.requests?.pendingInput && <span> · 待你回答</span>}
-        {delivery.requests?.answeredInput && <span> · 已回答</span>}
-        {delivery.requests?.pendingApproval && <span> · 待审批</span>}
-        {localRequest && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+        <Confirmation aria-label={memberName(member)}>
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="wrap-anywhere">
+                {delivery.source === "assistant-summary" ? "汇总 · " : ""}
+                {member?.alias ?? memberAgent(member)?.name ?? member?.agentId ?? "未知成员"}
+              </h3>
+              <FieldDescription>
+                {remote
+                  ? (deviceState.hosts.find((host) => host.id === remote.hostId)?.name ?? "远端设备")
+                  : "主 Server"}
+              </FieldDescription>
+            </div>
+            <Badge variant="outline">
+              {remote && !remoteConnected && ["active", "pending", "dispatching"].includes(delivery.state)
+                ? "原设备离线"
+                : delivery.state === "active" && execution
+                  ? executionLabels[execution.status]
+                  : deliveryLabels[delivery.state]}
+            </Badge>
+          </div>
+          {origin && origin.id !== detailMessage?.id ? (
+            <>
+              <FieldDescription className="line-clamp-2">{origin.text || "无正文"}</FieldDescription>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => requestMessageJump(origin.id, true)}
+              >
+                定位原消息 #{origin.sequence}
+              </Button>
+            </>
+          ) : !origin ? (
+            <FieldDescription>原消息已不可用。</FieldDescription>
+          ) : null}
+          {forwarded && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="justify-self-start"
+              onClick={() => requestMessageJump(forwarded.id, true)}
+            >
+              定位转派原文 #{forwarded.sequence}
+            </Button>
+          )}
+          {waiting && !delivery.error && <FieldDescription>{waiting}</FieldDescription>}
+          {delivery.error && ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
+            <FormError>{delivery.error}</FormError>
+          )}
+          {delivery.requests?.pendingInput && <FieldDescription>待你回答</FieldDescription>}
+          {delivery.requests?.pendingApproval && <FieldDescription>待审批</FieldDescription>}
+          {localRequest && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
 
-            onClick={(event) => jumpToRequest(localRequest, event.currentTarget)}
-          >
-            打开本轮待办
-          </Button>
-        )}
-        {replyId && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+              onClick={(event) => jumpToRequest(localRequest, event.currentTarget)}
+            >
+              打开本轮待办
+            </Button>
+          )}
+          {reply && reply.id !== detailMessage?.id && (
+            <>
+              <FieldDescription className="line-clamp-2">{reply.text || "无正文"}</FieldDescription>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
 
-            onClick={() => jumpToReply(replyId)}
-          >
-            查看回复
-          </Button>
-        )}
-        <GroupDeliveryDetails
-          delivery={delivery}
-          controls={client.deliveryControls}
-          onFocusRequestHandled={(id) =>
-            setActivityRequest((previous) => (previous?.request.id === id ? undefined : previous))
-          }
-          member={member}
-          focusRequest={
-            timeline &&
-            activityRequest?.owner === instanceId &&
-            activityRequest?.groupId === group.id &&
-            activityRequest.deliveryId === delivery.id &&
-            activityRequest.executionId === delivery.executionId
-              ? activityRequest.request
-              : undefined
-          }
-          bridge={bridge}
-          devices={devices}
-          ready={active && ready}
-          instanceId={instanceId}
-          remoteConnected={remoteConnected}
-          snapshot={deviceSnapshot}
-          steering={current?.steering ?? []}
-          reload={reload}
-        />
-        {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-
-            onClick={() =>
-              onDevices(
-                member.remote!.hostId,
-                delivery.conversationId ?? member.conversationId,
-                group.name,
-                group.id,
-                member.remote!.instanceId,
-              )
+                onClick={() => requestMessageJump(reply.id, true)}
+              >
+                查看回复
+              </Button>
+            </>
+          )}
+          <GroupDeliveryDetails
+            delivery={delivery}
+            controls={client.deliveryControls}
+            onFocusRequestHandled={(id) =>
+              setActivityRequest((previous) => (previous?.request.id === id ? undefined : previous))
             }
-          >
-            到设备处理执行/授权
-          </Button>
-        )}
+            member={member}
+            focusRequest={
+              activityRequest?.owner === instanceId &&
+              activityRequest?.groupId === group.id &&
+              activityRequest.deliveryId === delivery.id &&
+              activityRequest.executionId === delivery.executionId
+                ? activityRequest.request
+                : undefined
+            }
+            bridge={bridge}
+            devices={devices}
+            ready={active && ready}
+            instanceId={instanceId}
+            remoteConnected={remoteConnected}
+            snapshot={deviceSnapshot}
+            steering={current?.steering ?? []}
+            reload={reload}
+          />
+          {remote && remoteConnected && ["active", "unknown", "dispatching"].includes(delivery.state) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                onDevices(
+                  remote.hostId,
+                  delivery.conversationId ?? member.conversationId,
+                  group.name,
+                  group.id,
+                  remote.instanceId,
+                  pendingRequest,
+                )
+              }
+            >
+              到设备处理执行/授权
+            </Button>
+          )}
+        </Confirmation>
       </li>
     );
   };
@@ -1165,7 +1208,7 @@ function GroupsPageView({
                     : undefined;
                   const summary = summaries.get(message.id);
                   const deliveryRows = deliveriesByMessage.get(message.id) ?? [];
-                  const actions = messageActions(message, deliveryRows.length > 0 || !!message.deliveryId);
+                  const actions = messageActions(message, deliveryRows.length > 0 || !!message.deliveryId || !!summary);
                   const cronDelivery =
                     message.cronSource &&
                     current.deliveries.find((delivery) => delivery.triggerMessageId === message.id);
@@ -1253,30 +1296,28 @@ function GroupsPageView({
                           查看该次计划运行
                         </Button>
                       )}
-                      {!!deliveryRows.length && deliveryRows.some(needsDeliverySummary) && (
-                        <ul className="grid min-w-0 gap-2">
-                          {deliveryRows.map((delivery) => renderDelivery(delivery, true))}
-                        </ul>
-                      )}
-                      {summary && (
-                        <div>
-                          <span>
-                            {summaryLabels[summary.state]}
-                            {summary.reason ? ` · ${summary.reason}` : ""}
-                          </span>
-                          {summary.replyMessageId && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-
-                              onClick={() => jumpToReply(summary.replyMessageId!)}
-                            >
-                              查看汇总
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                      <GroupExecutionSummary
+                        states={deliveryRows.map((delivery) =>
+                          deliveryFeedback(
+                            delivery,
+                            ["completed", "failed", "cancelled", "unknown"].includes(delivery.state)
+                              ? undefined
+                              : groupDeliverySource(
+                                  group.id,
+                                  delivery,
+                                  roster.find((member) => member.id === delivery.memberId),
+                                  primaryDeliverySnapshot,
+                                  deviceState,
+                                ),
+                          ),
+                        )}
+                        supplemental={
+                          summary && !["completed", "skipped"].includes(summary.state)
+                            ? summaryLabels[summary.state]
+                            : undefined
+                        }
+                        onOpen={(trigger) => showMessageDetail(message, "execution", trigger)}
+                      />
                     </MessageActionEntry>
                   );
                 })}
@@ -1444,7 +1485,7 @@ function GroupsPageView({
               </div>
               {(pane === "message" || pane === "execution") &&
                 (detailMessage ? (
-                  <>
+                  <div className="grid min-w-0 shrink-0 gap-3">
                     <MessageNotice>
                       {detailMessage.author === "user"
                         ? "真人"
@@ -1455,37 +1496,73 @@ function GroupsPageView({
                       {Number.isFinite(Date.parse(detailMessage.createdAt)) &&
                         ` · ${new Date(detailMessage.createdAt).toLocaleString()}`}
                     </MessageNotice>
-                    {detailMessage.author === "member" && (
+                    {pane === "message" && detailMessage.author === "member" && (
                       <GroupThreadAuthorDetails
                         message={detailMessage}
                         currentName={memberName(roster.find((member) => member.id === detailMessage.memberId))}
                         departed={!!current.formerMembers?.some((member) => member.id === detailMessage.memberId)}
                       />
                     )}
-                    {detailMessage.author === "member" ? (
+                    {pane === "execution" ? (
+                      <FieldDescription className="line-clamp-2">{detailMessage.text || "无正文"}</FieldDescription>
+                    ) : detailMessage.author === "member" ? (
                       <MessageMarkdown text={detailMessage.text} />
                     ) : (
                       <MessageText>{detailMessage.text}</MessageText>
                     )}
                     {pane === "execution" ? (
-                      detailDeliveries.length ? (
-                        <ul className="grid min-w-0 gap-2">
-                          {detailDeliveries.map((delivery) => renderDelivery(delivery))}
-                        </ul>
-                      ) : (
-                        <MessageNotice>当前群记录中没有可用的执行详情。</MessageNotice>
-                      )
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="justify-self-start"
+                          onClick={() => requestMessageJump(detailMessage.id, true)}
+                        >
+                          {detailDeliveries.some(({ triggerMessageId }) => triggerMessageId === detailMessage.id)
+                            ? "定位原消息"
+                            : "定位当前消息"}{" "}
+                          #{detailMessage.sequence}
+                        </Button>
+                        {detailDeliveries.length ? (
+                          <ul className="grid min-w-0 gap-3" aria-label="原消息的成员投递">
+                            {detailDeliveries.map((delivery) => renderDelivery(delivery))}
+                          </ul>
+                        ) : (
+                          !detailSummary && <MessageNotice>当前群记录中没有可用的执行详情。</MessageNotice>
+                        )}
+                        {detailSummary && (
+                          <>
+                            <FieldDescription>
+                              {summaryLabels[detailSummary.state]}
+                              {detailSummary.reason ? ` · ${detailSummary.reason}` : ""}
+                            </FieldDescription>
+                            {detailSummary.replyMessageId && publicMessages.has(detailSummary.replyMessageId) && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="justify-self-start"
+                                onClick={() => jumpToReply(detailSummary.replyMessageId!)}
+                              >
+                                查看汇总
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </>
                     ) : (
-                      !!detailDeliveries.length && (
+                      (!!detailDeliveries.length || !!detailSummary) && (
                         <Button
                           variant="outline"
+                          className="justify-self-start"
                           onClick={() => openManagement(group.id, "execution", invoker.current ?? undefined)}
                         >
                           执行详情
                         </Button>
                       )
                     )}
-                  </>
+                  </div>
                 ) : (
                   <MessageNotice>原消息不可用。</MessageNotice>
                 ))}

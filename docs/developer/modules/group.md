@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-composer.tsx`, `apps/web/src/workbench/features/group-activity.tsx`, `apps/web/src/workbench/components/message-composer.tsx`, `apps/web/src/workbench/components/ui/composer-activity.tsx`, `apps/web/src/workbench/features/group-knowledge-picker.tsx`, `apps/web/src/workbench/components/composer-editor.tsx`, `apps/web/src/workbench/features/group-thread-message.tsx`, `apps/web/src/workbench/components/ui/message.tsx`, `apps/web/src/workbench/components/ui/message-action-bar.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`, `apps/web/src/workbench/features/group-delivery-controls.ts`, `packages/runtime-core/src/group-publication.ts`, `apps/web/src/workbench/components/ui/message-markdown.tsx`, `apps/web/src/workbench/components/markdown-content.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `apps/server/src/runtime/knowledge-service.ts`, `packages/workbench-host/src/group-policy.ts`, `packages/desktop-contracts/src/index.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
+> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-composer.tsx`, `apps/web/src/workbench/features/group-activity.tsx`, `apps/web/src/workbench/features/group-execution-feedback.tsx`, `apps/web/src/workbench/components/message-composer.tsx`, `apps/web/src/workbench/components/ui/composer-activity.tsx`, `apps/web/src/workbench/features/group-knowledge-picker.tsx`, `apps/web/src/workbench/components/composer-editor.tsx`, `apps/web/src/workbench/features/group-thread-message.tsx`, `apps/web/src/workbench/components/ui/message.tsx`, `apps/web/src/workbench/components/ui/message-action-bar.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`, `apps/web/src/workbench/features/group-delivery-controls.ts`, `packages/runtime-core/src/group-publication.ts`, `apps/web/src/workbench/components/ui/message-markdown.tsx`, `apps/web/src/workbench/components/markdown-content.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `apps/server/src/runtime/knowledge-service.ts`, `packages/workbench-host/src/group-policy.ts`, `packages/desktop-contracts/src/index.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
@@ -36,7 +36,15 @@
 
 引用只设置草稿的 `quoteMessageId`。回复还会按原作者的成员标识去重加入 `mentions`，两者可独立移除。自己的消息与系统通知不提供回复。离群后重加的成员具有新标识，旧提及仍需处理。服务端按当前群校验原消息，[公开摘要](../../../packages/runtime-core/src/group-publication.ts)保留消息标识、序号、署名和最多 2000 个 UTF-16 代码单元的正文，超出时标记 `truncated`。界面最多显示两行摘要。跳转只在当前群面板内展开和聚焦目标，短暂高亮并提供回到最新的入口。原文缺失时，保留历史摘要并提示「原消息不可用」。
 
-消息详情与执行详情共用右栏，按主服务实例、群和消息标识关联。投递全部为 `completed` 且没有待回答或待审批时，消息下方省略投递列表。仍可通过「执行详情」按触发消息或回复的投递标识查阅。存在未完成项或待办时保留消息下方的处理入口。
+### 投递进度与执行详情
+
+[投递摘要](../../../apps/web/src/workbench/features/group-execution-feedback.tsx)按同一条触发消息的投递状态计数，显示一条进入「执行详情」的按钮。统计单位是投递，和输入区按成员去重的人数不同。终态和待核对先看群投递记录。进行中的投递结合设备在线状态、匹配的执行及请求区分离线、排队、执行中和等待人工处理。所有任务成功后隐藏摘要，消息菜单仍可打开详情。群消息下不展开逐项错误、审批内容或操作表单。
+
+消息详情与执行详情共用右栏，按主服务实例、群和消息标识关联。由原消息进入时看 `triggerMessageId` 对应的投递。由成员回复进入时按 `deliveryId` 和成员身份找回原投递。不能按成员名称、最近一轮执行或相邻消息猜测对应关系。右栏复用[原投递操作](../../../apps/web/src/workbench/features/group-delivery-details.tsx)。从运行动态选择一个操作时打开相同的右栏并定位到该投递。群助理的汇总进度与投递共用摘要，汇总结果从执行详情查看。
+
+展开「查看本轮执行」时按原设备、成员会话和执行读取轨迹。同一执行此前各次尝试的记录依然可见。可处理请求还必须匹配当前尝试和原生回合，已接受回答的请求不再提供处理入口。审批和提问留在真人待办里，不合入群公开消息。
+
+只有展开「本轮引擎信息」才读取这次尝试的上下文，避免为了显示摘要而请求所有成员的提示词。计时沿用[本轮引擎信息](../../../apps/web/src/workbench/features/traces/round-context.tsx)。[执行器](../../../apps/server/src/runtime/execution-runner.ts)为每次执行尝试记录开始、结束时间。计时可能包含等待工具和人工处理的时间，不包含先前排队时间。缺少起止时间时不按消息时间、轨迹观察区间或设备当前时间推算。
 
 ### 群管理与待办
 
@@ -68,7 +76,7 @@
 
 [动态列表](../../../apps/web/src/workbench/features/group-activity.tsx)按群成员标识去重统计处理人数，待处理数按需审批或回答的投递统计。展开后分别列出每条投递的来源和状态。同一条群消息发给两位成员时，原消息序号相同，投递和执行仍然不同。单个成员排队的多项任务也分别保留。
 
-- `pending` 表示仍待主服务分派，只能撤回尚未入队的投递。`dispatching` 表示仍在确认入队。`active` 本身无法证明正在运行，需匹配执行设备实例、群成员专属会话、Agent 和执行标识，再按具体执行状态区分排队、运行、重试或暂停。不能用同一 Agent 在另一会话的执行来补齐。
+- `pending` 表示仍待主服务分派。此时[撤回](../../../apps/server/src/runtime/groups/service.ts)只更新主服务的投递记录，所以主服务可写时可以撤回，即使原设备离线。入队后不再提供撤回，远端执行操作仍要求连接原实例。`dispatching` 表示仍在确认入队。`active` 本身无法证明正在运行，需匹配执行设备实例、群成员专属会话、Agent 和执行标识，再按具体执行状态区分排队、运行、重试或暂停。不能用同一 Agent 在另一会话的执行来补齐。
 - 展开时按原设备读取远端状态，不从动态栏主动重连设备。控制操作需要可用的原执行。插话还需引擎支持、正在执行、有原生回合标识且没有同次待确认的插话。「去处理」要求提问或审批属于原执行、成员会话和本次尝试，且尚未回答。只有摘要时显示「待办尚未同步」并禁用按钮。主服务进入「协作」，Worker 经[工作台路由](../../../apps/web/src/workbench/workbench-content.tsx)到原设备，再由[待处理中心](../../../apps/web/src/workbench/features/pending/center.tsx)定位具体请求。执行栏不复制请求正文。
 - 动态栏通过投递及执行标识定位到[原投递操作](../../../apps/web/src/workbench/features/group-delivery-details.tsx)。定位本身不发送写请求。消息和详情入口共用[操作状态](../../../apps/web/src/workbench/features/group-delivery-controls.ts)，按主服务实例、群、投递和执行区分。这些状态保存在当前群聊客户端内存中，切换群聊后仍可找回插话草稿、操作中的锁和待核对状态。撤回或停止后，确认回执和等待同步分开显示。结果未知时只能核对原操作，不自动重放。等待停止结果期间隐藏该任务的插话入口。仅插话结果不明时仍可停止原任务，插话入口改为只读核对。回执需匹配请求、群、投递、尝试、原生回合和输入。
 

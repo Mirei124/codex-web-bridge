@@ -125,7 +125,7 @@ function setup(
     );
   }
   render(<View />);
-  return { bridge, groups, workspace, client, onDevices };
+  return { bridge, groups, workspace, client, devices, onDevices };
 }
 it("groups @ candidates by source and retains ordered paths without silently selecting recipients", async () => {
   const f = setup("g", undefined, true);
@@ -211,6 +211,28 @@ it("groups @ candidates by source and retains ordered paths without silently sel
 
 it("reads only the selected original group execution and submits public steering separately from mentions", async () => {
   const f = setup();
+  const defaultTraceRead = f.bridge.conversationTraces.getMockImplementation()!;
+  f.bridge.conversationTraces.mockImplementation(async (scope) => {
+    const page = await defaultTraceRead(scope);
+    if (scope.contextAttempt !== 1) return page;
+    return {
+      ...page,
+      context: {
+        attempt: 1,
+        engine: "codex",
+        applicationPrompt: false,
+        limited: false,
+        attemptInfo: {
+          cwd: "/tmp/group-fixture",
+          startedAt: "2026-12-09T00:00:00.000Z",
+          finishedAt: "2026-12-09T00:00:01.200Z",
+          state: "completed",
+          nativeStarted: true,
+          memoryIncluded: false,
+        },
+      },
+    };
+  });
   f.workspace.executions = [
     {
       id: "old-e",
@@ -288,11 +310,18 @@ it("reads only the selected original group execution and submits public steering
   await waitFor(() => expect(card).toHaveFocus());
   expect(within(card).getByRole("button", { name: "允许本次" })).toBeVisible();
   fireEvent.click(within(groupAside).getByRole("button", { name: "返回群消息" }));
-  fireEvent.click(within(row).getByRole("button", { name: "打开本轮待办" }));
+  const openExecution = async () => {
+    fireEvent.click(within(row).getByRole("button", { name: /查看执行详情/ }));
+    return screen.findByRole("complementary", { name: "执行详情" });
+  };
+  const firstExecution = await openExecution();
+  fireEvent.click(within(firstExecution).getByRole("button", { name: "打开本轮待办" }));
   await waitFor(() => expect(groupAside.querySelector("[data-slot=confirmation][data-pending-target]")).toHaveFocus());
   expect(screen.getByText("本机执行与授权").closest("details")).toHaveAttribute("open");
   expect(within(row).getByText(/待你回答/)).toBeInTheDocument();
-  fireEvent.click(within(row).getByRole("button", { name: "查看本轮执行" }));
+  fireEvent.click(within(groupAside).getByRole("button", { name: "返回群消息" }));
+  const executionPane = await openExecution();
+  fireEvent.click(within(executionPane).getByRole("button", { name: "查看本轮执行" }));
   await waitFor(() =>
     expect(f.bridge.conversationTraces).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -302,8 +331,17 @@ it("reads only the selected original group execution and submits public steering
     ),
   );
   expect(f.bridge.conversationTraces.mock.calls.every(([scope]) => scope.executionId === "run-e")).toBe(true);
-  expect(within(row).getByText("live trace")).toBeInTheDocument();
+  expect(within(executionPane).getByText("live trace", { selector: "pre" })).toBeInTheDocument();
   expect(screen.queryByText("old trace")).not.toBeInTheDocument();
+  expect(f.bridge.conversationTraces.mock.calls.every(([scope]) => scope.contextAttempt === undefined)).toBe(true);
+  const engineInfo = within(executionPane).getByText("本轮引擎信息").closest("details")!;
+  engineInfo.open = true;
+  fireEvent(engineInfo, new Event("toggle"));
+  expect(await within(engineInfo).findByText("主回合总耗时：1.20 s")).toBeVisible();
+  expect(f.bridge.conversationTraces).toHaveBeenCalledWith(
+    expect.objectContaining({ conversationId: "group-conv", executionId: "run-e", contextAttempt: 1 }),
+  );
+
   f.bridge.steerGroupDelivery.mockImplementationOnce(async (intent) => {
     f.groups.g = {
       ...f.groups.g,
@@ -324,8 +362,10 @@ it("reads only the selected original group execution and submits public steering
     };
     return { ...intent, state: "accepted", executionId: "run-e", conversationId: "group-conv" };
   });
-  fireEvent.change(within(row).getByRole("textbox", { name: "公开插话" }), { target: { value: "@正文是插话" } });
-  fireEvent.click(within(row).getByRole("button", { name: "插话到本轮" }));
+  fireEvent.change(within(executionPane).getByRole("textbox", { name: "公开插话" }), {
+    target: { value: "@正文是插话" },
+  });
+  fireEvent.click(within(executionPane).getByRole("button", { name: "插话到本轮" }));
   await screen.findByText(/公开插话 · 原消息 #2/);
   expect(f.bridge.steerGroupDelivery).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -337,7 +377,7 @@ it("reads only the selected original group execution and submits public steering
     }),
   );
   expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
-  fireEvent.click(within(row).getByRole("button", { name: "停止本轮执行" }));
+  fireEvent.click(within(executionPane).getByRole("button", { name: "停止本轮执行" }));
   await waitFor(() => expect(f.bridge.cancelExecution).toHaveBeenCalledExactlyOnceWith("run-e"));
 });
 it("quotes a departed member without swallowing the draft or retargeting the reply", async () => {
@@ -579,7 +619,11 @@ it("keeps manual pause separate from limit continuation and never treats unknown
   expect(progress.querySelector('[data-slot="progress-indicator"]')).toHaveStyle("transform: translateX(-0%)");
   expect(screen.getByText("trigger").closest('[data-slot="bubble-content"]')).not.toBeNull();
   expect(screen.getByRole("button", { name: "继续自动协作，增加50回合" })).toBeDisabled();
-  expect(screen.getByText("原执行待核对")).toBeInTheDocument();
+  const trigger = screen.getByText("trigger").closest("li")!;
+  fireEvent.click(within(trigger).getByRole("button", { name: /查看执行详情/ }));
+  expect(
+    within(await screen.findByRole("complementary", { name: "执行详情" })).getByText("原执行待核对"),
+  ).toBeVisible();
   expect(f.bridge.continueGroup).not.toHaveBeenCalled();
 });
 it("preserves history scroll on new messages and provides an explicit jump instead of pulling the reader", async () => {
@@ -719,26 +763,29 @@ it("hides historical delivery errors after reconciliation succeeds while keeping
     ],
   };
   refreshGroups();
-  await screen.findByText(error);
+  const row = (await screen.findByText("恢复执行")).closest("li")!;
+  fireEvent.click(await within(row).findByRole("button", { name: /1 项待核对/ }));
+  let details = await screen.findByRole("complementary", { name: "执行详情" });
+  expect(within(details).getByText(error)).toBeVisible();
+  expect(within(row).queryByText(error)).toBeNull();
   for (const state of ["active", "completed"] as const) {
     f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state }] };
     refreshGroups();
     if (state === "completed") {
-      await waitFor(() => expect(screen.queryByText(/助手一 · 本机 · 已入队/)).toBeNull());
-      expect(screen.queryByText(/助手一 · 本机 · 已完成/)).toBeNull();
-      const row = screen.getByText("恢复执行").closest("li")!;
+      await waitFor(() => expect(within(row).queryByRole("button", { name: /查看执行详情/ })).toBeNull());
+      fireEvent.click(within(details).getByRole("button", { name: "返回群消息" }));
       fireEvent.contextMenu(within(row).getByText("恢复执行"));
       fireEvent.click(await screen.findByRole("menuitem", { name: "执行详情" }));
-      const detail = await screen.findByRole("complementary", { name: "执行详情" });
-      expect(within(detail).getByText(/助手一 · 本机 · 已完成/)).toBeVisible();
-      fireEvent.click(within(detail).getByRole("button", { name: "返回群消息" }));
-    } else await screen.findByText(/助手一 · 本机 · 已入队 \/ 执行中/);
-    await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument());
+      details = await screen.findByRole("complementary", { name: "执行详情" });
+      expect(within(within(details).getByRole("list", { name: "原消息的成员投递" })).getByText("已完成")).toBeVisible();
+    } else await within(within(details).getByRole("list", { name: "原消息的成员投递" })).findByText("已入队 / 执行中");
+    await waitFor(() => expect(within(details).queryByText(error)).toBeNull());
     expect(f.groups.g.deliveries[0].error).toBe(error);
   }
   f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state: "failed", error: "当前执行失败" }] };
   refreshGroups();
-  await screen.findByText("当前执行失败");
+  expect(await within(details).findByText("当前执行失败")).toBeVisible();
+  expect(within(row).queryByText("当前执行失败")).toBeNull();
 });
 
 it("offers the shared local browser only for local group members", async () => {
@@ -830,8 +877,12 @@ it("shows the original dispatch summary status and focuses the one published rep
     summaries: [{ dispatchMessageId: published.id, state: "completed", replyMessageId: "summary" }],
   };
   await f.client.reload("g");
-  const jump = await screen.findByRole("button", { name: "查看汇总" });
-  expect(jump.closest("li")).toHaveAttribute("id", "group-message-dispatch");
+  const dispatch = document.getElementById("group-message-dispatch")!;
+  fireEvent.keyDown(dispatch, { key: "ContextMenu" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "执行详情" }));
+  const detail = await screen.findByRole("complementary", { name: "执行详情" });
+  const jump = within(detail).getByRole("button", { name: "查看汇总" });
+  expect(within(detail).getByText("Delegated question")).toBeVisible();
   fireEvent.click(jump);
   expect(screen.getByText("Final answer").closest("li")).toHaveFocus();
 });
@@ -1677,7 +1728,8 @@ it("shows one member with two separate pending deliveries above the composer", a
   const list = screen.getByRole("list", { name: "当前群执行" });
   expect(within(list).getAllByText(/消息 #/)).toHaveLength(2);
   fireEvent.click(within(list).getByRole("button", { name: "查看撤回操作 · 消息 #2" }));
-  const original = document.getElementById("group-message-two")!;
+  const original = await screen.findByRole("complementary", { name: "执行详情" });
+  expect(within(original).getByText("请求 two")).toBeVisible();
   expect(within(original).getByRole("button", { name: "撤回未入队投递" })).toHaveFocus();
   expect(f.bridge.withdrawGroupDelivery).not.toHaveBeenCalled();
 
@@ -1693,7 +1745,7 @@ it("shows one member with two separate pending deliveries above the composer", a
       name: "查看撤回核对 · 消息 #2",
     }),
   );
-  const returned = document.getElementById("group-message-two")!;
+  const returned = await screen.findByRole("complementary", { name: "执行详情" });
   expect(within(returned).queryByRole("button", { name: "撤回未入队投递" })).toBeNull();
   const verify = within(returned).getByRole("button", { name: "只读核对撤回" });
   expect(verify).toHaveFocus();
@@ -1701,6 +1753,52 @@ it("shows one member with two separate pending deliveries above the composer", a
   await waitFor(() => expect(verify).toBeEnabled());
   expect(within(returned).queryByRole("button", { name: "撤回未入队投递" })).toBeNull();
   expect(f.bridge.withdrawGroupDelivery).toHaveBeenCalledExactlyOnceWith({ groupId: "g", deliveryId: "two" });
+});
+
+it("can locate a pending withdrawal for an offline Worker through the activity list", async () => {
+  const f = setup("g", undefined, true, true);
+  f.devices.setState({ hostId: "host", phase: "disconnected" });
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: "remote-trigger",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "离线设备的待分派消息",
+        mentions: ["remote"],
+        createdAt: "2026-12-28T00:00:00Z",
+      },
+    ],
+    deliveries: [
+      {
+        id: "remote-pending",
+        groupId: "g",
+        memberId: "remote",
+        conversationId: "remote-conv",
+        executionId: "remote-run",
+        triggerMessageId: "remote-trigger",
+        state: "pending",
+      },
+    ],
+  };
+  await screen.findByRole("heading", { name: "设计群" });
+  await f.client.reload("g");
+  fireEvent.click(await screen.findByRole("button", { name: /运行动态.*1 位成员/ }));
+  const activity = screen.getByRole("list", { name: "当前群执行" });
+  expect(within(activity).getByText(/原设备未连接/)).toBeVisible();
+  const locate = within(activity).getByRole("button", { name: "查看撤回操作 · 消息 #1" });
+  expect(locate).toBeEnabled();
+  fireEvent.click(locate);
+  const pane = await screen.findByRole("complementary", { name: "执行详情" });
+  await waitFor(() => expect(within(pane).getByRole("button", { name: "撤回未入队投递" })).toHaveFocus());
+  expect(f.bridge.withdrawGroupDelivery).not.toHaveBeenCalled();
+
+  f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state: "active" }] };
+  await f.client.reload("g");
+  await waitFor(() => expect(within(pane).queryByRole("button", { name: "撤回未入队投递" })).toBeNull());
+  expect(within(activity).queryByRole("button", { name: /查看撤回|查看停止|查看取消排队|查看插话/ })).toBeNull();
 });
 
 it("keeps a lost stop read-only and does not enable a pending action without its matching request", async () => {
@@ -1794,4 +1892,49 @@ it("keeps a lost stop read-only and does not enable a pending action without its
   expect(f.bridge.cancelExecution).toHaveBeenCalledExactlyOnceWith(execution.id);
   expect(screen.queryByRole("button", { name: "停止本轮执行" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "公开插话" })).toBeNull();
+});
+
+it("opens one compact mixed delivery summary and hides it when all deliveries succeed", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  const common = { groupId: "g", triggerMessageId: "mixed", memberId: "member", conversationId: "group-conv" };
+  f.groups.g = {
+    ...f.groups.g!,
+    messages: [
+      {
+        id: "mixed",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "原发布说明",
+        mentions: ["member"],
+        createdAt: "2026-12-28T00:00:00Z",
+      },
+    ],
+    deliveries: [
+      { ...common, id: "one", executionId: "e1", state: "completed" },
+      { ...common, id: "two", executionId: "e2", state: "failed", error: "私有执行诊断" },
+      { ...common, id: "three", executionId: "e3", state: "unknown" },
+    ],
+  };
+  refreshGroups();
+  const row = (await screen.findByText("原发布说明")).closest("li")!;
+  const summary = within(row).getByRole("button", { name: /1 项失败.*1 项待核对/ });
+  expect(within(row).queryByText("私有执行诊断")).toBeNull();
+  expect(within(row).queryByRole("button", { name: "查看本轮执行" })).toBeNull();
+  fireEvent.click(summary);
+  const details = await screen.findByRole("complementary", { name: "执行详情" });
+  expect(within(details).getByText("私有执行诊断")).toBeVisible();
+  expect(within(details).getAllByRole("button", { name: /定位原消息 #1/ })).toHaveLength(1);
+  fireEvent.click(within(details).getByRole("button", { name: "返回群消息" }));
+  expect(summary).toHaveFocus();
+  f.groups.g = {
+    ...f.groups.g!,
+    deliveries: f.groups.g!.deliveries.map((delivery) => ({ ...delivery, state: "completed", error: undefined })),
+  };
+  refreshGroups();
+  await waitFor(() => expect(within(row).queryByRole("button", { name: /1 项失败/ })).toBeNull());
+  fireEvent.keyDown(row, { key: "ContextMenu" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "执行详情" }));
+  expect(await screen.findByRole("complementary", { name: "执行详情" })).toBeVisible();
 });

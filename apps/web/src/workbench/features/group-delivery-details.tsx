@@ -293,10 +293,27 @@ export function GroupDeliveryDetails({
           ) : (
             <ExecutionTraceDetails
               execution={execution}
-              items={traces.state.items.filter(({ item }) => item.executionId === execution.id).map(({ item }) => item)}
-              steering={snapshot?.steering ?? []}
-              pending={snapshot?.pending ?? []}
-              activity={traces.state.activity}
+              items={traces.state.items
+                .filter(
+                  ({ item }) =>
+                    item.executionId === execution.id &&
+                    item.conversationId === execution.conversationId &&
+                    item.agentId === execution.agentId,
+                )
+                .map(({ item }) => item)}
+              steering={
+                snapshot?.steering.filter(
+                  (entry) => entry.executionId === execution.id && entry.conversationId === execution.conversationId,
+                ) ?? []
+              }
+              pending={
+                snapshot?.pending.filter(
+                  (entry) => entry.executionId === execution.id && entry.conversationId === execution.conversationId,
+                ) ?? []
+              }
+              activity={traces.state.activity?.filter((entry) => entry.executionId === execution.id)}
+              readContext={traces.client?.readContext}
+              contextUnavailable={!source}
             />
           )}
           {traces.state.error && <p role="alert">{traces.state.error}</p>}

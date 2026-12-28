@@ -167,7 +167,7 @@ export function GroupActivity({
   instanceId?: string;
   controls: GroupDeliveryControls;
   onOpen(): void;
-  onControl(entry: GroupActivityEntry, control: ActivityControl): void;
+  onControl(entry: GroupActivityEntry, control: ActivityControl, trigger: HTMLElement): void;
   onPending(entry: GroupActivityEntry, trigger: HTMLElement): void;
 }) {
   const id = useId();
@@ -271,8 +271,8 @@ export function GroupActivity({
                               variant="ghost"
                               size="sm"
                               aria-label={`${controlLabel} · ${label}`}
-                              disabled={action === "withdraw" && disabled}
-                              onClick={() => onControl(entry, action)}
+                              disabled={action === "withdraw" && !ready}
+                              onClick={(event) => onControl(entry, action, event.currentTarget)}
                             >
                               {controlLabel}
                             </Button>
@@ -283,7 +283,7 @@ export function GroupActivity({
                               variant="ghost"
                               size="sm"
                               aria-label={`查看插话核对 · ${label}`}
-                              onClick={() => onControl(entry, "verifySteer")}
+                              onClick={(event) => onControl(entry, "verifySteer", event.currentTarget)}
                             >
                               查看插话核对
                             </Button>
@@ -294,7 +294,7 @@ export function GroupActivity({
                               variant="ghost"
                               size="sm"
                               aria-label={`查看插话操作 · ${label}`}
-                              onClick={() => onControl(entry, "steer")}
+                              onClick={(event) => onControl(entry, "steer", event.currentTarget)}
                             >
                               查看插话操作
                             </Button>
