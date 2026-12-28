@@ -1,0 +1,22 @@
+/* ProseMirror supplies the editable tree and atomic inline nodes outside React. */
+.editor {
+  min-height: var(--multiline-min-height);
+  max-height: var(--multiline-max-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--multiline-block) var(--multiline-inline);
+  outline: none;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.mention {
+  border-radius: var(--inline-status-radius);
+  padding-inline: var(--inline-status-padding);
+  background: var(--accent);
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.mention[data-id^="path:"] {
+  background: var(--muted);
+}
