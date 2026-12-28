@@ -104,6 +104,16 @@ it("replaces an open message detail and returns focus to the latest message on E
   await waitFor(() => expect(second).toHaveFocus());
 });
 
+it("keeps the action overlay out of the message layout for every entry", () => {
+  render(<GroupPreview />);
+  const entries = within(screen.getByRole("region", { name: "群消息" })).getAllByRole("article");
+  for (const entry of entries) {
+    expect(entry.className).not.toMatch(/pb-\d/);
+    const actions = within(entry).getByRole("group", { name: "消息操作" });
+    expect(actions).toHaveClass("absolute", "top-full");
+  }
+});
+
 it("places the message actions after the bubble and the activity surface before the input group", () => {
   render(<GroupPreview />);
   const archive = within(screen.getByRole("region", { name: "群消息" }));

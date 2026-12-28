@@ -101,14 +101,12 @@ export function GroupMessage({
   group,
   message,
   continuation,
-  hasNext,
   highlighted,
   actions,
 }: {
   group: Group;
   message: ChatMessage;
   continuation: boolean;
-  hasNext: boolean;
   highlighted: boolean;
   actions: MessageInteraction;
 }) {
@@ -197,7 +195,7 @@ export function GroupMessage({
           tabIndex={-1}
           aria-label={`${author.name} ${clock(message.at)} 的消息`}
           data-highlighted={highlighted || undefined}
-          className={`group/entry relative min-w-0 rounded-md outline-none data-[highlighted]:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${continuation ? "mt-1" : "mt-4"} ${hasNext ? "[@media(pointer:fine)]:hover:pb-8 [@media(pointer:fine)]:focus-within:pb-8" : "[@media(pointer:fine)]:pb-8"}`}
+          className={`group/entry relative min-w-0 rounded-md outline-none data-[highlighted]:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${continuation ? "mt-1" : "mt-4"}`}
         >
           <Message align={outgoing ? "end" : "start"}>
             <div className="w-8 shrink-0">{!continuation && <AgentAvatar agent={author} />}</div>
@@ -264,7 +262,7 @@ export function GroupMessage({
                 <div
                   role="group"
                   aria-label="消息操作"
-                  className={`pointer-events-none absolute top-full z-1 flex gap-0.5 rounded-md border border-border bg-popover px-0.5 opacity-0 group-hover/entry:pointer-events-auto group-hover/entry:opacity-100 group-focus-within/entry:pointer-events-auto group-focus-within/entry:opacity-100 [@media(pointer:coarse)]:pointer-events-auto [@media(pointer:coarse)]:static [@media(pointer:coarse)]:opacity-100 ${outgoing ? "end-0 self-end" : "start-0 self-start"}`}
+                  className={`pointer-events-none absolute top-full z-10 flex gap-0.5 rounded-md border border-border bg-popover px-0.5 opacity-0 transition-[opacity,pointer-events] transition-discrete delay-200 duration-0 group-hover/entry:pointer-events-auto group-hover/entry:opacity-100 group-hover/entry:delay-0 group-focus-within/entry:pointer-events-auto group-focus-within/entry:opacity-100 group-focus-within/entry:delay-0 [@media(pointer:coarse)]:pointer-events-auto [@media(pointer:coarse)]:static [@media(pointer:coarse)]:opacity-100 ${outgoing ? "end-0 self-end" : "start-0 self-start"}`}
                 >
                   {items.slice(0, 3).map(({ name, icon: Icon, run }) => (
                     <Tooltip key={name}>
@@ -335,7 +333,6 @@ export function Timeline({
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [unread, setUnread] = useState(0);
-  const lastMessageHasActions = !!personFor(group, group.messages.at(-1)?.from);
   const dimensions = useRef<{ height: number; contentHeight: number } | undefined>(undefined);
   const latest = () => {
     const node = scroll.current;
@@ -355,13 +352,9 @@ export function Timeline({
   useLayoutEffect(() => {
     const viewport = scroll.current;
     if (!viewport || typeof ResizeObserver === "undefined") return;
-    const syncDimensions = (entries?: ResizeObserverEntry[]) => {
+    const syncDimensions = () => {
       dimensions.current = { height: viewport.clientHeight, contentHeight: viewport.scrollHeight };
-      // Making room for one active menu should leave that message under the pointer.
-      const activeMenu = viewport.querySelector("[data-group-message]:is(:hover,:focus-within)");
-      if (position.following && (!activeMenu || !entries || entries.some(({ target }) => target === viewport))) {
-        viewport.scrollTop = viewport.scrollHeight;
-      }
+      if (position.following) viewport.scrollTop = viewport.scrollHeight;
     };
     syncDimensions();
     const observer = new ResizeObserver(syncDimensions);
@@ -409,7 +402,7 @@ export function Timeline({
         >
           <div
             ref={content}
-            className={`mx-auto flex min-h-full max-w-3xl flex-col ${lastMessageHasActions ? "[@media(pointer:fine)]:pb-4" : group.messages.length ? "[@media(pointer:fine)]:pb-12" : ""}`}
+            className={`mx-auto flex min-h-full max-w-3xl flex-col ${group.messages.length ? "[@media(pointer:fine)]:pb-12" : ""}`}
           >
             {!group.messages.length && (
               <div className="m-auto grid justify-items-center gap-2 py-5 text-center">
@@ -442,7 +435,6 @@ export function Timeline({
                     group={group}
                     message={message}
                     continuation={continuation}
-                    hasNext={index + 1 < group.messages.length}
                     highlighted={jumpId?.id === message.id}
                     actions={actions}
                   />
