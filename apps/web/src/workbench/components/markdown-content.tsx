@@ -37,6 +37,7 @@ export function MarkdownContent({
   className,
   renderCodeBlock,
   focusableCodeBlocks,
+  truncated = false,
 }: {
   text: string;
   headingOffset?: number;
@@ -45,6 +46,7 @@ export function MarkdownContent({
   className?: string;
   renderCodeBlock?(code: string, language: string): ReactNode;
   focusableCodeBlocks?: boolean;
+  truncated?: boolean;
 }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
@@ -66,8 +68,9 @@ export function MarkdownContent({
       const code: string[] = [];
       index++;
       while (index < lines.length && !lines[index].startsWith("```")) code.push(lines[index++]);
-      if (index < lines.length) index++;
-      if (renderCodeBlock && selectedLine === undefined) {
+      const closed = index < lines.length;
+      if (closed) index++;
+      if (renderCodeBlock && selectedLine === undefined && (closed || !truncated)) {
         blocks.push(<Fragment key={blocks.length}>{renderCodeBlock(code.join("\n"), language)}</Fragment>);
         continue;
       }

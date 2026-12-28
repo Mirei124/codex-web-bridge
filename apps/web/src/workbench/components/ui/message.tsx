@@ -48,14 +48,25 @@ export function MessageText({ asChild, className, ...props }: ComponentProps<"di
   return <Comp data-slot="message-text" data-message-body="" className={cn(messageText, className)} {...props} />;
 }
 
-export function Bubble({ className, ...props }: ComponentProps<"div">) {
+type BubbleVariant = "muted" | "incoming" | "outgoing";
+
+export function Bubble({
+  className,
+  variant = "muted",
+  ...props
+}: ComponentProps<"div"> & { variant?: BubbleVariant }) {
   return (
     <div
       data-slot="bubble"
-      data-align="end"
-      data-variant="muted"
+      data-align={variant === "incoming" ? "start" : "end"}
+      data-variant={variant}
       className={cn(
-        "group/bubble relative flex w-fit max-w-[calc(100%_-_var(--message-bubble-inset))] min-w-0 flex-col self-end",
+        "group/bubble relative flex w-fit min-w-0 flex-col",
+        variant === "incoming"
+          ? "max-w-(--message-bubble-incoming-width) self-start"
+          : variant === "outgoing"
+            ? "max-w-(--message-bubble-outgoing-width) self-end"
+            : "max-w-[calc(100%_-_var(--message-bubble-inset))] self-end",
         className,
       )}
       {...props}
@@ -71,6 +82,8 @@ export function BubbleContent({ className, ...props }: ComponentProps<"div">) {
       className={cn(
         messageText,
         "w-fit max-w-full self-end rounded-[var(--message-bubble-radius)] border border-border bg-muted px-3 py-2 text-foreground",
+        "group-data-[variant=incoming]/bubble:self-start group-data-[variant=incoming]/bubble:rounded-[var(--message-bubble-incoming-radius)]",
+        "group-data-[variant=outgoing]/bubble:bg-(--message-bubble-outgoing-surface)",
         className,
       )}
       {...props}

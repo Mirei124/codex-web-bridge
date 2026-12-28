@@ -606,8 +606,37 @@ it("preserves history scroll on new messages and provides an explicit jump inste
   refreshGroups();
   await screen.findByText("新的回复");
   expect(list.scrollTop).toBe(100);
+  const anchor = document.getElementById("group-message-first")!;
+  let precedingHeight = 0;
+  vi.spyOn(anchor, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 80 + precedingHeight - list.scrollTop, 200, 800),
+  );
+  vi.spyOn(document.getElementById("group-message-new")!, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 880 + precedingHeight - list.scrollTop, 200, 50),
+  );
+  fireEvent.scroll(list);
+  precedingHeight = 140;
+  f.groups.g = {
+    ...f.groups.g,
+    messages: [
+      {
+        id: "older",
+        groupId: "g",
+        sequence: 0,
+        author: "user",
+        text: "更早的记录",
+        mentions: [],
+        createdAt: "now",
+      },
+      ...f.groups.g.messages,
+    ],
+  };
+  refreshGroups();
+  await screen.findByText("更早的记录");
+  expect(list.scrollTop).toBe(240);
+  expect(anchor.getBoundingClientRect().top).toBe(-20);
   fireEvent.click(screen.getByRole("button", { name: "有新消息，跳到最新" }));
-  expect(list.scrollTop).toBeGreaterThan(100);
+  expect(list.scrollTop).toBeGreaterThan(240);
   f.groups.g = {
     ...f.groups.g,
     messages: [
@@ -1193,4 +1222,103 @@ it("uses one real group heading and preserves settings and composer drafts acros
   const settings = screen.getByRole("tabpanel", { name: "设置" });
   expect(within(settings).getByRole("textbox", { name: "群名称" })).toHaveValue("尚未保存");
   expect(composer).toHaveValue("线程草稿");
+});
+
+it("groups adjacent historical Agent messages and reveals a folded public reply through search", async () => {
+  const f = setup();
+  const base = {
+    groupId: "g",
+    author: "member" as const,
+    authorName: "历史署名",
+    authorCwd: "/private/example",
+    memberId: "member",
+    mentions: [],
+  };
+  f.groups.g = {
+    ...f.groups.g!,
+    group: { ...f.groups.g!.group, mode: "assistant", assistantMemberId: "member" },
+    messages: [
+      {
+        ...base,
+        id: "first",
+        sequence: 1,
+        createdAt: "2026-12-27T10:00:00.000Z",
+        routing: { mode: "assistant", assistantMemberId: "member" },
+        text: "**重点** [外部文本](https://example.com) <script>示意</script>",
+      },
+      {
+        ...base,
+        id: "second",
+        sequence: 2,
+        createdAt: "2026-12-27T10:03:00.000Z",
+        routing: { mode: "assistant", assistantMemberId: "member" },
+        text: ["```sh", "echo 完整", "```", "", "```sh", "echo 合成文本; ".repeat(50), "```", "", "搜索边界标记"].join(
+          "\n",
+        ),
+      },
+      {
+        ...base,
+        id: "third",
+        sequence: 3,
+        createdAt: "2026-12-27T10:08:00.000Z",
+        text: "间隔后重新显示署名",
+      },
+      {
+        groupId: "g",
+        id: "my-message",
+        author: "user",
+        sequence: 4,
+        createdAt: "2026-12-27T10:09:00.000Z",
+        mentions: [],
+        text: "我的群聊正文",
+      },
+    ],
+  };
+  await screen.findByRole("heading", { name: "设计群" });
+  refreshGroups();
+  const timeline = await screen.findByRole("list", { name: "群消息记录" });
+  const first = (await within(timeline).findByText("重点")).closest("li")!;
+  expect(within(first).getByText("重点").tagName).toBe("STRONG");
+  expect(within(first).getByText(/外部文本/)).toBeVisible();
+  expect(within(first).queryByRole("link")).toBeNull();
+  expect(first.querySelector("script")).toBeNull();
+  expect(within(first).getByText("历史署名")).toBeVisible();
+  expect(first.querySelector('[data-slot="bubble"]')).toHaveAttribute("data-variant", "incoming");
+  const own = within(timeline).getByText("我的群聊正文").closest("li")!;
+  expect(own.querySelector('[data-slot="bubble"]')).toHaveAttribute("data-variant", "outgoing");
+  expect(own.querySelector('[data-slot="avatar"] img')).not.toBeNull();
+  expect(within(own).queryByText("你")).toBeNull();
+  expect(within(first).getByText("群助理")).toBeVisible();
+  expect(within(timeline).getAllByText("历史署名")).toHaveLength(2);
+  expect(within(timeline).queryByText(/private\/example/)).toBeNull();
+  const details = within(first).getByRole("button", { name: "作者详情 #1" });
+  fireEvent.click(details);
+  expect(within(first).getByText("发布时署名 · 历史署名")).toBeVisible();
+  expect(within(first).getByText("当前成员 · 助手一 · 本机")).toBeVisible();
+  expect(within(first).getByText("执行目录 · /private/example")).toBeVisible();
+  fireEvent.click(details);
+  expect(within(timeline).queryByText(/private\/example/)).toBeNull();
+  expect(within(timeline).queryByText("搜索边界标记")).toBeNull();
+  const target = document.getElementById("group-message-second")!;
+  expect(within(target).getAllByRole("button", { name: "复制代码" })).toHaveLength(1);
+  expect(target.querySelector("pre[data-language='sh']:not([data-slot])")).toHaveTextContent("echo 合成文本");
+  const expand = within(timeline).getByRole("button", { name: "展开全文" });
+  fireEvent.click(expand);
+  const body = within(timeline).getByRole("group", { name: "消息正文" });
+  expect(body).toHaveFocus();
+  expect(within(target).getAllByRole("button", { name: "复制代码" })).toHaveLength(2);
+  fireEvent.click(within(timeline).getByRole("button", { name: "收起全文" }));
+  expect(expand).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "搜索群消息" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索群消息正文" }), {
+    target: { value: "搜索边界标记" },
+  });
+  const scrollToStart = vi.fn();
+  target.scrollIntoView = scrollToStart;
+  Object.defineProperty(timeline, "clientHeight", { value: 200 });
+  vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 600));
+  fireEvent.click(await screen.findByRole("button", { name: /搜索边界标记/ }));
+  expect(await within(timeline).findByText("搜索边界标记")).toBeVisible();
+  expect(scrollToStart).toHaveBeenCalledWith({ block: "start" });
+  expect(within(timeline).getByRole("button", { name: "收起全文" })).toBeVisible();
 });

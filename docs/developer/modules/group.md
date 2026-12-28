@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
+> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-thread-message.tsx`, `apps/web/src/workbench/components/ui/message.tsx`, `apps/web/src/workbench/components/ui/message-markdown.tsx`, `apps/web/src/workbench/components/markdown-content.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
@@ -20,7 +20,15 @@
 
 [群聊客户端](../../../apps/web/src/workbench/features/groups-client.ts)按群保存输入、引用与显式收件人。通过首次成功读取标志区分空群列表与尚未加载，读取出错时显示错误。发送结果未确认时保留原消息身份，「核对原消息」只读核对，避免重复投递。
 
-阅读位置与是否跟随最新消息按群分别记录。切回标签时，面板可能暂时没有可测量的高度。保留上一次可见时的选择，避免收到消息后把阅读中的用户拉回底部。点「有新消息，跳到最新」恢复跟随。
+## 公开消息与阅读位置
+
+[群消息](../../../apps/web/src/workbench/features/group-thread-message.tsx)按快照顺序展示。日期按客户端本地时区划分。相邻两次发言在同一天、时间差非负且小于五分钟时，才可能共用头像与署名。成员消息还要求成员身份和历史署名都相同。系统记录单独居中，跨日、改名、换人和系统记录都会打断归组。署名优先使用消息记录的 `authorName`。「群助理」与当前在群成员的身份一致，不能据此推断发言时的群助理。
+
+[共享气泡](../../../apps/web/src/workbench/components/ui/message.tsx)的 `incoming` 和 `outgoing` 分别表示收到与发出的消息。真人在右侧，使用内置熊猫头像，Agent 在左侧。Agent 消息的「作者详情」可查看历史署名、当前名称、离群状态和记录中已有的执行目录，默认不在正文显示。
+
+真人发言保留原文，Agent 回复复用[消息 Markdown](../../../apps/web/src/workbench/components/ui/message-markdown.tsx)和[代码块](../../../apps/web/src/workbench/components/ui/code-block.tsx)。超过 250 个 UTF-16 代码单元的 Agent 正文默认显示前 245 个单元和省略号。折叠只影响显示，搜索和引用仍使用公开消息原文。截断预览通过 `truncated` 告知 [Markdown 解析器](../../../apps/web/src/workbench/components/markdown-content.tsx)。已闭合的代码块照常提供复制操作，末尾尚未闭合的代码块显示为可横向滚动的预览，避免复制残缺的代码。搜索定位先展开目标，再滚动到对应消息。查找按当前群和当前面板限定范围。
+
+阅读位置与是否跟随最新消息按主服务实例和群分别记录。向上阅读时，保留第一条可见消息的标识及其相对列表顶部的偏移量。切回群或前面补入旧消息时，优先恢复同一条消息的位置，无法测量时使用原滚动距离。切回标签时，面板可能暂时没有可测量的高度。保留上一次可见时的选择，避免收到消息后把阅读中的用户拉回底部。点「有新消息，跳到最新」恢复跟随。
 
 「成员」按群内显示名称筛选，标出当前助理，并保留本机和远端成员管理。「协作」显示自动回合、暂停与继续、当前投递和本机执行与授权。当前投递优先显示待回答或待审批。投递状态 `active` 只表示已入队或执行中，不能据此区分二者。「设置」复用群回复模式、助理和列表偏好，切换标签不会提交表单。
 

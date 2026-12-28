@@ -3,16 +3,7 @@ import { Progress } from "../components/ui/progress";
 import { Field, FieldContent } from "../components/ui/field";
 import { MessageComposer, ComposerField, ComposerSendButton } from "../components/message-composer";
 import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
-import {
-  Message,
-  MessageContent,
-  MessageHeader,
-  MessageText,
-  Bubble,
-  BubbleContent,
-  MessageNotice,
-  MessageSource,
-} from "../components/ui/message";
+import { MessageNotice, MessageSource } from "../components/ui/message";
 import { Checkbox } from "../components/ui/checkbox";
 import { NativeSelect } from "../components/ui/native-select";
 import { FieldDescription } from "../components/ui/field-description";
@@ -28,6 +19,12 @@ import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
 import { GroupDetailTabs } from "./group-detail-tabs";
 import { GroupHeading, GroupThreadLayout, type GroupPane } from "./group-heading";
 import { GroupMessageSearch } from "./group-message-search";
+import {
+  continuesGroupMessage,
+  groupMessageDay,
+  GroupThreadAuthorDetails,
+  GroupThreadMessage,
+} from "./group-thread-message";
 import { usePageSidebarHidden } from "../components/ui/page-sidebar";
 import { GroupMemberFacts } from "./group-member-details";
 import { GroupProfileEditor } from "./group-profile";
@@ -62,6 +59,39 @@ import { groupPathKey } from "./groups-client";
 import { GroupDeliveryDetails } from "./group-delivery-details";
 import { useGroupsModel } from "./groups-page-model";
 import { ActivityPanel } from "./requests";
+interface GroupReadingPosition {
+  top: number;
+  follow: boolean;
+  hasNew: boolean;
+  anchor?: { id: string; offset: number };
+}
+
+function readingAnchor(list: HTMLOListElement): GroupReadingPosition["anchor"] {
+  const top = list.getBoundingClientRect().top;
+  let start = 0;
+  let end = list.children.length;
+  while (start < end) {
+    const index = Math.floor((start + end) / 2);
+    if (list.children[index]!.getBoundingClientRect().bottom <= top) start = index + 1;
+    else end = index;
+  }
+  const child = list.children[start];
+  return child?.id ? { id: child.id, offset: child.getBoundingClientRect().top - top } : undefined;
+}
+
+function restoreReadingPosition(list: HTMLOListElement, position: GroupReadingPosition) {
+  if (position.anchor) {
+    const { id, offset } = position.anchor;
+    const anchor = Array.from(list.children).find((child) => child.id === id);
+    const rect = anchor?.getBoundingClientRect();
+    if (rect?.height) {
+      list.scrollTop += rect.top - list.getBoundingClientRect().top - offset;
+      return;
+    }
+  }
+  list.scrollTop = position.top;
+}
+
 interface RoutingDraft {
   expectedRevision: number;
   mode: "mentions" | "assistant";
@@ -206,7 +236,9 @@ function GroupsPageView({
   const groupTab = pane === "search" ? undefined : pane;
   const sidebarHidden = usePageSidebarHidden("groups");
   const [searchBackGroup, setSearchBackGroup] = useState<string>();
-  const searchJump = useRef<{ groupId: string; messageId: string } | undefined>(undefined);
+  const pendingMessageJump = useRef<{ groupId: string; messageId: string; fromSearch: boolean } | undefined>(undefined);
+  const [expandedMessages, setExpandedMessages] = useState<ReadonlySet<string>>(() => new Set());
+  const messageKey = (groupId: string, id: string) => JSON.stringify([instanceId, groupId, id]);
   const memberQuery = memberSearch?.groupId === group?.id ? (memberSearch?.text ?? "") : "";
   const matchesMember = (member: (typeof members)[number]) =>
     memberName(member).toLocaleLowerCase().includes(memberQuery.trim().toLocaleLowerCase());
@@ -252,10 +284,11 @@ function GroupsPageView({
       await reload();
     });
   const list = useRef<HTMLOListElement>(null),
-    positions = useRef<Record<string, { top: number; follow: boolean; hasNew: boolean }>>({}),
+    positions = useRef<Record<string, GroupReadingPosition>>({}),
     loadedGroup = useRef<string | undefined>(undefined),
     loadedList = useRef<HTMLOListElement | null>(null),
     lastSeen = useRef<Record<string, string | undefined>>({}),
+    firstSeen = useRef<Record<string, string | undefined>>({}),
     [newMessages, setNewMessages] = useState(false);
   const management = useRef<HTMLElement>(null);
   const managementToggle = useRef<HTMLButtonElement>(null);
@@ -395,7 +428,9 @@ function GroupsPageView({
     )
       openManagement(selected, intent.tab);
   }, [active, ready, selected, instanceId, state.detailIntent, client]);
+  const firstMessage = current?.messages[0]?.id;
   const lastMessage = current?.messages.at(-1)?.id;
+  const readingKey = selected ? JSON.stringify([instanceId, selected]) : undefined;
   const hasCurrent = !!current;
   const quoted = current?.messages.find((message) => message.id === messageDraft?.quoteMessageId);
   const excerpt = quoted && plainGroupMessage(quoted);
@@ -426,28 +461,39 @@ function GroupsPageView({
     current?.messages.filter((message) => message.deliveryId).map((message) => [message.deliveryId, message.id]),
   );
   const publicMessages = new Map(current?.messages.map((message) => [message.id, message]));
-  const jumpToReply = (id: string) => {
-    const target = Array.from(list.current?.children ?? []).find(
-      (element): element is HTMLLIElement => element.id === `group-message-${id}`,
-    );
-    if (!target || !list.current?.contains(target)) return;
-    target.focus({ preventScroll: true });
-    target.scrollIntoView?.({ block: "nearest" });
+  const requestMessageJump = (messageId: string, fromSearch: boolean) => {
+    if (!group || !publicMessages.has(messageId)) return;
+    pendingMessageJump.current = { groupId: group.id, messageId, fromSearch };
+    setExpandedMessages((prior) => new Set(prior).add(messageKey(group.id, messageId)));
+    if (fromSearch) {
+      setSearchBackGroup(group.id);
+      returnToThread(false);
+    }
   };
-  const jumpFromSearch = (messageId: string) => {
-    if (!group) return;
-    searchJump.current = { groupId: group.id, messageId };
-    setSearchBackGroup(group.id);
-    returnToThread(false);
-  };
+  const jumpToReply = (messageId: string) => requestMessageJump(messageId, false);
+  const jumpFromSearch = (messageId: string) => requestMessageJump(messageId, true);
   useLayoutEffect(() => {
-    const requested = searchJump.current;
-    if (pane || !requested) return;
-    searchJump.current = undefined;
-    if (!group || requested.groupId !== group.id || !list.current) return;
-    jumpToReply(requested.messageId);
-    positions.current[group.id] = { top: list.current.scrollTop, follow: false, hasNew: false };
-  }, [pane, group?.id]);
+    const requested = pendingMessageJump.current;
+    if (!requested || (requested.fromSearch && pane)) return;
+    pendingMessageJump.current = undefined;
+    const element = list.current;
+    if (!group || requested.groupId !== group.id || !element) return;
+    const target = Array.from(element.children).find(
+      (child): child is HTMLLIElement => child.id === `group-message-${requested.messageId}`,
+    );
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const oversized = target.getBoundingClientRect().height > element.clientHeight;
+    target.scrollIntoView?.({ block: oversized ? "start" : "nearest" });
+    if (requested.fromSearch && readingKey) {
+      positions.current[readingKey] = {
+        top: element.scrollTop,
+        follow: false,
+        hasNew: false,
+        anchor: readingAnchor(element),
+      };
+    }
+  }, [pane, group?.id, readingKey, expandedMessages]);
   const backToGroups = () => {
     const target = listSearch.current;
     if (!target) return;
@@ -469,30 +515,32 @@ function GroupsPageView({
       loadedGroup.current = undefined;
       return;
     }
-    if (!selected || !list.current || !hasCurrent) return;
+    if (!readingKey || !list.current || !hasCurrent) return;
     const element = list.current;
-    const position = positions.current[selected];
-    const messageChanged = lastSeen.current[selected] !== lastMessage;
-    const entering = loadedGroup.current !== selected || loadedList.current !== element;
+    const position = positions.current[readingKey];
+    const messageChanged = lastSeen.current[readingKey] !== lastMessage;
+    const historyChanged = firstSeen.current[readingKey] !== firstMessage;
+    const entering = loadedGroup.current !== readingKey || loadedList.current !== element;
     if (entering) {
       loadedList.current = element;
-      loadedGroup.current = selected;
+      loadedGroup.current = readingKey;
       // A layout effect can run before FlexLayout reveals this pane. Restore the
       // reader's intent from their last visible scroll rather than measuring it here.
-      element.scrollTop = position?.follow === false ? position.top : element.scrollHeight;
     }
+    if ((entering || historyChanged) && position?.follow === false) restoreReadingPosition(element, position);
     if (entering || messageChanged) {
       if (position?.follow !== false) {
         element.scrollTop = element.scrollHeight;
         setNewMessages(false);
       } else {
         const hasNew = position.hasNew || messageChanged;
-        positions.current[selected] = { ...position, hasNew };
+        positions.current[readingKey] = { ...position, hasNew };
         setNewMessages(hasNew);
       }
     }
-    lastSeen.current[selected] = lastMessage;
-  }, [active, selected, hasCurrent, lastMessage]);
+    lastSeen.current[readingKey] = lastMessage;
+    firstSeen.current[readingKey] = firstMessage;
+  }, [active, hasCurrent, readingKey, firstMessage, lastMessage]);
   const sequence = current?.messages.at(-1)?.sequence;
   const markVisibleLatest = () => {
     const element = list.current;
@@ -502,10 +550,10 @@ function GroupsPageView({
       !ready ||
       !selected ||
       !sequence ||
-      loadedGroup.current !== selected ||
+      loadedGroup.current !== readingKey ||
       !element?.clientHeight ||
       !latest ||
-      positions.current[selected]?.follow === false ||
+      (readingKey && positions.current[readingKey]?.follow === false) ||
       element.ownerDocument.defaultView?.getComputedStyle(element).visibility !== "visible" ||
       !element.ownerDocument.hasFocus() ||
       element.ownerDocument.visibilityState === "hidden"
@@ -766,17 +814,19 @@ function GroupsPageView({
             >
               <ol
                 ref={list}
-                className={`mx-auto grid w-full max-w-conversation-reading min-h-16 flex-1 grid-cols-1 gap-4 overflow-auto overscroll-contain p-3 ${current.messages.length ? "content-start" : "content-center"}`}
+                className={`mx-auto grid w-full max-w-conversation-reading min-h-16 flex-1 grid-cols-1 overflow-auto overscroll-contain [overflow-anchor:none] p-3 ${current.messages.length ? "content-start" : "content-center"}`}
                 aria-label="群消息记录"
                 tabIndex={0}
                 onScroll={() => {
                   const element = list.current;
-                  if (!active || !element || !element.clientHeight || loadedGroup.current !== group.id) return;
+                  if (!active || !readingKey || !element || !element.clientHeight || loadedGroup.current !== readingKey)
+                    return;
                   const follow = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-                  positions.current[group.id] = {
+                  positions.current[readingKey] = {
                     top: element.scrollTop,
                     follow,
-                    hasNew: !follow && !!positions.current[group.id]?.hasNew,
+                    hasNew: !follow && !!positions.current[readingKey]?.hasNew,
+                    anchor: follow ? undefined : readingAnchor(element),
                   };
                   if (follow) {
                     setNewMessages(false);
@@ -800,7 +850,10 @@ function GroupsPageView({
                     </div>
                   </li>
                 )}
-                {current.messages.map((message) => {
+                {current.messages.map((message, index) => {
+                  const previous = current.messages[index - 1];
+                  const continuation = continuesGroupMessage(message, previous);
+                  const key = messageKey(group.id, message.id);
                   const forwarded = current.deliveries.some(
                       (delivery) =>
                         delivery.triggerMessageId === message.id && delivery.source === "assistant-dispatch",
@@ -821,81 +874,63 @@ function GroupsPageView({
                     <li
                       key={message.id}
                       id={`group-message-${message.id}`}
-                      className="min-w-0 wrap-anywhere"
+                      className={`min-w-0 wrap-anywhere ${continuation ? "mt-1" : "mt-3"}`}
                       tabIndex={-1}
                       data-author={message.author}
                     >
-                      <Message align={message.author === "user" ? "end" : "start"}>
-                        <MessageContent>
-                          <MessageHeader className="flex-wrap">
-                            <div className="flex min-w-0 items-center gap-2">
-                              {message.author === "member" && (
-                                <AgentAvatar
-                                  size="small"
-                                  agent={
-                                    authorAgent ?? {
-                                      name: message.authorName ?? authorMember?.alias ?? authorMember?.agentId,
-                                    }
-                                  }
-                                />
-                              )}
-                              {message.author === "user" ? (
-                                <strong>你</strong>
-                              ) : message.author === "system" ? (
-                                <strong>系统</strong>
-                              ) : (
-                                <details>
-                                  <summary>
-                                    {message.authorName ??
-                                      memberName(roster.find((member) => member.id === message.memberId))}
-                                  </summary>
-                                  当前成员 · {memberName(roster.find((member) => member.id === message.memberId))}
-                                  {current.formerMembers?.some((member) => member.id === message.memberId)
-                                    ? "（已离群）"
-                                    : ""}
-                                </details>
-                              )}
-                            </div>
-                            <span>
-                              #{message.sequence}
-                              {original ? ` · 转交原消息 #${original.sequence}` : ""}
-                              {message.steeringDeliveryId &&
-                                ` · 公开插话${interrupted ? ` · 原消息 #${interrupted.sequence}` : ""}`}
-                            </span>
-                            {Number.isFinite(Date.parse(message.createdAt)) && (
-                              <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
-                            )}
-                          </MessageHeader>
-                          {message.mentions.length > 0 && (
-                            <MessageNotice>
-                              @{" "}
-                              {message.mentions
-                                .map((id) => memberName(roster.find((member) => member.id === id)))
-                                .join("、")}
-                            </MessageNotice>
-                          )}
-                          {message.quote && (
-                            <MessageSource>
-                              <blockquote>
-                                <strong>
-                                  {message.quote.authorName} · #{message.quote.sequence}
-                                </strong>
-                                <div>
-                                  {message.quote.text}
-                                  {message.quote.truncated ? "…" : ""}
-                                </div>
-                              </blockquote>
-                            </MessageSource>
-                          )}
-                          {message.author === "user" ? (
-                            <Bubble>
-                              <BubbleContent>{original?.text ?? message.text}</BubbleContent>
-                            </Bubble>
-                          ) : (
-                            <MessageText>{original?.text ?? message.text}</MessageText>
-                          )}
-                        </MessageContent>
-                      </Message>
+                      <GroupThreadMessage
+                        message={message}
+                        text={original?.text ?? message.text}
+                        agent={authorAgent}
+                        memberName={message.authorName ?? memberName(authorMember)}
+                        assistant={
+                          message.author === "member" &&
+                          message.memberId === group.assistantMemberId &&
+                          members.some((member) => member.id === message.memberId)
+                        }
+                        continuation={continuation}
+                        dateSeparator={
+                          !previous || groupMessageDay(message.createdAt) !== groupMessageDay(previous.createdAt)
+                        }
+                        expanded={expandedMessages.has(key)}
+                        onToggle={() =>
+                          setExpandedMessages((prior) => {
+                            const next = new Set(prior);
+                            if (next.has(key)) next.delete(key);
+                            else next.add(key);
+                            return next;
+                          })
+                        }
+                      >
+                        {(original || message.steeringDeliveryId) && (
+                          <MessageNotice>
+                            {original ? `转交原消息 #${original.sequence}` : ""}
+                            {message.steeringDeliveryId &&
+                              `公开插话${interrupted ? ` · 原消息 #${interrupted.sequence}` : ""}`}
+                          </MessageNotice>
+                        )}
+                        {message.mentions.length > 0 && (
+                          <MessageNotice>
+                            @{" "}
+                            {message.mentions
+                              .map((id) => memberName(roster.find((member) => member.id === id)))
+                              .join("、")}
+                          </MessageNotice>
+                        )}
+                        {message.quote && (
+                          <MessageSource>
+                            <blockquote>
+                              <strong>
+                                {message.quote.authorName} · #{message.quote.sequence}
+                              </strong>
+                              <div>
+                                {message.quote.text}
+                                {message.quote.truncated ? "…" : ""}
+                              </div>
+                            </blockquote>
+                          </MessageSource>
+                        )}
+                      </GroupThreadMessage>
                       {message.cronSource && onCronRun && (
                         <Button
                           type="button"
@@ -931,9 +966,15 @@ function GroupsPageView({
                           >
                             引用
                           </Button>
+                          {message.author === "member" && (
+                            <GroupThreadAuthorDetails
+                              message={message}
+                              currentName={memberName(authorMember)}
+                              departed={!!current.formerMembers?.some((member) => member.id === message.memberId)}
+                            />
+                          )}
                         </div>
                       )}
-                      {message.authorCwd && <FieldDescription>执行目录 · {message.authorCwd}</FieldDescription>}
                       <ul className="grid min-w-0 gap-2">
                         {current.deliveries
                           .filter((delivery) => delivery.triggerMessageId === message.id)
@@ -1078,7 +1119,8 @@ function GroupsPageView({
                   onClick={() => {
                     if (list.current) {
                       list.current.scrollTop = list.current.scrollHeight;
-                      positions.current[group.id] = { top: list.current.scrollTop, follow: true, hasNew: false };
+                      if (readingKey)
+                        positions.current[readingKey] = { top: list.current.scrollTop, follow: true, hasNew: false };
                       setNewMessages(false);
                       setSearchBackGroup(undefined);
                       markVisibleLatest();
