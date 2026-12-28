@@ -186,18 +186,34 @@ function markdownBlocks({
 
 /** Read the same parsed blocks as the renderer without mounting content into a document. */
 export function plainMarkdownText(text: string): string {
-  return markdownBlocks({ text }).map(plainBlock).join("\n\n");
+  return markdownBlocks({ text })
+    .map((node) => plainBlock(node))
+    .join("\n\n");
 }
 
-function plainBlock(node: ReactNode): string {
+/** Projection of the message renderer, excluding list prefixes and code actions. */
+export function searchableMessageMarkdown(text: string): string {
+  return markdownBlocks({ text, links: false })
+    .map((node) => plainBlock(node, false))
+    .join("\n\n");
+}
+
+function plainBlock(node: ReactNode, listPrefixes = true): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(plainBlock).join("");
+  if (Array.isArray(node)) return node.map((item) => plainBlock(item, listPrefixes)).join("");
   if (!isValidElement<{ children?: ReactNode }>(node)) return "";
   const children = node.props.children;
   if (node.type === "br") return "\n";
-  if (node.type === "ul") return Children.map(children, (item) => "- " + plainBlock(item))?.join("\n") ?? "";
-  if (node.type === "tr") return Children.map(children, plainBlock)?.join("\t") ?? "";
+  if (node.type === "ul")
+    return (
+      Children.map(children, (item) => (listPrefixes ? "- " : "") + plainBlock(item, listPrefixes))?.join("\n") ?? ""
+    );
+  if (node.type === "tr") return Children.map(children, (item) => plainBlock(item, listPrefixes))?.join("\t") ?? "";
   if (node.type === "table" || node.type === "thead" || node.type === "tbody")
-    return Children.map(children, plainBlock)?.filter(Boolean).join("\n") ?? "";
-  return plainBlock(children);
+    return (
+      Children.map(children, (item) => plainBlock(item, listPrefixes))
+        ?.filter(Boolean)
+        .join("\n") ?? ""
+    );
+  return plainBlock(children, listPrefixes);
 }

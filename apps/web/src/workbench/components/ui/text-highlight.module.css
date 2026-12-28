@@ -1,0 +1,6 @@
+/* The ::highlight pseudo-element uses the same contrast in result excerpts and in ranges inside rendered Markdown. */
+.highlight,
+:global(::highlight(workbench-text-match)) {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}

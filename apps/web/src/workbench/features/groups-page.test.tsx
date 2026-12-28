@@ -2087,3 +2087,105 @@ it("recovers an absent original group without replacing its id or its ordinary m
   const retry = f.bridge.createGroup.mock.calls[1]![0];
   expect(retry).toEqual({ ...original, name: "第二次" });
 });
+
+it("combines local day, original sender identity and rendered public message text", async () => {
+  const f = setup();
+  const localTime = new Date(2026, 11, 28, 23, 55).toISOString();
+  const earlier = new Date(2026, 11, 27, 23, 55).toISOString();
+  const base = { groupId: "g", mentions: [], author: "member" as const, authorName: "重名成员" };
+  f.groups.g = {
+    ...f.groups.g,
+    formerMembers: [{ ...f.groups.g.members[0]!, id: "former-member", departedAt: localTime, alias: "重名成员" }],
+    messages: [
+      { ...base, id: "prior-day", sequence: 1, memberId: "former-member", text: "昨日结果", createdAt: earlier },
+      {
+        ...base,
+        id: "old-member",
+        sequence: 2,
+        memberId: "former-member",
+        text: "## 可见命中\n\n只给 **Alpha** 查找",
+        createdAt: localTime,
+      },
+      { ...base, id: "new-member", sequence: 3, memberId: "member", text: "同名新成员的 Alpha", createdAt: localTime },
+    ],
+  };
+  await f.client.reload("g");
+  fireEvent.click(await screen.findByRole("button", { name: "搜索群消息" }));
+  const pane = screen.getByRole("complementary", { name: "搜索群消息" });
+  const sender = within(pane).getByRole("combobox", { name: "发送者" });
+  const former = within(sender).getByRole("option", { name: /重名成员.*离群/ }) as HTMLOptionElement;
+  fireEvent.change(sender, { target: { value: former.value } });
+  const results = within(pane).getByRole("list", { name: "搜索结果" });
+  expect(within(results).getAllByRole("button")).toHaveLength(2);
+  expect(within(results).getAllByRole("button")[0]).toHaveTextContent("可见命中");
+  fireEvent.change(within(pane).getByLabelText("日期"), { target: { value: "day" } });
+  fireEvent.change(within(pane).getByLabelText("选择日期"), { target: { value: "2026-12-28" } });
+  const query = within(pane).getByRole("searchbox", { name: "搜索群消息正文" });
+  fireEvent.change(query, { target: { value: "**" } });
+  expect(within(results).getByText("原文匹配")).toBeVisible();
+  fireEvent.change(query, { target: { value: "给 aLPHa 查找" } });
+  expect(within(results).getByRole("button")).toHaveTextContent("Alpha");
+  expect(results.querySelector("mark")).toHaveTextContent("给 Alpha 查找");
+  expect(within(results).queryByText(/同名新成员/)).toBeNull();
+  fireEvent.change(within(pane).getByLabelText("日期"), { target: { value: "range" } });
+  fireEvent.change(within(pane).getByLabelText("开始日期"), { target: { value: "2026-12-27" } });
+  fireEvent.change(within(pane).getByLabelText("结束日期"), { target: { value: "2026-12-28" } });
+  fireEvent.change(query, { target: { value: "" } });
+  expect(within(results).getAllByRole("button")).toHaveLength(2);
+  fireEvent.change(within(pane).getByLabelText("结束日期"), { target: { value: "2026-12-26" } });
+  expect(within(pane).getByText("结束日期应在开始日期当天或之后。")).toBeVisible();
+  fireEvent.click(within(pane).getByRole("button", { name: "清除搜索条件" }));
+  expect(sender).toHaveValue("");
+  expect(within(pane).getByLabelText("日期")).toHaveValue("all");
+  expect(within(pane).queryByRole("list", { name: "搜索结果" })).toBeNull();
+  expect(query).toHaveFocus();
+});
+
+it("keeps a failed group refresh scoped to its search and retries without modifying the draft", async () => {
+  const f = setup();
+  const outside = new Error("synthetic read unavailable");
+  await screen.findByRole("heading", { name: "设计群" });
+  fireEvent.click(screen.getByRole("button", { name: "搜索群消息" }));
+  const pane = screen.getByRole("complementary", { name: "搜索群消息" });
+  fireEvent.change(within(pane).getByRole("searchbox"), { target: { value: "无结果" } });
+  f.bridge.groupSnapshot.mockRejectedValueOnce(outside);
+  await expect(f.client.reload("other")).rejects.toBe(outside);
+  expect(within(pane).getByText("没有匹配的群消息。")).toBeVisible();
+  expect(within(pane).queryByRole("button", { name: "重新读取群消息" })).toBeNull();
+  f.bridge.groupSnapshot.mockRejectedValueOnce(outside);
+  await expect(f.client.reload("g")).rejects.toBe(outside);
+  const retry = await within(pane).findByRole("button", { name: "重新读取群消息" });
+  retry.focus();
+  fireEvent.click(retry);
+  await waitFor(() => expect(within(pane).queryByRole("button", { name: "重新读取群消息" })).toBeNull());
+  expect(within(pane).getByRole("searchbox")).toHaveValue("无结果");
+  expect(within(pane).getByRole("searchbox")).toHaveFocus();
+  fireEvent.keyDown(within(pane).getByRole("searchbox"), { key: "Escape" });
+  expect(screen.queryByRole("complementary", { name: "搜索群消息" })).toBeNull();
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+});
+
+it("keeps keyboard focus on newly revealed older search results when the paging button disappears", async () => {
+  const f = setup();
+  f.groups.g = {
+    ...f.groups.g,
+    messages: Array.from({ length: 41 }, (_, index) => ({
+      id: `msg-${index}`,
+      groupId: "g",
+      sequence: index + 1,
+      author: "user",
+      text: `分页正文 ${index}`,
+      mentions: [],
+      createdAt: "2026-12-28T00:00:00Z",
+    })),
+  };
+  await f.client.reload("g");
+  fireEvent.click(await screen.findByRole("button", { name: "搜索群消息" }));
+  const pane = screen.getByRole("complementary", { name: "搜索群消息" });
+  fireEvent.change(within(pane).getByRole("searchbox"), { target: { value: "分页正文" } });
+  const older = within(pane).getByRole("button", { name: "显示更早结果" });
+  older.focus();
+  fireEvent.click(older);
+  expect(within(pane).queryByRole("button", { name: "显示更早结果" })).toBeNull();
+  expect(within(pane).getByRole("button", { name: /分页正文 0 ·/ })).toHaveFocus();
+});

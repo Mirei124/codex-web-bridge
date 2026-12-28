@@ -1,3 +1,5 @@
+import { groupBodyRange, revealGroupBodyRange, type GroupSearchLocation } from "./group-search-text";
+import { holdTextHighlight } from "../components/ui/text-highlight";
 import { GroupCreateDialog } from "./group-create-dialog";
 import type { MouseEvent } from "react";
 import { validGroupMentionRanges } from "@cwb/runtime-core";
@@ -280,7 +282,26 @@ function GroupsPageView({
   const [highlighted, setHighlighted] = useState<{ groupId: string; messageId: string }>();
   const sidebarHidden = usePageSidebarHidden("groups");
   const [searchBackGroup, setSearchBackGroup] = useState<string>();
-  const pendingMessageJump = useRef<{ groupId: string; messageId: string; fromSearch: boolean } | undefined>(undefined);
+  const [searchTarget, setSearchTarget] = useState<{ groupId: string; messageId: string }>();
+  const releaseSearchHighlight = useRef<(() => void) | undefined>(undefined);
+  const pendingMessageJump = useRef<
+    | {
+        groupId: string;
+        messageId: string;
+        fromSearch: boolean;
+        location?: GroupSearchLocation;
+      }
+    | undefined
+  >(undefined);
+  useEffect(() => {
+    const ownsSearch = active && searchTarget?.groupId === group?.id;
+    if (!ownsSearch) {
+      releaseSearchHighlight.current?.();
+      releaseSearchHighlight.current = undefined;
+    }
+    if (searchTarget && searchTarget.groupId !== group?.id) setSearchTarget(undefined);
+  }, [active, group?.id, searchTarget]);
+  useEffect(() => () => releaseSearchHighlight.current?.(), []);
   const [expandedMessages, setExpandedMessages] = useState<ReadonlySet<string>>(() => new Set());
   const messageKey = (groupId: string, id: string) => JSON.stringify([instanceId, groupId, id]);
   const memberQuery = memberSearch?.groupId === group?.id ? (memberSearch?.text ?? "") : "";
@@ -673,9 +694,12 @@ function GroupsPageView({
   const publicMessages = new Map(
     current?.messages.filter((message) => message.groupId === group?.id).map((message) => [message.id, message]),
   );
-  const requestMessageJump = (messageId: string, backToLatest: boolean) => {
+  const requestMessageJump = (messageId: string, backToLatest: boolean, location?: GroupSearchLocation) => {
     if (!group || !publicMessages.has(messageId)) return;
-    pendingMessageJump.current = { groupId: group.id, messageId, fromSearch: backToLatest };
+    releaseSearchHighlight.current?.();
+    releaseSearchHighlight.current = undefined;
+    setSearchTarget(location ? { groupId: group.id, messageId } : undefined);
+    pendingMessageJump.current = { groupId: group.id, messageId, fromSearch: backToLatest, location };
     setExpandedMessages((prior) => new Set(prior).add(messageKey(group.id, messageId)));
     if (backToLatest) {
       setSearchBackGroup(group.id);
@@ -683,7 +707,8 @@ function GroupsPageView({
     }
   };
   const jumpToReply = (messageId: string) => requestMessageJump(messageId, pane === "execution");
-  const jumpFromSearch = (messageId: string) => requestMessageJump(messageId, true);
+  const jumpFromSearch = (messageId: string, location?: GroupSearchLocation) =>
+    requestMessageJump(messageId, true, location);
   const jumpFromQuote = (messageId: string) => requestMessageJump(messageId, true);
   useLayoutEffect(() => {
     const requested = pendingMessageJump.current;
@@ -698,7 +723,11 @@ function GroupsPageView({
     target.focus({ preventScroll: true });
     setHighlighted({ groupId: group.id, messageId: requested.messageId });
     const oversized = target.getBoundingClientRect().height > element.clientHeight;
-    target.scrollIntoView?.({ block: oversized ? "start" : "nearest" });
+    const range = requested.location && groupBodyRange(target, requested.location);
+    if (range && (!requested.location?.sourceOnly || requested.location.sourceWord))
+      releaseSearchHighlight.current = holdTextHighlight(range);
+    if (!range || !revealGroupBodyRange(element, range))
+      target.scrollIntoView?.({ block: oversized ? "start" : "nearest" });
     if (requested.fromSearch && readingKey) {
       positions.current[readingKey] = {
         top: element.scrollTop,
@@ -1032,7 +1061,9 @@ function GroupsPageView({
       hidden={!active}
       aria-label="群聊工作区"
     >
-      {(error || state.error) && <FormError>{error ?? state.error}</FormError>}
+      {(error || (state.error && (!state.errorGroupId || (state.errorGroupId === group?.id && pane !== "search")))) && (
+        <FormError>{error ?? state.error}</FormError>
+      )}
       {notice && <ConnectionNotice role="status">{notice}</ConnectionNotice>}
       <ManagementLayout>
         <GroupSidebar
@@ -1041,7 +1072,7 @@ function GroupsPageView({
           selected={selected}
           ready={ready}
           loaded={state.loaded}
-          failed={!!state.error}
+          failed={!!state.error && !state.errorGroupId}
           busy={busy}
           profile={sidebarProfile}
           create={startCreate}
@@ -1158,6 +1189,8 @@ function GroupsPageView({
                         delivery.triggerMessageId === message.id && delivery.source === "assistant-dispatch",
                     ),
                     original = forwarded ? publicMessages.get(message.causeMessageId ?? "") : undefined;
+                  const searched = searchTarget?.groupId === group.id && searchTarget.messageId === message.id;
+                  const bodyText = searched ? message.text : (original?.text ?? message.text);
                   const interrupted = message.steeringDeliveryId
                     ? publicMessages.get(message.causeMessageId ?? "")
                     : undefined;
@@ -1206,7 +1239,7 @@ function GroupsPageView({
                       message={
                         <GroupThreadMessage
                           message={message}
-                          text={(original?.text ?? message.text).trim() ? (original?.text ?? message.text) : "无正文"}
+                          text={bodyText.trim() ? bodyText : "无正文"}
                           agent={authorAgent}
                           publicText={publicText}
                           authorAvatar={
@@ -1330,6 +1363,9 @@ function GroupsPageView({
 
                   className="self-center"
                   onClick={() => {
+                    releaseSearchHighlight.current?.();
+                    releaseSearchHighlight.current = undefined;
+                    setSearchTarget(undefined);
                     if (list.current) {
                       list.current.scrollTop = list.current.scrollHeight;
                       if (readingKey)
@@ -1551,7 +1587,12 @@ function GroupsPageView({
                 <GroupMessageSearch
                   key={JSON.stringify([instanceId, group.id])}
                   active={active && pane === "search"}
+                  groupId={group.id}
                   messages={current.messages}
+                  formerMembers={current.formerMembers}
+                  failed={!!state.snapshotErrors?.[group.id]}
+                  ready={ready}
+                  onRetry={() => client.reload(group.id)}
                   input={messageSearch}
                   onSelect={jumpFromSearch}
                 />

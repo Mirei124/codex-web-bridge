@@ -120,6 +120,8 @@ interface State {
   snapshots: Record<string, GroupSnapshot>;
   drafts: Record<string, GroupMessageDraft>;
   error?: string;
+  snapshotErrors?: Record<string, true>;
+  errorGroupId?: string;
 }
 /** Read-only renderer projection. No polling callback ever connects, submits or retries business. */
 export class GroupsClient {
@@ -163,19 +165,30 @@ export class GroupsClient {
   }
   async reload(id?: string) {
     const ticket = ++this.ticket;
+    let snapshotFailed = false;
     try {
       const [sidebar, snapshot] = await Promise.all([
         this.bridge.groupSidebar(),
-        id ? this.bridge.groupSnapshot(id) : Promise.resolve(undefined),
+        id
+          ? this.bridge.groupSnapshot(id).catch((failure) => {
+              snapshotFailed = true;
+              throw failure;
+            })
+          : Promise.resolve(undefined),
       ]);
-      if (ticket === this.ticket)
+      if (ticket === this.ticket) {
+        const snapshotErrors = { ...this.state.snapshotErrors };
+        if (snapshot && id) delete snapshotErrors[id];
         this.update({
+          snapshotErrors,
           sidebar,
           groups: sidebar.map(({ group }) => group),
           loaded: true,
           ...(snapshot ? { snapshots: { ...this.state.snapshots, [id!]: snapshot } } : {}),
           error: undefined,
+          errorGroupId: undefined,
         });
+      }
       return snapshot;
     } catch (error) {
       const fallback = "无法读取群聊，请检查主服务后重新读取。";
@@ -184,7 +197,12 @@ export class GroupsClient {
         typeof status === "number" && status >= 500
           ? Object.assign(new Error(fallback, { cause: error }), { statusCode: status })
           : error;
-      if (ticket === this.ticket) this.update({ error: errorMessage(failure, fallback) });
+      if (ticket === this.ticket)
+        this.update({
+          error: errorMessage(failure, fallback),
+          errorGroupId: snapshotFailed ? id : undefined,
+          ...(snapshotFailed && id ? { snapshotErrors: { ...this.state.snapshotErrors, [id]: true } } : {}),
+        });
       throw failure;
     }
   }
@@ -250,6 +268,8 @@ export class GroupsClient {
         groups: [],
         sidebar: [],
         snapshots: {},
+        snapshotErrors: {},
+        errorGroupId: undefined,
         loaded: false,
         error: undefined,
         detailIntent: this.state.detailIntent?.instanceId === instanceId ? this.state.detailIntent : undefined,

@@ -52,7 +52,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [共享输入表单](apps/web/src/workbench/components/message-composer.tsx)的可选 `activity` 使用[执行栏](apps/web/src/workbench/components/ui/composer-activity.tsx)。执行区独立于发送表单，与输入框共用宽度，底板用主题的 `muted`，按输入组圆角向下延伸并由输入框遮住下缘。展开的长列表在栏内滚动。空闲不留空白，进入或退出活动状态不能重建编辑器。业务页面只提供状态和操作。
 
-[消息操作栏](apps/web/src/workbench/components/ui/message-action-bar.tsx)共用一份操作清单生成图标、更多菜单和右键菜单。工具提示使用 `TooltipContent side="bottom"`。悬停与键盘焦点只改变浮层可见性，不能推开相邻消息。临时定位高亮由同一个组件处理。引用摘要用紧凑的 [ItemButton](apps/web/src/workbench/components/ui/item.tsx)。
+[消息操作栏](apps/web/src/workbench/components/ui/message-action-bar.tsx)共用一份操作清单生成图标、更多菜单和右键菜单。工具提示使用 `TooltipContent side="bottom"`。悬停与键盘焦点只改变浮层可见性，不能推开相邻消息。整条消息的临时定位高亮由同一个组件处理。搜索摘要使用共享 [TextHighlight](apps/web/src/workbench/components/ui/text-highlight.tsx)，正文用同一模块的范围高亮，保留已有的 Markdown、复制和选区行为。引用摘要用紧凑的 [ItemButton](apps/web/src/workbench/components/ui/item.tsx)。
 
 [消息样板](apps/web/src/workbench/features/messages/exchange.tsx)使用 [Message 和 Bubble](apps/web/src/workbench/components/ui/message.tsx) 区分来往消息。正文和字号预览共用 MessageText 的排版规则。回复用 [MessageMarkdown](apps/web/src/workbench/components/ui/message-markdown.tsx) 组合安全解析器和 [CodeBlock](apps/web/src/workbench/components/ui/code-block.tsx)。工具摘要用 [ToolDisclosure](apps/web/src/workbench/components/ui/tool-disclosure.tsx)，右键操作用 [ContextMenu](apps/web/src/workbench/components/ui/context-menu.tsx)。
 
