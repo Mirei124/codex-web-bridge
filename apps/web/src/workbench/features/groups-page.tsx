@@ -1,3 +1,5 @@
+import { GroupCreateDialog } from "./group-create-dialog";
+import type { MouseEvent } from "react";
 import { validGroupMentionRanges } from "@cwb/runtime-core";
 import { GroupMemberCard } from "./group-member-card";
 import { Copy, FileCode, Info, Quote, Reply, Route, Settings2 } from "lucide-react";
@@ -11,7 +13,6 @@ import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { Field, FieldContent } from "../components/ui/field";
 import { MessageNotice, MessageSource } from "../components/ui/message";
-import { Checkbox } from "../components/ui/checkbox";
 import { NativeSelect } from "../components/ui/native-select";
 import { FieldDescription } from "../components/ui/field-description";
 import { Confirmation, ConfirmationDisclosure, ConfirmationSummary } from "../components/ui/confirmation";
@@ -72,12 +73,11 @@ import {
   type GroupSidebarMember,
   type GroupSidebarPreferencesPatch,
 } from "@cwb/runtime-core";
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { randomId } from "../random-id";
 import { executionLabels } from "./conversation";
 import { knownRejection } from "./devices/client";
 import { AgentAvatar } from "./agent-profile";
@@ -222,11 +222,7 @@ function GroupsPageView({
     busy,
     error,
     clearError,
-    creating,
-    setCreating,
     defaultCwd,
-    create,
-    setCreate,
     setRoutingDrafts,
     remoteDrafts,
     setRemoteDrafts,
@@ -253,15 +249,18 @@ function GroupsPageView({
     send,
     checkMessage,
     control,
-    proveCreate,
   } = model;
-  const startCreate = () => {
-    setCreating(true);
-    onSelect(undefined);
+  const [createInvoker, setCreateInvoker] = useState<{ button: HTMLButtonElement; instanceId: string }>();
+  const [createOpen, setCreateOpen] = useState(false);
+  const createCompleted = useRef(false);
+  const startCreate = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!instanceId) return;
+    createCompleted.current = false;
+    setCreateInvoker({ button: event.currentTarget, instanceId });
+    setCreateOpen(true);
     clearError();
   };
   const selectGroup = (id: string) => {
-    setCreating(false);
     clearError();
     return onSelect(id);
   };
@@ -436,6 +435,24 @@ function GroupsPageView({
     return () => owner.cancelAnimationFrame(frame);
   }, [active, group?.id, pane, managementView]);
   const entryBox = useRef<ComposerEditorHandle>(null);
+  const focusCreatedGroup = useCallback(
+    (editor: ComposerEditorHandle | null) => {
+      if (!editor || !active || !ready || !group?.id || !instanceId) return;
+      if (!client.takeCreateFocus(instanceId, group.id)) return;
+      editor.focus();
+    },
+    [active, ready, group?.id, instanceId, client],
+  );
+  const setEntryEditor = useCallback(
+    (editor: ComposerEditorHandle | null) => {
+      entryBox.current = editor;
+      focusCreatedGroup(editor);
+    },
+    [focusCreatedGroup],
+  );
+  useLayoutEffect(() => {
+    focusCreatedGroup(entryBox.current);
+  }, [focusCreatedGroup, state.createFocus]);
   const routingField = useRef<HTMLSelectElement>(null);
   const composerSettings = useRef<HTMLButtonElement>(null);
   const composerSettingsSelected = useRef(false);
@@ -1045,160 +1062,7 @@ function GroupsPageView({
           }}
           update={updateGroupPreferences}
         />
-        {creating ? (
-          <ManagementContent>
-            <form
-              className="grid min-w-0 gap-3"
-              aria-label="新建群聊"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (create.unknown) return;
-                if (
-                  Object.values(create.members).some(
-                    (member) => snapshot?.agents.find((agent) => agent.id === member.agentId)?.archived,
-                  )
-                )
-                  return;
-                const intent = { id: create.id, name: create.name.trim(), members: Object.values(create.members) };
-                void act(async () => {
-                  try {
-                    await bridge.createGroup(intent);
-                  } catch (failure) {
-                    if (!knownRejection(failure)) setCreate((existing) => ({ ...existing, unknown: intent }));
-                    throw failure;
-                  }
-                  setCreate((existing) => ({ ...existing, unknown: intent }));
-                  await proveCreate(intent);
-                });
-              }}
-            >
-              <PanelHeader>
-                <h2>新建群聊</h2>
-              </PanelHeader>
-              <fieldset className="relative grid min-w-0 gap-3" disabled={locked || !!create.unknown}>
-                <legend>群与本机成员</legend>
-                <Field>
-                  <Label htmlFor={`${formId}-group-name`}>群名称</Label>
-                  <Input
-                    id={`${formId}-group-name`}
-                    required
-                    maxLength={200}
-                    value={create.name}
-                    onChange={(event) => setCreate({ ...create, name: event.target.value })}
-                  />
-                  <FieldDescription>可先创建群，再添加本机或远端成员。</FieldDescription>
-                </Field>
-                {snapshot?.agents
-                  .filter((agent) => !agent.archived || !!create.members[agent.id])
-                  .map((agent) => {
-                    const member = create.members[agent.id],
-                      checkboxId = `${formId}-create-${agent.id}`;
-                    return (
-                      <div className="grid min-w-0 gap-2" key={agent.id}>
-                        <div className="relative flex min-w-0 items-center gap-2">
-                          <Checkbox
-                            id={checkboxId}
-                            disabled={locked || !!create.unknown}
-                            checked={!!member}
-                            onCheckedChange={(checked) =>
-                              setCreate((existing) => {
-                                const next = { ...existing, members: { ...existing.members } };
-                                if (checked === true && !agent.archived)
-                                  next.members[agent.id] = {
-                                    id: randomId(),
-                                    agentId: agent.id,
-                                    conversationId: randomId(),
-                                    cwd: defaultCwd,
-                                  };
-                                else delete next.members[agent.id];
-                                return next;
-                              })
-                            }
-                          />
-                          <Label htmlFor={checkboxId}>
-                            {agent.name ?? agent.id} · {agent.engine}
-                            {agent.archived ? " · 已归档" : ""}
-                          </Label>
-                        </div>
-                        {member && (
-                          <div className="grid min-w-0 gap-2">
-                            <Field>
-                              <Label htmlFor={`${checkboxId}-alias`}>群内别名 · {agent.name ?? agent.id}</Label>
-                              <Input
-                                id={`${checkboxId}-alias`}
-                                value={member.alias ?? ""}
-                                maxLength={100}
-                                onChange={(event) =>
-                                  setCreate((existing) => ({
-                                    ...existing,
-                                    members: {
-                                      ...existing.members,
-                                      [agent.id]: {
-                                        ...existing.members[agent.id]!,
-                                        alias: event.target.value || undefined,
-                                      },
-                                    },
-                                  }))
-                                }
-                              />
-                            </Field>
-                            <Field>
-                              <Label htmlFor={`${checkboxId}-cwd`}>成员工作目录 · {agent.name ?? agent.id}</Label>
-                              <FieldContent>
-                                <Input id={`${checkboxId}-cwd`} required readOnly value={member.cwd} />
-                                <Button
-                                  type="button"
-                                  variant="outline"
-
-                                  onClick={() =>
-                                    void act(async () => {
-                                      const cwd = await bridge.chooseDirectory();
-                                      if (cwd)
-                                        setCreate((existing) => ({
-                                          ...existing,
-                                          members: {
-                                            ...existing.members,
-                                            [agent.id]: { ...existing.members[agent.id]!, cwd },
-                                          },
-                                        }));
-                                    })
-                                  }
-                                  aria-label={`选择成员目录 · ${agent.name ?? agent.id}`}
-                                >
-                                  选择成员目录
-                                </Button>
-                              </FieldContent>
-                            </Field>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-              </fieldset>
-              <Button
-                className="justify-self-start"
-                type="submit"
-                disabled={
-                  locked ||
-                  !!create.unknown ||
-                  Object.values(create.members).some(
-                    (member) => !member.cwd || snapshot?.agents.find((agent) => agent.id === member.agentId)?.archived,
-                  )
-                }
-              >
-                创建群聊
-              </Button>
-              {create.unknown && (
-                <div role="status">
-                  <p>创建结果未确认，草稿和所有身份保持不变，不会再次创建。</p>
-                  <Button type="button" disabled={locked} onClick={() => void act(() => proveCreate(create.unknown!))}>
-                    核对原群创建结果
-                  </Button>
-                </div>
-              )}
-            </form>
-          </ManagementContent>
-        ) : group && current && messageDraft ? (
+        {group && current && messageDraft ? (
           <GroupThreadLayout
             detailOpen={!!pane}
             onKeyDown={(event) => {
@@ -1518,7 +1382,7 @@ function GroupsPageView({
                 update={updateMessage}
                 submit={send}
                 checkMessage={checkMessage}
-                editorRef={entryBox}
+                editorRef={setEntryEditor}
                 stale={staleMentions}
                 canShareKnowledge={canShareKnowledge}
                 controlsLocked={locked || !active}
@@ -2363,6 +2227,31 @@ function GroupsPageView({
           <EmptyState title={<h2>选择群聊或新建</h2>}>从列表选择一个群聊，也可以新建群聊。</EmptyState>
         )}
       </ManagementLayout>
+      {createInvoker && instanceId === createInvoker.instanceId && (
+        <GroupCreateDialog
+          key={instanceId}
+          bridge={bridge}
+          devices={devices}
+          deviceState={deviceState}
+          snapshot={snapshot}
+          instanceId={instanceId}
+          owner={createInvoker.button.ownerDocument}
+          open={active && createOpen}
+          ready={ready}
+          defaultCwd={defaultCwd}
+          onClose={() => setCreateOpen(false)}
+          onClosed={() => {
+            if (!createCompleted.current && active) createInvoker.button.focus({ preventScroll: true });
+          }}
+          onCreated={async (id) => {
+            await client.reload(id).catch(() => {});
+            client.requestCreateFocus(instanceId, id);
+            createCompleted.current = true;
+            setCreateOpen(false);
+            await onSelect(id);
+          }}
+        />
+      )}
     </section>
   );
 }

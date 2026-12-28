@@ -359,6 +359,9 @@ export interface CreateGroupInput {
     readonly cwd: string;
     readonly alias?: string;
   }[];
+  readonly remoteMembers?: readonly (RemoteGroupMemberInput & { readonly cwd: string })[];
+  readonly assistantMemberId?: string;
+  readonly avatar?: string;
 }
 
 export interface RemoteGroupMemberInput {

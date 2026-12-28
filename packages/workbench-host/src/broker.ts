@@ -386,7 +386,7 @@ export function createWorkbenchBroker(options: {
     host.manageGroupMember(manageGroupMemberInput(value, await groupDirectories(), groupRemoteSelections)),
   );
   handle("workbench:create-group", async (value) =>
-    host.createGroup(createGroupInput(value, await groupDirectories())),
+    host.createGroup(createGroupInput(value, await groupDirectories(), groupRemoteSelections)),
   );
   handle("workbench:post-group-message", (value) => host.postGroupMessage(groupMessageInput(value)));
   handle("workbench:group-message-proof", (value) => host.groupMessageProof(groupMessageInput(value)));

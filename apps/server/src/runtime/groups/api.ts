@@ -90,7 +90,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     const body = request.body;
     const keys =
       path === "/groups"
-        ? ["id", "name", "members"]
+        ? ["id", "name", "members", "remoteMembers", "assistantMemberId", "avatar"]
         : publication
           ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences", "mentionRanges"]
           : path.endsWith("/remote-members")
@@ -132,8 +132,39 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       throw new RuntimeServiceError("群消息的提及位置无效。", 400);
     if (publication && body && typeof body === "object" && "paths" in body && Array.isArray(body.paths))
       for (const reference of body.paths) rejectExtras(reference, referenceKeys);
-    if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
-      for (const member of body.members) rejectExtras(member, ["id", "agentId", "conversationId", "cwd", "alias"]);
+    if (path === "/groups" && body && typeof body === "object") {
+      const checkRows = (value: unknown, fields: string[]) => {
+        if (!Array.isArray(value)) throw new RuntimeServiceError("群成员清单无效。", 400);
+        for (const row of value) {
+          rejectExtras(row, fields);
+          if (
+            !row ||
+            typeof row !== "object" ||
+            Array.isArray(row) ||
+            Object.values(row).some((field) => typeof field !== "string")
+          )
+            throw new RuntimeServiceError("群成员字段无效。", 400);
+        }
+      };
+      if ("members" in body) checkRows(body.members, ["id", "agentId", "conversationId", "cwd", "alias"]);
+      if ("remoteMembers" in body)
+        checkRows(body.remoteMembers, [
+          "id",
+          "hostId",
+          "instanceId",
+          "agentId",
+          "conversationId",
+          "selectionId",
+          "alias",
+          "cwd",
+        ]);
+      if (
+        ["id", "name", "assistantMemberId", "avatar"].some(
+          (field) => field in body && typeof (body as Record<string, unknown>)[field] !== "string",
+        )
+      )
+        throw new RuntimeServiceError("群资料无效。", 400);
+    }
   });
   app.post<{
     Params: { id: string };
@@ -269,6 +300,25 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
                 ["id", "agentId", "conversationId", "cwd"],
               ),
             },
+            remoteMembers: {
+              type: "array",
+              maxItems: 20,
+              items: object(
+                {
+                  id,
+                  hostId: id,
+                  instanceId: id,
+                  agentId: id,
+                  conversationId: id,
+                  selectionId: id,
+                  cwd: { type: "string", minLength: 1, maxLength: 4096 },
+                  alias: { type: "string", maxLength: 100 },
+                },
+                ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "cwd"],
+              ),
+            },
+            assistantMemberId: id,
+            avatar: { type: "string", maxLength: 24000 },
           },
           ["id", "name", "members"],
         ),
@@ -280,7 +330,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         if (!isAbsolute(member.cwd) || !(await stat(member.cwd).catch(() => undefined))?.isDirectory())
           throw new RuntimeServiceError("群会话工作目录必须是本机已有绝对目录。", 400);
       }
-      return reply.code(201).send(service.create(request.body));
+      return reply.code(201).send(await service.createPrepared(request.body));
     },
   );
   app.get<{ Params: { id: string } }>("/groups/:id/snapshot", { schema: { params } }, async (request) =>

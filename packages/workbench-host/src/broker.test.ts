@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import { WorkbenchApiClient } from "./api-client.js";
 import { createWorkbenchBroker } from "./broker.js";
+import { createGroupInput } from "./group-policy.js";
 import type { DesktopState } from "@cwb/desktop-contracts";
 class Host extends WorkbenchApiClient {
   request = vi.fn(async (_method: string, path: string, body?: unknown): Promise<unknown> => {
@@ -361,4 +362,38 @@ it("opens a local preview only for the current verified primary and never probes
     desktop.close();
     dashboard.close();
   }
+});
+
+it("checks initial group member directory authorization on the exact primary and Worker sources", () => {
+  const hostId = "11111111-1111-4111-8111-111111111111";
+  const instanceId = "22222222-2222-4222-8222-222222222222";
+  const selectionId = "33333333-3333-4333-8333-333333333333";
+  const cwd = "/worker/selected";
+  const selected = {
+    hostId,
+    instanceId,
+    selectionId,
+    path: cwd,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const grants = new Map([[selectionId, selected]]);
+  const local = new Set(["/primary/recent"]);
+  const input = {
+    id: "g",
+    name: "跨设备",
+    assistantMemberId: "remote",
+    members: [{ id: "local", agentId: "same", conversationId: "local-new", cwd: "/primary/recent" }],
+    remoteMembers: [
+      { id: "remote", agentId: "same", conversationId: "remote-new", hostId, instanceId, selectionId, cwd },
+    ],
+  };
+  expect(createGroupInput(input, local, grants)).toEqual(input);
+  expect(() => createGroupInput(input, new Set(), grants)).toThrow();
+  expect(() => createGroupInput(input, local, new Map())).toThrow();
+  expect(() =>
+    createGroupInput({ ...input, remoteMembers: [{ ...input.remoteMembers[0], cwd: "/foreign" }] }, local, grants),
+  ).toThrow();
+  expect(() =>
+    createGroupInput({ ...input, remoteMembers: [{ ...input.remoteMembers[0], instanceId: hostId }] }, local, grants),
+  ).toThrow();
 });

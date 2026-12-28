@@ -3290,3 +3290,80 @@ it("returns Worker Cron executions and Bash notices through the original group w
   expect(f.store.cronPlans()[0]?.enabled).toBe(false);
   expect(() => f.service.cron.setEnabled(plan.id, true)).toThrow("冻结");
 }, 12000);
+
+it("publishes an atomic cross-device group only after every Worker is prepared and reuses an earlier binding", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "a", engine: "codex", name: "第一位" });
+  f.service.createAgent({ id: "b", engine: "codex", name: "第二位" });
+  const { GroupService } = await import("../groups/service.js");
+  const primary = new RuntimeStorage(join(f.root, "atomic-create-primary.sqlite"));
+  const group = new GroupService({
+    store: primary,
+    remotes: f.manager,
+    assertWritable() {},
+    write: (operation) => operation(),
+    fault(error) {
+      throw error;
+    },
+    admit: () => false,
+    bindLocal() {},
+    create(input, value, members, intentHash) {
+      expect(primary.groups.group(input.id)).toBeUndefined();
+      primary.groups.create(value, members, { intentHash: intentHash!, avatar: input.avatar });
+    },
+  });
+  cleanup.push(async () => {
+    await group.seal();
+    primary.close();
+  });
+  const scope = { hostId: f.hostId, instanceId: f.instanceId };
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const target = (agentId: string, id: string) => ({
+    ...scope,
+    id,
+    agentId,
+    selectionId: selection.selectionId,
+    cwd: selection.path,
+    conversationId: `${id}-conversation`,
+    alias: `成员 ${agentId}`,
+  });
+  const first = target("a", "member-a");
+  const second = target("b", "member-b");
+  const input = {
+    id: "cross-device",
+    name: "共同验收",
+    members: [],
+    remoteMembers: [first, second],
+    assistantMemberId: second.id,
+  };
+  const mutate = f.manager.mutateRuntime.bind(f.manager);
+  const operations = vi.spyOn(f.manager, "mutateRuntime").mockImplementation(async (...args) => {
+    const { binding } = args[4] as { binding: { id: string } };
+    if (binding.id === second.id) throw new RemoteError("synthetic disconnection", 409);
+    return mutate(...args);
+  });
+  await expect(group.createPrepared(input)).rejects.toThrow("未能确认 Worker 成员");
+  expect(group.list()).toEqual([]);
+  expect(primary.groups.sidebar()).toEqual([]);
+  expect(primary.groups.member(first.id)).toBeUndefined();
+  expect(f.store.groups.workerBinding(first.id)).toMatchObject({ agentId: "a", groupId: input.id });
+  expect(f.store.groups.workerBinding(second.id)).toBeUndefined();
+  operations.mockImplementation(mutate);
+  const renewed = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const retry = {
+    ...input,
+    remoteMembers: input.remoteMembers.map((member) => ({ ...member, selectionId: renewed.selectionId })),
+  };
+  const result = await group.createPrepared(retry);
+  expect(result.group).toMatchObject({ id: input.id, mode: "assistant", assistantMemberId: second.id });
+  expect(result.members.map((member) => [member.id, member.remote?.state])).toEqual([
+    [first.id, "ready"],
+    [second.id, "ready"],
+  ]);
+  expect(
+    operations.mock.calls.filter((call) => (call[4] as { binding: { id: string } }).binding.id === first.id),
+  ).toHaveLength(1);
+  expect(await group.createPrepared(input)).toEqual(result);
+  await expect(group.createPrepared({ ...input, name: "另一个请求" })).rejects.toThrow("创建身份已存在");
+  expect(group.list()).toHaveLength(1);
+});

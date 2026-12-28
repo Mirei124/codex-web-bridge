@@ -2326,3 +2326,29 @@ it("persists explicit mention positions as display metadata and checks the same 
   expect(modelMessage).toMatchObject({ text, mentions: ["m"] });
   expect(modelMessage).not.toHaveProperty("mentionRanges");
 });
+
+it("creates configured group details in one explicit request and rejects changed replays before writing", async () => {
+  const f = await setup();
+  const avatar =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=";
+  const input = {
+    id: "configured",
+    name: "原子建群",
+    members: [{ id: "m-configured", agentId: "a", conversationId: "dedicated-configured", cwd: f.dir }],
+    remoteMembers: [],
+    assistantMemberId: "m-configured",
+    avatar,
+  };
+  expect((await f.post("/groups", { ...input, assistantMemberId: "other" })).statusCode).toBe(400);
+  expect((await f.post("/groups", { ...input, remoteMembers: [{ id: 42 }] })).statusCode).toBe(400);
+  expect(f.store.groups.group(input.id)).toBeUndefined();
+  expect(f.store.conversation(input.members[0]!.conversationId)).toBeUndefined();
+  const result = await f.post("/groups", input);
+  expect(result.statusCode).toBe(201);
+  expect(result.json().group).toMatchObject({ name: input.name, mode: "assistant", assistantMemberId: "m-configured" });
+  expect(f.store.groups.profile(input.id)).toMatchObject({ avatar, revision: 1, lastRequestId: input.id });
+  expect(f.store.conversation(input.members[0]!.conversationId)).toBeDefined();
+  expect((await f.post("/groups", input)).json()).toEqual(result.json());
+  expect((await f.post("/groups", { ...input, assistantMemberId: undefined })).statusCode).toBe(409);
+  expect(JSON.parse(result.body)).not.toHaveProperty("avatar");
+});

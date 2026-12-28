@@ -31,6 +31,7 @@ export class GroupLedger {
     this.migrateMembers();
     db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_groups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_group_creation(group_id TEXT PRIMARY KEY REFERENCES runtime_groups(id),intent_hash TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_profiles(group_id TEXT PRIMARY KEY REFERENCES runtime_groups(id),initial_name TEXT NOT NULL,avatar TEXT,last_request_id TEXT NOT NULL,expected_revision INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_sidebar(group_id TEXT PRIMARY KEY REFERENCES runtime_groups(id),read_through INTEGER NOT NULL DEFAULT 0,pinned INTEGER NOT NULL DEFAULT 0,muted INTEGER NOT NULL DEFAULT 0,archived INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
@@ -517,11 +518,28 @@ export class GroupLedger {
   delivery(id: string) {
     return this.all<GroupDelivery>("SELECT payload FROM runtime_group_deliveries WHERE id=?", id)[0];
   }
-  create(group: Group, members: readonly GroupMember[]) {
+  creationIntentHash(id: string): string | undefined {
+    const row = this.db.prepare("SELECT intent_hash FROM runtime_group_creation WHERE group_id=?").get(id) as
+      { intent_hash: string } | undefined;
+    return row?.intent_hash;
+  }
+  create(group: Group, members: readonly GroupMember[], options?: { intentHash: string; avatar?: string }) {
     this.atomic(() => {
       this.db
         .prepare("INSERT INTO runtime_groups(id,payload) VALUES(?,?)")
         .run(group.id, JSON.stringify(this.withRounds(group)));
+      if (options) {
+        this.db
+          .prepare("INSERT INTO runtime_group_creation(group_id,intent_hash) VALUES(?,?)")
+          .run(group.id, options.intentHash);
+        if (options.avatar) {
+          this.db
+            .prepare(
+              "INSERT INTO runtime_group_profiles(group_id,initial_name,avatar,last_request_id,expected_revision) VALUES(?,?,?,?,?)",
+            )
+            .run(group.id, group.name, options.avatar, group.id, 0);
+        }
+      }
       for (const member of members) {
         this.addMember(member);
         if (member.alias) {

@@ -69,7 +69,7 @@ type GroupSidebarProps = {
   failed: boolean;
   busy: boolean;
   profile(member: GroupSidebarMember): Profile;
-  create(): void;
+  create(event: React.MouseEvent<HTMLButtonElement>): void;
   reload(): void;
   select(id: string): void;
   openTab?(id: string): void;

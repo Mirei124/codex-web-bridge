@@ -1,31 +1,17 @@
 import { sameGroupMentionRanges } from "@cwb/runtime-core";
 import { composerProjection } from "../components/composer-editor";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
-import type { CreateGroupInput, Group, GroupMember, StoredPendingRequest } from "@cwb/runtime-core";
+import type { Group, GroupMember, StoredPendingRequest } from "@cwb/runtime-core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { randomId } from "../random-id";
 import { useAction } from "../use-workbench";
 import { knownRejection, type DevicesClient } from "./devices/client";
 import { freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
-import {
-  GroupsClient,
-  creationProof,
-  groupIntentWithMentionRanges,
-  messageProof,
-  type GroupMessageDraft,
-} from "./groups-client";
-interface CreateDraft {
-  id: string;
-  name: string;
-  members: Record<string, CreateGroupInput["members"][number]>;
-  unknown?: CreateGroupInput;
-}
+import { GroupsClient, groupIntentWithMentionRanges, messageProof, type GroupMessageDraft } from "./groups-client";
 interface RoutingDraft {
   expectedRevision: number;
   mode: "mentions" | "assistant";
   assistantMemberId?: string;
 }
-const newCreate = (): CreateDraft => ({ id: randomId(), name: "", members: {} });
 const routing = (group: Group): RoutingDraft => ({
   expectedRevision: group.revision,
   mode: group.mode,
@@ -69,9 +55,7 @@ export function useGroupsModel({
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
     { run, busy, error, clearError } = useAction();
   const [defaultCwd, setDefaultCwd] = useState("");
-  const [creating, setCreating] = useState(false),
-    [create, setCreate] = useState<CreateDraft>(newCreate),
-    [routingDrafts, setRoutingDrafts] = useState<Record<string, RoutingDraft>>({}),
+  const [routingDrafts, setRoutingDrafts] = useState<Record<string, RoutingDraft>>({}),
     [remoteDrafts, setRemoteDrafts] = useState<Record<string, GroupRemoteDraft>>({}),
     [settingsUnknown, setSettingsUnknown] = useState<Record<string, boolean>>({}),
     [comparisons, setComparisons] = useState<Record<string, Group>>({}),
@@ -243,15 +227,6 @@ export function useGroupsModel({
       setNotice("群设置已更新；已保存消息的路由保持不变。");
     });
   };
-  const proveCreate = async (intent: CreateGroupInput) => {
-    const [proof, workspace] = await Promise.all([bridge.groupSnapshot(intent.id), bridge.snapshot()]);
-    creationProof(proof, intent, workspace.conversations);
-    setCreate(newCreate());
-    setCreating(false);
-    onSelect(intent.id);
-    await client.reload(intent.id);
-    setNotice("群聊已创建，成员使用独立专用会话。");
-  };
 
   return {
     client,
@@ -272,11 +247,7 @@ export function useGroupsModel({
     busy,
     error,
     clearError,
-    creating,
-    setCreating,
     defaultCwd,
-    create,
-    setCreate,
     setRoutingDrafts,
     remoteDrafts,
     setRemoteDrafts,
@@ -303,6 +274,5 @@ export function useGroupsModel({
     send,
     checkMessage,
     control,
-    proveCreate,
   };
 }

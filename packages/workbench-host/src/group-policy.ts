@@ -1,5 +1,6 @@
 import {
   isGroupMembershipChange,
+  isAgentAvatar,
   validKnowledgeReferences,
   validGroupMentionRanges,
   isGroupProfileUpdate,
@@ -47,14 +48,22 @@ const revision = (value: unknown): number => {
   if (!Number.isSafeInteger(value) || (value as number) < 1) throw new GroupInputError("群配置版本无效。");
   return value as number;
 };
-export function createGroupInput(value: unknown, directories: ReadonlySet<string>): CreateGroupInput {
-  const input = object(value, ["id", "name", "members"]);
+export function createGroupInput(
+  value: unknown,
+  directories: ReadonlySet<string>,
+  selections: ReadonlyMap<string, RemoteDirectorySelection> = new Map(),
+): CreateGroupInput {
+  const input = object(value, ["id", "name", "members", "remoteMembers", "assistantMemberId", "avatar"]);
+  const id = groupId(input.id);
+  const remoteRows = input.remoteMembers;
+  if (remoteRows !== undefined && (!Array.isArray(remoteRows) || remoteRows.length > 20))
+    throw new GroupInputError("远端成员清单无效。");
   if (
     typeof input.name !== "string" ||
     !input.name.trim() ||
     input.name.length > 200 ||
     !Array.isArray(input.members) ||
-    input.members.length > 20
+    input.members.length + (remoteRows?.length ?? 0) > 20
   )
     throw new GroupInputError("群名称或成员清单无效。");
   const members = input.members.map((value) => {
@@ -75,7 +84,34 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
     )
   )
     throw new GroupInputError("群成员、Agent或专用会话身份重复。");
-  return { id: groupId(input.id), name: input.name, members };
+  const remoteMembers = remoteRows?.map((value) => {
+    const { cwd, ...raw } = object(value, [
+      "id",
+      "hostId",
+      "instanceId",
+      "agentId",
+      "conversationId",
+      "selectionId",
+      "alias",
+      "cwd",
+    ]);
+    const { groupId: _group, ...remote } = remoteGroupMemberInput({ ...raw, groupId: id }, selections);
+    if (typeof cwd !== "string" || selections.get(remote.selectionId)?.path !== cwd)
+      throw new GroupInputError("远端工作目录与选择不一致。");
+    return { ...remote, cwd };
+  });
+  const assistantMemberId = input.assistantMemberId === undefined ? undefined : groupId(input.assistantMemberId);
+  const avatar = input.avatar;
+  if (avatar !== undefined && (!isAgentAvatar(avatar) || !avatar.startsWith("data:image/png;")))
+    throw new GroupInputError("群头像无效。");
+  return {
+    id,
+    name: input.name,
+    members,
+    ...(remoteMembers ? { remoteMembers } : {}),
+    ...(assistantMemberId ? { assistantMemberId } : {}),
+    ...(avatar ? { avatar } : {}),
+  };
 }
 export function groupMessageInput(value: unknown) {
   const input = object(value, [

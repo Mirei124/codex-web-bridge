@@ -47,6 +47,22 @@ export function creationProof(
     snapshot.group.id !== intent.id ||
     (snapshot.creationName ?? snapshot.group.name) !== intent.name ||
     snapshot.members.filter((member) => !member.remote).length !== intent.members.length ||
+    snapshot.members.filter((member) => !!member.remote).length !== (intent.remoteMembers?.length ?? 0) ||
+    (intent.assistantMemberId !== undefined &&
+      (snapshot.group.mode !== "assistant" || snapshot.group.assistantMemberId !== intent.assistantMemberId)) ||
+    intent.remoteMembers?.some(
+      (member) =>
+        !snapshot.members.some(
+          (value) =>
+            value.id === member.id &&
+            value.agentId === member.agentId &&
+            value.conversationId === member.conversationId &&
+            value.remote?.state === "ready" &&
+            value.remote.hostId === member.hostId &&
+            value.remote.instanceId === member.instanceId &&
+            value.remote.cwd === member.cwd,
+        ),
+    ) ||
     intent.members.some(
       (member) =>
         !snapshot.members.some(
@@ -99,6 +115,7 @@ interface State {
   groups: Group[];
   sidebar: GroupSidebarEntry[];
   detailIntent?: GroupDetailIntent;
+  createFocus?: { instanceId: string; groupId: string };
   loaded?: boolean;
   snapshots: Record<string, GroupSnapshot>;
   drafts: Record<string, GroupMessageDraft>;
@@ -196,6 +213,15 @@ export class GroupsClient {
         ? { snapshots: { ...this.state.snapshots, [id]: { ...current, group: renamed(current.group) } } }
         : {}),
     });
+  }
+  requestCreateFocus(instanceId: string, groupId: string) {
+    this.update({ createFocus: { instanceId, groupId } });
+  }
+  takeCreateFocus(instanceId: string, groupId: string) {
+    const target = this.state.createFocus;
+    if (target?.instanceId !== instanceId || target.groupId !== groupId) return false;
+    this.update({ createFocus: undefined });
+    return true;
   }
   requestDetail(instanceId: string, groupId: string, tab: GroupDetailTab) {
     const intent = { instanceId, groupId, tab };

@@ -32,6 +32,8 @@
 
 Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应用范围)经 `POST /remote-hosts/:hostId/runtime/conversation-execution-preferences` 转交目标实例。同一地址重新连接后须核对实例和原请求，不能把本机或另一设备的同名 Agent 当作目标。
 
+[两步建群](group.md#两步建群)先准备所选 Worker 的群专属会话。主服务尚未提交时，Worker 上已有的空专属会话仍与普通会话隔离。重试时校验原绑定、协调服务、群、成员、Agent、会话和目录。不能将另一台设备的同名 Agent 当作原成员。
+
 从[群成员名片](group.md#成员名片与独立私聊)发起 Worker 私聊，工作台先同步原设备适配器的连接身份，再在其中建立独立草稿，避免首次打开设备工作区时清空新草稿。[设备路由](../../../apps/web/src/workbench/navigation/routes.ts)只携带设备、实例和 `remoteDraftId`，没有消息正文或工作目录。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace-model.ts)核对目标实例和草稿后打开首发页。此入口不会让主服务代替原 Worker 创建会话。
 
 远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。普通和项目首发共用[新会话设置](conversations.md)。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)让设备详情整体滚动，避免短窗内目录、Agent 和错误提示被挤进狭小的内层滚动区。

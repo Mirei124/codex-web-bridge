@@ -1,3 +1,4 @@
+import { prepareGroupWorkers } from "./create-remote.js";
 import { nativeGroupSteering, projectGroupSteering, type NativeGroupSteering } from "./interactions.js";
 import { requestHash } from "../remotes/runtime-actions.js";
 import { RemoteError } from "../remotes/types.js";
@@ -7,6 +8,7 @@ import { realpath, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   groupAliasKey,
+  isAgentAvatar,
   validKnowledgeReferences,
   validGroupMentionRanges,
   sameGroupMentionRanges,
@@ -47,7 +49,13 @@ interface Options {
   readonly fault: (error: unknown) => void;
   readonly assertWritable: () => void;
   readonly write: <T>(operation: () => T) => T;
-  readonly create: (input: CreateGroupInput, group: Group, members: readonly GroupMember[]) => void;
+  readonly create: (
+    input: CreateGroupInput,
+    group: Group,
+    members: readonly GroupMember[],
+    intentHash?: string,
+  ) => void;
+  readonly preflightCreate?: (input: CreateGroupInput) => void;
   readonly bindLocal: (
     value: { id: string; agentId: string; cwd: string; title: string },
     bind: () => void,
@@ -207,10 +215,91 @@ export class GroupService {
       capabilities: { localMentions: true, automaticRouting: true, crossDevice: true, memberTools: true },
     };
   }
+  private readonly creating = new Set<string>();
+  async createPrepared(input: CreateGroupInput): Promise<GroupSnapshot> {
+    if (input.remoteMembers === undefined && input.avatar === undefined && input.assistantMemberId === undefined)
+      return this.create(input);
+    this.assertWritable();
+    const ledger = this.options.store.groups;
+    const intent = requestHash({
+      ...input,
+      remoteMembers: (input.remoteMembers ?? []).map(({ selectionId: _selection, ...member }) => member),
+    });
+    const existing = ledger.group(input.id);
+    if (existing) {
+      if (ledger.creationIntentHash(input.id) !== intent)
+        throw new RuntimeServiceError("群创建身份已存在但内容不同。", 409);
+      return this.snapshot(input.id);
+    }
+    if (this.creating.has(input.id)) throw new RuntimeServiceError("原建群请求正在处理，请稍后核对。", 423);
+    const remote = input.remoteMembers ?? [];
+    const all = [...input.members, ...remote];
+    if (
+      !input.name.trim() ||
+      /[\u0000-\u001f\u007f]/u.test(input.name) ||
+      all.length > 20 ||
+      new Set(all.map(({ id }) => id)).size !== all.length ||
+      new Set(input.members.map(({ agentId }) => agentId)).size !== input.members.length ||
+      new Set(input.members.map(({ conversationId }) => conversationId)).size !== input.members.length ||
+      new Set(remote.map(({ hostId, agentId }) => JSON.stringify([hostId, agentId]))).size !== remote.length ||
+      new Set(remote.map(({ hostId, conversationId }) => JSON.stringify([hostId, conversationId]))).size !==
+        remote.length ||
+      (input.assistantMemberId !== undefined && !all.some(({ id }) => id === input.assistantMemberId)) ||
+      (input.avatar !== undefined && (!isAgentAvatar(input.avatar) || !input.avatar.startsWith("data:image/png;")))
+    )
+      throw new RuntimeServiceError("群资料、成员或群助理无效。", 400);
+    if (all.some(({ id }) => ledger.member(id))) throw new RuntimeServiceError("群成员身份已使用。", 409);
+    const names = new Set<string>();
+    const members = all.map((member, index) => {
+      const fallback =
+        index < input.members.length
+          ? this.options.store.agents().find(({ id }) => id === member.agentId)?.name
+          : undefined;
+      const alias = this.alias(member.alias, fallback ?? member.agentId);
+      if (names.has(groupAliasKey(alias))) throw new RuntimeServiceError("群成员名称已使用，请指定唯一别名。", 409);
+      names.add(groupAliasKey(alias));
+      return {
+        id: member.id,
+        agentId: member.agentId,
+        conversationId: member.conversationId,
+        groupId: input.id,
+        cwd: member.cwd,
+        alias,
+        completedThrough: 0,
+      };
+    });
+    const group: Group = {
+      id: input.id,
+      name: input.name,
+      revision: 1,
+      paused: false,
+      mode: input.assistantMemberId ? "assistant" : "mentions",
+      ...(input.assistantMemberId ? { assistantMemberId: input.assistantMemberId } : {}),
+    };
+    this.options.preflightCreate?.(input);
+    this.creating.add(input.id);
+    try {
+      const workers = await prepareGroupWorkers({
+        remotes: this.options.remotes,
+        input,
+        members,
+        coordinatorId: ledger.identity(),
+        assertWritable: () => this.assertWritable(),
+      });
+      this.assertWritable();
+      this.options.create(input, group, [...members.slice(0, input.members.length), ...workers], intent);
+      return this.snapshot(input.id);
+    } finally {
+      this.creating.delete(input.id);
+    }
+  }
+
   create(input: CreateGroupInput): GroupSnapshot {
     this.assertWritable();
     const ledger = this.options.store.groups,
       existing = ledger.group(input.id);
+    if (this.creating.has(input.id) || ledger.creationIntentHash(input.id))
+      throw new RuntimeServiceError("群创建身份已有原请求。", 409);
     if (existing) {
       const members = ledger.members(input.id);
       if (

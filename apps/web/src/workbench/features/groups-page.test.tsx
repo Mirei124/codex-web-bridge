@@ -491,6 +491,7 @@ it("locks a known create acknowledgement when follow-up GET fails and verifies t
     return value;
   });
   fireEvent.click(screen.getByRole("button", { name: "新建群聊" }));
+  fireEvent.click(await screen.findByRole("button", { name: "下一步" }));
   fireEvent.change(screen.getByLabelText("群名称"), { target: { value: "远端专用群" } });
   f.bridge.groupSnapshot.mockRejectedValueOnce(new Error("读取暂时失败"));
   fireEvent.click(screen.getByRole("button", { name: "创建群聊" }));
@@ -498,10 +499,16 @@ it("locks a known create acknowledgement when follow-up GET fails and verifies t
   expect(screen.getByRole("button", { name: "创建群聊" })).toBeDisabled();
   expect(screen.getByLabelText("群名称")).toHaveValue("远端专用群");
   const intent = f.bridge.createGroup.mock.calls[0][0];
+  f.bridge.groupSnapshot.mockRejectedValueOnce(Object.assign(Error("temporary 404"), { statusCode: 404 }));
+  fireEvent.click(screen.getByRole("button", { name: "核对原群创建结果" }));
+  expect(await screen.findByText(/无法核对原群聊/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "创建群聊" })).toBeDisabled();
+  expect(f.bridge.createGroup).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("button", { name: "核对原群创建结果" }));
   await screen.findByRole("heading", { name: "远端专用群" });
   expect(f.bridge.createGroup).toHaveBeenCalledOnce();
   expect(intent.members).toEqual([]);
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "群消息" })).toHaveFocus());
 });
 it("requires exact local members and actual cwd for creation proof", () => {
   const snapshot = makeGroup(),
@@ -2022,4 +2029,61 @@ it("opens only authorized inline mentions and keeps old member links on their or
   expect(within(old).getByText("已离群或身份不可用")).toBeVisible();
   expect(within(old).queryByRole("button", { name: /提及该成员|成员详情|与该 Agent 私聊/ })).toBeNull();
   expect(within(old).queryByText("/tmp/chosen")).toBeNull();
+});
+
+it("opens a two-step group dialog without losing the current group and retains selected members when going back", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  fireEvent.click(screen.getByRole("button", { name: "新建群聊" }));
+  const dialog = await screen.findByRole("dialog", { name: "新建群聊" });
+  expect(within(dialog).queryByLabelText("群名称")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /助手一/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+  expect(within(dialog).getByLabelText("群名称")).toHaveValue("助手一");
+  fireEvent.click(within(dialog).getByRole("button", { name: "上一步" }));
+  expect(within(dialog).getByRole("checkbox", { name: /助手一/ })).toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(await screen.findByRole("heading", { name: "设计群" })).toBeVisible();
+  expect(f.bridge.createGroup).not.toHaveBeenCalled();
+});
+
+it("recovers an absent original group without replacing its id or its ordinary member directory selection", async () => {
+  const f = setup();
+  f.workspace.conversations.push(
+    { id: "ordinary-old", agentId: "a", cwd: "/ordinary/previous" },
+    { id: "ordinary-recent", agentId: "a", cwd: "/ordinary/recent", reading: { activitySequence: 7, readSequence: 0 } },
+  );
+  f.bridge.selectPrimarySource.mockResolvedValue({
+    instanceId: "test-runtime",
+    path: "/ordinary/recent",
+    purpose: "cwd",
+  });
+  f.bridge.createGroup.mockRejectedValueOnce(
+    new Error("Runtime operation failed; inspect health and persisted execution state"),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "新建群聊" }));
+  const dialog = await screen.findByRole("dialog", { name: "新建群聊" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /助手一/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
+  expect(within(dialog).getByLabelText("成员工作目录")).toHaveValue("/ordinary/recent");
+  fireEvent.change(within(dialog).getByLabelText("群名称"), { target: { value: "" } });
+  expect(within(dialog).getByRole("button", { name: "创建群聊" })).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText("群名称"), { target: { value: "第一次" } });
+  f.bridge.groupSnapshot.mockImplementation(async (id) => {
+    const group = f.groups[id];
+    if (!group) throw Object.assign(Error("Missing"), { statusCode: 404 });
+    return group;
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "创建群聊" }));
+  expect(await within(dialog).findByText(/尚未找到原群聊/)).toBeVisible();
+  expect(within(dialog).getByLabelText("群名称")).toBeEnabled();
+  expect(within(dialog).queryByText(/Runtime operation failed/)).toBeNull();
+  const original = f.bridge.createGroup.mock.calls[0]![0];
+  expect(original.members[0]?.cwd).toBe("/ordinary/recent");
+  fireEvent.change(within(dialog).getByLabelText("群名称"), { target: { value: "第二次" } });
+  f.bridge.createGroup.mockRejectedValueOnce(Object.assign(Error("暂未创建，请重试。"), { statusCode: 409 }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "创建群聊" }));
+  await waitFor(() => expect(f.bridge.createGroup).toHaveBeenCalledTimes(2));
+  const retry = f.bridge.createGroup.mock.calls[1]![0];
+  expect(retry).toEqual({ ...original, name: "第二次" });
 });
