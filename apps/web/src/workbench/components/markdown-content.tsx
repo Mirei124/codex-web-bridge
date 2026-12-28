@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { cn } from "../lib/utils";
 
 function splitTableRow(line: string): string[] {
@@ -29,25 +29,29 @@ function inline(text: string, links = true): ReactNode[] {
   });
 }
 
-export function MarkdownContent({
-  text,
-  headingOffset = 0,
-  links = true,
-  selectedLine,
-  className,
-  renderCodeBlock,
-  focusableCodeBlocks,
-  truncated = false,
-}: {
+type MarkdownOptions = {
   text: string;
   headingOffset?: number;
   links?: boolean;
   selectedLine?: number;
-  className?: string;
   renderCodeBlock?(code: string, language: string): ReactNode;
   focusableCodeBlocks?: boolean;
   truncated?: boolean;
-}) {
+};
+
+export function MarkdownContent({ className, ...options }: MarkdownOptions & { className?: string }) {
+  return <div className={cn("markdown-content", className)}>{markdownBlocks(options)}</div>;
+}
+
+function markdownBlocks({
+  text,
+  headingOffset = 0,
+  links = true,
+  selectedLine,
+  renderCodeBlock,
+  focusableCodeBlocks,
+  truncated = false,
+}: MarkdownOptions) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let index = 0;
@@ -177,5 +181,23 @@ export function MarkdownContent({
       </p>,
     );
   }
-  return <div className={cn("markdown-content", className)}>{blocks}</div>;
+  return blocks;
+}
+
+/** Read the same parsed blocks as the renderer without mounting content into a document. */
+export function plainMarkdownText(text: string): string {
+  return markdownBlocks({ text }).map(plainBlock).join("\n\n");
+}
+
+function plainBlock(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plainBlock).join("");
+  if (!isValidElement<{ children?: ReactNode }>(node)) return "";
+  const children = node.props.children;
+  if (node.type === "br") return "\n";
+  if (node.type === "ul") return Children.map(children, (item) => "- " + plainBlock(item))?.join("\n") ?? "";
+  if (node.type === "tr") return Children.map(children, plainBlock)?.join("\t") ?? "";
+  if (node.type === "table" || node.type === "thead" || node.type === "tbody")
+    return Children.map(children, plainBlock)?.filter(Boolean).join("\n") ?? "";
+  return plainBlock(children);
 }

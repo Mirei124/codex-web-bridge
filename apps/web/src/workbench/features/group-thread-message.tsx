@@ -1,5 +1,5 @@
-import type { Agent, GroupMessage } from "@cwb/runtime-core";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Agent, GroupMessage, GroupQuote } from "@cwb/runtime-core";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
   MessageText,
 } from "../components/ui/message";
 import { MessageMarkdown } from "../components/ui/message-markdown";
+import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../components/ui/item";
 import { AgentAvatar } from "./agent-profile";
 
 export function groupMessageDay(createdAt: string) {
@@ -85,7 +86,9 @@ export function GroupThreadMessage({
         </MessageHeader>
       )}
       {system ? (
-        <MessageHeader className="justify-center text-center">{text}</MessageHeader>
+        <MessageHeader data-message-selection="" className="justify-center text-center">
+          {text}
+        </MessageHeader>
       ) : (
         <Message align={outgoing ? "end" : "start"}>
           {continuation ? (
@@ -116,10 +119,11 @@ export function GroupThreadMessage({
               <BubbleContent>
                 {children}
                 {outgoing ? (
-                  <MessageText>{text}</MessageText>
+                  <MessageText data-message-selection="">{text}</MessageText>
                 ) : (
                   <div
                     ref={bodyStart}
+                    data-message-selection=""
                     role={long ? "group" : undefined}
                     aria-label={long ? "消息正文" : undefined}
                     tabIndex={long ? -1 : undefined}
@@ -162,31 +166,38 @@ export function GroupThreadAuthorDetails({
   currentName: string;
   departed: boolean;
 }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={`作者详情 #${message.sequence}`}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        作者详情
-      </Button>
-      {open && (
-        <div id={id} className="grid min-w-0 basis-full gap-1">
-          <MessageNotice>发布时署名 · {message.authorName ?? currentName}</MessageNotice>
-          <MessageNotice>
-            当前成员 · {currentName}
-            {departed ? "（已离群）" : ""}
-          </MessageNotice>
-          {message.authorCwd && <MessageNotice>执行目录 · {message.authorCwd}</MessageNotice>}
-        </div>
-      )}
-    </>
+    <div className="grid min-w-0 gap-1">
+      <MessageNotice>发布时署名 · {message.authorName ?? currentName}</MessageNotice>
+      <MessageNotice>
+        当前成员 · {currentName}
+        {departed ? "（已离群）" : ""}
+      </MessageNotice>
+      {message.authorCwd && <MessageNotice>执行目录 · {message.authorCwd}</MessageNotice>}
+    </div>
+  );
+}
+
+export function GroupMessageQuote({ quote, onSelect }: { quote: GroupQuote; onSelect?: () => void }) {
+  const excerpt = (
+    <ItemContent>
+      <ItemTitle>
+        引用 #{quote.sequence} · {quote.authorName}
+      </ItemTitle>
+      <ItemDescription>
+        <span className="line-clamp-2">
+          {quote.text}
+          {quote.truncated ? "…" : ""}
+        </span>
+      </ItemDescription>
+      {!onSelect && <MessageNotice>原消息不可用</MessageNotice>}
+    </ItemContent>
+  );
+  return onSelect ? (
+    <ItemButton size="compact" onClick={onSelect}>
+      {excerpt}
+    </ItemButton>
+  ) : (
+    excerpt
   );
 }

@@ -24,7 +24,7 @@ import {
 import { AgentAvatar } from "./agent-profile";
 import type { GroupDetailTab } from "./group-detail-tabs";
 
-export type GroupPane = GroupDetailTab | "search";
+export type GroupPane = GroupDetailTab | "search" | "message" | "execution";
 
 export function GroupHeading({
   group,

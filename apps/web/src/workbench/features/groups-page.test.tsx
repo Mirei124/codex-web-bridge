@@ -693,7 +693,16 @@ it("hides historical delivery errors after reconciliation succeeds while keeping
   for (const state of ["active", "completed"] as const) {
     f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state }] };
     refreshGroups();
-    await screen.findByText(state === "completed" ? /助手一 · 本机 · 已完成/ : /助手一 · 本机 · 已入队 \/ 执行中/);
+    if (state === "completed") {
+      await waitFor(() => expect(screen.queryByText(/助手一 · 本机 · 已入队/)).toBeNull());
+      expect(screen.queryByText(/助手一 · 本机 · 已完成/)).toBeNull();
+      const row = screen.getByText("恢复执行").closest("li")!;
+      fireEvent.contextMenu(within(row).getByText("恢复执行"));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "执行详情" }));
+      const detail = await screen.findByRole("complementary", { name: "执行详情" });
+      expect(within(detail).getByText(/助手一 · 本机 · 已完成/)).toBeVisible();
+      fireEvent.click(within(detail).getByRole("button", { name: "返回群消息" }));
+    } else await screen.findByText(/助手一 · 本机 · 已入队 \/ 执行中/);
     await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument());
     expect(f.groups.g.deliveries[0].error).toBe(error);
   }
@@ -1291,12 +1300,13 @@ it("groups adjacent historical Agent messages and reveals a folded public reply 
   expect(within(first).getByText("群助理")).toBeVisible();
   expect(within(timeline).getAllByText("历史署名")).toHaveLength(2);
   expect(within(timeline).queryByText(/private\/example/)).toBeNull();
-  const details = within(first).getByRole("button", { name: "作者详情 #1" });
-  fireEvent.click(details);
-  expect(within(first).getByText("发布时署名 · 历史署名")).toBeVisible();
-  expect(within(first).getByText("当前成员 · 助手一 · 本机")).toBeVisible();
-  expect(within(first).getByText("执行目录 · /private/example")).toBeVisible();
-  fireEvent.click(details);
+  fireEvent.keyDown(first, { key: "ContextMenu" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "消息详情" }));
+  const details = await screen.findByRole("complementary", { name: "消息详情" });
+  expect(within(details).getByText("发布时署名 · 历史署名")).toBeVisible();
+  expect(within(details).getByText("当前成员 · 助手一 · 本机")).toBeVisible();
+  expect(within(details).getByText("执行目录 · /private/example")).toBeVisible();
+  fireEvent.click(within(details).getByRole("button", { name: "返回群消息" }));
   expect(within(timeline).queryByText(/private\/example/)).toBeNull();
   expect(within(timeline).queryByText("搜索边界标记")).toBeNull();
   const target = document.getElementById("group-message-second")!;
@@ -1321,4 +1331,137 @@ it("groups adjacent historical Agent messages and reveals a folded public reply 
   expect(await within(timeline).findByText("搜索边界标记")).toBeVisible();
   expect(scrollToStart).toHaveBeenCalledWith({ block: "start" });
   expect(within(timeline).getByRole("button", { name: "收起全文" })).toBeVisible();
+});
+
+it("opens message actions from the keyboard and quotes a system message without changing recipients", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  f.groups.g = {
+    ...f.groups.g!,
+    messages: [
+      {
+        id: "system-note",
+        sequence: 1,
+        groupId: "g",
+        author: "system",
+        text: "系统公告",
+        createdAt: "2026-12-27T12:00:00Z",
+        mentions: [],
+      },
+    ],
+  };
+  refreshGroups();
+  const row = (await screen.findByText("系统公告")).closest("li")!;
+  fireEvent.keyDown(row, { key: "ContextMenu" });
+  expect(await screen.findByRole("menuitem", { name: "引用" })).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: "回复" })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: "引用" }));
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /引用.*系统/ })).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "助手一 · 本机" })).not.toBeChecked();
+});
+
+it("copies selected public text or full Markdown and jumps from a quoted reply without mixing recipients", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+  try {
+    const f = setup();
+    await screen.findByRole("heading", { name: "设计群" });
+    const markdown = [
+      "**结论**",
+      "",
+      "第一行",
+      "第二行",
+      "",
+      "| 名称 | 状态 |",
+      "| --- | --- |",
+      "| 测试 | 通过 |",
+      "",
+      "完整正文".repeat(90),
+    ].join("\n");
+    f.groups.g = {
+      ...f.groups.g!,
+      messages: [
+        {
+          id: "source",
+          groupId: "g",
+          sequence: 1,
+          author: "member",
+          memberId: "member",
+          authorName: "原署名",
+          authorCwd: "/private/directory",
+          text: markdown,
+          mentions: [],
+          createdAt: "2026-12-27T12:00:00Z",
+        },
+        {
+          id: "quoted",
+          groupId: "g",
+          sequence: 2,
+          author: "user",
+          text: "这个引用有原文",
+          mentions: [],
+          quote: { messageId: "source", sequence: 1, authorName: "原署名", text: "结论" },
+          createdAt: "2026-12-27T12:01:00Z",
+        },
+        {
+          id: "missing-quote",
+          groupId: "g",
+          sequence: 3,
+          author: "user",
+          text: "这个引用已经缺失",
+          mentions: [],
+          quote: { messageId: "missing", sequence: 0, authorName: "另外一人", text: "旧摘要" },
+          createdAt: "2026-12-27T12:02:00Z",
+        },
+      ],
+    };
+    refreshGroups();
+    const body = await screen.findByText("结论", { selector: "strong" });
+    const row = body.closest("li")!;
+    const openMenu = () => fireEvent.contextMenu(body);
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "复制正文" }));
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("第一行\n第二行\n\n名称\t状态\n测试\t通过"));
+    expect(writeText.mock.calls.at(-1)?.[0]).toContain("完整正文".repeat(90));
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "复制正文" }));
+    expect(writeText).toHaveBeenLastCalledWith("结论");
+    await waitFor(() => expect(selection.toString()).toBe("结论"));
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "复制 Markdown" }));
+    expect(writeText).toHaveBeenLastCalledWith(markdown);
+    await waitFor(() => expect(selection.toString()).toBe("结论"));
+    selection.removeAllRanges();
+
+    fireEvent.click(within(row).getByRole("button", { name: "回复消息 #1" }));
+    const mention = screen.getByRole("button", { name: "移除提及 助手一 · 本机" });
+    expect(mention).toBeVisible();
+    const mentionText = within(mention).getByText("@助手一 · 本机");
+    expect(mentionText).toHaveClass("truncate");
+    expect(mentionText.nextElementSibling).toHaveClass("lucide-x");
+    expect(mentionText.nextElementSibling).toHaveClass("shrink-0");
+    const composer = screen.getByRole("form", { name: "发送群消息" });
+    expect(within(composer).getByRole("button", { name: /引用 #1 · 原署名/ })).toBeVisible();
+    fireEvent.click(mention);
+    expect(within(composer).getByRole("button", { name: /引用 #1 · 原署名/ })).toBeVisible();
+    fireEvent.click(within(row).getByRole("button", { name: "回复消息 #1" }));
+    fireEvent.click(within(composer).getByRole("button", { name: "移除引用" }));
+    expect(screen.getByRole("button", { name: "移除提及 助手一 · 本机" })).toBeVisible();
+    fireEvent.click(within(document.getElementById("group-message-quoted")!).getByRole("button", { name: /引用 #1/ }));
+    expect(row).toHaveFocus();
+    expect(row).toHaveAttribute("data-highlighted", "true");
+    expect(screen.getByRole("button", { name: "返回最新消息" })).toBeVisible();
+    const missing = document.getElementById("group-message-missing-quote")!;
+    expect(within(missing).getByText("原消息不可用")).toBeVisible();
+    expect(within(missing).queryByRole("button", { name: /引用 #0/ })).toBeNull();
+    expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -1,3 +1,10 @@
+import { Copy, FileCode, Info, Quote, Reply, Route, X } from "lucide-react";
+import { toast } from "sonner";
+import { copyWorkbenchMessage } from "../components/clipboard";
+import { plainMarkdownText } from "../components/markdown-content";
+import { MessageMarkdown } from "../components/ui/message-markdown";
+import { MessageText } from "../components/ui/message";
+import { MessageActionEntry, type MessageAction } from "../components/ui/message-action-bar";
 import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { Field, FieldContent } from "../components/ui/field";
@@ -13,6 +20,8 @@ import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
 import { ReferenceAttachment } from "./path-references/mention";
 import { ManagementLayout, ManagementContent } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
+import { TooltipProvider } from "../components/ui/tooltip";
+import { ActionTooltip } from "../components/ui/action-tooltip";
 import { IconButton } from "../components/ui/icon-button";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
 import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
@@ -23,6 +32,7 @@ import {
   continuesGroupMessage,
   groupMessageDay,
   GroupThreadAuthorDetails,
+  GroupMessageQuote,
   GroupThreadMessage,
 } from "./group-thread-message";
 import { usePageSidebarHidden } from "../components/ui/page-sidebar";
@@ -37,6 +47,7 @@ import {
   plainGroupMessage,
   type Group,
   type GroupMessage,
+  type GroupDelivery,
   type GroupProfile,
   type GroupProfileUpdate,
   type GroupSidebarMember,
@@ -133,12 +144,14 @@ export function GroupsPage({
   preparePresentation?: () => Promise<() => void>;
 }) {
   return (
-    <GroupsPageView
-      model={useGroupsModel(props)}
-      onCronRun={onCronRun}
-      onOpenGroup={onOpenGroup}
-      preparePresentation={preparePresentation}
-    />
+    <TooltipProvider>
+      <GroupsPageView
+        model={useGroupsModel(props)}
+        onCronRun={onCronRun}
+        onOpenGroup={onOpenGroup}
+        preparePresentation={preparePresentation}
+      />
+    </TooltipProvider>
   );
 }
 
@@ -233,7 +246,9 @@ function GroupsPageView({
     return { name: member.name, avatar: agent?.avatar };
   };
   const pane = managementView?.groupId === group?.id ? managementView?.tab : undefined;
-  const groupTab = pane === "search" ? undefined : pane;
+  const groupTab = pane === "search" || pane === "message" || pane === "execution" ? undefined : pane;
+  const [detailTarget, setDetailTarget] = useState<{ instanceId?: string; groupId: string; messageId: string }>();
+  const [highlighted, setHighlighted] = useState<{ groupId: string; messageId: string }>();
   const sidebarHidden = usePageSidebarHidden("groups");
   const [searchBackGroup, setSearchBackGroup] = useState<string>();
   const pendingMessageJump = useRef<{ groupId: string; messageId: string; fromSearch: boolean } | undefined>(undefined);
@@ -345,6 +360,7 @@ function GroupsPageView({
     memberFocus.current = undefined;
     requestedEntry.current = undefined;
     setManagementView(undefined);
+    setDetailTarget(undefined);
   };
   useLayoutEffect(() => {
     if (pane || !closeFocus.current) return;
@@ -428,6 +444,11 @@ function GroupsPageView({
     )
       openManagement(selected, intent.tab);
   }, [active, ready, selected, instanceId, state.detailIntent, client]);
+  useEffect(() => {
+    if (!highlighted) return;
+    const timer = setTimeout(() => setHighlighted(undefined), 1600);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
   const firstMessage = current?.messages[0]?.id;
   const lastMessage = current?.messages.at(-1)?.id;
   const readingKey = selected ? JSON.stringify([instanceId, selected]) : undefined;
@@ -444,6 +465,7 @@ function GroupsPageView({
           ? [...messageDraft.mentions, message.memberId]
           : messageDraft.mentions,
     });
+    entryBox.current?.focus();
   };
   const roster = [...members, ...(current?.formerMembers ?? [])];
   const activeDeliveries =
@@ -461,17 +483,18 @@ function GroupsPageView({
     current?.messages.filter((message) => message.deliveryId).map((message) => [message.deliveryId, message.id]),
   );
   const publicMessages = new Map(current?.messages.map((message) => [message.id, message]));
-  const requestMessageJump = (messageId: string, fromSearch: boolean) => {
+  const requestMessageJump = (messageId: string, backToLatest: boolean) => {
     if (!group || !publicMessages.has(messageId)) return;
-    pendingMessageJump.current = { groupId: group.id, messageId, fromSearch };
+    pendingMessageJump.current = { groupId: group.id, messageId, fromSearch: backToLatest };
     setExpandedMessages((prior) => new Set(prior).add(messageKey(group.id, messageId)));
-    if (fromSearch) {
+    if (backToLatest) {
       setSearchBackGroup(group.id);
       returnToThread(false);
     }
   };
-  const jumpToReply = (messageId: string) => requestMessageJump(messageId, false);
+  const jumpToReply = (messageId: string) => requestMessageJump(messageId, pane === "execution");
   const jumpFromSearch = (messageId: string) => requestMessageJump(messageId, true);
+  const jumpFromQuote = (messageId: string) => requestMessageJump(messageId, true);
   useLayoutEffect(() => {
     const requested = pendingMessageJump.current;
     if (!requested || (requested.fromSearch && pane)) return;
@@ -483,6 +506,7 @@ function GroupsPageView({
     );
     if (!target) return;
     target.focus({ preventScroll: true });
+    setHighlighted({ groupId: group.id, messageId: requested.messageId });
     const oversized = target.getBoundingClientRect().height > element.clientHeight;
     target.scrollIntoView?.({ block: oversized ? "start" : "nearest" });
     if (requested.fromSearch && readingKey) {
@@ -541,6 +565,192 @@ function GroupsPageView({
     lastSeen.current[readingKey] = lastMessage;
     firstSeen.current[readingKey] = firstMessage;
   }, [active, hasCurrent, readingKey, firstMessage, lastMessage]);
+  const deliveriesByMessage = new Map<string, GroupDelivery[]>();
+  for (const delivery of current?.deliveries ?? []) {
+    const sameMessage = deliveriesByMessage.get(delivery.triggerMessageId);
+    if (sameMessage) sameMessage.push(delivery);
+    else deliveriesByMessage.set(delivery.triggerMessageId, [delivery]);
+  }
+  const needsDeliverySummary = ({ state, requests }: GroupDelivery) =>
+    state !== "completed" || !!requests?.pendingInput || !!requests?.pendingApproval;
+  const detailMessage =
+    detailTarget && detailTarget.groupId === group?.id && detailTarget.instanceId === instanceId
+      ? publicMessages.get(detailTarget.messageId)
+      : undefined;
+  const detailDeliveries = detailMessage
+    ? (current?.deliveries.filter(
+        ({ id, triggerMessageId }) => triggerMessageId === detailMessage.id || id === detailMessage.deliveryId,
+      ) ?? [])
+    : [];
+  const showMessageDetail = (message: GroupMessage, tab: "message" | "execution", source: HTMLElement) => {
+    if (!group) return;
+    setDetailTarget({ instanceId, groupId: group.id, messageId: message.id });
+    openManagement(group.id, tab, source);
+  };
+  const messageActions = (message: GroupMessage, hasExecution: boolean): MessageAction[] => {
+    const copy = (source: HTMLElement, text: string) => {
+      void copyWorkbenchMessage(text, source.ownerDocument).then(
+        () => toast.success("已复制消息。"),
+        () => toast.error("无法复制消息。"),
+      );
+    };
+    const markdown = message.author === "member";
+    const disabled = settingsLocked || !!messageDraft?.unknown;
+    return [
+      {
+        label: "复制正文",
+        icon: Copy,
+        primary: true,
+        run: (source, selection) =>
+          copy(source, selection ?? (markdown ? plainMarkdownText(message.text) : message.text)),
+      },
+      ...(markdown
+        ? [{ label: "复制 Markdown", icon: FileCode, run: (source: HTMLElement) => copy(source, message.text) }]
+        : []),
+      {
+        label: "引用",
+        ariaLabel: `引用消息 #${message.sequence}`,
+        icon: Quote,
+        primary: true,
+        movesFocus: true,
+        disabled,
+        run: () => quote(message, false),
+      },
+      ...(markdown
+        ? [
+            {
+              label: "回复",
+              ariaLabel: `回复消息 #${message.sequence}`,
+              icon: Reply,
+              primary: true,
+              movesFocus: true,
+              disabled,
+              run: () => quote(message, true),
+            },
+          ]
+        : []),
+      {
+        label: "消息详情",
+        icon: Info,
+        movesFocus: true,
+        run: (source) => showMessageDetail(message, "message", source),
+      },
+      ...(hasExecution
+        ? [
+            {
+              label: "执行详情",
+              icon: Route,
+              movesFocus: true,
+              run: (source: HTMLElement) => showMessageDetail(message, "execution", source),
+            },
+          ]
+        : []),
+    ];
+  };
+  const renderDelivery = (delivery: GroupDelivery) => {
+    if (!group) return null;
+    const member = roster.find((value) => value.id === delivery.memberId);
+    const remote = member?.remote;
+    const cached = remote && deviceState.workspaces[remote.hostId];
+    const remoteConnected =
+      !!remote &&
+      deviceState.states[remote.hostId]?.phase === "connected" &&
+      deviceState.states[remote.hostId]?.runtime?.instanceId === remote.instanceId;
+    const deviceSnapshot = remote
+      ? cached?.target.instanceId === remote.instanceId
+        ? cached?.snapshot
+        : undefined
+      : snapshot;
+    const execution = deviceSnapshot?.executions.find(
+      (value) =>
+        value.id === delivery.executionId &&
+        value.conversationId === (delivery.conversationId ?? member?.conversationId),
+    );
+    const replyId = replies.get(delivery.id);
+    const localRequest = !remote && snapshot?.pending.find((request) => request.executionId === delivery.executionId);
+    const waiting =
+      delivery.state === "pending" &&
+      (group.paused
+        ? "群已暂停，恢复后继续"
+        : member?.paused
+          ? "成员已暂停，恢复后继续"
+          : member?.remote && deviceState.states[member.remote.hostId]?.phase !== "connected"
+            ? "执行设备离线，重连后继续"
+            : undefined);
+    return (
+      <li key={delivery.id}>
+        <span>
+          {delivery.source === "assistant-summary" ? "汇总 · " : ""}
+          {memberName(member)} ·{" "}
+          {delivery.state === "active" &&
+          execution &&
+          ["queued", "running", "retrying", "configuration-blocked", "paused"].includes(execution.status)
+            ? executionLabels[execution.status]
+            : deliveryLabels[delivery.state]}
+        </span>
+        {waiting && !delivery.error && <FieldDescription>{waiting}</FieldDescription>}
+        {delivery.error && ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
+          <FormError>{delivery.error}</FormError>
+        )}
+        {delivery.requests?.pendingInput && <span> · 待你回答</span>}
+        {delivery.requests?.answeredInput && <span> · 已回答</span>}
+        {delivery.requests?.pendingApproval && <span> · 待审批</span>}
+        {localRequest && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+
+            onClick={(event) => jumpToRequest(localRequest, event.currentTarget)}
+          >
+            打开本轮待办
+          </Button>
+        )}
+        {replyId && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+
+            onClick={() => jumpToReply(replyId)}
+          >
+            查看回复
+          </Button>
+        )}
+        <GroupDeliveryDetails
+          delivery={delivery}
+          member={member}
+          bridge={bridge}
+          devices={devices}
+          ready={active && ready}
+          instanceId={instanceId}
+          remoteConnected={remoteConnected}
+          snapshot={deviceSnapshot}
+          steering={current?.steering ?? []}
+          reload={reload}
+        />
+        {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+
+            onClick={() =>
+              onDevices(
+                member.remote!.hostId,
+                delivery.conversationId ?? member.conversationId,
+                group.name,
+                group.id,
+                member.remote!.instanceId,
+              )
+            }
+          >
+            到设备处理执行/授权
+          </Button>
+        )}
+      </li>
+    );
+  };
   const sequence = current?.messages.at(-1)?.sequence;
   const markVisibleLatest = () => {
     const element = list.current;
@@ -814,7 +1024,7 @@ function GroupsPageView({
             >
               <ol
                 ref={list}
-                className={`mx-auto grid w-full max-w-conversation-reading min-h-16 flex-1 grid-cols-1 overflow-auto overscroll-contain [overflow-anchor:none] p-3 ${current.messages.length ? "content-start" : "content-center"}`}
+                className={`mx-auto grid w-full max-w-conversation-reading min-h-16 flex-1 grid-cols-1 overflow-auto overscroll-contain [overflow-anchor:none] p-3 pb-12 ${current.messages.length ? "content-start" : "content-center"}`}
                 aria-label="群消息记录"
                 tabIndex={0}
                 onScroll={() => {
@@ -863,6 +1073,8 @@ function GroupsPageView({
                     ? publicMessages.get(message.causeMessageId ?? "")
                     : undefined;
                   const summary = summaries.get(message.id);
+                  const deliveryRows = deliveriesByMessage.get(message.id) ?? [];
+                  const actions = messageActions(message, deliveryRows.length > 0 || !!message.deliveryId);
                   const cronDelivery =
                     message.cronSource &&
                     current.deliveries.find((delivery) => delivery.triggerMessageId === message.id);
@@ -871,66 +1083,69 @@ function GroupsPageView({
                   const authorMember = roster.find((member) => member.id === message.memberId);
                   const authorAgent = memberAgent(authorMember);
                   return (
-                    <li
+                    <MessageActionEntry
                       key={message.id}
                       id={`group-message-${message.id}`}
-                      className={`min-w-0 wrap-anywhere ${continuation ? "mt-1" : "mt-3"}`}
-                      tabIndex={-1}
+                      className={continuation ? "mt-1" : "mt-3"}
                       data-author={message.author}
+                      actions={actions}
+                      align={message.author === "user" ? "end" : "start"}
+                      highlighted={highlighted?.groupId === group.id && highlighted.messageId === message.id}
+                      message={
+                        <GroupThreadMessage
+                          message={message}
+                          text={original?.text ?? message.text}
+                          agent={authorAgent}
+                          memberName={message.authorName ?? memberName(authorMember)}
+                          assistant={
+                            message.author === "member" &&
+                            message.memberId === group.assistantMemberId &&
+                            members.some((member) => member.id === message.memberId)
+                          }
+                          continuation={continuation}
+                          dateSeparator={
+                            !previous || groupMessageDay(message.createdAt) !== groupMessageDay(previous.createdAt)
+                          }
+                          expanded={expandedMessages.has(key)}
+                          onToggle={() =>
+                            setExpandedMessages((prior) => {
+                              const next = new Set(prior);
+                              if (next.has(key)) next.delete(key);
+                              else next.add(key);
+                              return next;
+                            })
+                          }
+                        >
+                          {(original || message.steeringDeliveryId) && (
+                            <MessageNotice>
+                              {original ? `转交原消息 #${original.sequence}` : ""}
+                              {message.steeringDeliveryId &&
+                                `公开插话${interrupted ? ` · 原消息 #${interrupted.sequence}` : ""}`}
+                            </MessageNotice>
+                          )}
+                          {message.mentions.length > 0 && (
+                            <MessageNotice>
+                              @{" "}
+                              {message.mentions
+                                .map((id) => memberName(roster.find((member) => member.id === id)))
+                                .join("、")}
+                            </MessageNotice>
+                          )}
+                          {message.quote && (
+                            <MessageSource>
+                              <GroupMessageQuote
+                                quote={message.quote}
+                                onSelect={
+                                  publicMessages.has(message.quote.messageId)
+                                    ? () => jumpFromQuote(message.quote!.messageId)
+                                    : undefined
+                                }
+                              />
+                            </MessageSource>
+                          )}
+                        </GroupThreadMessage>
+                      }
                     >
-                      <GroupThreadMessage
-                        message={message}
-                        text={original?.text ?? message.text}
-                        agent={authorAgent}
-                        memberName={message.authorName ?? memberName(authorMember)}
-                        assistant={
-                          message.author === "member" &&
-                          message.memberId === group.assistantMemberId &&
-                          members.some((member) => member.id === message.memberId)
-                        }
-                        continuation={continuation}
-                        dateSeparator={
-                          !previous || groupMessageDay(message.createdAt) !== groupMessageDay(previous.createdAt)
-                        }
-                        expanded={expandedMessages.has(key)}
-                        onToggle={() =>
-                          setExpandedMessages((prior) => {
-                            const next = new Set(prior);
-                            if (next.has(key)) next.delete(key);
-                            else next.add(key);
-                            return next;
-                          })
-                        }
-                      >
-                        {(original || message.steeringDeliveryId) && (
-                          <MessageNotice>
-                            {original ? `转交原消息 #${original.sequence}` : ""}
-                            {message.steeringDeliveryId &&
-                              `公开插话${interrupted ? ` · 原消息 #${interrupted.sequence}` : ""}`}
-                          </MessageNotice>
-                        )}
-                        {message.mentions.length > 0 && (
-                          <MessageNotice>
-                            @{" "}
-                            {message.mentions
-                              .map((id) => memberName(roster.find((member) => member.id === id)))
-                              .join("、")}
-                          </MessageNotice>
-                        )}
-                        {message.quote && (
-                          <MessageSource>
-                            <blockquote>
-                              <strong>
-                                {message.quote.authorName} · #{message.quote.sequence}
-                              </strong>
-                              <div>
-                                {message.quote.text}
-                                {message.quote.truncated ? "…" : ""}
-                              </div>
-                            </blockquote>
-                          </MessageSource>
-                        )}
-                      </GroupThreadMessage>
                       {message.cronSource && onCronRun && (
                         <Button
                           type="button"
@@ -942,151 +1157,9 @@ function GroupsPageView({
                           查看该次计划运行
                         </Button>
                       )}
-                      {message.author !== "system" && (
-                        <div className={`flex flex-wrap gap-1 ${message.author === "user" ? "justify-end" : ""}`}>
-                          <Button
-                            type="button"
-                            variant="ghost"
-
-                            size="sm"
-                            disabled={settingsLocked || !!messageDraft.unknown}
-                            aria-label={`回复消息 #${message.sequence}`}
-                            onClick={() => quote(message, true)}
-                          >
-                            回复
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-
-                            size="sm"
-                            disabled={settingsLocked || !!messageDraft.unknown}
-                            aria-label={`引用消息 #${message.sequence}`}
-                            onClick={() => quote(message, false)}
-                          >
-                            引用
-                          </Button>
-                          {message.author === "member" && (
-                            <GroupThreadAuthorDetails
-                              message={message}
-                              currentName={memberName(authorMember)}
-                              departed={!!current.formerMembers?.some((member) => member.id === message.memberId)}
-                            />
-                          )}
-                        </div>
+                      {!!deliveryRows.length && deliveryRows.some(needsDeliverySummary) && (
+                        <ul className="grid min-w-0 gap-2">{deliveryRows.map(renderDelivery)}</ul>
                       )}
-                      <ul className="grid min-w-0 gap-2">
-                        {current.deliveries
-                          .filter((delivery) => delivery.triggerMessageId === message.id)
-                          .map((delivery) => {
-                            const member = roster.find((value) => value.id === delivery.memberId);
-                            const remote = member?.remote;
-                            const cached = remote && deviceState.workspaces[remote.hostId];
-                            const remoteConnected =
-                              !!remote &&
-                              deviceState.states[remote.hostId]?.phase === "connected" &&
-                              deviceState.states[remote.hostId]?.runtime?.instanceId === remote.instanceId;
-                            const deviceSnapshot = remote
-                              ? cached?.target.instanceId === remote.instanceId
-                                ? cached?.snapshot
-                                : undefined
-                              : snapshot;
-                            const execution = deviceSnapshot?.executions.find(
-                              (value) =>
-                                value.id === delivery.executionId &&
-                                value.conversationId === (delivery.conversationId ?? member?.conversationId),
-                            );
-                            const replyId = replies.get(delivery.id);
-                            const localRequest =
-                              !remote &&
-                              snapshot?.pending.find((request) => request.executionId === delivery.executionId);
-                            const waiting =
-                              delivery.state === "pending" &&
-                              (current.group.paused
-                                ? "群已暂停，恢复后继续"
-                                : member?.paused
-                                  ? "成员已暂停，恢复后继续"
-                                  : member?.remote && deviceState.states[member.remote.hostId]?.phase !== "connected"
-                                    ? "执行设备离线，重连后继续"
-                                    : undefined);
-                            return (
-                              <li key={delivery.id}>
-                                <span>
-                                  {delivery.source === "assistant-summary" ? "汇总 · " : ""}
-                                  {memberName(member)} ·{" "}
-                                  {delivery.state === "active" &&
-                                  execution &&
-                                  ["queued", "running", "retrying", "configuration-blocked", "paused"].includes(
-                                    execution.status,
-                                  )
-                                    ? executionLabels[execution.status]
-                                    : deliveryLabels[delivery.state]}
-                                </span>
-                                {waiting && !delivery.error && <FieldDescription>{waiting}</FieldDescription>}
-                                {delivery.error &&
-                                  ["pending", "unknown", "failed", "cancelled"].includes(delivery.state) && (
-                                    <FormError>{delivery.error}</FormError>
-                                  )}
-                                {delivery.requests?.pendingInput && <span> · 待你回答</span>}
-                                {delivery.requests?.answeredInput && <span> · 已回答</span>}
-                                {delivery.requests?.pendingApproval && <span> · 待审批</span>}
-                                {localRequest && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-
-                                    onClick={(event) => jumpToRequest(localRequest, event.currentTarget)}
-                                  >
-                                    打开本轮待办
-                                  </Button>
-                                )}
-                                {replyId && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-
-                                    onClick={() => jumpToReply(replyId)}
-                                  >
-                                    查看回复
-                                  </Button>
-                                )}
-                                <GroupDeliveryDetails
-                                  delivery={delivery}
-                                  member={member}
-                                  bridge={bridge}
-                                  devices={devices}
-                                  ready={active && ready}
-                                  instanceId={instanceId}
-                                  remoteConnected={remoteConnected}
-                                  snapshot={deviceSnapshot}
-                                  steering={current.steering ?? []}
-                                  reload={reload}
-                                />
-                                {member?.remote && ["active", "unknown", "dispatching"].includes(delivery.state) && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-
-                                    onClick={() =>
-                                      onDevices(
-                                        member.remote!.hostId,
-                                        delivery.conversationId ?? member.conversationId,
-                                        group.name,
-                                        group.id,
-                                        member.remote!.instanceId,
-                                      )
-                                    }
-                                  >
-                                    到设备处理执行/授权
-                                  </Button>
-                                )}
-                              </li>
-                            );
-                          })}
-                      </ul>
                       {summary && (
                         <div>
                           <span>
@@ -1106,7 +1179,7 @@ function GroupsPageView({
                           )}
                         </div>
                       )}
-                    </li>
+                    </MessageActionEntry>
                   );
                 })}
               </ol>
@@ -1178,18 +1251,41 @@ function GroupsPageView({
                       </Button>
                     </div>
                   ))}
+                  {!!messageDraft.mentions.some((id) => members.some((member) => member.id === id)) && (
+                    <AttachmentGroup aria-label="已选提及">
+                      {messageDraft.mentions.map((id) => {
+                        const member = members.find((value) => value.id === id);
+                        if (!member) return null;
+                        const name = memberName(member);
+                        const label = `移除提及 ${name}`;
+                        return (
+                          <ActionTooltip key={id} content={label}>
+                            <Button
+                              className="max-w-full min-w-0 shrink-0"
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={label}
+                              disabled={settingsLocked || !!messageDraft.unknown}
+                              onClick={() =>
+                                updateMessage({
+                                  ...messageDraft,
+                                  mentions: messageDraft.mentions.filter((value) => value !== id),
+                                })
+                              }
+                            >
+                              <span className="min-w-0 truncate">@{name}</span>
+                              <X aria-hidden className="shrink-0" />
+                            </Button>
+                          </ActionTooltip>
+                        );
+                      })}
+                    </AttachmentGroup>
+                  )}
                   {messageDraft.quoteMessageId && (
                     <MessageSource>
                       {excerpt ? (
-                        <>
-                          <strong>
-                            引用 #{excerpt.sequence} · {excerpt.authorName}
-                          </strong>
-                          <div>
-                            {excerpt.text}
-                            {excerpt.truncated ? "…" : ""}
-                          </div>
-                        </>
+                        <GroupMessageQuote quote={excerpt} onSelect={() => jumpFromQuote(excerpt.messageId)} />
                       ) : (
                         <strong>原引用待核对</strong>
                       )}
@@ -1349,12 +1445,28 @@ function GroupsPageView({
               ref={management}
               id={managementId}
               className="@container flex min-h-0 min-w-0 flex-col gap-3 overflow-auto overscroll-contain wrap-anywhere bg-background p-3 hidden:hidden @max-detail-workspace/management:absolute @max-detail-workspace/management:inset-0 @max-detail-workspace/management:z-10"
-              aria-label={pane === "search" ? "搜索群消息" : "群成员与设置"}
+              aria-label={
+                pane === "search"
+                  ? "搜索群消息"
+                  : pane === "message"
+                    ? "消息详情"
+                    : pane === "execution"
+                      ? "执行详情"
+                      : "群成员与设置"
+              }
               tabIndex={-1}
               hidden={!pane}
             >
               <PanelHeader back={{ label: "返回群消息", onBack: () => returnToThread() }}>
-                <h2>{pane === "search" ? "搜索群消息" : "群成员与设置"}</h2>
+                <h2>
+                  {pane === "search"
+                    ? "搜索群消息"
+                    : pane === "message"
+                      ? "消息详情"
+                      : pane === "execution"
+                        ? "执行详情"
+                        : "群成员与设置"}
+                </h2>
               </PanelHeader>
               <div hidden={pane !== "search"}>
                 <GroupMessageSearch
@@ -1365,9 +1477,54 @@ function GroupsPageView({
                   onSelect={jumpFromSearch}
                 />
               </div>
+              {(pane === "message" || pane === "execution") &&
+                (detailMessage ? (
+                  <>
+                    <MessageNotice>
+                      {detailMessage.author === "user"
+                        ? "真人"
+                        : detailMessage.author === "system"
+                          ? "系统"
+                          : (detailMessage.authorName ??
+                            memberName(roster.find((member) => member.id === detailMessage.memberId)))}
+                      {Number.isFinite(Date.parse(detailMessage.createdAt)) &&
+                        ` · ${new Date(detailMessage.createdAt).toLocaleString()}`}
+                    </MessageNotice>
+                    {detailMessage.author === "member" && (
+                      <GroupThreadAuthorDetails
+                        message={detailMessage}
+                        currentName={memberName(roster.find((member) => member.id === detailMessage.memberId))}
+                        departed={!!current.formerMembers?.some((member) => member.id === detailMessage.memberId)}
+                      />
+                    )}
+                    {detailMessage.author === "member" ? (
+                      <MessageMarkdown text={detailMessage.text} />
+                    ) : (
+                      <MessageText>{detailMessage.text}</MessageText>
+                    )}
+                    {pane === "execution" ? (
+                      detailDeliveries.length ? (
+                        <ul className="grid min-w-0 gap-2">{detailDeliveries.map(renderDelivery)}</ul>
+                      ) : (
+                        <MessageNotice>当前群记录中没有可用的执行详情。</MessageNotice>
+                      )
+                    ) : (
+                      !!detailDeliveries.length && (
+                        <Button
+                          variant="outline"
+                          onClick={() => openManagement(group.id, "execution", invoker.current ?? undefined)}
+                        >
+                          执行详情
+                        </Button>
+                      )
+                    )}
+                  </>
+                ) : (
+                  <MessageNotice>原消息不可用。</MessageNotice>
+                ))}
               <GroupDetailTabs
                 key={group.id}
-                hidden={pane === "search"}
+                hidden={!groupTab}
                 value={groupTab ?? "members"}
                 onChange={(tab) => setManagementView({ groupId: group.id, tab })}
                 panels={{

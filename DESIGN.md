@@ -48,6 +48,8 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [群消息](apps/web/src/workbench/features/group-thread-message.tsx)使用 `Bubble variant="incoming"` 展示收到的消息，使用 `variant="outgoing"` 展示自己发出的消息。`BubbleContent` 跟随外层选择方向、底色和圆角，宽度由[主题变量](apps/web/src/workbench/tokens.css)控制。已有单聊继续用默认的 `muted`。
 
+[消息操作栏](apps/web/src/workbench/components/ui/message-action-bar.tsx)共用一份操作清单生成图标、更多菜单和右键菜单。工具提示使用 `TooltipContent side="bottom"`。悬停与键盘焦点只改变浮层可见性，不能推开相邻消息。临时定位高亮由同一个组件处理。引用摘要用紧凑的 [ItemButton](apps/web/src/workbench/components/ui/item.tsx)。
+
 [消息样板](apps/web/src/workbench/features/messages/exchange.tsx)使用 [Message 和 Bubble](apps/web/src/workbench/components/ui/message.tsx) 区分来往消息。正文和字号预览共用 MessageText 的排版规则。回复用 [MessageMarkdown](apps/web/src/workbench/components/ui/message-markdown.tsx) 组合安全解析器和 [CodeBlock](apps/web/src/workbench/components/ui/code-block.tsx)。工具摘要用 [ToolDisclosure](apps/web/src/workbench/components/ui/tool-disclosure.tsx)，右键操作用 [ContextMenu](apps/web/src/workbench/components/ui/context-menu.tsx)。
 
 知识库阅读、草稿预览和 Skill 正文用 [DocumentMarkdown](apps/web/src/workbench/components/ui/document-markdown.tsx)。它复用安全解析器，按 [shadcn Typeset](https://ui.shadcn.com/docs/typeset) 排版，用[局部样式](apps/web/src/workbench/components/ui/typeset.module.css)处理标题、列表、代码、表格和命中高亮。业务页面负责分栏与滚动区域的布局。
