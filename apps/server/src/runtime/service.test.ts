@@ -309,6 +309,10 @@ it("freezes actual prompt and background across attempts, and records terminal t
     return response.json().context;
   };
   const first = await get(1);
+  expect(f.store.execution("memory-turn")).toMatchObject({
+    attempts: 1,
+    attemptStartedAt: first.attemptInfo.startedAt,
+  });
   expect(first.prompt.text).toBe("historical prompt\n");
   expect(first.background.text).toContain("historical memory");
   expect(first.attemptInfo).toMatchObject({ state: "running", nativeStarted: false, memoryIncluded: true });
@@ -317,6 +321,15 @@ it("freezes actual prompt and background across attempts, and records terminal t
   f.starts[0]!.result.reject(new EngineFailure("safe before submission", true));
   await vi.waitFor(() => expect(f.starts).toHaveLength(2));
   const second = await get(2);
+  expect(f.store.execution("memory-turn")).toMatchObject({
+    attempts: 2,
+    attemptStartedAt: second.attemptInfo.startedAt,
+  });
+  const runningState = (await f.app.inject({ url: "/snapshot", headers })).json();
+  expect(runningState.executions.find(({ id }: { id: string }) => id === "memory-turn")).toMatchObject({
+    status: "running",
+    attemptStartedAt: second.attemptInfo.startedAt,
+  });
   expect(second.background.text).toBe(first.background.text);
   expect(second.prompt.text).toBe(first.prompt.text);
   expect(f.starts[1]!.request.conversation.promptSnapshot?.text).toBe(first.prompt.text);

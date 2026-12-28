@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../test-composer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Workbench } from "../Workbench";
@@ -37,7 +38,7 @@ it("function tabs hide workspace navigation and restore the last conversation an
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "Restored conversation" }));
   const composer = await screen.findByRole("textbox", { name: "消息" });
-  fireEvent.change(composer, { target: { value: "B5 retained draft" } });
+  replaceComposerText(composer, "B5 retained draft");
   fireEvent.keyDown(screen.getByRole("separator", { name: "会话列表宽度" }), { key: "End" });
   expect(screen.queryByRole("button", { name: /展开功能栏|收起功能栏/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "知识库" }));
@@ -54,7 +55,7 @@ it("function tabs hide workspace navigation and restore the last conversation an
       Node.DOCUMENT_POSITION_PRECEDING,
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("B5 retained draft"));
+  await waitFor(() => expect(composerText(screen.getByRole("textbox", { name: "消息" }))).toBe("B5 retained draft"));
   expect(document.querySelector<HTMLElement>(".chrome-sidebar")?.style.width).toBe("420px");
   expect(window.location.hash).toContain("conversationId=c");
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
@@ -148,13 +149,13 @@ it("returns to the adjacent conversation after closing the selected knowledge ta
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "Adjacent conversation" }));
   const composer = await screen.findByRole("textbox", { name: "消息" });
-  fireEvent.change(composer, { target: { value: "保留草稿" } });
+  replaceComposerText(composer, "保留草稿");
   fireEvent.click(screen.getByRole("button", { name: "知识库" }));
   const tab = await screen.findByRole("tab", { name: /知识库/ });
   const close = tab.querySelector<HTMLElement>(".flexlayout__tab_button_trailing");
   expect(close).not.toBeNull();
   fireEvent.click(close!);
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("保留草稿"));
+  await waitFor(() => expect(composerText(screen.getByRole("textbox", { name: "消息" }))).toBe("保留草稿"));
   expect(window.location.hash).toContain("conversationId=c");
 });
 
@@ -169,14 +170,14 @@ it("opens project and conversation row actions as distinct tabs and restores the
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   const chat = await screen.findByRole("button", { name: "Conversation tab" });
   fireEvent(chat, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
-  fireEvent.change(await screen.findByRole("textbox", { name: "消息" }), { target: { value: "会话草稿" } });
+  replaceComposerText(await screen.findByRole("textbox", { name: "消息" }), "会话草稿");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "项目" }), { button: 0, ctrlKey: false });
   fireEvent.contextMenu(screen.getByRole("button", { name: "Project tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "在新标签中打开" }));
   await screen.findByRole("heading", { name: "Project tab" });
   expect(screen.getAllByRole("tab", { name: "Project tab" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("tab", { name: "Conversation tab" }));
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("会话草稿"));
+  await waitFor(() => expect(composerText(screen.getByRole("textbox", { name: "消息" }))).toBe("会话草稿"));
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 });
 
@@ -444,7 +445,7 @@ it("opens a fresh private first-message draft for the exact local group member",
     within(await screen.findByRole("dialog", { name: "同名助手" })).getByRole("button", { name: "与该 Agent 私聊" }),
   );
   const draft = await screen.findByLabelText("第一条消息");
-  expect(draft).toHaveValue("");
+  expect(composerText(draft)).toBe("");
   expect(window.location.hash).toMatch(/#\/directory-conversation\?draftId=/);
   expect(bridge.startConversation).not.toHaveBeenCalled();
   expect(bridge.selectPrimarySource).not.toHaveBeenCalled();

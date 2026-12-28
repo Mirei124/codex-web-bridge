@@ -1,3 +1,6 @@
+import { TextComposerEditor } from "../components/text-composer-editor";
+import type { ComposerEditorHandle } from "../components/composer-editor";
+import { ComposerActivityList } from "../components/ui/composer-activity";
 import { StatusDot } from "../components/ui/status";
 import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
 import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
@@ -16,12 +19,7 @@ import {
 } from "../components/ui/confirmation";
 import { AgentAvatar } from "./agent-profile";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
-import {
-  ComposerField,
-  ComposerSendButton,
-  ComposerShortcutHint,
-  MessageComposer,
-} from "../components/message-composer";
+import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../components/message-composer";
 import { CornerUpRight, FolderPlus, Square } from "lucide-react";
 import { IconButton } from "../components/ui/icon-button";
 import { PanelHeader } from "../components/ui/panel";
@@ -52,6 +50,7 @@ import { PendingRequest } from "./requests";
 import { requestKey } from "./pending/target";
 import { ConfigurationConflictCard } from "./pending/conflict-card";
 import { TraceTimeline, useConversationTraces } from "./traces/view";
+import { traceDuration } from "./traces/details";
 import type { TraceSource } from "./traces/client";
 import { randomId } from "../random-id";
 import { useEffect, useRef, useState, useId, type Dispatch, type SetStateAction, type ReactNode } from "react";
@@ -62,6 +61,19 @@ import { useAction } from "../use-workbench";
 
 const noSubmission = () => undefined;
 const noSubmissionSubscription = () => () => {};
+
+function CurrentAttemptTime({ startedAt }: { startedAt: string }) {
+  const start = Date.parse(startedAt);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!Number.isFinite(start)) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [start]);
+  return Number.isFinite(start) ? (
+    <FieldDescription>本轮已运行 {traceDuration(Math.max(0, now - start))}</FieldDescription>
+  ) : null;
+}
 
 export { executionLabels } from "./execution-labels";
 export function ConversationView({
@@ -162,7 +174,7 @@ export function ConversationView({
   const fieldId = useId();
   const [traceFocus, setTraceFocus] = useState<string>();
   const [tab, setTab] = useState<"messages" | "traces">("messages");
-  const composer = useRef<HTMLTextAreaElement>(null);
+  const composer = useRef<ComposerEditorHandle>(null);
   const titleActions = useRef<HTMLDivElement>(null);
   const { state: traceState, client: traceClient } = useConversationTraces(traceSource, conversation.id, traceReady);
   const quote = (text: string) => {
@@ -173,7 +185,7 @@ export function ConversationView({
           .map((line) => "> " + line)
           .join("\n")}\n\n`,
     );
-    composer.current?.focus({ preventScroll: true });
+    composer.current?.focus();
   };
 
   const [localMessage, setLocalMessage] = useState("");
@@ -190,7 +202,8 @@ export function ConversationView({
   };
   const closePathPicker = () => {
     pathPicker.close();
-    composer.current?.focus({ preventScroll: true });
+    composer.current?.closeSuggestion();
+    composer.current?.focus();
   };
   const Heading = headingLevel === 1 ? "h1" : "h2";
   const { run, busy: localBusy, error: localError, clearError } = useAction();
@@ -226,6 +239,58 @@ export function ConversationView({
       <TabsTrigger value="traces">轨迹</TabsTrigger>
     </TabsList>
   );
+  const activity =
+    readingActive && tab === "messages" && (running || queue.length > 0) ? (
+      <section aria-label="当前执行与排队">
+        <div className="px-2 py-1">
+          {running && (
+            <div className="flex items-center justify-between gap-2">
+              <span role="status">
+                <StatusDot connected /> 执行中
+              </span>
+              {!offline && running.attemptStartedAt && (
+                <CurrentAttemptTime key={`${running.id}:${running.attempts}`} startedAt={running.attemptStartedAt} />
+              )}
+              <IconButton
+                icon={<Square />}
+                label="停止当前执行"
+                size="icon-sm"
+                tooltip
+                disabled={!canCancel}
+                onClick={() => cancel(running)}
+              />
+            </div>
+          )}
+          {queue.length > 0 && (
+            <ConfirmationDisclosure>
+              <ConfirmationSummary>{queue.length} 条消息排队中</ConfirmationSummary>
+              <ConfirmationText>取消时若任务已经开始，也会停止该任务。</ConfirmationText>
+              <ComposerActivityList>
+                <ul>
+                  {queue.map((item) => (
+                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="min-w-0 wrap-anywhere">{item.input}</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="shrink-0"
+                        disabled={!canCancel}
+                        onClick={() => cancel(item)}
+                      >
+                        取消任务
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </ComposerActivityList>
+            </ConfirmationDisclosure>
+          )}
+          {cancelAction.error && <MessageNotice role="alert">{cancelAction.error}</MessageNotice>}
+        </div>
+      </section>
+    ) : null;
+
   const content = (
     <section className="conversation-view @container flex min-h-0 min-w-0 flex-1 flex-col in-[.conversation-pane-content]:overflow-hidden max-remote-dock-narrow:in-[.remote-dock-region]:overflow-y-auto">
       <PanelHeader
@@ -398,63 +463,18 @@ export function ConversationView({
             </Empty>
           )}
         </ConversationTranscript>
-        {tab === "messages" && (running || queue.length > 0) && (
-          <section
-            className="mx-auto w-[calc(100%_-_var(--input-group-gutter))] max-w-conversation-reading flex-none px-2 py-1"
-            aria-label="当前执行与排队"
-          >
-            {running && (
-              <div className="flex items-center justify-between gap-2">
-                <span role="status">
-                  <StatusDot connected /> 执行中
-                </span>
-                <IconButton
-                  icon={<Square />}
-                  label="停止当前执行"
-                  size="icon-sm"
-                  tooltip
-                  disabled={!canCancel}
-                  onClick={() => cancel(running)}
-                />
-              </div>
-            )}
-            {queue.length > 0 && (
-              <ConfirmationDisclosure>
-                <ConfirmationSummary>{queue.length} 条消息排队中</ConfirmationSummary>
-                <ConfirmationText>取消时若任务已经开始，也会停止该任务。</ConfirmationText>
-                <ul className="max-h-[var(--conversation-queue-max-height)] overflow-y-auto">
-                  {queue.map((item) => (
-                    <li key={item.id} className="flex min-w-0 items-center justify-between gap-2">
-                      <span className="min-w-0 wrap-anywhere">{item.input}</span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="shrink-0"
-                        disabled={!canCancel}
-                        onClick={() => cancel(item)}
-                      >
-                        取消任务
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </ConfirmationDisclosure>
-            )}
-            {cancelAction.error && <MessageNotice role="alert">{cancelAction.error}</MessageNotice>}
-          </section>
-        )}
         <MessageComposer
+          activity={activity}
           aria-label={accessibleName ? `发送消息 · ${accessibleName}` : "发送消息"}
           onDragOver={(event) => {
             if (images && event.dataTransfer.types.includes("Files")) event.preventDefault();
           }}
-          onDrop={(event) => {
+          onDropCapture={(event) => {
             if (!images || !event.dataTransfer.files.length) return;
             event.preventDefault();
             addImages(event.dataTransfer.files);
           }}
-          onPaste={(event) => {
+          onPasteCapture={(event) => {
             if (!images || !event.clipboardData.files.length) return;
             if (!event.clipboardData.getData("text/plain")) event.preventDefault();
             addImages(event.clipboardData.files);
@@ -474,52 +494,54 @@ export function ConversationView({
             });
           }}
         >
-          <ComposerField
-            ref={composer}
-            id={`${fieldId}-message`}
-            value={message}
-            onChange={(event) => {
-              setMessage(event.target.value);
-              pathPicker.update(event.target.value, event.target.selectionStart);
-            }}
-            required={!pathReferences?.values.length && !hasImages && !hasKnowledge}
-            aria-controls={pathPicker.match ? `${fieldId}-path-results` : undefined}
-            aria-describedby={`${fieldId}-hint`}
+          <TextComposerEditor
+            key={conversation.id}
+            editorRef={composer}
+            label="消息"
+            placeholder="描述你想完成的工作…"
+            describedBy={`${fieldId}-hint`}
+            text={message}
+            onText={setMessage}
+            controls={pathPicker.match ? `${fieldId}-path-results` : undefined}
             disabled={!offline && (!canSend || blocked)}
-            onKeyDown={(event) => {
-              if (pathPicker.match && event.key === "Escape") {
-                event.preventDefault();
-                pathPicker.close();
-                return;
+            pathSuggestions
+            onSuggestion={pathReferences ? pathPicker.update : undefined}
+            onSuggestionKey={(event) => {
+              if (!pathPicker.match) return false;
+              if (event.key === "Escape") {
+                closePathPicker();
+                return true;
               }
-              if (pathPicker.match && (event.key === "ArrowDown" || (event.key === "Enter" && !event.shiftKey))) {
-                event.preventDefault();
+              if (event.key === "ArrowDown" || (event.key === "Enter" && !event.shiftKey)) {
                 pathPicker.focusFirst();
-                return;
+                return true;
               }
+              return false;
             }}
           />
-          {pathReferences && (
-            <>
-              {pathPicker.match && composer.current && readingActive && tab === "messages" && (
-                <ComposerMentionFloating
-                  anchor={composer.current}
-                  preparePresentation={preparePresentation}
-                  close={(restore) => (restore ? closePathPicker() : pathPicker.close())}
-                >
-                  <PathMentionResults
-                    id={`${fieldId}-path-results`}
-                    picker={pathPicker}
-                    select={(reference, match) => {
-                      pathReferences.add(reference, message.slice(0, match.start) + message.slice(match.end));
-                      closePathPicker();
-                      requestAnimationFrame(() => composer.current?.setSelectionRange(match.start, match.start));
-                    }}
-                    cancel={closePathPicker}
-                  />
-                </ComposerMentionFloating>
-              )}
-            </>
+          {pathReferences && pathPicker.match && composer.current?.element() && readingActive && tab === "messages" && (
+            <ComposerMentionFloating
+              anchor={composer.current.element()!}
+              preparePresentation={preparePresentation}
+              close={(restore) => {
+                if (restore) closePathPicker();
+                else {
+                  pathPicker.close();
+                  composer.current?.closeSuggestion();
+                }
+              }}
+            >
+              <PathMentionResults
+                id={`${fieldId}-path-results`}
+                picker={pathPicker}
+                select={(reference, match) => {
+                  const text = composer.current?.removeSuggestion(match);
+                  if (text !== undefined) pathReferences.add(reference, text);
+                  closePathPicker();
+                }}
+                cancel={closePathPicker}
+              />
+            </ComposerMentionFloating>
           )}
           {(!!pathReferences?.values.length || hasKnowledge || hasImages) && (
             <AttachmentShelf>

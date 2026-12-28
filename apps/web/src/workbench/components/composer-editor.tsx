@@ -1,9 +1,10 @@
 import type { GroupMentionRange } from "@cwb/runtime-core";
 import { Extension, Node, type Editor, type JSONContent } from "@tiptap/core";
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from "@tiptap/react";
-import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
+import Suggestion, { exitSuggestion, type SuggestionOptions, type SuggestionProps } from "@tiptap/suggestion";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, type Ref } from "react";
 import { history, undo, redo } from "@tiptap/pm/history";
+import { Plugin } from "@tiptap/pm/state";
 import { Slice } from "@tiptap/pm/model";
 import { X } from "lucide-react";
 import { IconButton } from "./ui/icon-button";
@@ -38,6 +39,7 @@ const HardBreak = Node.create({
 });
 
 const EditingDisabled = createContext(false);
+const historyPluginKey = history().spec.key;
 const History = Extension.create({
   name: "composerHistory",
   addProseMirrorPlugins: () => [history()],
@@ -155,36 +157,58 @@ export function withoutComposerToken(document: JSONContent, kind: ComposerToken[
   };
 }
 
+const findPathSuggestion: NonNullable<SuggestionOptions["findSuggestionMatch"]> = ({ $position }) => {
+  const before = $position.nodeBefore?.text ?? "";
+  const match = /(?:^|\s)@([^@\n\r]{0,256})$/.exec(before);
+  if (!match) return null;
+  const query = match[1]!;
+  const to = $position.pos;
+  return { query, text: "@" + query, range: { from: to - query.length - 1, to } };
+};
+
 export type ComposerSuggestion = Pick<SuggestionProps, "query" | "range"> & { synthetic?: boolean };
 export interface ComposerEditorHandle {
   focus(): void;
   selection(): ComposerSuggestion["range"];
   closeSuggestion(): void;
   insertToken(token: ComposerToken, replaceSuggestion?: ComposerSuggestion): void;
+  removeSuggestion(suggestion: ComposerSuggestion): string | undefined;
   element(): HTMLElement | undefined;
 }
 
 export function ComposerEditor({
   label,
   placeholder,
+  describedBy,
+  autoFocus,
+  allowResize,
+  resetUndoOnExternalClear,
+  maxLength,
   document,
   disabled,
   onDocument,
   onSubmit,
   onSuggestion,
   onSuggestionKey,
+  pathSuggestions,
   controls,
   activeOption,
   handle,
 }: {
   label: string;
   placeholder: string;
+  describedBy?: string;
+  autoFocus?: boolean;
+  allowResize?: boolean;
+  resetUndoOnExternalClear?: boolean;
+  maxLength?: number;
   document?: JSONContent;
   disabled?: boolean;
   onDocument(document: JSONContent): void;
   onSubmit(): void;
   onSuggestion?(value?: ComposerSuggestion): void;
   onSuggestionKey?(event: KeyboardEvent): boolean;
+  pathSuggestions?: boolean;
   controls?: string;
   activeOption?: string;
   handle?: Ref<ComposerEditorHandle>;
@@ -200,6 +224,7 @@ export function ComposerEditor({
         Suggestion({
           editor: this.editor,
           char: "@",
+          ...(pathSuggestions ? { findSuggestionMatch: findPathSuggestion } : {}),
           allowedPrefixes: null,
           shouldShow: ({ transaction }) =>
             !latest.current.disabled &&
@@ -214,16 +239,50 @@ export function ComposerEditor({
       ];
     },
   });
+  const limit = Extension.create({
+    name: "composerLength",
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        filterTransaction(transaction) {
+          if (
+            maxLength === undefined ||
+            !transaction.docChanged ||
+            transaction.getMeta("preventUpdate") ||
+            transaction.doc.content.size <= maxLength
+          )
+            return true;
+          return composerProjection(transaction.doc.toJSON()).text.length <= maxLength;
+        },
+      }),
+    ],
+  });
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [Document, Paragraph, Text, HardBreak, Token, History, ...(onSuggestion ? [mentionExtension] : [])],
+    extensions: [
+      Document,
+      Paragraph,
+      Text,
+      HardBreak,
+      Token,
+      History,
+      limit,
+      ...(onSuggestion ? [mentionExtension] : []),
+    ],
     content: document ?? composerDocument(),
     editable: !disabled,
     enableInputRules: false,
     enablePasteRules: false,
     editorProps: {
-      attributes: { role: "textbox", "aria-label": label, "aria-multiline": "true", class: styles.editor! },
+      attributes: {
+        role: "textbox",
+        "aria-label": label,
+        "aria-multiline": "true",
+        "data-slot": "input-group-control",
+        class: styles.editor!,
+      },
       handleDOMEvents: {
+        keydown: (view, event) =>
+          event.key === "Enter" && (composing.current || view.composing || event.isComposing || event.keyCode === 229),
         compositionstart: () => {
           composing.current = true;
           return false;
@@ -234,6 +293,7 @@ export function ComposerEditor({
         },
       },
       handlePaste: (view, event) => {
+        if (event.defaultPrevented) return true;
         event.preventDefault();
         const text = event.clipboardData?.getData("text/plain") ?? "";
         if (text && !latest.current.disabled) {
@@ -275,7 +335,21 @@ export function ComposerEditor({
     if (!editor || viewedDocument.current === document) return;
     viewedDocument.current = document;
     editor.commands.setContent(document ?? composerDocument(), { emitUpdate: false });
-  }, [document, editor]);
+    if (resetUndoOnExternalClear && editor.isEmpty) {
+      // Drop undo history for an acknowledged clear without remounting the focused editor.
+      const state = editor.state;
+      const plugins = state.plugins;
+      editor.view.updateState(
+        state
+          .reconfigure({ plugins: plugins.filter((plugin) => plugin.spec.key !== historyPluginKey) })
+          .reconfigure({ plugins }),
+      );
+    }
+  }, [document, editor, resetUndoOnExternalClear]);
+  useLayoutEffect(() => {
+    if (editor && autoFocus && editor.view.dom.ownerDocument.activeElement === editor.view.dom.ownerDocument.body)
+      editor.view.focus();
+  }, [autoFocus, editor]);
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(!disabled, false);
@@ -311,6 +385,13 @@ export function ComposerEditor({
         exitSuggestion(editor.view);
         editor.view.focus();
       },
+      removeSuggestion({ query, range }) {
+        if (!editor.isEditable || editor.state.doc.textBetween(range.from, range.to) !== `@${query}`) return;
+        editor.commands.deleteRange(range);
+        exitSuggestion(editor.view);
+        editor.view.focus();
+        return composerProjection(editor.getJSON()).text;
+      },
       element: () => editor.view.dom,
     };
     if (typeof handle === "function") {
@@ -329,17 +410,26 @@ export function ComposerEditor({
     if (!editor) return;
     const dom = editor.view.dom;
     dom.setAttribute("aria-readonly", String(!!disabled));
+    if (describedBy) dom.setAttribute("aria-describedby", describedBy);
+    else dom.removeAttribute("aria-describedby");
     if (controls) dom.setAttribute("aria-controls", controls);
     else dom.removeAttribute("aria-controls");
     if (activeOption) dom.setAttribute("aria-activedescendant", activeOption);
     else dom.removeAttribute("aria-activedescendant");
-    dom.firstElementChild?.classList.toggle(styles.empty!, editor.isEmpty);
-    dom.firstElementChild?.setAttribute("data-placeholder", placeholder);
-  }, [activeOption, controls, disabled, document, editor, placeholder]);
+    if (editor.isEmpty) dom.setAttribute("data-placeholder", placeholder);
+    else dom.removeAttribute("data-placeholder");
+  }, [activeOption, controls, describedBy, disabled, document, editor, placeholder]);
 
   return (
     <EditingDisabled.Provider value={!!disabled}>
-      <EditorContent editor={editor} />
+      <EditorContent
+        editor={editor}
+        className={
+          allowResize
+            ? `${styles.resizable} min-h-[var(--multiline-min-height)] @max-input-group-compact:min-h-[var(--multiline-compact-height)]`
+            : undefined
+        }
+      />
     </EditingDisabled.Provider>
   );
 }

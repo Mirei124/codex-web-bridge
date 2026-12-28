@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../../test-composer";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -163,12 +164,12 @@ it("lists pins from the current Worker conversation and adds only the selected d
 it("two visible remote panes read their own binding and keep independent drafts through close/reopen", async () => {
   const f = fixture();
   f.choose("one");
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toBeEnabled());
-  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "one draft" } });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveAttribute("contenteditable", "true"));
+  replaceComposerText(screen.getByRole("textbox", { name: "消息" }), "one draft");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   f.choose("two");
   await screen.findByRole("heading", { name: "Two" });
-  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "two draft" } });
+  replaceComposerText(screen.getByRole("textbox", { name: "消息" }), "two draft");
   act(() =>
     f.dock.model.doAction(
       Actions.moveNode(
@@ -190,43 +191,45 @@ it("two visible remote panes read their own binding and keep independent drafts 
     ["Two", "two draft"],
   ])
     expect(
-      within(screen.getByRole("heading", { name: title }).closest(".conversation-view")! as HTMLElement).getByLabelText(
-        "消息",
+      composerText(
+        within(
+          screen.getByRole("heading", { name: title }).closest(".conversation-view")! as HTMLElement,
+        ).getByLabelText("消息"),
       ),
-    ).toHaveValue(draft);
+    ).toBe(draft);
   expect(f.bridge.remoteAgentEngineConfiguration.mock.calls.map(([input]) => input.agentId)).toEqual(
     expect.arrayContaining(["a", "b"]),
   );
   act(() => f.dock.model.doAction(Actions.deleteTab(f.dock.panelId("one", "conversation"))));
   f.choose("one");
   await screen.findByRole("heading", { name: "One" });
-  expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("one draft");
+  expect(composerText(screen.getByRole("textbox", { name: "消息" }))).toBe("one draft");
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
 it("keeps an offline Worker's ordinary draft while switching tabs and discards it on close", async () => {
   const f = fixture();
   f.choose("one");
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toBeEnabled());
-  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "online Worker draft" } });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toHaveAttribute("contenteditable", "true"));
+  replaceComposerText(screen.getByRole("textbox", { name: "消息" }), "online Worker draft");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   f.view.rerender(<RemoteWorkspace {...f.props} connected={false} />);
   const message = screen.getByRole("textbox", { name: "消息" });
-  expect(message).toBeEnabled();
-  fireEvent.change(message, { target: { value: "offline Worker draft" } });
+  expect(message).toHaveAttribute("contenteditable", "true");
+  replaceComposerText(message, "offline Worker draft");
   expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   f.choose("two");
-  expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("");
+  expect(composerText(await screen.findByRole("textbox", { name: "消息" }))).toBe("");
   f.choose("one");
-  expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("offline Worker draft");
+  expect(composerText(await screen.findByRole("textbox", { name: "消息" }))).toBe("offline Worker draft");
   fireEvent.click(within(screen.getByRole("tab", { name: "One" })).getByTitle("关闭标签"));
   expect(screen.queryByRole("tab", { name: "One" })).not.toBeInTheDocument();
   f.choose("one");
   const reopened = await screen.findByRole("textbox", { name: "消息" });
-  expect(reopened).toHaveValue("");
-  fireEvent.change(reopened, { target: { value: "edited before reconnect" } });
+  expect(composerText(reopened)).toBe("");
+  replaceComposerText(reopened, "edited before reconnect");
   f.view.rerender(<RemoteWorkspace {...f.props} connectionGeneration={2} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
-  expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("edited before reconnect");
+  expect(composerText(screen.getByRole("textbox", { name: "消息" }))).toBe("edited before reconnect");
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
 it("rechecks a visible Worker conversation only when its binding changes and ignores late replies", async () => {
@@ -236,7 +239,7 @@ it("rechecks a visible Worker conversation only when its binding changes and ign
   update("a-profile");
   f.choose("one");
   const message = await screen.findByRole("textbox", { name: "消息" });
-  fireEvent.change(message, { target: { value: "待发送草稿" } });
+  replaceComposerText(message, "待发送草稿");
   const send = screen.getByRole("button", { name: "发送" });
   await waitFor(() => expect(send).toBeEnabled());
   expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(1);
@@ -249,7 +252,7 @@ it("rechecks a visible Worker conversation only when its binding changes and ign
   update(null);
   expect(send).toBeDisabled();
   await screen.findByText("此Agent尚未选择连接配置。");
-  expect(message).toHaveValue("待发送草稿");
+  expect(composerText(message)).toBe("待发送草稿");
 
   const late = deferred<{ agentId: string; configurationId: string | null }>();
   const latest = deferred<{ agentId: string; configurationId: string | null }>();
@@ -260,10 +263,10 @@ it("rechecks a visible Worker conversation only when its binding changes and ign
   await act(async () => late.resolve({ agentId: "a", configurationId: "temporary-profile" }));
   await waitFor(() => expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(4));
   expect(send).toBeDisabled();
-  expect(message).toHaveValue("待发送草稿");
+  expect(composerText(message)).toBe("待发送草稿");
   await act(async () => latest.resolve({ agentId: "a", configurationId: "new-profile" }));
   await waitFor(() => expect(send).toBeEnabled());
-  expect(message).toHaveValue("待发送草稿");
+  expect(composerText(message)).toBe("待发送草稿");
   update("new-profile");
   expect(f.bridge.remoteAgentEngineConfiguration).toHaveBeenCalledTimes(4);
   expect(f.bridge.sendRemoteMessage).not.toHaveBeenCalled();
@@ -343,7 +346,9 @@ it("keeps the recovery-only remote stop entry usable without enabling ordinary s
     />,
   );
   f.choose("one");
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "消息" })).toBeDisabled());
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "消息" })).toHaveAttribute("contenteditable", "false"),
+  );
   expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "活动与审批" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "取消执行" })).toBeEnabled());
@@ -794,9 +799,9 @@ it("uses the selected Worker for path search and for a cross-cwd draft in the sa
   fireEvent.click(screen.getByRole("button", { name: "添加路径引用" }));
   f.choose("two");
   const box = await screen.findByRole("textbox", { name: "消息" });
-  await waitFor(() => expect(box).toBeEnabled());
+  await waitFor(() => expect(box).toHaveAttribute("contenteditable", "true"));
   expect(screen.getByRole("button", { name: "移除路径引用 /one/directory" })).toBeVisible();
-  fireEvent.change(box, { target: { value: "@needle" } });
+  replaceComposerText(box, "@needle");
   const path = await screen.findByRole("button", { name: "文件 · /two/hidden-nesting/needle" });
   expect(path.closest("[data-composer-floating]")).not.toBeNull();
   expect(path.closest("form")).toBeNull();
@@ -807,7 +812,7 @@ it("uses the selected Worker for path search and for a cross-cwd draft in the sa
     scopeId: scope("two").scopeId,
     remote: f.props.workspace.target,
   });
-  expect(box).toHaveValue("");
+  expect(composerText(box)).toBe("");
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
   await waitFor(() =>

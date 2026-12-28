@@ -112,6 +112,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
     ...tools.flatMap((tool) => tool.secrets(request.execution.id)),
   ];
   const output = new SecretOutput([...configurationSecrets(profile), ...resourceSecrets]);
+  const attemptStartedAt = new Date().toISOString();
   context.commit(() =>
     context.store.saveExecution({
       ...context.store.execution(request.execution.id)!,
@@ -120,6 +121,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
       resources,
       status: "running",
       attempts: request.execution.attempts,
+      attemptStartedAt,
       error: undefined,
     }),
   );
@@ -134,7 +136,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
     ]).push(text, true);
   let attemptInfo: TraceAttemptInfo = {
     cwd: "",
-    startedAt: new Date().toISOString(),
+    startedAt: attemptStartedAt,
     state: "running",
     nativeStarted: false,
     memoryIncluded: false,

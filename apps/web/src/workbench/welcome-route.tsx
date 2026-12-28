@@ -1,3 +1,4 @@
+import { TextComposerEditor } from "./components/text-composer-editor";
 import { BrandMark } from "./components/ui/status";
 import { InputGroupAddon, InputGroupText } from "./components/ui/input-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent } from "./components/ui/empty";
@@ -6,7 +7,7 @@ import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { useId } from "react";
 import { WorkbenchIcon } from "./components/workbench-icon";
-import { ComposerField, ComposerSendButton, MessageComposer } from "./components/message-composer";
+import { ComposerSendButton, MessageComposer } from "./components/message-composer";
 import { ConversationTranscript } from "./features/messages/transcript";
 import { useWorkbenchClients } from "./clients-context";
 
@@ -118,12 +119,12 @@ export function WelcomeRoute({
       </ConversationTranscript>
       {ready && primaryPreferences && (
         <MessageComposer aria-label="开始新会话" onSubmit={(event) => event.preventDefault()}>
-          <ComposerField
-            id={messageId}
+          <TextComposerEditor
             label="第一条消息"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            aria-describedby={`${messageId}-hint`}
+            placeholder="描述你想完成的工作…"
+            text={draft}
+            onText={setDraft}
+            describedBy={`${messageId}-hint`}
           />
           <InputGroupAddon align="block-end">
             <InputGroupText id={`${messageId}-hint`}>完成设置后可发送此草稿。</InputGroupText>

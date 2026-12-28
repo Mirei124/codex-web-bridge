@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../../test-composer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
@@ -67,11 +68,11 @@ it("actual home entry opens message-first with defaults; IME does not send and l
     }),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
-  fireEvent.change(text, { target: { value: "  \n " } });
+  replaceComposerText(text, "  \n ");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   fireEvent.keyDown(text, { key: "Enter" });
   expect(bridge.startConversation).not.toHaveBeenCalled();
-  fireEvent.change(text, { target: { value: "首条中文" } });
+  replaceComposerText(text, "首条中文");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.keyDown(text, { key: "Enter", isComposing: true, keyCode: 229 });
   expect(bridge.startConversation).not.toHaveBeenCalled();
@@ -80,17 +81,17 @@ it("actual home entry opens message-first with defaults; IME does not send and l
   fireEvent.keyDown(text, { key: "Enter", keyCode: 13 });
   await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledTimes(1));
   const original = bridge.startConversation.mock.calls[0][0];
-  expect(original).toMatchObject({ agentId: "a", preferencesRevision: 0, input: "首条中文" });
+  expect(original).toMatchObject({ agentId: "a", preferencesRevision: 0, input: "首条中文\n" });
   expect(original.cwd).toBeUndefined();
   expect(bridge.chooseDirectory).not.toHaveBeenCalled();
-  fireEvent.change(text, { target: { value: "后续草稿" } });
+  replaceComposerText(text, "后续草稿");
   const busyDiscard = await discardMenuItem();
   expect(busyDiscard).toHaveAttribute("aria-disabled", "true");
   fireEvent.keyDown(busyDiscard, { key: "Escape" });
   const result = receipt(original);
   expect(screen.queryByText("自动临时名")).not.toBeInTheDocument();
   pending.resolve(result);
-  expect(await screen.findByLabelText("消息")).toHaveValue("后续草稿");
+  expect(composerText(await screen.findByLabelText("消息"))).toBe("后续草稿");
   expect(screen.getAllByText("自动临时名").length).toBeGreaterThan(0);
   expect(bridge.createConversation).not.toHaveBeenCalled();
 });
@@ -113,14 +114,14 @@ it("failed binding reads are explicit and retryable; unknown first message remai
   const view = render(<QuickConversation {...props} />);
   expect(await screen.findByText("binding read failed")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "重新核对 Agent 配置" }));
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原消息" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "原消息");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   bridge.startConversation.mockRejectedValueOnce(Error("lost ACK"));
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await screen.findByRole("button", { name: "只读核对原首消息" });
   view.unmount();
   render(<QuickConversation {...props} />);
-  expect(screen.getByLabelText("第一条消息")).toHaveValue("原消息");
+  expect(composerText(screen.getByLabelText("第一条消息"))).toBe("原消息");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "选择工作目录" })).toBeDisabled();
   const discard = await discardMenuItem();
@@ -130,7 +131,7 @@ it("failed binding reads are explicit and retryable; unknown first message remai
   await screen.findByText(/尚未查到原首消息回执/);
   expect(bridge.startConversation).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "放弃此首消息并开始新草稿（不撤销原提交）" }));
-  expect(screen.getByLabelText("第一条消息")).toHaveValue("");
+  expect(composerText(screen.getByLabelText("第一条消息"))).toBe("");
   expect(screen.getByRole("button", { name: "只读核对已放弃的首消息" })).toBeInTheDocument();
   expect(bridge.startConversation).toHaveBeenCalledTimes(1);
 });
@@ -199,7 +200,7 @@ it("keeps auxiliary naming out of the header, hides the closed native turn steer
   );
   expect(screen.queryByText("正在整理名称（独立辅助调用）")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("消息"), { target: { value: "next queued" } });
+  replaceComposerText(screen.getByLabelText("消息"), "next queued");
   fireEvent.keyDown(screen.getByLabelText("消息"), { key: "Enter", keyCode: 13 });
   await waitFor(() =>
     expect(bridge.sendMessage).toHaveBeenCalledWith(
@@ -267,7 +268,7 @@ it("production first-message menu applies only its full candidate and includes i
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
   const text = await screen.findByLabelText("第一条消息");
-  fireEvent.change(text, { target: { value: "first message" } });
+  replaceComposerText(text, "first message");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "模型与推理设置" }));
   fireEvent.change(await screen.findByLabelText("模型"), { target: { value: "custom/model" } });
@@ -278,7 +279,7 @@ it("production first-message menu applies only its full candidate and includes i
   fireEvent.click(screen.getByRole("button", { name: "应用于会话" }));
   expect(bridge.startConversation).not.toHaveBeenCalled();
   expect(bridge.saveConversationExecutionPreferences).not.toHaveBeenCalled();
-  expect(text).toHaveValue("first message");
+  expect(composerText(text)).toBe("first message");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
@@ -319,7 +320,7 @@ it("keeps the current directory above the message and preserves typing while its
   expect(path).toHaveValue("/workspace");
   expect(directory).toHaveAccessibleDescription("工作目录 · 主 Server");
   expect(directory.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.change(message, { target: { value: "before picker" } });
+  replaceComposerText(message, "before picker");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(directory);
   expect(bridge.chooseDirectory).toHaveBeenCalledOnce();
@@ -327,12 +328,12 @@ it("keeps the current directory above the message and preserves typing while its
   const discard = await discardMenuItem();
   expect(discard).toHaveAttribute("aria-disabled", "true");
   fireEvent.keyDown(discard, { key: "Escape" });
-  fireEvent.change(message, { target: { value: "typed during picker" } });
+  replaceComposerText(message, "typed during picker");
   fireEvent.keyDown(message, { key: "Enter", keyCode: 13 });
   expect(bridge.startConversation).not.toHaveBeenCalled();
   picked.resolve("/workspace/chosen");
   await waitFor(() => expect(path).toHaveValue("/workspace/chosen"));
-  expect(message).toHaveValue("typed during picker");
+  expect(composerText(message)).toBe("typed during picker");
   expect(directory).toBeEnabled();
 });
 it("does not reuse retained defaults when the production refresh fails", async () => {
@@ -360,29 +361,29 @@ it("preserves a home draft across rail navigation and confirms explicit discard 
   });
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   render(<Workbench bridge={bridge} />);
-  fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "keep my draft" } });
+  replaceComposerText(await screen.findByLabelText("第一条消息"), "keep my draft");
   fireEvent.click(screen.getByRole("button", { name: "默认设置" }));
   await screen.findByRole("heading", { name: "工作台默认设置" });
   expect(confirm).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "会话" }));
-  expect(await screen.findByLabelText("第一条消息")).toHaveValue("keep my draft");
+  expect(composerText(await screen.findByLabelText("第一条消息"))).toBe("keep my draft");
   expect(screen.queryByRole("button", { name: "关闭草稿" })).toBeNull();
   const trigger = screen.getByRole("button", { name: "新会话更多操作" });
   expect(trigger.closest("header")).toBeTruthy();
   expect(trigger.closest("form")).toBeNull();
   fireEvent.click(await discardMenuItem());
   expect(confirm).toHaveBeenCalledExactlyOnceWith("确定丢弃这份新会话草稿吗？丢弃后无法恢复。");
-  expect(screen.getByLabelText("第一条消息")).toHaveValue("keep my draft");
+  expect(composerText(screen.getByLabelText("第一条消息"))).toBe("keep my draft");
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(screen.queryByRole("menuitem", { name: "丢弃草稿" })).toBeNull();
   confirm.mockReturnValue(true);
   fireEvent.click(await discardMenuItem());
   expect(confirm).toHaveBeenCalledTimes(2);
-  await waitFor(() => expect(screen.getByLabelText("第一条消息")).toHaveValue(""));
+  await waitFor(() => expect(composerText(screen.getByLabelText("第一条消息"))).toBe(""));
   await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"));
   fireEvent.click(await discardMenuItem());
   expect(confirm).toHaveBeenCalledTimes(2);
-  expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
+  expect(composerText(await screen.findByLabelText("第一条消息"))).toBe("");
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });
 
@@ -400,16 +401,16 @@ it("starts a real project draft at the project directory and sends the changed A
   fireEvent.click(await screen.findByRole("button", { name: "Review project" }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-  fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded project draft" } });
+  replaceComposerText(await screen.findByLabelText("第一条消息"), "Discarded project draft");
   fireEvent.click(await discardMenuItem());
   expect(confirm).toHaveBeenCalledOnce();
   expect(bridge.startConversation).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
-  expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
+  expect(composerText(await screen.findByLabelText("第一条消息"))).toBe("");
   const directory = await screen.findByRole("button", { name: "选择工作目录" });
   const path = screen.getByRole("textbox", { name: /工作目录/ });
   expect(path).toHaveValue("/project/root");
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Project first message" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "Project first message");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.change(path, { target: { value: "" } });
   expect(path).toHaveValue("");
@@ -429,7 +430,7 @@ it("starts a real project draft at the project directory and sends the changed A
     purpose,
     path,
   }));
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Project first message" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "Project first message");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
@@ -461,7 +462,7 @@ it("keeps an archived default Agent's homepage draft editable and permits select
   bridge.workbenchPreferences.mockResolvedValue(defaults);
   render(<Workbench bridge={bridge} />);
   const text = await screen.findByLabelText("第一条消息");
-  fireEvent.change(text, { target: { value: "待保留草稿" } });
+  replaceComposerText(text, "待保留草稿");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled();
   bridge.workbenchPreferences.mockResolvedValue({
     ...defaults,
@@ -469,8 +470,8 @@ it("keeps an archived default Agent's homepage draft editable and permits select
   });
   act(() => emit({ sequence: 1, event: { type: "agent.updated", agent: retired } }));
   expect(await screen.findByText(/已归档。草稿仍可编辑/)).toBeVisible();
-  expect(screen.getByLabelText("第一条消息")).toHaveValue("待保留草稿");
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "归档后继续编辑" } });
+  expect(composerText(screen.getByLabelText("第一条消息"))).toBe("待保留草稿");
+  replaceComposerText(screen.getByLabelText("第一条消息"), "归档后继续编辑");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   fireEvent.submit(screen.getByRole("form", { name: "开始新会话" }));
   expect(bridge.startConversation).not.toHaveBeenCalled();
@@ -512,16 +513,16 @@ it("preserves a project draft when it is archived and still sends it with the or
   fireEvent.click(await screen.findByRole("button", { name: project.name }));
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const first = await screen.findByLabelText("第一条消息");
-  fireEvent.change(first, { target: { value: "draft made before archive" } });
+  replaceComposerText(first, "draft made before archive");
   act(() =>
     emit({ sequence: 1, event: { type: "project.updated", project: { ...project, archived: true, revision: 2 } } }),
   );
   expect(await screen.findByText("Project to archive · 已归档")).toBeVisible();
-  expect(first).toHaveValue("draft made before archive");
+  expect(composerText(first)).toBe("draft made before archive");
   const profile = snapshot.agents[0]!;
   act(() => emit({ sequence: 2, event: { type: "agent.updated", agent: { ...profile, archived: true } } }));
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
-  expect(first).toHaveValue("draft made before archive");
+  expect(composerText(first)).toBe("draft made before archive");
   act(() => emit({ sequence: 3, event: { type: "agent.updated", agent: profile } }));
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
@@ -624,7 +625,7 @@ it("only shows the actual fallback title after a confirmed naming failure", asyn
   expect(screen.getByRole("heading", { name: "简短名称" })).toBeVisible();
   expect(screen.queryByText(/已按首条成功回复/)).not.toBeInTheDocument();
   expect(screen.queryByText(/诊断示例/)).not.toBeInTheDocument();
-  expect(screen.getByLabelText("消息")).toBeEnabled();
+  expect(screen.getByLabelText("消息")).toHaveAttribute("contenteditable", "true");
 });
 
 it("shows Agent choices without a popup, and blocks inactive or locked selections", async () => {
@@ -675,7 +676,7 @@ it("keeps an embedded draft without its own cancel callback and does not expose 
     />,
   );
   expect(screen.queryByRole("button", { name: "新会话更多操作" })).toBeNull();
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "embedded draft" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "embedded draft");
   expect(client.getState().drafts.get("embedded")?.text).toBe("embedded draft");
 });
 
@@ -744,7 +745,7 @@ it("applies Agent defaults from the first-message menu and clears its prior conv
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "新建会话" }));
   const text = await screen.findByLabelText("第一条消息");
-  fireEvent.change(text, { target: { value: "first after Agent setting" } });
+  replaceComposerText(text, "first after Agent setting");
   fireEvent.click(await screen.findByRole("button", { name: "模型与推理设置" }));
   const model = await screen.findByLabelText("模型");
   fireEvent.change(model, { target: { value: "old-conversation-override" } });
@@ -802,7 +803,7 @@ it("changes the selected Agent immediately while the binding is pending without 
     />,
   );
   const text = screen.getByLabelText("第一条消息");
-  fireEvent.change(text, { target: { value: "保留草稿" } });
+  replaceComposerText(text, "保留草稿");
   const send = screen.getByRole("button", { name: "发送并开始会话" });
   await waitFor(() => expect(send).toBeEnabled());
   fireEvent.click(screen.getByRole("radio", { name: /测试第二助理/ }));
@@ -817,7 +818,7 @@ it("changes the selected Agent immediately while the binding is pending without 
   expect(screen.queryByRole("button", { name: "配置此 Agent" })).not.toBeInTheDocument();
   await act(async () => third.resolve({ agentId: "c", configurationId: null }));
   expect(await screen.findByText("请先为此 Agent 选择引擎配置。")).toBeVisible();
-  expect(text).toHaveValue("保留草稿");
+  expect(composerText(text)).toBe("保留草稿");
 });
 
 it("rechecks the same Agent after selection round-trip and reconnect instead of reusing old confirmation", async () => {
@@ -844,7 +845,7 @@ it("rechecks the same Agent after selection round-trip and reconnect instead of 
   };
   const view = render(<QuickConversation {...props} ready />);
   const text = screen.getByLabelText("第一条消息");
-  fireEvent.change(text, { target: { value: "原草稿" } });
+  replaceComposerText(text, "原草稿");
   const send = screen.getByRole("button", { name: "发送并开始会话" });
   await waitFor(() => expect(send).toBeEnabled());
   const original = screen.getByRole("radio", { name: /默认助理/ });
@@ -867,5 +868,5 @@ it("rechecks the same Agent after selection round-trip and reconnect instead of 
   await act(async () => reconnectedA.resolve({ agentId: "a", configurationId: "current-profile" }));
   expect(send).toBeEnabled();
   expect(card).toHaveAttribute("aria-busy", "false");
-  expect(text).toHaveValue("原草稿");
+  expect(composerText(text)).toBe("原草稿");
 });

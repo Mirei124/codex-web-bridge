@@ -1,3 +1,4 @@
+import { replaceComposerText } from "../test-composer";
 import { Toaster } from "../components/ui/sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -222,7 +223,7 @@ it("keeps missing-engine configuration editable while disabling native operation
   const { bridge } = makeBridge(snapshot);
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "Claude 会话" }));
-  expect(await screen.findByLabelText("消息")).toBeDisabled();
+  expect(await screen.findByLabelText("消息")).toHaveAttribute("contenteditable", "false");
   fireEvent.keyDown(screen.getByRole("button", { name: "会话更多操作" }), { key: "Enter" });
   const directory = await screen.findByRole("menuitem", { name: "在其他目录新建会话" });
   expect(directory).not.toHaveAttribute("aria-disabled", "true");
@@ -256,10 +257,10 @@ it("uses reported native capabilities for a running Claude conversation without 
   bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: profile.id });
   render(<Workbench bridge={bridge} />);
   fireEvent.click(await screen.findByRole("button", { name: "运行中的 Claude" }));
-  await waitFor(() => expect(screen.getByLabelText("消息")).toBeEnabled());
+  await waitFor(() => expect(screen.getByLabelText("消息")).toHaveAttribute("contenteditable", "true"));
   expect(screen.queryByRole("button", { name: "追加到当前回合" })).not.toBeInTheDocument();
   expect(screen.getByText("Claude 暂不支持在运行回合中追加消息。普通消息仍按顺序执行。")).toBeVisible();
-  fireEvent.change(screen.getByLabelText("消息"), { target: { value: "next queued message" } });
+  replaceComposerText(screen.getByLabelText("消息"), "next queued message");
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
   await waitFor(() =>
     expect(bridge.sendMessage).toHaveBeenCalledWith(

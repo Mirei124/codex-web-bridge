@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../../test-composer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { DesktopClientSettings } from "@cwb/desktop-contracts";
@@ -24,7 +25,7 @@ it.each(["electron", "dashboard"] as const)(
         nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
       }),
     );
-    expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
+    expect(await screen.findByLabelText("第一条消息")).toHaveAttribute("contenteditable", "true");
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     expect(screen.getByText("默认工作目录 · /server/empty")).toBeVisible();
     expect(screen.getByRole("button", { name: "创建第一个 Agent" })).toBeEnabled();
@@ -42,7 +43,7 @@ it("a saved Agent without a default can set defaults, or create an ordinary draf
     agents: [{ id: "existing", engine: "codex", name: "已有助理" }],
   });
   render(<Workbench bridge={bridge} />);
-  expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
+  expect(await screen.findByLabelText("第一条消息")).toHaveAttribute("contenteditable", "true");
   expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "创建第一个 Agent" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "新建会话" })).toBeEnabled();
@@ -72,9 +73,9 @@ it("keeps an unavailable default Agent selected and offers device repair in both
       checked: true,
     }),
   ).toBeVisible();
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "不可用引擎草稿" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "不可用引擎草稿");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
   const newChat = within(screen.getByRole("heading", { name: /^对话/ }).parentElement!).getByRole("button", {
     name: "新建会话",
@@ -87,7 +88,7 @@ it("keeps an unavailable default Agent selected and offers device repair in both
       checked: true,
     }),
   ).toBeVisible();
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "不可用引擎草稿" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "不可用引擎草稿");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   expect(screen.queryByText(/直接发送第一条消息/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "检查执行设备" }));
@@ -99,7 +100,7 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   const { bridge, emit, states } = makeBridge();
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   await screen.findByRole("button", { name: "创建第一个 Agent" });
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "待完成设置的草稿" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "待完成设置的草稿");
   const agent = { id: "shared", engine: "codex", name: "共享助理" } as const;
   const nativeDefaults = { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" };
   bridge.workbenchPreferences.mockResolvedValue({
@@ -109,9 +110,9 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   bridge.agentEngineConfiguration.mockImplementation(async (agentId) => ({ agentId, configurationId: "profile" }));
   act(() => emit({ sequence: 12, event: { type: "agent.created", agent } }));
   expect(await screen.findByRole("textbox", { name: /工作目录/ })).toHaveValue("/shared");
-  expect(screen.getByLabelText("第一条消息")).toHaveValue("待完成设置的草稿");
+  expect(composerText(screen.getByLabelText("第一条消息"))).toBe("待完成设置的草稿");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "");
   expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeDisabled();
   bridge.workbenchPreferences.mockResolvedValue({
     preferences: { revision: 2, defaultAgentId: agent.id, defaultCwd: "/shared/new", onboardingHandled: false },
@@ -119,7 +120,7 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
   });
   fireEvent.focus(window);
   await waitFor(() => expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/shared/new"));
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "原 Server 草稿" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "原 Server 草稿");
   const next = deferred<Awaited<ReturnType<typeof bridge.workbenchPreferences>>>();
   bridge.workbenchPreferences.mockReturnValue(next.promise);
   bridge.snapshot.mockResolvedValue({ ...emptySnapshot(), agents: [agent] });
@@ -134,8 +135,8 @@ it("a client adopts another client's first Agent and waits for fresh defaults af
       nativeDefaults,
     }),
   );
-  expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
-  expect(screen.getByLabelText("第一条消息")).toBeEnabled();
+  expect(composerText(await screen.findByLabelText("第一条消息"))).toBe("");
+  expect(screen.getByLabelText("第一条消息")).toHaveAttribute("contenteditable", "true");
   expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
   expect(screen.getByText("默认工作目录 · /other")).toBeVisible();
   expect(bridge.startConversation).not.toHaveBeenCalled();
@@ -156,7 +157,7 @@ it("real workbench opens directly with configured defaults and persists explicit
     },
   });
   render(<Workbench bridge={bridge} />);
-  expect(await screen.findByLabelText("第一条消息")).toBeEnabled();
+  expect(await screen.findByLabelText("第一条消息")).toHaveAttribute("contenteditable", "true");
   expect(await screen.findByRole("textbox", { name: /工作目录/ })).toHaveValue("/server/workspace");
   expect(bridge.saveWorkbenchPreferences).not.toHaveBeenCalled();
   expect(bridge.previewCodexImport).not.toHaveBeenCalled();

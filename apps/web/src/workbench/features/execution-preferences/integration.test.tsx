@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../../test-composer";
 import { afterEach, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { SaveExecutionPreferences, ExecutionPreferencesReceipt } from "@cwb/runtime-core";
@@ -51,7 +52,7 @@ it("production Apply saves without sending; unknown disables send and steer but 
   }));
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   const message = await screen.findByLabelText("消息");
-  fireEvent.change(message, { target: { value: "retained draft" } });
+  replaceComposerText(message, "retained draft");
   await candidate();
   fireEvent.click(screen.getByRole("button", { name: "应用于会话" }));
   await waitFor(() => expect(bridge.saveConversationExecutionPreferences).toHaveBeenCalledOnce());
@@ -59,8 +60,8 @@ it("production Apply saves without sending; unknown disables send and steer but 
   expect(bridge.steerMessage).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeDisabled());
   expect(screen.getByRole("button", { name: "追加到当前回合" })).toBeDisabled();
-  expect(message).toBeEnabled();
-  expect(message).toHaveValue("retained draft");
+  expect(message).toHaveAttribute("contenteditable", "true");
+  expect(composerText(message)).toBe("retained draft");
   fireEvent.click(
     within(screen.getByRole("form", { name: "模型与推理设置" })).getByRole("button", { name: "只读核对原设置回执" }),
   );

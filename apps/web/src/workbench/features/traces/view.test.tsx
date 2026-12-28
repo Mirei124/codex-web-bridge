@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../../test-composer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationTraceQuery, TracePage, RuntimeTraceItem } from "@cwb/runtime-core";
@@ -85,7 +86,7 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
   expect(screen.queryByText("推理等级：high")).not.toBeInTheDocument();
   expect(screen.queryByText("推理与工具 · 2 项")).not.toBeInTheDocument();
   const draft = screen.getByRole("textbox", { name: "消息" });
-  fireEvent.change(draft, { target: { value: "切换轨迹保留的草稿" } });
+  replaceComposerText(draft, "切换轨迹保留的草稿");
   expect(screen.getByText("1 项工具操作")).toBeVisible();
   const messages = within(screen.getByRole("tablist", { name: "会话视图" })).getByRole("tab", { name: "对话" });
   expect(messages).toHaveAttribute(
@@ -131,7 +132,7 @@ it("keeps historical metadata in traces and exposes keyboard-operable tabs from 
     expect(within(screen.getByRole("tablist", { name: "会话视图" })).getByRole("tab", { name: "对话" })).toHaveFocus(),
   );
   expect(draft).toBeVisible();
-  expect(draft).toHaveValue("切换轨迹保留的草稿");
+  expect(composerText(draft)).toBe("切换轨迹保留的草稿");
 });
 it("names the original pending message, navigation archive, and expanded trace separately", async () => {
   const snapshot = emptySnapshot();
@@ -151,8 +152,8 @@ it("names the original pending message, navigation archive, and expanded trace s
   );
   fireEvent.click(screen.getByRole("button", { name: "轨迹会话" }));
   const message = await screen.findByLabelText("消息");
-  await waitFor(() => expect(message).toBeEnabled());
-  fireEvent.change(message, { target: { value: "保留原消息" } });
+  await waitFor(() => expect(message).toHaveAttribute("contenteditable", "true"));
+  replaceComposerText(message, "保留原消息");
   fireEvent.submit(message.closest("form")!);
   const pane = await screen.findByRole("region", { name: /会话 · 原消息待核对/ });
   const summary = await screen.findByText(/消息提交记录 · 1/);
@@ -172,7 +173,12 @@ it("quotes original text into the existing draft without sending and reports cli
   const writeText = vi.fn(async () => {
     throw Error("denied");
   });
-  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+  vi.stubGlobal(
+    "navigator",
+    new Proxy(navigator, {
+      get: (target, key) => (key === "clipboard" ? { writeText } : Reflect.get(target, key, target)),
+    }),
+  );
   render(
     <ConversationView
       bridge={bridge}
@@ -184,14 +190,14 @@ it("quotes original text into the existing draft without sending and reports cli
       agentBlocked={false}
     />,
   );
-  fireEvent.change(screen.getByLabelText("消息"), { target: { value: "已有草稿" } });
+  replaceComposerText(screen.getByLabelText("消息"), "已有草稿");
   fireEvent.contextMenu(screen.getByLabelText("第1轮助手消息", { selector: "[data-message-body]" }));
   expect(await screen.findByRole("menuitem", { name: /复制/ })).toHaveClass(
     "data-[highlighted]:bg-accent",
     "data-[highlighted]:text-accent-foreground",
   );
   fireEvent.click(await screen.findByRole("menuitem", { name: "引用第1轮助手消息" }));
-  expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
+  expect(composerText(screen.getByLabelText("消息"))).toBe("已有草稿\n\n> 助手原文\n\n");
   expect(screen.getByLabelText("消息")).toHaveFocus();
   expect(bridge.sendMessage).not.toHaveBeenCalled();
   fireEvent.contextMenu(screen.getByLabelText("第1轮用户消息", { selector: "[data-message-body]" }));
@@ -206,7 +212,7 @@ it("quotes original text into the existing draft without sending and reports cli
     button: 0,
     ctrlKey: false,
   });
-  expect(screen.getByLabelText("消息")).toHaveValue("已有草稿\n\n> 助手原文\n\n");
+  expect(composerText(screen.getByLabelText("消息"))).toBe("已有草稿\n\n> 助手原文\n\n");
 });
 it("supports an explicit HTTP copy fallback and keeps focus, with clear failure when the fallback is unavailable", async () => {
   vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: undefined } }));

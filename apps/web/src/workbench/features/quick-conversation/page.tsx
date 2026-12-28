@@ -1,3 +1,4 @@
+import { TextComposerEditor } from "../../components/text-composer-editor";
 import { Ellipsis } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
 import {
@@ -12,12 +13,7 @@ import { InputGroupAddon } from "../../components/ui/input-group";
 import { Card, CardContent } from "../../components/ui/card";
 import { MessageNotice } from "../../components/ui/message";
 import { Confirmation, ConfirmationActions, ConfirmationText } from "../../components/ui/confirmation";
-import {
-  ComposerField,
-  ComposerSendButton,
-  ComposerShortcutHint,
-  MessageComposer,
-} from "../../components/message-composer";
+import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../../components/message-composer";
 import { ConversationTranscript } from "../messages/transcript";
 import { PanelHeader } from "../../components/ui/panel";
 import { usePresentationMenu } from "../../components/use-presentation-menu";
@@ -297,12 +293,12 @@ export function QuickConversation({
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes("Files")) event.preventDefault();
         }}
-        onDrop={(event) => {
+        onDropCapture={(event) => {
           if (!event.dataTransfer.files.length) return;
           event.preventDefault();
           addImages(event.dataTransfer.files);
         }}
-        onPaste={(event) => {
+        onPasteCapture={(event) => {
           if (!event.clipboardData.files.length) return;
           if (!event.clipboardData.getData("text/plain")) event.preventDefault();
           addImages(event.clipboardData.files);
@@ -313,14 +309,14 @@ export function QuickConversation({
             void client.submit(draftKey, agent?.engine);
         }}
       >
-        <ComposerField
-          id={`${prefix}-message`}
+        <TextComposerEditor
+          key={draftKey}
           label="第一条消息"
-          aria-describedby={`${prefix}-hint`}
-          required={!draft.images?.length}
-          autoFocus
-          value={draft.text}
-          onChange={(event) => client.change(draftKey, { text: event.target.value })}
+          placeholder="描述你想完成的工作…"
+          describedBy={`${prefix}-hint`}
+          autoFocus={active}
+          text={draft.text}
+          onText={(text) => client.change(draftKey, { text })}
         />
         {!!draft.images?.length && (
           <AttachmentShelf>

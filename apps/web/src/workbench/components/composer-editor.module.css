@@ -11,6 +11,21 @@
   white-space: pre-wrap;
 }
 
+.resizable {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--multiline-max-height);
+  overflow: hidden;
+  resize: vertical;
+}
+
+.resizable .editor {
+  flex: 1;
+  min-height: 0;
+  font-size: var(--conversation-font-size);
+  line-height: var(--multiline-line-height);
+}
+
 .mention {
   display: inline-flex;
   max-inline-size: 100%;
@@ -28,7 +43,7 @@
   background: var(--muted);
 }
 
-.empty::before {
+.editor[data-placeholder]::before {
   color: var(--muted-foreground);
   content: attr(data-placeholder);
   float: inline-start;

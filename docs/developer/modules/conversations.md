@@ -1,8 +1,8 @@
 # 会话、队列与审批
 
-> 状态：现行 | 最后核对：2026-12-28
+> 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/trace-context-archive.ts`, `apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
+> 对应代码：`apps/web/src/workbench/components/composer-editor.tsx`, `apps/web/src/workbench/components/text-composer-editor.tsx`, `apps/web/src/workbench/components/ui/composer-activity.tsx`, `apps/server/src/runtime/execution-runner.ts`, `packages/runtime-core/src/service-contracts.ts`, `apps/server/src/runtime/trace-context-archive.ts`, `apps/web/src/workbench/features/execution-preferences`, `apps/server/src/runtime/execution-preferences`, `packages/storage/src/execution-preferences.ts`, `apps/web/src/workbench/components/composer-floating.tsx`, `apps/web/src/workbench/welcome-route.tsx`, `apps/web/src/workbench/conversation-route.tsx`, `apps/web/src/workbench/features/devices/conversation-pane.tsx`, `apps/web/src/workbench/features/conversation.tsx`, `apps/web/src/workbench/components/ui/tabs.tsx`, `apps/web/src/workbench/features/quick-conversation`, `apps/web/src/workbench/features/messages`, `apps/web/src/workbench/features/traces`, `apps/web/src/workbench/features/requests.tsx`, `apps/web/src/workbench/features/pending`, `apps/server/src/runtime/conversation-start.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/trace-rollout.ts`, `packages/runtime-core/src/trace-context.ts`, `packages/storage/src/traces.ts`
 >
 > 历史记录：[2026-12-05-fixed-conversation-directory.md](../archive/implementation/2026-12-05-fixed-conversation-directory.md)
 
@@ -46,7 +46,7 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 普通响应收窄无法阻止获授权的使用者主动读取 Agent 文档或指定尝试的轨迹，也不清除旧客户端已有的副本。请勿把密钥放入提示词。通过主服务访问旧 Worker 的处理见[远端边界](remote-worker.md)。原始调查见 [R06](../requirements/R06.md)，变更及回归见 [R24](../requirements/R24.md)。
 
-[执行入口](../../../apps/server/src/runtime/execution-runner.ts) 在任务进入运行态后开始计时，在原生执行完成或失败时结束，包含材料准备和等待交互的时间，排除排队与后续自动命名。每次重试单独记录。未知结果不补造结束时间。原生回合尚未确认开始时，所列内容仅表示应用准备的材料。
+[执行入口](../../../apps/server/src/runtime/execution-runner.ts) 在任务进入运行态时开始计时，在原生执行完成或失败时结束，包含材料准备和等待交互的时间，排除排队与后续自动命名。每次重试单独记录。未知结果不补造结束时间。原生回合尚未确认开始时，所列内容仅表示应用准备的材料。
 
 [按轮查询](../../../apps/server/src/runtime/service.ts) 复用会话冻结的 `promptSnapshot` 及本次执行冻结的记忆和近期对话背景。知识库引用在每次尝试时读取，另存当时实际组装的路径与材料预览，之后编辑文档不会改写历史。启动提示、背景与知识材料各最多预览 128 KiB，脱敏及截断后可能与原文不同。旧记录缺少证据时不使用当前文件补齐。新增材料仅随指定尝试的轨迹查询返回。
 
@@ -58,7 +58,7 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 普通和项目首发的 [Agent 网格](../../../apps/web/src/workbench/features/quick-conversation/agent-selector.tsx)直接列出可用身份，选中仅改变草稿。[首发页](../../../apps/web/src/workbench/features/quick-conversation/page.tsx)只接受当前设备和本次选择的引擎配置读取结果。切换后立即禁止发送，等待期间不向居中的表单插入配置提示，避免网格位移。确认未配置或读取失败时才显示相应操作，迟到的旧结果不能恢复发送。由现有会话另选目录时，仍按原规则保留身份。已有会话不可通过模型设置更换 Agent、连接或引擎。
 
-首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和 `ComposerField`。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。已建会话标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
+首发与已建会话共用 `ConversationTranscript`、`MessageComposer` 和[单聊编辑适配](../../../apps/web/src/workbench/components/text-composer-editor.tsx)。适配层在[共享编辑器](../../../apps/web/src/workbench/components/composer-editor.tsx)与原有纯文字草稿之间转换，图片、路径和知识引用仍由对应客户端单独保存。首发的目录和 Agent 在消息区整体居中，短窗可滚动，输入框和已建会话一样留在底部。首发保留独立的创建回执与草稿，不能把重复点击转换成多次新建。已建会话标题右上角的三点菜单收纳改名、在其他目录新建及适用的项目操作。目录选择只用于新会话。
 
 新会话标题右上角的「…」菜单提供「丢弃草稿」。普通切页保留草稿。只有明确丢弃才调用 [QuickConversationClient.close](../../../apps/web/src/workbench/features/quick-conversation/client.ts)，按草稿内容和设置变更判断是否需要确认。选择目录、提交中、回执未明或已收到成功回执时禁止丢弃。首页丢弃后立即准备空稿，项目和另选目录入口按来源返回。已建会话关闭标签的确认流程独立处理。
 
@@ -66,11 +66,13 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 [改名](../../../apps/web/src/workbench/features/quick-conversation/titles.tsx)按会话保存编辑状态，提交时携带原标题修订号。回执不明时锁定保存和收起，允许重新读取当前会话名称。结束核对保留本地输入，不撤销前次提交，也不自动重发。
 
-欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页允许编辑但不发送。群聊继续使用独立表单。
+欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页复用单聊编辑器，允许编辑，发送按钮禁用且回车不提交消息。群聊也使用同一表单与编辑器，成员身份和提及范围由群聊单独维护。单聊已有会话的 `@` 候选只来自当前工作目录，选中路径后移除查询文字并在附件区显示引用。首发只支持文字和图片，不提前建立会话来查路径。
 
 快捷提示跟随设置入口，按输入区容器宽度隐藏。路径查找只在已有该能力的入口提示。离线或未决执行的阻塞原因仍单独显示。
 
 圆形发送按钮在草稿没有可发送内容时禁用。首发的内容可以是非空白文字或图片，已建会话还接受单独的路径或知识引用。既有设备、目录、配置、回执和执行状态继续限制提交，按钮禁用不能单独用来判断服务是否就绪。重试图片时显示文字。执行中上箭头用于排队，圆形弯箭头用于「追加到当前回合」，方形停止图标有独立入口。仅在引擎支持且存在可追加的原生回合时展示弯箭头。悬停或键盘聚焦时显示用途，追加仍绑定目标执行、尝试次数及原生回合。
+
+执行中或有排队消息时，[执行栏](../../../apps/web/src/workbench/components/ui/composer-activity.tsx)显示在输入框上方。队列展开后单独滚动。回到空闲时收起底板，编辑器和草稿保持挂载。[执行服务](../../../apps/server/src/runtime/execution-runner.ts)在每次尝试开始运行时写入 `StoredExecution.attemptStartedAt`，与该次轨迹的起点一致，重试时更新。当前会话按这个时间在本地刷新时长，不额外请求轨迹或读提示词。计时包含本次执行等待审批和提问的时间，不含入队等待。离线或服务没有返回有效起点时不显示计时。跨设备计时受双方系统时钟偏差影响。
 
 会话阅读区将用户输入和 Agent 回复分开显示。回复复用 `MarkdownContent`，禁用正文链接跳转，地址预览仍走已有入口。整条消息的复制和引用取执行记录原文，渲染结果不回写历史。工具摘要按执行 ID 汇总已加载的工具事件。「停止当前执行」和排队项「取消任务」均向原设备提交对应执行 ID，不改变当前草稿。
 

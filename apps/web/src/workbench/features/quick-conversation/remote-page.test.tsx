@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "../../test-composer";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConversationStartInput, ConversationStartReceipt } from "@cwb/runtime-core";
@@ -31,7 +32,7 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   try {
-    fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded remote draft" } });
+    replaceComposerText(await screen.findByLabelText("第一条消息"), "Discarded remote draft");
     fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "丢弃草稿" }));
     expect(confirm).toHaveBeenCalledOnce();
@@ -42,17 +43,17 @@ it("worker actual controls load device defaults, submit atomically, retain delay
     confirm.mockRestore();
   }
   const first = await screen.findByLabelText("第一条消息");
-  expect(first).toHaveValue("");
+  expect(composerText(first)).toBe("");
   const directory = screen.getByRole("button", { name: "选择工作目录" });
   expect(screen.getByRole("textbox", { name: /工作目录/ })).toHaveValue("/worker/default");
   expect(directory).toHaveAccessibleDescription("工作目录 · 远端 · worker");
   expect(directory.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.change(first, { target: { value: "atomic worker first" } });
+  replaceComposerText(first, "atomic worker first");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.keyDown(first, { key: "Enter", isComposing: true });
   expect(bridge.startRemoteConversation).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
-  fireEvent.change(first, { target: { value: "later draft" } });
+  replaceComposerText(first, "later draft");
   await waitFor(() => expect(bridge.startRemoteConversation).toHaveBeenCalledTimes(1));
   const input = bridge.startRemoteConversation.mock.calls[0][0];
   expect(input).toMatchObject({ ...target, requestId: input.id, preferencesRevision: 7, agentId: "a" });
@@ -87,7 +88,7 @@ it("worker actual controls load device defaults, submit atomically, retain delay
   fireEvent.change(screen.getByLabelText("远端会话"), { target: { value: conversation.id } });
   fireEvent.keyDown(await screen.findByRole("button", { name: "会话更多操作" }), { key: "Enter" });
   expect(await screen.findByRole("menuitem", { name: "修改名称" })).not.toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByRole("textbox", { name: /消息/ })).toHaveValue("later draft");
+  expect(composerText(screen.getByRole("textbox", { name: /消息/ }))).toBe("later draft");
   expect(bridge.createRemoteConversation).not.toHaveBeenCalled();
   expect(bridge.sendRemoteMessage).not.toHaveBeenCalled();
 });
@@ -172,13 +173,13 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
   fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   try {
-    fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded Worker draft" } });
+    replaceComposerText(await screen.findByLabelText("第一条消息"), "Discarded Worker draft");
     fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "丢弃草稿" }));
     expect(confirm).toHaveBeenCalledOnce();
     expect(bridge.startRemoteConversation).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "项目中新建会话" }));
-    expect(await screen.findByLabelText("第一条消息")).toHaveValue("");
+    expect(composerText(await screen.findByLabelText("第一条消息"))).toBe("");
   } finally {
     confirm.mockRestore();
   }
@@ -198,7 +199,7 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
     path: "/worker/manual",
     expiresAt: new Date(Date.now() + 60000).toISOString(),
   });
-  fireEvent.change(screen.getByLabelText("第一条消息"), { target: { value: "Worker project first" } });
+  replaceComposerText(screen.getByLabelText("第一条消息"), "Worker project first");
   const archived = { ...project, archived: true, revision: 2 };
   bridge.remoteProjects.mockResolvedValue([archived]);
   view.rerender(
@@ -211,7 +212,7 @@ it("starts a Worker project draft at the Worker project directory and keeps the 
     />,
   );
   expect(await screen.findByText("Worker project · 已归档")).toBeVisible();
-  expect(screen.getByLabelText("第一条消息")).toHaveValue("Worker project first");
+  expect(composerText(screen.getByLabelText("第一条消息"))).toBe("Worker project first");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
   expect(await screen.findByText("目录不存在")).toBeVisible();

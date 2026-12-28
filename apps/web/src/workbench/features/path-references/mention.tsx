@@ -17,15 +17,10 @@ export type PathSearch<T = PathReference> = (
   query: string,
   isCurrent: () => boolean,
 ) => Promise<{ entries: T[]; partial?: boolean }>;
-type Match = { query: string; start: number; end: number };
-const matchAt = (value: string, cursor: number): Match | undefined => {
-  const match = /(?:^|\s)@([^@\n\r]{0,256})$/.exec(value.slice(0, cursor));
-  if (!match) return;
-  return { query: match[1]!, start: cursor - match[1]!.length - 1, end: cursor };
-};
+import type { ComposerSuggestion } from "../../components/composer-editor";
 
 export function usePathMention<T = PathReference>(search?: PathSearch<T>) {
-  const [match, setMatch] = useState<Match>();
+  const [match, setMatch] = useState<ComposerSuggestion>();
   const [state, setState] = useState<{
     entries: T[];
     partial?: boolean;
@@ -63,9 +58,8 @@ export function usePathMention<T = PathReference>(search?: PathSearch<T>) {
     match: search ? match : undefined,
     state,
     list,
-    update(value: string, cursor: number) {
+    update(next?: ComposerSuggestion) {
       if (!search) return;
-      const next = matchAt(value, cursor);
       if (next?.query !== match?.query) setState({ entries: [], loading: !!next });
       setMatch(next);
     },
@@ -82,7 +76,7 @@ export function PathMentionResults({
 }: {
   id: string;
   picker: ReturnType<typeof usePathMention<PathReference>>;
-  select(reference: PathReference, match: Match): void;
+  select(reference: PathReference, match: ComposerSuggestion): void;
   cancel(): void;
 }) {
   const { match, state, list } = picker;

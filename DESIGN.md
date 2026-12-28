@@ -48,7 +48,7 @@ Electron 和 Dashboard 共用一套 shadcn/ui。改界面前先查[设计变量]
 
 [群消息](apps/web/src/workbench/features/group-thread-message.tsx)使用 `Bubble variant="incoming"` 展示收到的消息，使用 `variant="outgoing"` 展示自己发出的消息。`BubbleContent` 跟随外层选择方向、底色和圆角，宽度由[主题变量](apps/web/src/workbench/tokens.css)控制。已有单聊继续用默认的 `muted`。
 
-[群输入框](apps/web/src/workbench/features/group-composer.tsx)组合既有 MessageComposer 和[共享编辑器](apps/web/src/workbench/components/composer-editor.tsx)。Tiptap 生成的编辑区与行内节点由[编辑器模块样式](apps/web/src/workbench/components/composer-editor.module.css)引用现有设计变量。候选复用输入浮层和 TruncatedButton，长标签省略名字，保留移除按钮。
+[群输入框](apps/web/src/workbench/features/group-composer.tsx)、单聊与首发统一使用 `MessageComposer` 和[共享编辑器](apps/web/src/workbench/components/composer-editor.tsx)。欢迎页、单聊和首发通过[纯文字适配层](apps/web/src/workbench/components/text-composer-editor.tsx)接入草稿，沿用共享附件区。Tiptap 生成的编辑区与行内节点由[编辑器模块样式](apps/web/src/workbench/components/composer-editor.module.css)引用现有设计变量。候选复用输入浮层和 TruncatedButton，长标签省略名字，保留移除按钮。
 
 [共享输入表单](apps/web/src/workbench/components/message-composer.tsx)的可选 `activity` 使用[执行栏](apps/web/src/workbench/components/ui/composer-activity.tsx)。执行区独立于发送表单，与输入框共用宽度，底板用主题的 `muted`，按输入组圆角向下延伸并由输入框遮住下缘。展开的长列表在栏内滚动。空闲不留空白，进入或退出活动状态不能重建编辑器。业务页面只提供状态和操作。
 

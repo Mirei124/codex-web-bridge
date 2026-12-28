@@ -1,8 +1,8 @@
 # 执行与持久化
 
-> 状态：现行 | 最后核对：2026-12-28
+> 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-runner.ts`, `apps/server/src/runtime/api.ts`
+> 对应代码：`packages/runtime-core/src/service-contracts.ts`, `apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-runner.ts`, `apps/server/src/runtime/api.ts`
 >
 > 历史记录：[local-runtime.md](../archive/implementation/local-runtime.md)
 
@@ -11,6 +11,8 @@
 Server 负责持久化和执行，SQLite 记录会话、执行及各功能回执。引擎适配器消费调度结果；Electron、Dashboard 都不另建一套执行队列。
 
 [群知识引用](group.md#群知识引用与只读回执)在发布时读取，投递和执行使用当时的内容。当前版本的主服务与 Worker 在[普通快照和执行响应](../../../apps/server/src/runtime/api.ts)以及 `execution.stored` 事件中，通过 [projectExecution](../../../apps/server/src/runtime/service.ts) 省略群成员执行输入顶层的 `knowledgeReferences`。存储中的执行输入不变，普通会话输入即使写有同名 JSON 字段也保持原文。
+
+[执行记录](../../../packages/runtime-core/src/service-contracts.ts)的可选字段 `attemptStartedAt` 是执行设备为当前尝试写入的 ISO 时间，与轨迹中的 `attemptInfo.startedAt` 共用同一时刻。进入下一次运行时更新。快照和 `execution.stored` 事件随记录同步这个字段，旧记录可以缺失。是否仍在运行由 `status` 判定，不能只看时间字段。显示规则见[会话与队列](conversations.md)。
 
 ## 边界与故障处理
 

@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "./test-composer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Actions, DockLocation } from "flexlayout-react";
@@ -58,16 +59,16 @@ it("two explicit panes retain independent drafts and bindings; closing a submitt
   const pending = deferred<StoredExecution>();
   f.bridge.sendMessage.mockReturnValue(pending.promise);
   const alpha = await screen.findByLabelText("消息");
-  await waitFor(() => expect(alpha).toBeEnabled());
-  fireEvent.change(alpha, { target: { value: "Alpha original" } });
+  await waitFor(() => expect(alpha).toHaveAttribute("contenteditable", "true"));
+  replaceComposerText(alpha, "Alpha original");
   await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
   await waitFor(() => expect(f.bridge.sendMessage).toHaveBeenCalledOnce());
-  fireEvent.change(alpha, { target: { value: "Alpha newer draft" } });
+  replaceComposerText(alpha, "Alpha newer draft");
   fireEvent.click(screen.getByRole("button", { name: "Open Beta" }));
   const beta = await screen.findByRole("textbox", { name: "消息" });
-  expect(beta).toHaveValue("");
-  fireEvent.change(beta, { target: { value: "Beta draft" } });
+  expect(composerText(beta)).toBe("");
+  replaceComposerText(beta, "Beta draft");
   const dock = primaryDock(f.bridge, "test-runtime");
   act(() =>
     dock.model.doAction(
@@ -82,19 +83,19 @@ it("two explicit panes retain independent drafts and bindings; closing a submitt
   expect(screen.getByRole("region", { name: "会话消息 · Beta · b" })).toBeInTheDocument();
   expect(screen.getByRole("group", { name: "打开此会话工作区" })).toBeVisible();
   const alphaPane = screen.getByRole("heading", { name: "Alpha" }).closest(".conversation-view")! as HTMLElement;
-  expect(within(alphaPane).getByLabelText("消息")).toHaveValue("Alpha newer draft");
+  expect(composerText(within(alphaPane).getByLabelText("消息"))).toBe("Alpha newer draft");
   expect(within(alphaPane).getByRole("button", { name: "正在提交…" })).toBeDisabled();
   act(() => dock.model.doAction(Actions.deleteTab(dock.panelId("a", "conversation"))));
   fireEvent.click(screen.getByRole("button", { name: "Open Alpha" }));
   const reopened = await screen.findByRole("heading", { name: "Alpha" });
   const reopenedPane = reopened.closest(".conversation-view")! as HTMLElement;
-  expect(within(reopenedPane).getByLabelText("消息")).toHaveValue("Alpha newer draft");
+  expect(composerText(within(reopenedPane).getByLabelText("消息"))).toBe("Alpha newer draft");
   expect(within(reopenedPane).getByRole("button", { name: "正在提交…" })).toBeDisabled();
   expect(f.bridge.sendMessage).toHaveBeenCalledOnce();
   const input = f.bridge.sendMessage.mock.calls[0]![0];
   await act(async () => pending.resolve({ ...input, agentId: "agent-a", status: "queued", attempts: 0 }));
   await waitFor(() => expect(within(reopenedPane).getByRole("button", { name: "发送" })).toBeEnabled());
-  expect(within(reopenedPane).getByLabelText("消息")).toHaveValue("Alpha newer draft");
+  expect(composerText(within(reopenedPane).getByLabelText("消息"))).toBe("Alpha newer draft");
   expect(f.bridge.agentEngineConfiguration).toHaveBeenCalledWith("agent-a");
   expect(f.bridge.agentEngineConfiguration).toHaveBeenCalledWith("agent-b");
 });
@@ -102,14 +103,14 @@ it("two explicit panes retain independent drafts and bindings; closing a submitt
 it("returning from configuration refreshes both visible bindings before enabling either pane", async () => {
   const f = setup();
   const alpha = await screen.findByRole("textbox", { name: "消息" });
-  await waitFor(() => expect(alpha).toBeEnabled());
-  fireEvent.change(alpha, { target: { value: "Alpha draft" } });
+  await waitFor(() => expect(alpha).toHaveAttribute("contenteditable", "true"));
+  replaceComposerText(alpha, "Alpha draft");
   fireEvent.click(screen.getByRole("button", { name: "Open Beta" }));
   const beta = within(
     (await screen.findByRole("heading", { name: "Beta" })).closest(".conversation-view")! as HTMLElement,
   ).getByRole("textbox", { name: "消息" });
-  await waitFor(() => expect(beta).toBeEnabled());
-  fireEvent.change(beta, { target: { value: "Beta draft" } });
+  await waitFor(() => expect(beta).toHaveAttribute("contenteditable", "true"));
+  replaceComposerText(beta, "Beta draft");
   const dock = primaryDock(f.bridge, "test-runtime");
   act(() =>
     dock.model.doAction(
@@ -134,7 +135,7 @@ it("returning from configuration refreshes both visible bindings before enabling
   const alphaPane = (await screen.findByRole("heading", { name: "Alpha" })).closest(
     ".conversation-view",
   )! as HTMLElement;
-  expect(within(alphaPane).getByLabelText("消息")).toHaveValue("Alpha draft");
+  expect(composerText(within(alphaPane).getByLabelText("消息"))).toBe("Alpha draft");
   await waitFor(() => expect(within(alphaPane).getByRole("button", { name: "发送" })).toBeDisabled());
   const betaPane = screen.getByRole("heading", { name: "Beta" }).closest(".conversation-view")! as HTMLElement;
   await waitFor(() => expect(within(betaPane).getByRole("button", { name: "发送" })).toBeEnabled());
@@ -278,10 +279,10 @@ it("keeps each ordinary split pane's anchor, follows at bottom, and quotes into 
 
   fireEvent.contextMenu(within(round()).getByLabelText("第50轮助手消息", { selector: "[data-message-body]" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "引用第50轮助手消息" }));
-  expect(alphaView.getByRole("textbox", { name: "消息" })).toHaveValue("> Answer 50\n\n");
+  expect(composerText(alphaView.getByRole("textbox", { name: "消息" }))).toBe("> Answer 50\n\n");
   const betaView = within(betaRegion.closest<HTMLElement>(".conversation-view")!);
   expect(betaView.getByRole("heading", { name: "Beta" })).toBeVisible();
-  expect(betaView.getByRole("textbox", { name: "消息" })).toHaveValue("");
+  expect(composerText(betaView.getByRole("textbox", { name: "消息" }))).toBe("");
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
 
   fireEvent.click(alphaView.getByRole("button", { name: "回到最新" }));

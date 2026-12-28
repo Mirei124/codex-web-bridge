@@ -1,3 +1,4 @@
+import { composerText, replaceComposerText } from "./test-composer";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -44,16 +45,20 @@ describe("real workbench forms", () => {
       />,
     );
     const input = screen.getByLabelText("消息");
-    fireEvent.change(input, { target: { value: "正在输入中文" } });
+    replaceComposerText(input, "正在输入中文");
     fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     expect(bridge.sendMessage).not.toHaveBeenCalled();
+    expect(composerText(input)).toBe("正在输入中文\n");
     fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
     await waitFor(() => expect(bridge.sendMessage).toHaveBeenCalledTimes(1));
-    fireEvent.change(input, { target: { value: "下一条消息" } });
+    replaceComposerText(input, "下一条消息");
     sent.resolve({ id: "e", conversationId: "c", agentId: "a", input: "正在输入中文", status: "queued", attempts: 0 });
     await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).not.toBeDisabled());
-    expect(input).toHaveValue("下一条消息");
+    expect(composerText(input)).toBe("下一条消息");
+    replaceComposerText(input, "");
+    fireEvent.keyDown(input, { key: "z", ctrlKey: true });
+    expect(composerText(input)).toBe("下一条消息");
   });
   it("blocks sending across the same Agent's conversations when another execution is unknown", async () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 600));
@@ -76,7 +81,7 @@ describe("real workbench forms", () => {
     fireEvent.click(screen.getByRole("button", { name: /研究助理/ }));
     fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
-    expect(await screen.findByLabelText("消息")).toBeDisabled();
+    expect(await screen.findByLabelText("消息")).toHaveAttribute("contenteditable", "false");
     fireEvent.click(await screen.findByRole("button", { name: "活动与审批" }));
     expect(await screen.findByRole("button", { name: "核对状态" })).toBeInTheDocument();
   });
@@ -169,7 +174,7 @@ describe("conversation directory switch", () => {
     expect(screen.queryByLabelText("第一条消息")).not.toBeInTheDocument();
     await openDirectory();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    fireEvent.change(await screen.findByLabelText("第一条消息"), { target: { value: "Discarded directory draft" } });
+    replaceComposerText(await screen.findByLabelText("第一条消息"), "Discarded directory draft");
     fireEvent.keyDown(screen.getByRole("button", { name: "新会话更多操作" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "丢弃草稿" }));
     expect(confirm).toHaveBeenCalledOnce();
@@ -177,7 +182,7 @@ describe("conversation directory switch", () => {
     expect(await screen.findByLabelText("消息")).toBeInTheDocument();
     await openDirectory();
     const draft = await screen.findByLabelText("第一条消息");
-    expect(draft).toHaveValue("");
+    expect(composerText(draft)).toBe("");
     expect(screen.getByText(/沿用.*未归项目/)).toBeVisible();
     expect(bridge.startConversation).not.toHaveBeenCalled();
     expect(bridge.changeDirectory).not.toHaveBeenCalled();
@@ -190,7 +195,7 @@ describe("conversation directory switch", () => {
       purpose,
       path,
     }));
-    fireEvent.change(draft, { target: { value: "new first message" } });
+    replaceComposerText(draft, "new first message");
     await waitFor(() => expect(screen.getByRole("button", { name: "发送并开始会话" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "发送并开始会话" }));
     await waitFor(() => expect(bridge.startConversation).toHaveBeenCalledOnce());
@@ -233,7 +238,7 @@ describe("native steering composer", () => {
     expect(append).toHaveClass("rounded-full");
     expect(append).not.toHaveTextContent("追加到当前回合");
     expect(append.querySelector("svg.lucide-corner-up-right")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "补充" } });
+    replaceComposerText(screen.getByLabelText("消息"), "补充");
     expect(append).toBeEnabled();
     act(() => append.focus());
     expect(append).toHaveFocus();
@@ -248,10 +253,10 @@ describe("native steering composer", () => {
       input: "补充",
     });
     expect(bridge.sendMessage).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "新草稿" } });
+    replaceComposerText(screen.getByLabelText("消息"), "新草稿");
     accepted.resolve({ ...bridge.steerMessage.mock.calls[0][0], nativeThreadId: "native", state: "accepted" });
     await waitFor(() => expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled());
-    expect(screen.getByLabelText("消息")).toHaveValue("新草稿");
+    expect(composerText(screen.getByLabelText("消息"))).toBe("新草稿");
   });
   it("keeps a draft after HTTP succeeds but the native steering result is rejected", async () => {
     const { bridge } = makeBridge();
@@ -272,10 +277,10 @@ describe("native steering composer", () => {
         agentBlocked={false}
       />,
     );
-    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "保留的补充" } });
+    replaceComposerText(screen.getByLabelText("消息"), "保留的补充");
     fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
     await screen.findByText("Native rejected append");
-    expect(screen.getByLabelText("消息")).toHaveValue("保留的补充");
+    expect(composerText(screen.getByLabelText("消息"))).toBe("保留的补充");
     expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled();
     expect(screen.queryByText(/追加确认中断/)).not.toBeInTheDocument();
   });
@@ -295,10 +300,10 @@ describe("native steering composer", () => {
           agentBlocked={false}
         />,
       );
-      fireEvent.change(screen.getByLabelText("消息"), { target: { value: "不重复发送" } });
+      replaceComposerText(screen.getByLabelText("消息"), "不重复发送");
       fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
       await screen.findByText(/追加确认中断/);
-      expect(screen.getByLabelText("消息")).toHaveValue("不重复发送");
+      expect(composerText(screen.getByLabelText("消息"))).toBe("不重复发送");
       expect(screen.getByRole("button", { name: "追加到当前回合" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
       fireEvent.submit(screen.getByRole("form", { name: "发送消息" }));
@@ -306,7 +311,7 @@ describe("native steering composer", () => {
       expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(screen.getByRole("button", { name: "不再重发此条，继续会话" })).not.toBeDisabled());
       fireEvent.click(screen.getByRole("button", { name: "不再重发此条，继续会话" }));
-      expect(screen.getByLabelText("消息")).toHaveValue("");
+      expect(composerText(screen.getByLabelText("消息"))).toBe("");
       expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
       expect(bridge.sendMessage).not.toHaveBeenCalled();
       expect(screen.queryByText(/追加确认中断/)).not.toBeInTheDocument();
@@ -326,10 +331,10 @@ describe("native steering composer", () => {
         agentBlocked={false}
       />,
     );
-    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "补充" } });
+    replaceComposerText(screen.getByLabelText("消息"), "补充");
     fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
     await screen.findByText("Target turn ended");
-    expect(screen.getByLabelText("消息")).toHaveValue("补充");
+    expect(composerText(screen.getByLabelText("消息"))).toBe("补充");
     expect(screen.getByRole("button", { name: "追加到当前回合" })).not.toBeDisabled();
     expect(screen.queryByText(/追加确认中断/)).not.toBeInTheDocument();
   });
@@ -347,10 +352,10 @@ describe("native steering composer", () => {
         agentBlocked={false}
       />,
     );
-    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "可能已追加" } });
+    replaceComposerText(screen.getByLabelText("消息"), "可能已追加");
     fireEvent.click(screen.getByRole("button", { name: "追加到当前回合" }));
     await screen.findByText(/追加确认中断/);
-    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "可能已追加" } });
+    replaceComposerText(screen.getByLabelText("消息"), "可能已追加");
     expect(screen.getByRole("button", { name: "追加到当前回合" })).toBeDisabled();
     expect(bridge.steerMessage).toHaveBeenCalledTimes(1);
     expect(bridge.snapshot).toHaveBeenCalled();
@@ -365,6 +370,7 @@ it("stops the original execution and withdraws a distinct queued message without
     agentId: "a",
     status: "running",
     attempts: 1,
+    attemptStartedAt: new Date(Date.now() - 5000).toISOString(),
     input: "已执行",
   };
   const queued: StoredExecution = { ...active, id: "queued", status: "queued", attempts: 0, input: "排队消息" };
@@ -377,15 +383,18 @@ it("stops the original execution and withdraws a distinct queued message without
   render(<Workbench bridge={bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
   const composer = await screen.findByRole("textbox", { name: "消息" });
-  fireEvent.change(composer, { target: { value: "正在编辑的草稿" } });
-  fireEvent.click(await screen.findByRole("button", { name: "停止当前执行" }));
+  replaceComposerText(composer, "正在编辑的草稿");
+  const stop = await screen.findByRole("button", { name: "停止当前执行" });
+  expect(stop.closest('[data-slot="composer-activity"]')).toBeVisible();
+  expect(screen.getByText(/本轮已运行/)).toBeVisible();
+  fireEvent.click(stop);
   await waitFor(() => expect(bridge.cancelExecution).toHaveBeenCalledWith("running"));
   screen.getByText("1 条消息排队中").closest("details")!.open = true;
   const withdraw = screen.getByRole("button", { name: "取消任务" });
   await waitFor(() => expect(withdraw).toBeEnabled());
   fireEvent.click(withdraw);
   await waitFor(() => expect(bridge.cancelExecution).toHaveBeenLastCalledWith("queued"));
-  expect(composer).toHaveValue("正在编辑的草稿");
+  expect(composerText(composer)).toBe("正在编辑的草稿");
   expect(bridge.sendMessage).not.toHaveBeenCalled();
 });
 
@@ -464,8 +473,8 @@ describe("dashboard navigation layout", () => {
     render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
     fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
     const message = await screen.findByRole("textbox", { name: "消息" });
-    await waitFor(() => expect(message).toBeEnabled());
-    fireEvent.change(message, { target: { value: "尚未发送的草稿" } });
+    await waitFor(() => expect(message).toHaveAttribute("contenteditable", "true"));
+    replaceComposerText(message, "尚未发送的草稿");
     fireEvent.click(screen.getByRole("button", { name: "搜索工作区" }));
     const search = await screen.findByLabelText("搜索会话、项目、Agent、文档或功能页面");
     fireEvent.change(search, { target: { value: "另一段" } });
@@ -473,10 +482,10 @@ describe("dashboard navigation layout", () => {
     fireEvent.keyDown(search, { key: "Escape" });
     await waitFor(() => expect(search).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "项目讨论" })).toBeVisible();
-    expect(message).toHaveValue("尚未发送的草稿");
+    expect(composerText(message)).toBe("尚未发送的草稿");
     fireEvent.click(screen.getByRole("button", { name: "收起导航" }));
     expect(screen.getByRole("button", { name: "展开导航" })).toHaveAttribute("aria-expanded", "false");
-    expect(message).toHaveValue("尚未发送的草稿");
+    expect(composerText(message)).toBe("尚未发送的草稿");
     expect(screen.getByRole("button", { name: "默认设置" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "展开导航" }));
     expect(screen.getByRole("button", { name: "项目讨论" })).toHaveAttribute("aria-current", "page");
@@ -492,7 +501,7 @@ describe("dashboard navigation layout", () => {
     render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
     fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
     const message = await screen.findByRole("textbox", { name: "消息" });
-    fireEvent.change(message, { target: { value: "连接时编辑的草稿" } });
+    replaceComposerText(message, "连接时编辑的草稿");
     await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
     const connection = (status: "ready" | "failed") =>
       act(() => {
@@ -500,25 +509,25 @@ describe("dashboard navigation layout", () => {
       });
 
     connection("failed");
-    expect(message).toBeEnabled();
-    fireEvent.change(message, { target: { value: "断线后编辑的草稿" } });
+    expect(message).toHaveAttribute("contenteditable", "true");
+    replaceComposerText(message, "断线后编辑的草稿");
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     fireEvent.submit(message.closest("form")!);
     fireEvent.click(screen.getByRole("button", { name: "另一段工作" }));
-    expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("");
+    expect(composerText(await screen.findByRole("textbox", { name: "消息" }))).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
-    expect(await screen.findByRole("textbox", { name: "消息" })).toHaveValue("断线后编辑的草稿");
+    expect(composerText(await screen.findByRole("textbox", { name: "消息" }))).toBe("断线后编辑的草稿");
     expect(f.bridge.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole("tab", { name: "项目讨论" })).getByTitle("关闭标签"));
     expect(screen.queryByRole("tab", { name: "项目讨论" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "项目讨论" }));
     const reopened = await screen.findByRole("textbox", { name: "消息" });
-    expect(reopened).toHaveValue("");
-    fireEvent.change(reopened, { target: { value: "重连前重写的草稿" } });
+    expect(composerText(reopened)).toBe("");
+    replaceComposerText(reopened, "重连前重写的草稿");
 
     connection("ready");
     await waitFor(() => expect(screen.getByRole("button", { name: "发送" })).toBeEnabled());
-    expect(screen.getByRole("textbox", { name: "消息" })).toHaveValue("重连前重写的草稿");
+    expect(composerText(screen.getByRole("textbox", { name: "消息" }))).toBe("重连前重写的草稿");
     expect(f.bridge.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() =>
@@ -587,7 +596,7 @@ it("opens a paused Agent from its conversation, accepts a message into queue and
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: conversation.title }));
   expect(await screen.findByText(/已手动暂停，新任务会排队/)).toBeVisible();
-  fireEvent.change(screen.getByRole("textbox", { name: "消息" }), { target: { value: "进入暂停队列" } });
+  replaceComposerText(screen.getByRole("textbox", { name: "消息" }), "进入暂停队列");
   const send = screen.getByRole("button", { name: "发送" });
   await waitFor(() => expect(send).toBeEnabled());
   fireEvent.click(send);
@@ -763,7 +772,7 @@ it("adds cwd path references from the tree and @ search only after a choice, the
   f.bridge.workspaceSearchPaths.mockImplementation(async ({ conversationId, query }) => ({
     scope: scope(conversationId),
     partial: false,
-    entries: query === "needle" ? [{ path: "inner/needle file.md", kind: "file" }] : [],
+    entries: query === "needle file" ? [{ path: "inner/needle file.md", kind: "file" }] : [],
   }));
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
@@ -783,28 +792,27 @@ it("adds cwd path references from the tree and @ search only after a choice, the
 
   fireEvent.click(await screen.findByRole("button", { name: "右侧草稿" }));
   const message = await screen.findByRole("textbox", { name: "消息" });
-  await waitFor(() => expect(message).toBeEnabled());
+  await waitFor(() => expect(message).toHaveAttribute("contenteditable", "true"));
   const referencedDir = screen.getByRole("button", { name: "移除路径引用 /repo/left/reports" });
   expect(referencedDir).toBeVisible();
-  fireEvent.change(message, { target: { value: "查看 @needle" } });
+  replaceComposerText(message, "查看 @needle file");
   const found = await screen.findByRole("button", { name: "文件 · /repo/right/inner/needle file.md" });
   expect(f.bridge.workspaceSearchPaths).toHaveBeenLastCalledWith({
     conversationId: "right",
     scopeId: scope("right").scopeId,
-    query: "needle",
+    query: "needle file",
   });
   expect(found).toHaveTextContent("needle file.md");
   fireEvent.keyDown(message, { key: "Enter", isComposing: true, keyCode: 229 });
   fireEvent.keyDown(message, { key: "Enter", keyCode: 229 });
-  fireEvent.keyDown(message, { key: "Enter", shiftKey: true });
-  expect(message).toHaveValue("查看 @needle");
+  expect(composerText(message)).toBe("查看 @needle file");
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   expect(found).not.toHaveFocus();
   fireEvent.keyDown(message, { key: "Enter" });
   expect(found).toHaveFocus();
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   fireEvent.click(found);
-  expect(message).toHaveValue("查看 ");
+  expect(composerText(message)).toBe("查看 ");
   fireEvent.click(screen.getByRole("button", { name: "移除路径引用 /repo/right/inner/needle file.md" }));
   expect(screen.queryByRole("button", { name: /移除路径引用.*needle/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
@@ -817,6 +825,21 @@ it("adds cwd path references from the tree and @ search only after a choice, the
     ),
   );
   await waitFor(() => expect(screen.queryByRole("list", { name: "消息路径引用" })).toBeNull());
+  expect(composerText(message)).toBe("");
+  fireEvent.keyDown(message, { key: "z", ctrlKey: true });
+  expect(composerText(message)).toBe("");
+
+  replaceComposerText(message, "邮箱 me@example.com");
+  fireEvent.keyDown(message, { key: "Enter" });
+  await waitFor(() =>
+    expect(f.bridge.sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        conversationId: "right",
+        input: "邮箱 me@example.com",
+      }),
+    ),
+  );
+  expect(f.bridge.workspaceSearchPaths).toHaveBeenCalledTimes(1);
 });
 
 it("previews, sorts and retries only the failed pasted/dropped image before submitting one ordinary message", async () => {
@@ -828,15 +851,15 @@ it("previews, sorts and retries only the failed pasted/dropped image before subm
   render(<Workbench bridge={f.bridge} clientKind="dashboard" />);
   fireEvent.click(await screen.findByRole("button", { name: "项目讨论" }));
   const input = await screen.findByRole("textbox", { name: "消息" });
-  await waitFor(() => expect(input).toBeEnabled());
+  await waitFor(() => expect(input).toHaveAttribute("contenteditable", "true"));
   const png = (name: string) => new File([name], name, { type: "image/png" });
   const send = screen.getByRole("button", { name: "发送" });
   expect(send).toBeDisabled();
-  fireEvent.change(input, { target: { value: "  \n " } });
+  replaceComposerText(input, "  \n ");
   expect(send).toBeDisabled();
   fireEvent.keyDown(input, { key: "Enter" });
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
-  fireEvent.change(input, { target: { value: "" } });
+  replaceComposerText(input, "");
   fireEvent.paste(input, { clipboardData: { files: [png("single.png")], getData: () => "" } });
   expect(send).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "移除图片 1" }));
@@ -895,10 +918,10 @@ it("preserves an explicitly blocked image message and edits it only after the or
   const composer = await screen.findByRole("textbox", { name: "消息" });
   fireEvent.click(screen.getByRole("button", { name: "取回图片消息以编辑" }));
   await waitFor(() => expect(f.bridge.cancelExecution).toHaveBeenCalledWith(original.id));
-  expect(composer).toHaveValue("");
+  expect(composerText(composer)).toBe("");
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();
   await act(async () => stopped.resolve({ ...original, status: "cancelled" }));
-  await waitFor(() => expect(composer).toHaveValue("保留正文"));
+  await waitFor(() => expect(composerText(composer)).toBe("保留正文"));
   fireEvent.click(screen.getByRole("button", { name: "改发路径" }));
   expect(screen.getByRole("button", { name: "移除路径引用 /tmp/work/relative.png" })).toBeVisible();
   expect(f.bridge.sendMessage).not.toHaveBeenCalled();

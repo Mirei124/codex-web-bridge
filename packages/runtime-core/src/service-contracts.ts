@@ -18,6 +18,7 @@ export interface StoredExecution extends Omit<Execution, "status"> {
     readonly sourceAttempt: number;
   };
   readonly status: ExecutionStatus | "unknown" | "paused";
+  readonly attemptStartedAt?: string;
   readonly nativeTurnId?: string;
   readonly configuration?: EngineConfigurationReference;
   readonly effectivePreferences?: import("./execution-preferences.js").EffectiveExecutionPreferences;
