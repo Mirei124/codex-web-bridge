@@ -22,6 +22,7 @@ import { conversationImageUploadInput, conversationImageHistoryInput } from "./c
 import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
+  groupSidebarInput,
   groupDeliveryInput,
   groupPathSearchInput,
   groupPathTargetsInput,
@@ -367,6 +368,8 @@ export function createWorkbenchBroker(options: {
     return path;
   });
   handle("workbench:groups", () => host.groups());
+  handle("workbench:group-sidebar", () => host.groupSidebar());
+  handle("workbench:update-group-sidebar", (value) => host.updateGroupSidebar(groupSidebarInput(value)));
   handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
   handle("workbench:group-search-paths", (value) => host.groupSearchPaths(groupPathSearchInput(value)));
   handle("workbench:group-path-targets", (value) => host.groupPathTargets(groupPathTargetsInput(value)));

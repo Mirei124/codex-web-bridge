@@ -6,6 +6,10 @@ import { makeBridge, emptySnapshot, makeDevicesClient } from "../test-bridge";
 import { GroupsClient, creationProof } from "./groups-client";
 import { GroupsPage } from "./groups-page";
 afterEach(cleanup);
+function refreshGroups() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "更多群聊操作" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "读取群聊状态" }));
+}
 const makeGroup = (id = "g"): GroupSnapshot => ({
   group: {
     id,
@@ -518,7 +522,7 @@ it("keeps manual pause separate from limit continuation and never treats unknown
     ],
   };
   await screen.findByRole("heading", { name: "设计群" });
-  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  refreshGroups();
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   await screen.findByRole("button", { name: "继续自动协作，增加50回合" });
   const progress = screen.getByRole("progressbar", { name: "自动协作回合" });
@@ -547,7 +551,7 @@ it("preserves history scroll on new messages and provides an explicit jump inste
       },
     ],
   };
-  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  refreshGroups();
   await screen.findByText("历史内容".repeat(300));
   const list = screen.getByRole("list", { name: "群消息记录" });
   Object.defineProperty(list, "scrollHeight", { value: 1200, configurable: true });
@@ -581,7 +585,7 @@ it("preserves history scroll on new messages and provides an explicit jump inste
       },
     ],
   };
-  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  refreshGroups();
   await screen.findByText("新的回复");
   expect(list.scrollTop).toBe(100);
   fireEvent.click(screen.getByRole("button", { name: "有新消息，跳到最新" }));
@@ -603,7 +607,7 @@ it("preserves history scroll on new messages and provides an explicit jump inste
     ],
   };
   Object.defineProperty(list, "scrollHeight", { value: 1600, configurable: true });
-  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  refreshGroups();
   await screen.findByText("继续跟随");
   expect(list.scrollTop).toBe(1600);
   expect(screen.queryByRole("button", { name: "有新消息，跳到最新" })).not.toBeInTheDocument();
@@ -637,17 +641,17 @@ it("hides historical delivery errors after reconciliation succeeds while keeping
       },
     ],
   };
-  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  refreshGroups();
   await screen.findByText(error);
   for (const state of ["active", "completed"] as const) {
     f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state }] };
-    fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+    refreshGroups();
     await screen.findByText(state === "completed" ? /助手一 · 本机 · 已完成/ : /助手一 · 本机 · 已入队 \/ 执行中/);
     await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument());
     expect(f.groups.g.deliveries[0].error).toBe(error);
   }
   f.groups.g = { ...f.groups.g, deliveries: [{ ...f.groups.g.deliveries[0], state: "failed", error: "当前执行失败" }] };
-  fireEvent.click(screen.getByRole("button", { name: "读取群聊状态" }));
+  refreshGroups();
   await screen.findByText("当前执行失败");
 });
 
@@ -799,4 +803,77 @@ it("associates controls with their own group when two group tabs are visible", a
   fireEvent.change(modes[1], { target: { value: "assistant" } });
   expect(modes[0]).toHaveValue("mentions");
   expect(modes[1]).toHaveValue("assistant");
+});
+
+it("shows the real sidebar summary, prioritizes pending above running, and opens group settings", async () => {
+  const { bridge, groups, client } = setup(null);
+  bridge.groupSidebar.mockResolvedValue([
+    {
+      group: groups.g.group,
+      preferences: { pinned: false, muted: false, archived: false, readThrough: 0 },
+      latest: { author: "system", sequence: 9, createdAt: "2026-12-28T08:00:00Z", text: "已添加成员" },
+      members: [{ agentId: "a", name: "助手一" }],
+      unread: 0,
+      running: false,
+      pending: false,
+    },
+    {
+      group: groups.other.group,
+      preferences: { pinned: true, muted: true, archived: false, readThrough: 0 },
+      latest: {
+        author: "member",
+        authorName: "助手一",
+        sequence: 8,
+        createdAt: "2026-12-26T08:00:00Z",
+        text: "已**通过**核对",
+      },
+      members: [{ agentId: "a", name: "助手一" }],
+      unread: 2,
+      running: true,
+      pending: true,
+    },
+  ]);
+  await client.reload();
+  const sidebar = within(screen.getByRole("complementary", { name: "群列表" }));
+  const older = await sidebar.findByRole("button", { name: "其他群" });
+  const newer = sidebar.getByRole("button", { name: "设计群" });
+  expect(older.compareDocumentPosition(newer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(older).toHaveTextContent("助手一：已通过核对");
+  expect(older).toHaveTextContent("待处理");
+  expect(older).not.toHaveTextContent("运行中");
+  expect(within(older).getByLabelText("2 条未读")).toHaveTextContent("•");
+  expect(bridge.groupSnapshot).not.toHaveBeenCalled();
+
+  fireEvent.contextMenu(older);
+  fireEvent.click(screen.getByRole("menuitem", { name: "标为已读" }));
+  await waitFor(() =>
+    expect(bridge.updateGroupSidebar).toHaveBeenCalledWith({ groupId: "other", patch: { readThrough: 8 } }),
+  );
+  await waitFor(() => expect(older).toBeEnabled());
+  fireEvent.contextMenu(newer);
+  fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
+  expect(await screen.findByRole("button", { name: "返回群消息" })).toBeVisible();
+});
+
+it("keeps an initial system entry visible together with the empty-group introduction and composer", async () => {
+  const { groups, client } = setup();
+  groups.g = {
+    ...groups.g,
+    messages: [
+      {
+        id: "member-joined",
+        groupId: "g",
+        sequence: 4,
+        author: "system",
+        text: "成员已加入",
+        createdAt: "2026-12-28T08:00:00Z",
+        mentions: [],
+      },
+    ],
+  };
+  await client.reload("g");
+  const messages = await screen.findByRole("list", { name: "群消息记录" });
+  expect(within(messages).getByText("成员已加入")).toBeVisible();
+  expect(within(messages).getByText(/还没有消息/)).toBeVisible();
+  expect(screen.getByRole("form", { name: "发送群消息" })).toBeVisible();
 });

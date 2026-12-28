@@ -80,9 +80,9 @@ export function useGroupsModel({
   useEffect(() => {
     if (active && ready) {
       void devices.inventory();
-      return client.watch(selected);
+      return client.watch(selected, instanceId);
     }
-  }, [client, devices, active, ready, selected]);
+  }, [client, devices, active, ready, selected, instanceId]);
   useEffect(() => {
     setDefaultCwd("");
     if (!ready || !active) return;

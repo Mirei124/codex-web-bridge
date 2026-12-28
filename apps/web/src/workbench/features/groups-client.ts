@@ -1,5 +1,12 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
-import type { CreateGroupInput, Group, GroupSnapshot, Conversation, GroupPathReference } from "@cwb/runtime-core";
+import type {
+  CreateGroupInput,
+  Group,
+  GroupSnapshot,
+  Conversation,
+  GroupPathReference,
+  GroupSidebarEntry,
+} from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { errorMessage } from "../client";
 export type GroupMessageIntent = Parameters<DesktopBridge["postGroupMessage"]>[0];
@@ -65,7 +72,9 @@ export const groupPathKey = (value: GroupPathReference) =>
     value.kind,
   ]);
 interface State {
+  instanceId?: string;
   groups: Group[];
+  sidebar: GroupSidebarEntry[];
   loaded?: boolean;
   snapshots: Record<string, GroupSnapshot>;
   drafts: Record<string, GroupMessageDraft>;
@@ -73,9 +82,10 @@ interface State {
 }
 /** Read-only renderer projection. No polling callback ever connects, submits or retries business. */
 export class GroupsClient {
-  private state: State = { groups: [], snapshots: {}, drafts: {} };
+  private state: State = { groups: [], sidebar: [], snapshots: {}, drafts: {} };
   private readonly defaults = new Map<string, GroupMessageDraft>();
   private ticket = 0;
+  private readonly lastReadAttempt = new Map<string, number>();
   private listeners = new Set<() => void>();
   constructor(readonly bridge: DesktopBridge) {}
   getSnapshot = () => this.state;
@@ -112,24 +122,44 @@ export class GroupsClient {
   async reload(id?: string) {
     const ticket = ++this.ticket;
     try {
-      const [groups, snapshot] = await Promise.all([
-        this.bridge.groups(),
+      const [sidebar, snapshot] = await Promise.all([
+        this.bridge.groupSidebar(),
         id ? this.bridge.groupSnapshot(id) : Promise.resolve(undefined),
       ]);
       if (ticket === this.ticket)
         this.update({
-          groups,
+          sidebar,
+          groups: sidebar.map(({ group }) => group),
           loaded: true,
           ...(snapshot ? { snapshots: { ...this.state.snapshots, [id!]: snapshot } } : {}),
           error: undefined,
         });
       return snapshot;
     } catch (error) {
-      if (ticket === this.ticket) this.update({ error: errorMessage(error, "无法读取群聊，请检查本机服务。") });
-      throw error;
+      const fallback = "无法读取群聊，请检查主服务后重新读取。";
+      const status = error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined;
+      const failure =
+        typeof status === "number" && status >= 500
+          ? Object.assign(new Error(fallback, { cause: error }), { statusCode: status })
+          : error;
+      if (ticket === this.ticket) this.update({ error: errorMessage(failure, fallback) });
+      throw failure;
     }
   }
-  watch(id?: string) {
+  markViewed(instanceId: string | undefined, id: string, sequence: number) {
+    if (!instanceId || this.state.instanceId !== instanceId) return;
+    const row = this.state.sidebar.find(({ group }) => group.id === id);
+    if (!row?.unread || sequence <= Math.max(row.preferences.readThrough, this.lastReadAttempt.get(id) ?? 0)) return;
+    this.lastReadAttempt.set(id, sequence);
+    void this.bridge.updateGroupSidebar({ groupId: id, patch: { readThrough: sequence } }).catch(() => {
+      // A failed automatic receipt is never replayed. The row's explicit Mark as read remains available.
+    });
+  }
+  watch(id?: string, instanceId?: string) {
+    if (this.state.instanceId !== instanceId) {
+      this.lastReadAttempt.clear();
+      this.update({ instanceId, groups: [], sidebar: [], snapshots: {}, loaded: false, error: undefined });
+    }
     let active = true,
       timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {

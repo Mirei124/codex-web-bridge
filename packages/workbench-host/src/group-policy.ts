@@ -1,5 +1,6 @@
 import {
   isGroupMembershipChange,
+  isGroupSidebarPreferencesPatch,
   type CreateGroupInput,
   type GroupPathReference,
   type RemoteDirectorySelection,
@@ -23,6 +24,11 @@ export const groupId = (value: unknown): string => {
     throw new GroupInputError("群、成员或执行身份无效。");
   return value;
 };
+export function groupSidebarInput(value: unknown) {
+  const input = object(value, ["groupId", "patch"]);
+  if (!isGroupSidebarPreferencesPatch(input.patch)) throw new GroupInputError("群列表偏好或已读位置无效。");
+  return { groupId: groupId(input.groupId), patch: input.patch };
+}
 const uuid = (value: unknown) => {
   const id = groupId(value);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))

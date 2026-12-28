@@ -23,6 +23,7 @@ const sourceReadOperations = new Set<string>([
   workbenchOperations.remoteHosts,
   workbenchOperations.workbenchPreferences,
   workbenchOperations.remoteWorkbenchPreferences,
+  workbenchOperations.groupSidebar,
   workbenchOperations.projects,
   workbenchOperations.project,
   workbenchOperations.projectOperation,

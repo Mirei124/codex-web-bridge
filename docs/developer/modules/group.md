@@ -1,8 +1,8 @@
 # 群聊与成员通信
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
+> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
@@ -10,7 +10,7 @@
 
 成员列表和群内 Agent 消息复用 [Agent 头像](agent.md)。远端成员按所属设备和实例查找当前资料，资料缺失时显示首字。头像随当前资料变化，历史消息的署名保持原值。
 
-群列表在标题旁提供新建和刷新。选中的群使用[会话输入](../../../apps/web/src/workbench/components/message-composer.tsx)和[消息组件](../../../apps/web/src/workbench/components/ui/message.tsx)，保留群消息的原始文本、署名和消息序号。群成员与设置默认收起，打开后在宽窗右侧或窄窗下方显示。「返回群消息」将焦点交回开关。同一窗口有多个群标签时，表单标签与输入控件按面板实例关联。
+[群列表](../../../apps/web/src/workbench/features/group-sidebar.tsx)在标题旁提供新建，刷新和已归档群入口收到更多菜单。支持群名搜索，置顶优先，再按最近消息排序。右键和行内更多共用操作。选中的群使用[会话输入](../../../apps/web/src/workbench/components/message-composer.tsx)和[消息组件](../../../apps/web/src/workbench/components/ui/message.tsx)，保留群消息的原始文本、署名和消息序号。群成员与设置默认收起，打开后在宽窗右侧或窄窗下方显示。「返回群消息」将焦点交回开关。同一窗口有多个群标签时，表单标签与输入控件按面板实例关联。
 
 [群聊客户端](../../../apps/web/src/workbench/features/groups-client.ts)按群保存输入、引用与显式收件人。通过首次成功读取标志区分空群列表与尚未加载，读取出错时显示错误。发送结果未确认时保留原消息身份，「核对原消息」只读核对，避免重复投递。
 
@@ -29,6 +29,12 @@
 输入 `@` 时，[群聊选择器](../../../apps/web/src/workbench/features/group-path-picker.tsx)在文本框上方显示成员和工作目录，沿用[会话浮层](conversations.md)。选择目录只限定路径搜索，点选成员才会加入明确收件人。
 
 未指定成员时，输入区按群模式区分仅保存和交给助理。真人显式选择多个成员时，每个目标收到消息的全部路径。仅 @ 模式按选择投递；助理模式可回答或显式分派。普通成员回复不自动唤醒助理。暂停阻止后续分派，已入队继续；自动回复达 50 轮暂停。公开历史、成员私有执行和工具回执有各自可见范围。「回复模式与派发」用 [Progress](../../../apps/web/src/workbench/components/ui/progress.tsx) 显示已用自动回合，读屏值和文字均以 50 为上限。
+
+## 群列表与已读位置
+
+- `GET /groups` 仍返回基础群信息。侧栏通过 `GET /groups/sidebar` 批量读取 `GroupSidebarEntry[]`。每群附带最多四名在群成员的头像查询信息、待办与执行标记、偏好和未读数。有消息时返回最近一条公开消息的序号、作者、时间与正文前 240 个字符，合并连续空白。摘要不拼接工作目录、私有路径或投递详情。
+- `POST /groups/:id/sidebar-preferences` 接收非空的 `GroupSidebarPreferencesPatch`。仅允许布尔值 `pinned`、`muted`、`archived` 和本群已有消息的正整数序号 `readThrough`。成功返回 `{ saved: true }`。同一主 Server 的客户端共用[群偏好表](../../../packages/storage/src/groups.ts)，只更新提交的字段，不改变群配置版本、派发或执行状态。
+- 已读序号取新旧值中的较大值，避免其他标签或设备迟到的回执把已读消息重新标成未读。未读数只统计该位置之后的成员公开消息，跳过真人自己的消息和系统事件。阅读时的滚动位置仍由界面管理。只有当前主服务的活动群在前台跟随最新消息并实际显示末条时，才提交已显示的序号。切走、滚动查看上文、窗口失焦都不会自动读掉后续消息。相同序号自动提交失败后，可手动「标为已读」。
 
 ## 接口与验证
 

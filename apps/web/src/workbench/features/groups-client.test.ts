@@ -33,3 +33,46 @@ it("ignores stale directory reads rather than replacing a newer view", async () 
   await first;
   expect(client.getSnapshot().groups[0].id).toBe("new");
 });
+
+it("only acknowledges an observed sequence for the current Server and never replays an automatic write", async () => {
+  const { bridge } = makeBridge();
+  bridge.groupSidebar.mockResolvedValue([
+    {
+      group: { id: "g", name: "群", mode: "mentions", paused: false, revision: 1 },
+      preferences: { pinned: false, muted: true, archived: false, readThrough: 2 },
+      latest: { sequence: 12, author: "member", createdAt: "2026-12-28T01:00:00Z", text: "消息" },
+      unread: 2,
+      members: [],
+      running: false,
+      pending: true,
+    },
+  ]);
+  bridge.updateGroupSidebar.mockRejectedValueOnce(Error("reply lost"));
+  const client = new GroupsClient(bridge);
+  const stop = client.watch(undefined, "new");
+  await client.reload();
+  client.markViewed("old", "g", 12);
+  client.markViewed("new", "g", 2);
+  expect(bridge.updateGroupSidebar).not.toHaveBeenCalled();
+  client.markViewed("new", "g", 8);
+  client.markViewed("new", "g", 8);
+  await client.reload();
+  client.markViewed("new", "g", 8);
+  expect(bridge.updateGroupSidebar).toHaveBeenCalledExactlyOnceWith({ groupId: "g", patch: { readThrough: 8 } });
+  expect(client.getSnapshot().sidebar[0].pending).toBe(true);
+  stop();
+});
+
+it("uses actionable group-read feedback for Server failures while retaining explicit rejections", async () => {
+  const { bridge } = makeBridge();
+  const client = new GroupsClient(bridge);
+  bridge.groupSidebar.mockRejectedValueOnce(Object.assign(Error("Runtime operation failed"), { statusCode: 500 }));
+  await expect(client.reload()).rejects.toMatchObject({
+    statusCode: 500,
+    message: "无法读取群聊，请检查主服务后重新读取。",
+  });
+  expect(client.getSnapshot().error).toBe("无法读取群聊，请检查主服务后重新读取。");
+  bridge.groupSidebar.mockRejectedValueOnce(Object.assign(Error("禁止读取群聊"), { statusCode: 403 }));
+  await expect(client.reload()).rejects.toThrow("禁止读取群聊");
+  expect(client.getSnapshot().error).toBe("禁止读取群聊");
+});

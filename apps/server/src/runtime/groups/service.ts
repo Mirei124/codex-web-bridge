@@ -148,6 +148,16 @@ export class GroupService {
   list() {
     return this.options.store.groups.groups();
   }
+  sidebar() {
+    return this.options.store.groups.sidebar();
+  }
+  updateSidebar(id: string, patch: import("@cwb/runtime-core").GroupSidebarPreferencesPatch) {
+    this.assertWritable();
+    this.needGroup(id);
+    if (!this.options.store.groups.updateSidebar(id, patch))
+      throw new RuntimeServiceError("已读位置不属于当前群聊。", 400);
+    return { saved: true as const };
+  }
   snapshot(id: string): GroupSnapshot {
     const group = this.needGroup(id),
       ledger = this.options.store.groups;

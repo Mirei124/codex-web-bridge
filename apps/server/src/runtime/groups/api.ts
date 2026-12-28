@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import {
   isGroupMembershipChange,
+  isGroupSidebarPreferencesPatch,
   type GroupPathSearchInput,
   type GroupMessageInput,
   type GroupSteeringInput,
@@ -186,6 +187,15 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     if (!isGroupMembershipChange(request.body)) throw new RuntimeServiceError("群成员操作格式无效。", 400);
     return service.manage(request.params.id, request.body);
   });
+  app.get("/groups/sidebar", async () => service.sidebar());
+  app.post<{ Params: { id: string } }>(
+    "/groups/:id/sidebar-preferences",
+    { schema: { params }, bodyLimit: 2048 },
+    async ({ params, body }) => {
+      if (!isGroupSidebarPreferencesPatch(body)) throw new RuntimeServiceError("群列表偏好或已读位置无效。", 400);
+      return service.updateSidebar(params.id, body);
+    },
+  );
   app.get("/groups", async () => service.list());
   app.post<{ Body: CreateGroupInput }>(
     "/groups",

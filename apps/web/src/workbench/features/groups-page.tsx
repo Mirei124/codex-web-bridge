@@ -16,22 +16,21 @@ import { Checkbox } from "../components/ui/checkbox";
 import { NativeSelect } from "../components/ui/native-select";
 import { FieldDescription } from "../components/ui/field-description";
 import { ConfirmationDisclosure, ConfirmationSummary } from "../components/ui/confirmation";
-import { EmptyState, FormError, ConnectionNotice, ListStatus } from "../components/ui/status";
-import { ItemButton, ItemTitle, ItemContent, ItemDescription } from "../components/ui/item";
+import { EmptyState, FormError, ConnectionNotice } from "../components/ui/status";
 import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
 import { ReferenceAttachment } from "./path-references/mention";
-import { ManagementLayout, ManagementNavigation, ManagementContent } from "../components/ui/management";
+import { ManagementLayout, ManagementContent } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
-import { Plus, RefreshCw, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
-import { OpenTabMenu } from "../components/open-tab-menu";
+import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { type StoredPendingRequest } from "@cwb/runtime-core";
 import { primaryPendingSource, requestKey } from "./pending/target";
 import { AgentPauseNotice } from "./agent-pause";
-import { plainGroupMessage, type Group, type GroupMessage } from "@cwb/runtime-core";
-import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { plainGroupMessage, type Group, type GroupMessage, type GroupSidebarMember } from "@cwb/runtime-core";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useWorkbenchClients } from "../clients-context";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -160,6 +159,26 @@ function GroupsPageView({
     control,
     proveCreate,
   } = model;
+  const startCreate = () => {
+    setCreating(true);
+    onSelect(undefined);
+    clearError();
+  };
+  const selectGroup = (id: string) => {
+    onSelect(id);
+    setCreating(false);
+    clearError();
+  };
+  const sidebarProfile = (member: GroupSidebarMember) => {
+    const workspace = member.hostId ? deviceState.workspaces[member.hostId] : undefined;
+    const source = member.hostId
+      ? workspace?.target.instanceId === member.instanceId
+        ? workspace?.snapshot
+        : undefined
+      : snapshot;
+    const agent = source?.agents.find(({ id }) => id === member.agentId);
+    return { name: member.name, avatar: agent?.avatar };
+  };
   const list = useRef<HTMLOListElement>(null),
     positions = useRef<Record<string, { top: number; follow: boolean; hasNew: boolean }>>({}),
     loadedGroup = useRef<string | undefined>(undefined),
@@ -274,6 +293,38 @@ function GroupsPageView({
     }
     lastSeen.current[selected] = lastMessage;
   }, [active, selected, hasCurrent, lastMessage]);
+  const sequence = current?.messages.at(-1)?.sequence;
+  const markVisibleLatest = () => {
+    const element = list.current;
+    const latest = element?.lastElementChild;
+    if (
+      !active ||
+      !ready ||
+      !selected ||
+      !sequence ||
+      loadedGroup.current !== selected ||
+      !element?.clientHeight ||
+      !latest ||
+      positions.current[selected]?.follow === false ||
+      !element.ownerDocument.hasFocus() ||
+      element.ownerDocument.visibilityState === "hidden"
+    )
+      return;
+    const viewport = element.getBoundingClientRect();
+    const message = latest.getBoundingClientRect();
+    if (message.height > 0 && message.bottom <= viewport.bottom && message.bottom > viewport.top)
+      client.markViewed(instanceId, selected, sequence);
+  };
+  useEffect(() => {
+    const owner = list.current?.ownerDocument.defaultView;
+    if (!active || !ready || !owner || !sequence) return;
+    const frame = owner.requestAnimationFrame(markVisibleLatest);
+    owner.addEventListener("focus", markVisibleLatest);
+    return () => {
+      owner.cancelAnimationFrame(frame);
+      owner.removeEventListener("focus", markVisibleLatest);
+    };
+  }, [active, ready, selected, sequence, state.sidebar, managingGroup]);
   return (
     <section
       className="@container/management flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden hidden:hidden"
@@ -283,64 +334,31 @@ function GroupsPageView({
       {(error || state.error) && <FormError>{error ?? state.error}</FormError>}
       {notice && <ConnectionNotice role="status">{notice}</ConnectionNotice>}
       <ManagementLayout>
-        <ManagementNavigation pageSidebar="groups" className="flex flex-col gap-2" aria-label="群列表">
-          <PanelHeader
-            actions={
-              <>
-                <IconButton
-                  icon={<RefreshCw />}
-                  label="读取群聊状态"
-                  disabled={busy || !ready}
-                  onClick={() => void act(reload)}
-                />
-                <IconButton
-                  icon={<Plus />}
-                  label="新建群聊"
-                  tooltip
-                  disabled={locked}
-                  onClick={() => {
-                    setCreating(true);
-                    onSelect(undefined);
-                    clearError();
-                  }}
-                />
-              </>
-            }
-          >
-            <h1>群聊</h1>
-          </PanelHeader>
-          {state.groups.length === 0 && !state.error && (
-            <ListStatus loaded={state.loaded} ready={ready} empty="还没有群聊。可先建空群，再添加远端成员。" />
-          )}
-          <ul>
-            {state.groups.map((value) => {
-              const row = (
-                <ItemButton
-                  size="compact"
-                  aria-current={selected === value.id ? "page" : undefined}
-                  title={value.name}
-
-                  disabled={busy}
-                  onClick={() => {
-                    onSelect(value.id);
-                    setCreating(false);
-                    clearError();
-                  }}
-                >
-                  <ItemContent>
-                    <ItemTitle>{value.name}</ItemTitle>
-                    {value.paused && <ItemDescription>已暂停</ItemDescription>}
-                  </ItemContent>
-                </ItemButton>
-              );
-              return (
-                <li key={value.id}>
-                  {onOpenGroup && !busy ? <OpenTabMenu open={() => onOpenGroup(value.id)}>{row}</OpenTabMenu> : row}
-                </li>
-              );
-            })}
-          </ul>
-        </ManagementNavigation>
+        <GroupSidebar
+          rows={state.sidebar}
+          selected={selected}
+          ready={ready}
+          loaded={state.loaded}
+          failed={!!state.error}
+          busy={busy}
+          profile={sidebarProfile}
+          create={startCreate}
+          reload={() => void act(reload)}
+          select={selectGroup}
+          openTab={onOpenGroup}
+          settings={(id) => {
+            selectGroup(id);
+            setManagingGroup(id);
+          }}
+          update={(id, patch) =>
+            void act(async () => {
+              if (!instanceId || client.getSnapshot().instanceId !== instanceId) return;
+              await bridge.updateGroupSidebar({ groupId: id, patch });
+              if (patch.archived && id === selected) onSelect(undefined);
+              await reload();
+            })
+          }
+        />
         {creating ? (
           <ManagementContent>
             <form
@@ -543,12 +561,31 @@ function GroupsPageView({
                     follow,
                     hasNew: !follow && !!positions.current[group.id]?.hasNew,
                   };
-                  if (follow) setNewMessages(false);
+                  if (follow) {
+                    setNewMessages(false);
+                    markVisibleLatest();
+                  }
                 }}
               >
-                {!current.messages.length && (
+                {current.messages.every(({ author }) => author === "system") && (
                   <li>
-                    <EmptyState>还没有消息。勾选成员后发送以显式@；正文中的@不触发路由。</EmptyState>
+                    <div className="grid justify-items-center gap-2 text-center">
+                      <GroupSidebarAvatar
+                        name={group.name}
+                        members={state.sidebar.find((row) => row.group.id === group.id)?.members ?? []}
+                        profile={sidebarProfile}
+                        large
+                      />
+                      <p>{group.name}</p>
+                      {!!members.length && (
+                        <FieldDescription>
+                          {members
+                            .map((member) => member.alias ?? memberAgent(member)?.name ?? member.agentId)
+                            .join("、")}
+                        </FieldDescription>
+                      )}
+                      <EmptyState>还没有消息。勾选成员或输入 @ 选择想邀请回复的人。</EmptyState>
+                    </div>
                   </li>
                 )}
                 {current.messages.map((message) => {
@@ -831,6 +868,7 @@ function GroupsPageView({
                       list.current.scrollTop = list.current.scrollHeight;
                       positions.current[group.id] = { top: list.current.scrollTop, follow: true, hasNew: false };
                       setNewMessages(false);
+                      markVisibleLatest();
                     }
                   }}
                 >
@@ -1426,6 +1464,16 @@ function GroupsPageView({
               </ConfirmationDisclosure>
             </aside>
           </div>
+        ) : state.loaded && !state.error && !state.sidebar.some(({ preferences }) => !preferences.archived) ? (
+          <ManagementContent className="grid place-items-center">
+            <div className="grid justify-items-center gap-3 p-3 text-center">
+              <GroupSidebarAvatar name="群聊" members={[]} profile={sidebarProfile} large />
+              <h2>{state.sidebar.length ? "没有未归档的群聊" : "还没有群聊"}</h2>
+              <Button disabled={locked} onClick={startCreate}>
+                创建一个群聊
+              </Button>
+            </div>
+          </ManagementContent>
         ) : (
           <EmptyState title={<h2>选择群聊或新建</h2>}>
             群由本机服务协调，每个成员保留独立上下文，和私聊共用原Agent队列。

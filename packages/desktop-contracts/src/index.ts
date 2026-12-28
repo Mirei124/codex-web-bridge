@@ -153,6 +153,11 @@ export interface DesktopBridge
   moveConversationProject(input: import("@cwb/runtime-core").ConversationProjectInput): Promise<Conversation>;
   renameConversation(input: import("@cwb/runtime-core").ConversationTitleInput): Promise<Conversation>;
   groups(): Promise<Group[]>;
+  groupSidebar(): Promise<import("@cwb/runtime-core").GroupSidebarEntry[]>;
+  updateGroupSidebar(input: {
+    groupId: string;
+    patch: import("@cwb/runtime-core").GroupSidebarPreferencesPatch;
+  }): Promise<{ saved: true }>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   groupSearchPaths(
     input: import("@cwb/runtime-core").GroupPathSearchInput,

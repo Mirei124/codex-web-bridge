@@ -41,6 +41,9 @@ export const emptySnapshot = (): RuntimeSnapshot => ({
 export function makeBridge(snapshot = emptySnapshot()) {
   const events = new Set<(event: RuntimeEventEnvelope) => void>();
   const states = new Set<(state: DesktopState) => void>();
+  const groups = vi.fn(
+    async (..._args: Parameters<DesktopBridge["groups"]>): ReturnType<DesktopBridge["groups"]> => [],
+  );
   const bridge = {
     primarySourceList: vi.fn(
       async (
@@ -226,7 +229,18 @@ export function makeBridge(snapshot = emptySnapshot()) {
     chooseNativeEngineFile: vi.fn(
       async (_kind: "config" | "auth" | "claude-config"): Promise<string | undefined> => undefined,
     ),
-    groups: vi.fn(async (..._args: Parameters<DesktopBridge["groups"]>): ReturnType<DesktopBridge["groups"]> => []),
+    groups,
+    groupSidebar: vi.fn<DesktopBridge["groupSidebar"]>(async () =>
+      (await groups()).map((group) => ({
+        group,
+        preferences: { readThrough: 0, pinned: false, muted: false, archived: false },
+        unread: 0,
+        members: [],
+        running: false,
+        pending: false,
+      })),
+    ),
+    updateGroupSidebar: vi.fn<DesktopBridge["updateGroupSidebar"]>(async () => ({ saved: true })),
     groupSnapshot: vi.fn(
       async (..._args: Parameters<DesktopBridge["groupSnapshot"]>): ReturnType<DesktopBridge["groupSnapshot"]> => {
         throw new Error("not configured");

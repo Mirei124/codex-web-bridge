@@ -583,6 +583,16 @@ describe("local persistent group coordination", () => {
       params: { questions: [{ id: "q", question: "Private question" }] },
     });
     expect(f.service.groups.snapshot("g").deliveries[0].requests).toMatchObject({ pendingInput: true });
+    expect((await f.post("/groups/g/sidebar-preferences", { muted: true })).statusCode).toBe(200);
+    const sidebar = await read("/groups/sidebar");
+    expect(sidebar.json()).toContainEqual(
+      expect.objectContaining({
+        group: expect.objectContaining({ id: "g" }),
+        preferences: expect.objectContaining({ muted: true }),
+        pending: true,
+      }),
+    );
+    expect(sidebar.body).not.toMatch(/private-trace-marker|Private question|question-id|group-conv/);
     const response = {
       executionId,
       requestId: "question-id",
@@ -604,6 +614,12 @@ describe("local persistent group coordination", () => {
       pendingInput: false,
     });
     expect(JSON.stringify(f.service.groups.snapshot("g"))).not.toMatch(/private-answer|Private question/);
+    expect((await read("/groups/sidebar")).json()).toContainEqual(
+      expect.objectContaining({
+        group: expect.objectContaining({ id: "g" }),
+        pending: false,
+      }),
+    );
 
     const intent = { id: "public-steer", attempt: 1, nativeTurnId, input: "one public interruption @without dispatch" };
     expect((await f.post("/steering", { ...intent, executionId, conversationId: "group-conv" })).statusCode).toBe(409);
@@ -2108,4 +2124,57 @@ it("keeps local Cron bound to the original member, permits explicit copy after m
       id: "bad-copy",
     }),
   ).toThrow("同一成员");
+});
+
+it("projects public sidebar data and persists independent, monotonic preferences", async () => {
+  const f = await setup();
+  expect((await f.create()).statusCode).toBe(201);
+  expect((await f.post("/groups", { id: "other", name: "另一个群", members: [] })).statusCode).toBe(201);
+  const first = f.store.groups.system("g", "一条通知");
+  const unrelated = f.store.groups.system("other", "其他群通知");
+  const last = f.store.groups.post(
+    {
+      id: "sidebar-message",
+      groupId: "g",
+      author: "member",
+      memberId: "m",
+      authorCwd: "/private-marker",
+      text: "公开内容".repeat(70),
+      mentions: [],
+      createdAt: "2026-12-28T01:00:00Z",
+    },
+    [],
+  );
+  const get = () =>
+    f.app.inject({ method: "GET", url: "/groups/sidebar", headers: { authorization: `Bearer ${f.token}` } });
+  const patch = (body: object) => f.post("/groups/g/sidebar-preferences", body);
+  expect((await get()).json().find(({ group }: { group: { id: string } }) => group.id === "g").unread).toBe(1);
+  expect((await get()).json().find(({ group }: { group: { id: string } }) => group.id === "other").unread).toBe(0);
+  expect((await patch({ muted: "true" })).statusCode).toBe(400);
+  expect((await patch({ muted: true, revision: 1 })).statusCode).toBe(400);
+  expect((await patch({ readThrough: unrelated.sequence })).statusCode).toBe(400);
+  const revision = f.service.groups.snapshot("g").group.revision;
+  expect((await patch({ pinned: true, muted: true, archived: true })).statusCode).toBe(200);
+  expect((await patch({ readThrough: last.sequence })).statusCode).toBe(200);
+  expect((await patch({ readThrough: first.sequence })).statusCode).toBe(200);
+
+  const response = await get();
+  expect(response.statusCode).toBe(200);
+  const row = response.json().find(({ group }: { group: { id: string } }) => group.id === "g");
+  expect(row).toMatchObject({
+    group: { revision },
+    preferences: { pinned: true, muted: true, archived: true, readThrough: last.sequence },
+    unread: 0,
+    latest: { sequence: last.sequence, author: "member", createdAt: last.createdAt },
+    members: [{ agentId: "a" }],
+  });
+  expect(row.latest.text.length).toBeLessThan(last.text.length);
+  expect(response.body).not.toContain("/private-marker");
+  expect(response.body).not.toContain("group-conv");
+  const reopened = new RuntimeStorage(join(f.dir, "runtime.sqlite"));
+  try {
+    expect(reopened.groups.sidebar().find(({ group }) => group.id === "g")?.preferences).toEqual(row.preferences);
+  } finally {
+    reopened.close();
+  }
 });

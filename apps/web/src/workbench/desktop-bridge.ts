@@ -98,6 +98,8 @@ export function connectDesktopBridge(
     selectAgentResources: (...args) => unwrap(wire.selectAgentResources(...args)),
     chooseNativeEngineFile: (...args) => unwrap(wire.chooseNativeEngineFile(...args)),
     groups: (...args) => unwrap(wire.groups(...args)),
+    groupSidebar: (...args) => unwrap(wire.groupSidebar(...args)),
+    updateGroupSidebar: (...args) => unwrap(wire.updateGroupSidebar(...args)),
     groupSnapshot: (...args) => unwrap(wire.groupSnapshot(...args)),
     groupSearchPaths: (...args) => unwrap(wire.groupSearchPaths(...args)),
     groupPathTargets: (...args) => unwrap(wire.groupPathTargets(...args)),

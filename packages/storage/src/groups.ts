@@ -5,6 +5,9 @@ import type {
   Group,
   GroupMember,
   GroupMessage,
+  GroupSidebarEntry,
+  GroupSidebarMember,
+  GroupSidebarPreferencesPatch,
   GroupDelivery,
   GroupWorkerBinding,
   GroupWorkerDelivery,
@@ -15,6 +18,8 @@ import type {
   BrowserContinuation,
 } from "@cwb/runtime-core";
 import type { SqliteDatabase } from "./sqlite.js";
+const flag = (value: boolean | undefined) => (value === undefined ? null : Number(value));
+
 /** Shares the runtime SQLite connection: ledger transitions and execution insertion can commit together. */
 export class GroupLedger {
   constructor(
@@ -24,6 +29,7 @@ export class GroupLedger {
     this.migrateMembers();
     db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_groups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_group_sidebar(group_id TEXT PRIMARY KEY REFERENCES runtime_groups(id),read_through INTEGER NOT NULL DEFAULT 0,pinned INTEGER NOT NULL DEFAULT 0,muted INTEGER NOT NULL DEFAULT 0,archived INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
       CREATE TABLE IF NOT EXISTS runtime_group_old_bindings(member_id TEXT NOT NULL REFERENCES runtime_group_members(id),conversation_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(member_id,conversation_id));
       CREATE TABLE IF NOT EXISTS runtime_group_messages(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,group_id TEXT NOT NULL REFERENCES runtime_groups(id),delivery_id TEXT UNIQUE,payload TEXT NOT NULL);
@@ -142,6 +148,143 @@ export class GroupLedger {
   }
   groups() {
     return this.all<Group>("SELECT payload FROM runtime_groups ORDER BY rowid");
+  }
+  sidebar(): GroupSidebarEntry[] {
+    const rows = this.db
+      .prepare(
+        `
+      SELECT g.payload AS groupPayload,
+        COALESCE(p.read_through,0) AS readThrough, COALESCE(p.pinned,0) AS pinned,
+        COALESCE(p.muted,0) AS muted, COALESCE(p.archived,0) AS archived,
+        latest.sequence, json_extract(latest.payload,'$.author') AS author,
+        json_extract(latest.payload,'$.authorName') AS authorName,
+        json_extract(latest.payload,'$.createdAt') AS createdAt,
+        substr(json_extract(latest.payload,'$.text'),1,240) AS text,
+        (SELECT count(*) FROM runtime_group_messages unread
+          WHERE unread.group_id=g.id AND unread.sequence > COALESCE(p.read_through,0)
+          AND json_extract(unread.payload,'$.author') = 'member') AS unread,
+        EXISTS (SELECT 1 FROM runtime_group_deliveries d
+          WHERE d.group_id=g.id AND d.state IN ('pending','dispatching','active')) AS running,
+        (EXISTS (SELECT 1 FROM runtime_group_deliveries d
+          JOIN runtime_group_members m ON m.id=d.member_id
+          JOIN runtime_pending request ON request.execution_id=d.execution_id
+          WHERE d.group_id=g.id AND request.state <> 'resolved'
+          AND json_extract(m.payload,'$.remote') IS NULL
+          AND NOT ((json_extract(request.payload,'$.kind')='input'
+               OR (json_extract(request.payload,'$.kind') IS NULL
+                   AND json_extract(request.payload,'$.method') IN ('user.questions','item/tool/requestUserInput')))
+               AND COALESCE(json_extract(request.payload,'$.responseAccepted'),0)=1))
+         OR EXISTS (SELECT 1 FROM runtime_group_deliveries d
+          JOIN runtime_group_members m ON m.id=d.member_id
+          WHERE d.group_id=g.id AND d.state IN ('active','unknown','dispatching')
+          AND json_extract(m.payload,'$.remote') IS NOT NULL
+          AND (json_extract(d.payload,'$.requests.pendingInput')=1
+               OR json_extract(d.payload,'$.requests.pendingApproval')=1))) AS pending
+      FROM runtime_groups g
+      LEFT JOIN runtime_group_sidebar p ON p.group_id=g.id
+      LEFT JOIN runtime_group_messages latest ON latest.sequence=(
+        SELECT sequence FROM runtime_group_messages WHERE group_id=g.id ORDER BY sequence DESC LIMIT 1
+      )
+      ORDER BY g.rowid
+    `,
+      )
+      .all() as {
+      groupPayload: string;
+      readThrough: number;
+      pinned: number;
+      muted: number;
+      archived: number;
+      sequence: number | null;
+      author: GroupMessage["author"];
+      authorName: string | null;
+      createdAt: string;
+      text: string;
+      unread: number;
+      running: number;
+      pending: number;
+    }[];
+    const roster = this.db
+      .prepare(
+        `
+      SELECT groupId, agentId, name, hostId, instanceId FROM (
+        SELECT m.group_id AS groupId, m.agent_key AS agentId,
+          COALESCE(json_extract(m.payload,'$.alias'),json_extract(a.payload,'$.name'),m.agent_key) AS name,
+          json_extract(m.payload,'$.remote.hostId') AS hostId,
+          json_extract(m.payload,'$.remote.instanceId') AS instanceId,
+          row_number() OVER (PARTITION BY m.group_id ORDER BY m.rowid) AS slot
+        FROM runtime_group_members m LEFT JOIN runtime_agents a ON a.id=m.agent_id
+        WHERE json_extract(m.payload,'$.departedAt') IS NULL
+      ) WHERE slot<=4 ORDER BY groupId,slot
+    `,
+      )
+      .all() as ({ groupId: string; hostId: string | null; instanceId: string | null } & Pick<
+      GroupSidebarMember,
+      "agentId" | "name"
+    >)[];
+    const membersByGroup = new Map<string, GroupSidebarMember[]>();
+    for (const { groupId, agentId, name, hostId, instanceId } of roster) {
+      const members = membersByGroup.get(groupId) ?? [];
+      members.push({ agentId, name, ...(hostId && instanceId ? { hostId, instanceId } : {}) });
+      membersByGroup.set(groupId, members);
+    }
+    return rows.map((row) => {
+      const group = JSON.parse(row.groupPayload) as Group;
+      return {
+        group,
+        preferences: {
+          readThrough: row.readThrough,
+          pinned: !!row.pinned,
+          muted: !!row.muted,
+          archived: !!row.archived,
+        },
+        ...(row.sequence !== null
+          ? {
+              latest: {
+                sequence: row.sequence,
+                author: row.author,
+                createdAt: row.createdAt,
+                ...(row.authorName ? { authorName: row.authorName } : {}),
+                text: row.text.replace(/\s+/g, " ").trim(),
+              },
+            }
+          : {}),
+        unread: row.unread,
+        members: membersByGroup.get(group.id) ?? [],
+        running: !!row.running,
+        pending: !!row.pending,
+      };
+    });
+  }
+  updateSidebar(id: string, patch: GroupSidebarPreferencesPatch): boolean {
+    if (
+      patch.readThrough !== undefined &&
+      !this.db
+        .prepare("SELECT 1 FROM runtime_group_messages WHERE group_id=? AND sequence=?")
+        .get(id, patch.readThrough)
+    )
+      return false;
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_group_sidebar(group_id,read_through,pinned,muted,archived)
+      VALUES (?,COALESCE(?,0),COALESCE(?,0),COALESCE(?,0),COALESCE(?,0))
+      ON CONFLICT(group_id) DO UPDATE SET read_through=MAX(runtime_group_sidebar.read_through,excluded.read_through),
+        pinned=COALESCE(?,runtime_group_sidebar.pinned),
+        muted=COALESCE(?,runtime_group_sidebar.muted),
+        archived=COALESCE(?,runtime_group_sidebar.archived)
+    `,
+      )
+      .run(
+        id,
+        patch.readThrough ?? null,
+        flag(patch.pinned),
+        flag(patch.muted),
+        flag(patch.archived),
+        flag(patch.pinned),
+        flag(patch.muted),
+        flag(patch.archived),
+      );
+    return true;
   }
   group(id: string) {
     return this.all<Group>("SELECT payload FROM runtime_groups WHERE id=?", id)[0];

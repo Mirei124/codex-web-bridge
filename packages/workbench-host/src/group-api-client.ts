@@ -11,6 +11,14 @@ export abstract class GroupApiClient extends KnowledgeApiClient {
   groups(): ReturnType<DesktopBridge["groups"]> {
     return this.call("GET", "/groups");
   }
+  groupSidebar(): ReturnType<DesktopBridge["groupSidebar"]> {
+    return this.call("GET", "/groups/sidebar");
+  }
+  updateGroupSidebar(
+    input: Parameters<DesktopBridge["updateGroupSidebar"]>[0],
+  ): ReturnType<DesktopBridge["updateGroupSidebar"]> {
+    return this.call("POST", `/groups/${encodeURIComponent(input.groupId)}/sidebar-preferences`, input.patch);
+  }
   groupSnapshot(id: string): ReturnType<DesktopBridge["groupSnapshot"]> {
     return this.call("GET", `/groups/${encodeURIComponent(id)}/snapshot`);
   }

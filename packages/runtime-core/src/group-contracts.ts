@@ -14,6 +14,43 @@ export interface Group {
   readonly assistantMemberId?: string;
   readonly rounds?: GroupRounds;
 }
+export interface GroupSidebarPreferences {
+  readonly readThrough: number;
+  readonly pinned: boolean;
+  readonly muted: boolean;
+  readonly archived: boolean;
+}
+export type GroupSidebarPreferencesPatch = Partial<GroupSidebarPreferences>;
+
+export interface GroupSidebarMember {
+  readonly agentId: string;
+  readonly name: string;
+  readonly hostId?: string;
+  readonly instanceId?: string;
+}
+
+export interface GroupSidebarEntry {
+  readonly group: Group;
+  readonly preferences: GroupSidebarPreferences;
+  readonly latest?: Pick<GroupMessage, "sequence" | "author" | "authorName" | "text" | "createdAt">;
+  readonly unread: number;
+  readonly members: readonly GroupSidebarMember[];
+  readonly running: boolean;
+  readonly pending: boolean;
+}
+
+export function isGroupSidebarPreferencesPatch(value: unknown): value is GroupSidebarPreferencesPatch {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const fields = Object.entries(value);
+  return (
+    fields.length > 0 &&
+    fields.every(([key, entry]) => {
+      if (key === "readThrough") return typeof entry === "number" && Number.isSafeInteger(entry) && entry > 0;
+      return (key === "pinned" || key === "muted" || key === "archived") && typeof entry === "boolean";
+    })
+  );
+}
+
 export interface GroupMember {
   readonly id: string;
   readonly groupId: string;

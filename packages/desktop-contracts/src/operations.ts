@@ -189,6 +189,8 @@ export const workbenchOperations = {
   selectAgentResources: "select-agent-resources",
   chooseNativeEngineFile: "choose-native-engine-file",
   groups: "groups",
+  groupSidebar: "group-sidebar",
+  updateGroupSidebar: "update-group-sidebar",
   groupSnapshot: "group-snapshot",
   groupSearchPaths: "group-search-paths",
   groupPathTargets: "group-path-targets",
