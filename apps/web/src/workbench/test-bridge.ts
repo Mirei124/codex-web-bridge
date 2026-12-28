@@ -411,6 +411,9 @@ export function makeBridge(snapshot = emptySnapshot()) {
       configurationId: intent.configurationId,
     })),
     agentSetupReceipt: vi.fn<DesktopBridge["agentSetupReceipt"]>(async () => ({ state: "not_found" })),
+    searchFirstConversationPaths: vi.fn<DesktopBridge["searchFirstConversationPaths"]>(async () => {
+      throw Error("Unexpected first-message path search");
+    }),
     startConversation: vi.fn<DesktopBridge["startConversation"]>(async () => {
       throw Error("not configured");
     }),

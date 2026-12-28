@@ -146,6 +146,7 @@ export function connectDesktopBridge(
     snapshot: (...args) => unwrap(wire.snapshot(...args)),
     setupAgent: (...args) => unwrap(wire.setupAgent(...args)),
     agentSetupReceipt: (...args) => unwrap(wire.agentSetupReceipt(...args)),
+    searchFirstConversationPaths: (...args) => unwrap(wire.searchFirstConversationPaths(...args)),
     startConversation: (...args) => unwrap(wire.startConversation(...args)),
     conversationTraces: (...args) => unwrap(wire.conversationTraces(...args)),
     conversationExecutionPreferences: (...args) => unwrap(wire.conversationExecutionPreferences(...args)),

@@ -1,4 +1,9 @@
-import { validExecutionPreferences, validFirstConversationImages } from "@cwb/runtime-core";
+import {
+  validExecutionPreferences,
+  validFirstConversationImages,
+  validFirstConversationPathReferences,
+  validFirstConversationPathSearch,
+} from "@cwb/runtime-core";
 import type { ConversationStartInput, ConversationTitleInput } from "@cwb/runtime-core";
 const fail = (): never => {
   throw Object.assign(Error("会话参数无效。"), { statusCode: 400 });
@@ -26,6 +31,7 @@ export function conversationStartInput(value: unknown, directories: Set<string>)
     "input",
     "images",
     "initialExecutionPreferences",
+    "pathReferences",
   ]);
   if (
     (v.initialExecutionPreferences !== undefined && !validExecutionPreferences(v.initialExecutionPreferences)) ||
@@ -33,6 +39,7 @@ export function conversationStartInput(value: unknown, directories: Set<string>)
     (v.agentId !== undefined && !id(v.agentId)) ||
     (v.projectId !== undefined && !id(v.projectId)) ||
     typeof v.input !== "string" ||
+    (v.pathReferences !== undefined && !validFirstConversationPathReferences(v.pathReferences)) ||
     (v.images !== undefined && !validFirstConversationImages(v.images)) ||
     (!v.input.trim() && !(v.images as unknown[] | undefined)?.length) ||
     v.input.length > 1_000_000 ||
@@ -43,6 +50,25 @@ export function conversationStartInput(value: unknown, directories: Set<string>)
   if (v.cwd !== undefined && (typeof v.cwd !== "string" || !directories.has(v.cwd))) fail();
   if (v.cwd === undefined && v.projectId === undefined && v.preferencesRevision === undefined) fail();
   return v as unknown as ConversationStartInput;
+}
+export function firstConversationPathSearchInput(
+  value: unknown,
+): Parameters<import("@cwb/desktop-contracts").DesktopBridge["searchFirstConversationPaths"]>[0] {
+  const v = object(value, ["id", "conversationId", "executionId", "cwd", "query", "remote", "selectionId"]);
+  if (v.remote !== undefined) {
+    const remote = object(v.remote, ["hostId", "instanceId"]);
+    const { remote: _remote, selectionId, ...query } = v;
+    const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+    if (
+      v.cwd !== undefined ||
+      !validFirstConversationPathSearch({ ...query, cwd: "/" }) ||
+      ![remote.hostId, remote.instanceId, selectionId].every((value) => typeof value === "string" && uuid.test(value))
+    )
+      fail();
+    return v as ReturnType<typeof firstConversationPathSearchInput>;
+  }
+  if (!validFirstConversationPathSearch(v)) fail();
+  return v as ReturnType<typeof firstConversationPathSearchInput>;
 }
 export function conversationTitleInput(value: unknown): ConversationTitleInput {
   const v = object(value, ["conversationId", "expectedRevision", "title"]);

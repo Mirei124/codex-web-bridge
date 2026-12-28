@@ -1,3 +1,6 @@
+import { ComposerMentionFloating } from "../../components/composer-floating";
+import { PathMentionResults, PathReferenceBlocks, usePathMention } from "../path-references/mention";
+import type { ComposerEditorHandle } from "../../components/composer-editor";
 import { TextComposerEditor } from "../../components/text-composer-editor";
 import { Ellipsis } from "lucide-react";
 import { IconButton } from "../../components/ui/icon-button";
@@ -25,7 +28,7 @@ import type { ExecutionPreferencesClient } from "../execution-preferences/client
 import { ExecutionOptionsPopover } from "../execution-preferences/popover";
 import { useWorkbenchClients } from "../../clients-context";
 import { errorMessage } from "../../client";
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { WorkbenchPreferences } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
@@ -120,6 +123,32 @@ export function QuickConversation({
   useEffect(() => {
     if (active && draft?.receipt) onCreated(draft.receipt.conversation);
   }, [active, draft?.receipt]);
+  const composer = useRef<ComposerEditorHandle>(null);
+  const workingDirectory = draft?.cwd ?? draft?.defaultCwd;
+  const searchPaths = useMemo(
+    () =>
+      active &&
+      ready &&
+      draft?.id &&
+      !draft.picking &&
+      !draft.pending &&
+      !draft.busy &&
+      workingDirectory?.trim() &&
+      bridge.searchFirstConversationPaths
+        ? (query: string, isCurrent: () => boolean) => client.searchPaths(draftKey, query, isCurrent)
+        : undefined,
+    [active, ready, draft?.id, draft?.picking, draft?.pending, draft?.busy, workingDirectory, bridge, client, draftKey],
+  );
+  const pathPicker = usePathMention(searchPaths);
+  const closePathPicker = (restore = true) => {
+    pathPicker.close();
+    composer.current?.closeSuggestion();
+    if (restore) composer.current?.focus();
+  };
+  useEffect(() => {
+    pathPicker.close();
+    composer.current?.closeSuggestion();
+  }, [draft?.id, workingDirectory, active, ready]);
   if (!draft) return null;
   const agent = targetAgent,
     configured = ready && binding?.agentId === agent?.id && !!binding?.configurationId;
@@ -310,16 +339,54 @@ export function QuickConversation({
         }}
       >
         <TextComposerEditor
-          key={draftKey}
+          key={draft.id}
+          editorRef={composer}
           label="第一条消息"
           placeholder="描述你想完成的工作…"
           describedBy={`${prefix}-hint`}
           autoFocus={active}
           text={draft.text}
           onText={(text) => client.change(draftKey, { text })}
+          controls={pathPicker.match ? `${prefix}-path-results` : undefined}
+          pathSuggestions
+          onSuggestion={searchPaths ? pathPicker.update : undefined}
+          onSuggestionKey={(event) => {
+            if (!pathPicker.match) return false;
+            if (event.key === "Escape") {
+              closePathPicker();
+              return true;
+            }
+            if (event.key === "ArrowDown" || (event.key === "Enter" && !event.shiftKey)) {
+              pathPicker.focusFirst();
+              return true;
+            }
+            return false;
+          }}
         />
-        {!!draft.images?.length && (
+        {pathPicker.match && composer.current?.element() && (
+          <ComposerMentionFloating
+            anchor={composer.current.element()!}
+            preparePresentation={preparePresentation}
+            close={closePathPicker}
+          >
+            <PathMentionResults
+              id={`${prefix}-path-results`}
+              picker={pathPicker}
+              select={(entry, match) => {
+                client.addPath(draftKey, entry, () => composer.current?.removeSuggestion(match));
+                closePathPicker();
+              }}
+              cancel={() => closePathPicker()}
+            />
+          </ComposerMentionFloating>
+        )}
+        {(!!draft.images?.length || !!draft.paths?.length) && (
           <AttachmentShelf>
+            <PathReferenceBlocks
+              references={draft.paths ?? []}
+              remove={(path) => client.removePath(draftKey, path)}
+              disabled={locked}
+            />
             <ComposerImages
               controls={{
                 values: draft.images ?? [],
@@ -395,7 +462,7 @@ export function QuickConversation({
                 !available ||
                 archived ||
                 !directoryReady ||
-                (!draft.text.trim() && !draft.images?.length)
+                (!draft.text.trim() && !draft.images?.length && !draft.paths?.length)
               }
               status={
                 draft.busy ? "正在提交…" : draft.images?.some((image) => image.error) ? "重试图片并开始会话" : undefined

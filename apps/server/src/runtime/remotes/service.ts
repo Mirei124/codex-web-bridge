@@ -1,3 +1,4 @@
+import { validFirstConversationPathSearch } from "@cwb/runtime-core";
 import { validAttachmentFrame, type AttachmentFrame } from "../groups/attachment-files.js";
 import { tracePrefix } from "@cwb/storage/runtime";
 import { RemoteDeviceHistory } from "./device-history.js";
@@ -1954,6 +1955,30 @@ export class RemoteHostService {
         throw new RemoteError("远端执行状态格式无效。", 502);
       return value;
     });
+  }
+  searchFirstConversationPaths(
+    hostId: string,
+    instanceId: string,
+    selectionId: string,
+    query: Record<string, unknown>,
+  ) {
+    const cwd = this.selectedGroupDirectory(hostId, instanceId, selectionId);
+    const input = { ...query, cwd };
+    if (!validFirstConversationPathSearch(input)) throw new RemoteError("首消息的路径搜索参数无效。", 400);
+    return this.readRuntime(
+      hostId,
+      instanceId,
+      `/conversation-start-paths?${new URLSearchParams({ ...input })}`,
+      (value) => {
+        this.selectedGroupDirectory(hostId, instanceId, selectionId);
+        const result = workspaceReply("paths", value, input.conversationId, {});
+        if (result.scope.cwd !== cwd) throw new RemoteError("远端目录响应不匹配。", 502);
+        return result;
+      },
+      "GET",
+      undefined,
+      "file",
+    );
   }
   selectedGroupDirectory(hostId: string, instanceId: string, selectionId: string): string {
     const session = this.connectedSession(hostId, instanceId),

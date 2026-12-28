@@ -668,6 +668,22 @@ export function registerRemoteApi(
     );
   }
   app.get<{ Params: { id: string }; Querystring: unknown }>(
+    "/remote-hosts/:id/runtime/conversation-start-paths",
+    async (request) => {
+      await noTraceBody(request);
+      const { instanceId, selectionId, ...query } = body(request.query, [
+        "instanceId",
+        "selectionId",
+        "id",
+        "conversationId",
+        "executionId",
+        "query",
+      ]);
+      if (!uuid(instanceId) || !uuid(selectionId)) throw new RemoteError("远端目录选择已失效。", 400);
+      return remotes.searchFirstConversationPaths(request.params.id, instanceId, selectionId, query);
+    },
+  );
+  app.get<{ Params: { id: string }; Querystring: unknown }>(
     "/remote-hosts/:id/runtime/cron/snapshot",
     async (request) => {
       const q = body(request.query, ["instanceId"]);
@@ -765,6 +781,7 @@ export function registerRemoteApi(
         "input",
         "images",
         "initialExecutionPreferences",
+        "pathReferences",
       ],
     ],
     [

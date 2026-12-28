@@ -1,6 +1,6 @@
 # 项目、文件与 Git 工作区
 
-> 状态：现行 | 最后核对：2026-12-25
+> 状态：现行 | 最后核对：2026-12-29
 >
 > 对应代码：`apps/web/src/workbench/features/projects`, `apps/server/src/runtime/projects`, `packages/runtime-core/src/project-contracts.ts`, `apps/web/src/workbench/layout`, `apps/web/src/workbench/features/workspace`, `apps/web/src/workbench/features/devices/workspace-pane.tsx`, `apps/server/src/runtime/workspaces/service.ts`, `apps/server/src/runtime/workspaces/api.ts`
 >
@@ -39,6 +39,8 @@
 单击读取文件，双击固定文件标签。目录内容仍可用时，读取提示放在列表下方，避免两次点击之间条目移动。文件名、提交标题和[引用目标](../../../apps/web/src/workbench/features/path-references/tree-choice.tsx)受面板宽度约束，原文与差异各自滚动。选择目标仍使用完整标识，显示名称可能重复。
 
 ## 边界与故障处理
+
+[首发路径引用](conversations.md#首发目录授权)和已有会话共用[名称搜索](../../../apps/server/src/runtime/workspaces/files.ts)。空查询只列当前层，有关键词时按相对路径匹配并搜索子目录。查询词中有以点开头的路径段时可查隐藏项，仍排除 `.git` 和符号链接。至多扫描 10,000 项，返回最多 40 个结果。达到截断条件时返回 `partial`。
 
 目录、预览地址与路径引用必须标明所属设备。只读浏览未提供工作目录快照或 Git 写操作；读取期间作用域变化会使旧请求失效。
 

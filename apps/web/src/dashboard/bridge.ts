@@ -39,6 +39,7 @@ const sourceReadOperations = new Set<string>([
   workbenchOperations.workspaceEvents,
   workbenchOperations.workspaceTree,
   workbenchOperations.workspaceSearchPaths,
+  workbenchOperations.searchFirstConversationPaths,
   workbenchOperations.workspaceFile,
   workbenchOperations.workspaceGitStatus,
   workbenchOperations.workspaceGitHistory,

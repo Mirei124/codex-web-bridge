@@ -251,6 +251,7 @@ const bridge: DesktopBridgeWire = {
   snapshot: () => invoke("workbench:snapshot"),
   setupAgent: (input) => invoke("workbench:setup-agent", input),
   agentSetupReceipt: (id) => invoke("workbench:agent-setup-receipt", id),
+  searchFirstConversationPaths: (input) => invoke("workbench:search-first-conversation-paths", input),
   startConversation: (input) => invoke("workbench:start-conversation", input),
   conversationTraces: (input) => invoke("workbench:conversation-traces", input),
   conversationStartReceipt: (id) => invoke("workbench:conversation-start-receipt", id),

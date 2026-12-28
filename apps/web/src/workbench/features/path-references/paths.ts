@@ -37,12 +37,4 @@ export async function searchPathReferences(
   return { entries: result.entries.flatMap((entry) => absoluteReference(scope, entry) ?? []), partial: result.partial };
 }
 
-export function messageWithReferences(text: string, references: readonly PathReference[] = []) {
-  if (!references.length) return text;
-  const rows = references.map(
-    ({ path, kind }) => `- ${kind === "directory" ? "目录" : "文件"} ${JSON.stringify(path)}`,
-  );
-  return [text, ["路径引用（执行设备上的绝对路径，按 JSON 字符串表示）", ...rows].join("\n")]
-    .filter(Boolean)
-    .join("\n\n");
-}
+export { messageWithReferences } from "@cwb/runtime-core";

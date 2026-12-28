@@ -42,6 +42,10 @@ Worker 记下的[全员提及](group.md#全员提及)需要主服务确认。主
 
 从[群成员名片](group.md#成员名片与独立私聊)发起 Worker 私聊，工作台先同步原设备适配器的连接身份，再在其中建立独立草稿，避免首次打开设备工作区时清空新草稿。[设备路由](../../../apps/web/src/workbench/navigation/routes.ts)只携带设备、实例和 `remoteDraftId`，没有消息正文或工作目录。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace-model.ts)核对目标实例和草稿后打开首发页。此入口不会让主服务代替原 Worker 创建会话。
 
+新会话首次发送前输入 `@` 时，[首发目录查询](conversations.md#首发目录授权)走 `GET /remote-hosts/:id/runtime/conversation-start-paths`。[主服务](../../../apps/server/src/runtime/remotes/service.ts)用当前实例的目录选择回执解析工作目录。请求不接受客户端额外指定的远端路径。返回时核对目录回执、会话标识和实际目录，设备实例更换后不能沿用旧选择。
+
+[远端首发适配](../../../apps/web/src/workbench/features/quick-conversation/remote.ts)按本次操作的设备、实例、请求、动作和目标检查明确拒绝回执。远端操作记录已经绑定了原来的提交内容。带路径的首发被明确拒绝后，保留当前文字和图片，清空路径，换用新的草稿、会话、执行和图片上传标识，由用户重新选取路径并提交。不能只根据 HTTP 状态码判断远端已拒绝。结果未知时保持原请求身份，核对回执。
+
 远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。普通和项目首发共用[新会话设置](conversations.md)。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)让设备详情整体滚动，避免短窗内目录、Agent 和错误提示被挤进狭小的内层滚动区。
 
 ## 远端 Agent 管理

@@ -35,6 +35,18 @@ export abstract class ConversationOptionsApiClient extends TraceApiClient {
       `${prefix}/conversation-images/${encodeURIComponent(conversationId)}/${encodeURIComponent(executionId)}/${encodeURIComponent(id)}${suffix}`,
     );
   }
+  searchFirstConversationPaths(
+    input: Parameters<DesktopBridge["searchFirstConversationPaths"]>[0],
+  ): ReturnType<DesktopBridge["searchFirstConversationPaths"]> {
+    if ("remote" in input) {
+      const { remote, ...query } = input;
+      return this.call(
+        "GET",
+        `/remote-hosts/${encodeURIComponent(remote.hostId)}/runtime/conversation-start-paths?${new URLSearchParams({ ...query, instanceId: remote.instanceId })}`,
+      );
+    }
+    return this.call("GET", `/conversation-start-paths?${new URLSearchParams({ ...input })}`);
+  }
   startConversation(
     input: Parameters<DesktopBridge["startConversation"]>[0],
   ): ReturnType<DesktopBridge["startConversation"]> {

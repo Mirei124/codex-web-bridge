@@ -1,4 +1,4 @@
-import { validFirstConversationImages } from "@cwb/runtime-core";
+import { validFirstConversationImages, validFirstConversationPathReferences } from "@cwb/runtime-core";
 import { isAbsolute } from "node:path";
 import { realpath, stat } from "node:fs/promises";
 import type {
@@ -12,7 +12,9 @@ import type { RuntimeStorage } from "@cwb/storage/runtime";
 import type { ProjectService } from "./projects/service.js";
 import { RuntimeServiceError } from "./service-errors.js";
 import { validateExecutionPreferences } from "./execution-preferences/service.js";
+import { verifyFirstConversationPaths } from "./conversation-start-paths.js";
 interface ConversationStartContext {
+  instanceId: string;
   store: RuntimeStorage;
   available: ReadonlySet<string>;
   projects: Pick<ProjectService, "read">;
@@ -65,12 +67,14 @@ export class ConversationStarts {
             "input",
             "images",
             "initialExecutionPreferences",
+            "pathReferences",
           ].includes(key),
       ) ||
       ![input.id, input.conversationId, input.executionId].every(validId) ||
       (input.agentId !== undefined && !validId(input.agentId)) ||
       (input.projectId !== undefined && !validId(input.projectId)) ||
       typeof input.input !== "string" ||
+      (input.pathReferences !== undefined && !validFirstConversationPathReferences(input.pathReferences)) ||
       (input.images !== undefined && !validFirstConversationImages(input.images)) ||
       (!input.input.trim() && !input.images?.length) ||
       input.input.length > 1_000_000 ||
@@ -103,6 +107,14 @@ export class ConversationStarts {
     // Caller-owned objects must not change the initial proof while directory IO is pending.
     input = {
       ...input,
+      ...(input.pathReferences
+        ? {
+            pathReferences: {
+              scopeId: input.pathReferences.scopeId,
+              entries: input.pathReferences.entries.map((entry) => ({ ...entry })),
+            },
+          }
+        : {}),
       ...(input.images?.length ? { images: input.images.map((image) => ({ ...image })) } : {}),
       ...(input.initialExecutionPreferences
         ? { initialExecutionPreferences: { ...input.initialExecutionPreferences } }
@@ -126,6 +138,16 @@ export class ConversationStarts {
     } catch {
       throw new RuntimeServiceError("工作目录不存在或不可访问", 400);
     }
+    if (
+      input.pathReferences &&
+      (await verifyFirstConversationPaths(
+        this.context.instanceId,
+        { ...input, cwd: requestedCwd },
+        input.pathReferences,
+        input.input,
+      )) !== cwd
+    )
+      throw new RuntimeServiceError("工作目录已变化，请重新查找路径。", 409);
     this.context.assertWritable();
     if (this.context.store.agents().some((value) => value.id === agent.id && value.archived))
       throw new RuntimeServiceError("Agent 已归档，请改选或恢复后发送首条消息。", 409);

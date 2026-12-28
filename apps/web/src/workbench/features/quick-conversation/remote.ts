@@ -11,7 +11,7 @@ import { errorMessage } from "../../client";
 import { randomId } from "../../random-id";
 import type { DevicesClient } from "../devices/client";
 import { PreferencesClient } from "../preferences/client";
-import { QuickConversationClient } from "./client";
+import { QuickConversationClient, RejectedWorkerFirstPathStart } from "./client";
 import { ConversationTitlesClient } from "./titles";
 /** Fixed worker identity; paths are display values, mutations consume server-issued selections. */
 export class RemoteQuickAdapter {
@@ -25,11 +25,12 @@ export class RemoteQuickAdapter {
   private connected = false;
   private generation = 0;
   private grants = new Map<string, RemoteDirectorySelection>();
+  private pathSelections = new Map<string, RemoteDirectorySelection>();
   private choose?: () => Promise<RemoteDirectorySelection | undefined>;
   setChoose(choose?: () => Promise<RemoteDirectorySelection | undefined>) {
     this.choose = choose;
   }
-  private intents = new Map<string, ConversationStartInput>();
+  private intents = new Map<string, { input: ConversationStartInput; root?: string }>();
   constructor(
     readonly devices: DevicesClient,
     readonly target: RemoteTarget,
@@ -51,6 +52,27 @@ export class RemoteQuickAdapter {
     };
     this.quick = new QuickConversationClient({
       chooseDirectory,
+      searchFirstConversationPaths: async (input) => {
+        if (!("cwd" in input)) throw Error("远端目录搜索参数无效。");
+        const { cwd, ...query } = input;
+        const generation = this.generation;
+        let selection = this.grants.get(cwd);
+        if (!selection || Date.parse(selection.expiresAt) <= Date.now()) {
+          selection = await this.read(() => devices.bridge.selectRemoteDirectory({ ...target, path: cwd }));
+          this.rememberDirectory(selection);
+          this.grants.set(cwd, selection);
+        }
+        const result = await this.read(() =>
+          devices.bridge.searchFirstConversationPaths({ ...query, remote: target, selectionId: selection.selectionId }),
+        );
+        this.check(generation);
+        if (result.scope.cwd !== selection.path || result.scope.root !== selection.path)
+          throw Error("远端目录响应不匹配。");
+        for (const [scope, grant] of this.pathSelections)
+          if (Date.parse(grant.expiresAt) <= Date.now()) this.pathSelections.delete(scope);
+        this.pathSelections.set(result.scope.scopeId, selection);
+        return result;
+      },
       uploadConversationImage: (input) =>
         this.read(() => devices.bridge.uploadConversationImage({ ...input, remote: target })),
       agentEngineConfiguration: (agentId) =>
@@ -59,7 +81,14 @@ export class RemoteQuickAdapter {
         const { cwd, ...intent } = input;
         const generation = this.generation;
         let selectionId: string | undefined;
-        if (cwd !== undefined) {
+        let root: string | undefined;
+        if (input.pathReferences) {
+          const granted = this.pathSelections.get(input.pathReferences.scopeId);
+          if (!granted || Date.parse(granted.expiresAt) <= Date.now())
+            throw Object.assign(Error("目录授权已失效，请重新查找路径。"), { statusCode: 400 });
+          selectionId = granted.selectionId;
+          root = granted.path;
+        } else if (cwd !== undefined) {
           try {
             let selection = this.grants.get(cwd);
             if (!selection || Date.parse(selection.expiresAt) <= Date.now()) {
@@ -75,16 +104,47 @@ export class RemoteQuickAdapter {
             });
           }
         }
-        this.intents.set(input.id, input);
-        const receipt = await this.mutate(() =>
-          devices.bridge.startRemoteConversation({
-            ...target,
-            requestId: input.id,
-            ...intent,
-            ...(selectionId ? { selectionId } : {}),
-          }),
-        );
-        return this.receipt(receipt, input.id);
+        this.intents.set(input.id, { input, root });
+        const expected = input.pathReferences
+          ? { requestId: input.id, action: "startConversation" as const, target: input.id }
+          : undefined;
+        let rejected = false;
+        try {
+          const receipt = await this.mutate(async () => {
+            const value = await devices.bridge.startRemoteConversation({
+              ...target,
+              requestId: input.id,
+              ...intent,
+              ...(selectionId ? { selectionId } : {}),
+            });
+            const operation = value.operation;
+            rejected =
+              !!expected &&
+              operation?.state === "rejected" &&
+              operation.requestId === expected.requestId &&
+              operation.action === expected.action &&
+              operation.target === expected.target &&
+              operation.hostId === target.hostId &&
+              operation.instanceId === target.instanceId;
+            return value;
+          }, expected);
+          return this.receipt(receipt, input.id);
+        } catch (error) {
+          if (
+            rejected &&
+            error instanceof Error &&
+            "statusCode" in error &&
+            typeof error.statusCode === "number" &&
+            error.statusCode >= 400 &&
+            error.statusCode < 500
+          ) {
+            this.check(generation);
+            this.intents.delete(input.id);
+            if (input.pathReferences) this.pathSelections.delete(input.pathReferences.scopeId);
+            throw new RejectedWorkerFirstPathStart("远端已拒绝原首消息。请重新选择引用路径，再发送。");
+          }
+          throw error;
+        }
       },
       conversationStartReceipt: async (requestId) =>
         this.receipt(
@@ -129,7 +189,10 @@ export class RemoteQuickAdapter {
       this.primaryInstanceId === this.devices.sources.owner &&
       this.devices.sources.primaryReady;
     if (connected === this.connected && generation === this.generation) return;
-    if (!connected || generation !== this.generation) this.grants.clear();
+    if (!connected || generation !== this.generation) {
+      this.grants.clear();
+      this.pathSelections.clear();
+    }
     this.connected = connected;
     this.generation = generation;
     const state = {
@@ -166,9 +229,19 @@ export class RemoteQuickAdapter {
     return value;
   }
   private receipt(receipt: ConversationStartReceipt, id: string): ConversationStartReceipt {
-    const intent = this.intents.get(id);
+    const original = this.intents.get(id);
     // Worker service verifies the original full intent hash before returning its redacted receipt.
-    if (receipt.state !== "accepted" || !intent) return receipt;
+    if (receipt.state !== "accepted" || !original) return receipt;
+    const { input: intent, root } = original;
+    if (
+      intent.pathReferences &&
+      (receipt.intent.cwd !== root ||
+        receipt.resolved.cwd !== root ||
+        receipt.conversation.cwd !== root ||
+        receipt.intent.input !== intent.input ||
+        receipt.execution.input !== intent.input)
+    )
+      throw Error("回执与原首消息目录或正文不符，请核对原记录。");
     for (const field of ["id", "conversationId", "executionId", "agentId", "projectId", "preferencesRevision"] as const)
       if (receipt.intent[field] !== intent[field]) throw Error("回执与原首消息身份不符，请核对原记录。");
     if (
@@ -180,9 +253,10 @@ export class RemoteQuickAdapter {
       !sameConversationImages(receipt.execution.images, intent.images)
     )
       throw Error("回执与原首消息图片不符，请核对原记录。");
+    const { cwd: _cwd, ...checked } = receipt.intent;
     return {
       ...receipt,
-      intent: { ...receipt.intent, input: intent.input, ...(intent.cwd ? { cwd: intent.cwd } : {}) },
+      intent: { ...checked, input: intent.input, ...(intent.cwd ? { cwd: intent.cwd } : {}) },
     };
   }
   private async read<T>(call: () => Promise<T>) {
@@ -198,7 +272,10 @@ export class RemoteQuickAdapter {
     this.devices.sources.assert(scope);
     return value;
   }
-  private async mutate<T>(call: () => Promise<RemoteMutationResult<T>>): Promise<T> {
+  private async mutate<T>(
+    call: () => Promise<RemoteMutationResult<T>>,
+    expected?: Parameters<DevicesClient["mutation"]>[2],
+  ): Promise<T> {
     const generation = this.generation;
     this.check(generation);
     const scope = this.devices.sources.capture(this.target, true);
@@ -208,7 +285,7 @@ export class RemoteQuickAdapter {
         this.check(generation);
         return call();
       },
-      undefined,
+      expected,
       scope,
     );
     if (!this.connected || generation !== this.generation || value === undefined)

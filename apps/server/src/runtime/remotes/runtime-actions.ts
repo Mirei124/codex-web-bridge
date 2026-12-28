@@ -1,6 +1,7 @@
 import {
   conversationMessageFields,
   sameConversationImages,
+  validFirstConversationPathReferences,
   validConversationImages,
   validFirstConversationImages,
   validKnowledgeReferences,
@@ -173,6 +174,7 @@ export function nativeAction(
         "input",
         "images",
         "initialExecutionPreferences",
+        "pathReferences",
       ]);
       for (const key of ["id", "conversationId", "executionId"]) needId(value[key]);
       if (
@@ -185,6 +187,8 @@ export function nativeAction(
           (!Number.isSafeInteger(value.preferencesRevision) || (value.preferencesRevision as number) < 0)) ||
         typeof value.input !== "string" ||
         (value.images !== undefined && !validFirstConversationImages(value.images)) ||
+        (value.pathReferences !== undefined &&
+          (!value.selectionId || !validFirstConversationPathReferences(value.pathReferences))) ||
         (!value.input.trim() && !(value.images as unknown[] | undefined)?.length) ||
         value.input.length > 1_000_000
       )
@@ -477,6 +481,7 @@ export function conversationStartReply(
         "input",
         "images",
         "initialExecutionPreferences",
+        "pathReferences",
       ].includes(key),
     ) &&
     (intent.initialExecutionPreferences === undefined ||
@@ -488,6 +493,7 @@ export function conversationStartReply(
         resolved.executionPreferences.reasoningEffort === intent.initialExecutionPreferences.reasoningEffort)) &&
     (conversation.executionPreferences === undefined ||
       validConversationExecutionPreferences(conversation.executionPreferences)) &&
+    (intent.pathReferences === undefined || validFirstConversationPathReferences(intent.pathReferences)) &&
     intent.id === target &&
     id(intent.conversationId) &&
     id(intent.executionId) &&
@@ -495,6 +501,7 @@ export function conversationStartReply(
     (execution.images === undefined || validFirstConversationImages(execution.images)) &&
     sameConversationImages(intent.images, execution.images) &&
     typeof intent.input === "string" &&
+    (intent.pathReferences === undefined || execution.input === intent.input) &&
     (!!intent.input.trim() || !!intent.images?.length) &&
     intent.input.length <= 1_000_000 &&
     resolved.id === intent.conversationId &&

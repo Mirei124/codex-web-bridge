@@ -17,6 +17,7 @@ const extras = {
     "input",
     "images",
     "initialExecutionPreferences",
+    "pathReferences",
   ],
   saveRemoteWorkbenchPreferences: [
     "requestId",

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -513,4 +513,60 @@ it("archives and restores without losing accepted receipts, existing conversatio
   });
   expect((await request("/agents/a/archive", { archived: false })).json()).toMatchObject({ archived: false });
   expect(f.service.workbenchPreferences().defaultAgentId).toBe("b");
+});
+
+it("searches a draft directory without creating a conversation and sends only verified references", async () => {
+  const f = await setup();
+  const directory = join(f.root, "workspace");
+  await mkdir(join(directory, "docs"), { recursive: true });
+  await symlink(f.root, join(directory, "outside"));
+  const { preferencesRevision: _, input: __, ...draft } = input;
+  const search = await f.app.inject({
+    method: "GET",
+    url: "/conversation-start-paths",
+    query: { ...draft, cwd: directory, query: "docs" },
+    headers: f.headers,
+  });
+  expect(search.statusCode).toBe(200);
+  expect(f.store.conversations()).toEqual([]);
+  const { scope, entries } = search.json();
+  expect(entries).toEqual([{ kind: "directory", path: "docs" }]);
+  const message = `路径引用（执行设备上的绝对路径，按 JSON 字符串表示）\n- 目录 ${JSON.stringify(join(directory, "docs"))}`;
+  const payload = {
+    ...draft,
+    agentId: "a",
+    cwd: directory,
+    input: message,
+    pathReferences: { scopeId: scope.scopeId, entries },
+  };
+  const start = (body: unknown) =>
+    f.app.inject({ method: "POST", url: "/conversation-starts", payload: body as object, headers: f.headers });
+  expect((await start({ ...payload, id: "another-draft" })).statusCode).toBe(409);
+  expect(f.store.conversations()).toEqual([]);
+  expect(
+    (
+      await start({
+        ...payload,
+        pathReferences: { scopeId: scope.scopeId, entries: [{ kind: "directory", path: "../other" }] },
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(
+    (
+      await start({
+        ...payload,
+        pathReferences: { scopeId: scope.scopeId, entries: [{ kind: "directory", path: "outside" }] },
+      })
+    ).statusCode,
+  ).toBe(403);
+  expect((await start({ ...payload, cwd: f.root })).statusCode).toBe(409);
+  expect((await start({ ...payload, input: "not the selected directory" })).statusCode).toBe(400);
+  expect(f.store.conversations()).toEqual([]);
+  const sent = await start(payload);
+  expect(sent.statusCode).toBe(200);
+  expect(sent.json()).toMatchObject({
+    state: "accepted",
+    conversation: { cwd: directory },
+    execution: { input: message },
+  });
 });

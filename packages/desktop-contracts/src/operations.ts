@@ -237,6 +237,7 @@ export const workbenchOperations = {
   snapshot: "snapshot",
   setupAgent: "setup-agent",
   agentSetupReceipt: "agent-setup-receipt",
+  searchFirstConversationPaths: "search-first-conversation-paths",
   startConversation: "start-conversation",
   conversationTraces: "conversation-traces",
   conversationStartReceipt: "conversation-start-receipt",

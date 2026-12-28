@@ -870,3 +870,46 @@ it("rechecks the same Agent after selection round-trip and reconnect instead of 
   expect(card).toHaveAttribute("aria-busy", "false");
   expect(composerText(text)).toBe("原草稿");
 });
+
+it("selects and removes paths in a real first-message composer and sends a path without opening an empty chat", async () => {
+  const { bridge } = setup();
+  bridge.workbenchPreferences.mockResolvedValue({
+    preferences: { revision: 0, defaultAgentId: "a", defaultCwd: "/workspace", onboardingHandled: true },
+    nativeDefaults: { codexConfig: "/config", codexAuth: "/auth", claudeConfig: "/claude" },
+  });
+  bridge.searchFirstConversationPaths.mockImplementation(async ({ conversationId }) => ({
+    scope: { conversationId, cwd: "/workspace", root: "/workspace", scopeId: "a".repeat(64) },
+    partial: false,
+    entries: [{ path: "reports", kind: "directory" }],
+  }));
+  bridge.startConversation.mockImplementation(async (input) => receipt(input));
+  render(<Workbench bridge={bridge} />);
+  const editor = await screen.findByRole("textbox", { name: "第一条消息" });
+  const send = screen.getByRole("button", { name: "发送并开始会话" });
+  async function selectPath() {
+    replaceComposerText(editor, "@reports");
+    const candidate = await screen.findByRole("button", { name: "目录 · /workspace/reports" });
+    fireEvent.click(candidate);
+    expect(composerText(editor)).toBe("");
+  }
+  await selectPath();
+  expect(bridge.searchFirstConversationPaths).toHaveBeenLastCalledWith(
+    expect.objectContaining({ cwd: "/workspace", query: "reports" }),
+  );
+  expect(bridge.workspaceSearchPaths).not.toHaveBeenCalled();
+  expect(bridge.createConversation).not.toHaveBeenCalled();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "移除路径引用 /workspace/reports" }));
+  expect(send).toBeDisabled();
+  await selectPath();
+  expect(send).toBeEnabled();
+  fireEvent.click(send);
+  expect(await screen.findByRole("textbox", { name: "消息" })).toBeVisible();
+  expect(bridge.startConversation).toHaveBeenCalledTimes(1);
+  expect(bridge.startConversation).toHaveBeenCalledWith(
+    expect.objectContaining({
+      input: expect.stringContaining('目录 "/workspace/reports"'),
+      pathReferences: { scopeId: "a".repeat(64), entries: [{ path: "reports", kind: "directory" }] },
+    }),
+  );
+});

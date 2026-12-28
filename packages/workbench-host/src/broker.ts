@@ -5,7 +5,11 @@ import { executionPreferencesInput } from "./execution-preferences-policy.js";
 import { registerServerInstallHandlers } from "./server-install-handlers.js";
 import { isConversationTraceQuery, isMarkConversationRead } from "@cwb/runtime-core";
 import { agentSetupInput, agentSetupReceiptInput } from "./agent-setup-policy.js";
-import { conversationStartInput, conversationTitleInput } from "./conversation-start-policy.js";
+import {
+  conversationStartInput,
+  conversationTitleInput,
+  firstConversationPathSearchInput,
+} from "./conversation-start-policy.js";
 import { PrimarySources } from "./primary-sources.js";
 import { registerRemoteHandlers } from "./remote-handlers.js";
 import { remoteTargetInput } from "./remote-policy.js";
@@ -188,6 +192,22 @@ export function createWorkbenchBroker(options: {
   });
   handle("workbench:setup-agent", (value) => host.setupAgent(agentSetupInput(value)));
   handle("workbench:agent-setup-receipt", (value) => host.agentSetupReceipt(agentSetupReceiptInput(value)));
+  handle("workbench:search-first-conversation-paths", async (value) => {
+    const check = sources.capture();
+    const input = firstConversationPathSearchInput(value);
+    if ("cwd" in input && !selectedDirectories.has(input.cwd)) {
+      const { preferences } = await host.workbenchPreferences();
+      if (
+        input.cwd !== preferences.defaultCwd &&
+        !(await host.projects()).some((project) => !project.archived && project.cwd === input.cwd)
+      )
+        throw Object.assign(Error("请先选择该设备的工作目录。"), { statusCode: 400 });
+    }
+    check();
+    const result = await host.searchFirstConversationPaths(input);
+    check();
+    return result;
+  });
   handle("workbench:start-conversation", (value) =>
     host.startConversation(conversationStartInput(value, selectedDirectories)),
   );

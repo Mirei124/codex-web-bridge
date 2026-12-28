@@ -1,6 +1,8 @@
 import {
   conversationMessageFields,
   validFirstConversationImages,
+  validFirstConversationPathReferences,
+  type FirstConversationPathSearch,
   validConversationImages,
   validKnowledgeReferences,
   type ConversationMessageInput,
@@ -14,6 +16,7 @@ import {
   type SaveExecutionPreferences,
 } from "@cwb/runtime-core";
 import type { RuntimeService } from "./service.js";
+import { searchFirstConversationPaths } from "./conversation-start-paths.js";
 const id = { type: "string", minLength: 1, maxLength: 100, pattern: "^[a-zA-Z0-9_-]+$" } as const;
 const text = { type: "string", minLength: 1, maxLength: 1_000_000 } as const;
 const objectBody = (properties: object, required: string[]) => ({
@@ -23,6 +26,14 @@ const objectBody = (properties: object, required: string[]) => ({
   required,
 });
 export function registerConversationOptionsApi(app: FastifyInstance, service: RuntimeService) {
+  app.get<{ Querystring: FirstConversationPathSearch }>("/conversation-start-paths", async (request, reply) => {
+    if (
+      request.headers["transfer-encoding"] ||
+      (request.headers["content-length"] && request.headers["content-length"] !== "0")
+    )
+      return reply.code(400).send({ message: "Invalid first-message path search" });
+    return searchFirstConversationPaths(service.instanceId, request.query);
+  });
   app.post("/conversation-read", async (request, reply) => {
     if (Object.keys(request.query as object).length || !isMarkConversationRead(request.body))
       return reply.code(400).send({ message: "Invalid conversation reading position" });
@@ -53,9 +64,12 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
                 "input",
                 "images",
                 "initialExecutionPreferences",
+                "pathReferences",
               ].includes(key),
           ) ||
-          (request.body.images !== undefined && !validFirstConversationImages(request.body.images))
+          (request.body.images !== undefined && !validFirstConversationImages(request.body.images)) ||
+          (request.body.pathReferences !== undefined &&
+            !validFirstConversationPathReferences(request.body.pathReferences))
         )
           return reply.code(400).send({ message: "Invalid first-message input" });
       },
@@ -71,6 +85,7 @@ export function registerConversationOptionsApi(app: FastifyInstance, service: Ru
             preferencesRevision: { type: "integer", minimum: 0 },
             input: { ...text, minLength: 0 },
             images: { type: "array" },
+            pathReferences: { type: "object" },
             initialExecutionPreferences: {
               type: "object",
               additionalProperties: false,

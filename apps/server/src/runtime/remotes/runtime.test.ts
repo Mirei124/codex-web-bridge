@@ -3498,3 +3498,49 @@ it("fetches local and Worker directory attachments through the active Worker han
   expect(JSON.stringify(group.snapshot("g").messages)).not.toContain(cwd);
   expect(JSON.stringify(group.snapshot("g").deliveries)).not.toContain(cwd);
 });
+
+it("uses only a live Worker directory grant for first-message paths and verifies a lost receipt", async () => {
+  const f = await setup();
+  f.service.createAgent({ id: "first-paths", engine: "codex" });
+  configureFixtureAgent(f.service, "first-paths");
+  const directory = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  const path = join(f.directory, "参考.txt");
+  await writeFile(path, "test content never included in names");
+  const draft = { id: randomUUID(), conversationId: randomUUID(), executionId: randomUUID() };
+  expect(() =>
+    f.manager.searchFirstConversationPaths(f.hostId, f.instanceId, randomUUID(), { ...draft, query: "参考" }),
+  ).toThrow();
+  const search = await f.manager.searchFirstConversationPaths(f.hostId, f.instanceId, directory.selectionId, {
+    ...draft,
+    query: "参考",
+  });
+  expect(search.entries).toEqual([{ path: "参考.txt", kind: "file" }]);
+  expect(f.store.conversation(draft.conversationId)).toBeUndefined();
+
+  const input = `路径引用（执行设备上的绝对路径，按 JSON 字符串表示）\n- 文件 ${JSON.stringify(path)}`;
+  const fetch = globalThis.fetch;
+  let writes = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (request, options) => {
+    const response = await fetch(request, options);
+    if (String(request).endsWith("/conversation-starts") && options?.method === "POST" && response.ok) {
+      writes++;
+      throw Error("simulated lost ACK");
+    }
+    return response;
+  });
+  const started = await f.manager.mutateRuntime(f.hostId, f.instanceId, draft.id, "startConversation", {
+    ...draft,
+    selectionId: directory.selectionId,
+    agentId: "first-paths",
+    input,
+    pathReferences: { scopeId: search.scope.scopeId, entries: search.entries },
+  });
+  expect(started.operation.state).toBe("unknown");
+  await f.manager.connect(f.hostId, "fixture-ssh-password");
+  expect(await f.manager.runtimeConversationStartReceipt(f.hostId, f.instanceId, draft.id)).toMatchObject({
+    state: "accepted",
+    intent: { id: draft.id, cwd: f.directory, input },
+    execution: { input },
+  });
+  expect(writes).toBe(1);
+});

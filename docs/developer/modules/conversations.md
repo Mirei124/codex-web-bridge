@@ -66,11 +66,11 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 
 [改名](../../../apps/web/src/workbench/features/quick-conversation/titles.tsx)按会话保存编辑状态，提交时携带原标题修订号。回执不明时锁定保存和收起，允许重新读取当前会话名称。结束核对保留本地输入，不撤销前次提交，也不自动重发。
 
-欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。[共享编辑器](../../../apps/web/src/workbench/components/composer-editor.tsx)是表单内唯一的消息编辑区。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页复用单聊编辑器，允许编辑，发送按钮禁用且回车不提交消息。群聊也使用同一表单与编辑器，成员身份和提及范围由群聊单独维护。单聊已有会话的 `@` 候选只来自当前工作目录，选中路径后移除查询文字并在附件区显示引用。首发只支持文字和图片，不提前建立会话来查路径。
+欢迎页、首发和已建会话的[消息输入框](../../../apps/web/src/workbench/components/message-composer.tsx)共用一个表单结构。[共享编辑器](../../../apps/web/src/workbench/components/composer-editor.tsx)是表单内唯一的消息编辑区。输入组只负责呈现，草稿、附件、可发送条件和回执仍归各自的页面。中文合成输入或键码 229 不触发提交。路径候选可先消费 Enter，Shift + Enter 保留换行，普通 Enter 通过当前表单的 `requestSubmit()` 触发原有校验和提交。欢迎页复用单聊编辑器，允许编辑，发送按钮禁用且回车不提交消息。群聊也使用同一表单与编辑器，成员身份和提及范围由群聊单独维护。新会话与已有会话的 `@` 候选都来自当前工作目录，选中路径后移除查询文字并在附件区显示引用。首发查找不创建会话，详见[首发目录授权](#首发目录授权)。
 
 快捷提示跟随设置入口，按输入区容器宽度隐藏。路径查找只在已有该能力的入口提示。离线或未决执行的阻塞原因仍单独显示。
 
-圆形发送按钮在草稿没有可发送内容时禁用。首发的内容可以是非空白文字或图片，已建会话还接受单独的路径或知识引用。既有设备、目录、配置、回执和执行状态继续限制提交，按钮禁用不能单独用来判断服务是否就绪。重试图片时显示文字。执行中上箭头用于排队，圆形弯箭头用于「追加到当前回合」，方形停止图标有独立入口。仅在引擎支持且存在可追加的原生回合时展示弯箭头。悬停或键盘聚焦时显示用途，追加仍绑定目标执行、尝试次数及原生回合。
+圆形发送按钮在草稿没有可发送内容时禁用。首发可以提交非空白文字、图片或路径引用，已建会话还接受单独的知识引用。既有设备、目录、配置、回执和执行状态继续限制提交，按钮禁用不能单独用来判断服务是否就绪。重试图片时显示文字。执行中上箭头用于排队，圆形弯箭头用于「追加到当前回合」，方形停止图标有独立入口。仅在引擎支持且存在可追加的原生回合时展示弯箭头。悬停或键盘聚焦时显示用途，追加仍绑定目标执行、尝试次数及原生回合。
 
 执行中或有排队消息时，[执行栏](../../../apps/web/src/workbench/components/ui/composer-activity.tsx)显示在输入框上方。队列展开后单独滚动。回到空闲时收起底板，编辑器和草稿保持挂载。[执行服务](../../../apps/server/src/runtime/execution-runner.ts)在每次尝试开始运行时写入 `StoredExecution.attemptStartedAt`，与该次轨迹的起点一致，重试时更新。当前会话按这个时间在本地刷新时长，不额外请求轨迹或读提示词。计时包含本次执行等待审批和提问的时间，不含入队等待。离线或服务没有返回有效起点时不显示计时。跨设备计时受双方系统时钟偏差影响。
 
@@ -111,6 +111,16 @@ Codex 复用 `mcpServerStatus/list`，只展示公开的 MCP 工具名和服务�
 [设置服务](../../../apps/server/src/runtime/execution-preferences/service.ts)复用 `POST /conversation-execution-preferences`。请求携带 `id`、`expectedRevision`、`model` 和 `reasoningEffort`，目标在 `conversationId` 和 `agentId` 中二选一。修订号属于各自的目标。群成员专用会话跟随 Agent，但仍不接受普通会话单独写入。通过 `GET /conversation-execution-preferences/:id` 读取原请求回执。重用同一请求 ID 必须匹配原目标和内容，不能把历史回执当成当前值。
 
 [存储事务](../../../packages/storage/src/execution-preferences.ts)同时写入 Agent 默认值、清除旗下会话的显式覆盖、更新修订号并保存回执。旧客户端依据更早修订号提交会产生冲突，不能悄悄把旧设置盖回去。后续仍可单独修改一个会话。[执行设置解析](engines.md)只在首次启动前读取这些可变值。
+
+### 首发目录授权
+
+新会话使用[首发草稿](../../../apps/web/src/workbench/features/quick-conversation/client.ts)自己的工作目录查找候选，不借用另一个会话。权限只覆盖名称搜索。用户选择路径后，发送时通过 [messageWithReferences](../../../packages/runtime-core/src/conversation-start.ts) 把文件或目录的绝对路径写入消息，按 JSON 字符串转义。不会随引用上传文件内容。普通文字和图片仍可直接发送。
+
+[搜索接口](../../../apps/server/src/runtime/conversation-options-api.ts) `GET /conversation-start-paths` 接受 `id`、`conversationId`、`executionId`、`cwd` 和 `query`。返回 [工作目录搜索结果](workspace.md)，包含当前范围、相对路径与类型，以及结果是否截断。首次消息的三个标识由草稿预先分配。查询不写入会话或执行。
+
+[校验](../../../apps/server/src/runtime/conversation-start-paths.ts)将服务实例、三个标识、规范目录、文件系统设备和目录 inode 一起计算为 `scopeId`。这个值用来检测过期，目录的访问权限仍由设备和宿主核对。[首次提交](../../../apps/server/src/runtime/conversation-start.ts)的 `POST /conversation-starts` 可附 `pathReferences`，含 `scopeId` 和按顺序排列的 `entries`。首发单条最多 40 个不同的路径引用，数量上限按单次返回的候选条数设定。服务端以实际首发目录重新解析各项，核对相对路径、文件或目录类型与消息末尾的路径列表。校验失败不创建会话。
+
+前端[路径候选](../../../apps/web/src/workbench/features/path-references/mention.tsx)在[首发面板](../../../apps/web/src/workbench/features/quick-conversation/page.tsx)输入框上方显示。切换草稿或工作目录后不能采用原搜索结果。提交后保留原始文字、拼接后的完整输入和目录信息，用于区分已发内容和用户后续输入。结果未知时先按原请求标识查询，核对实际目录、执行正文和引用清单。不要从当前编辑框重建上次请求。
 
 ### 会话启动和运行
 

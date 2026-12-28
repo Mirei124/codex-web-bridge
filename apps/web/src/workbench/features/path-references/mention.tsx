@@ -68,15 +68,15 @@ export function usePathMention<T = PathReference>(search?: PathSearch<T>) {
   };
 }
 
-export function PathMentionResults({
+export function PathMentionResults<T extends PathReference>({
   id,
   picker,
   select,
   cancel,
 }: {
   id: string;
-  picker: ReturnType<typeof usePathMention<PathReference>>;
-  select(reference: PathReference, match: ComposerSuggestion): void;
+  picker: ReturnType<typeof usePathMention<T>>;
+  select(reference: T, match: ComposerSuggestion): void;
   cancel(): void;
 }) {
   const { match, state, list } = picker;
@@ -107,7 +107,7 @@ export function PathMentionResults({
       }}
     >
       {state.loading && <p role="status">正在查找路径…</p>}
-      {state.error && <p role="status">无法读取当前会话的路径。</p>}
+      {state.error && <p role="status">无法读取当前工作目录的路径。</p>}
       {!state.loading && !state.error && !state.entries.length && <p role="status">没有找到匹配路径。</p>}
       {state.entries.map((entry) => (
         <PathCandidate key={entry.path} entry={entry} onClick={() => select(entry, match)} />
@@ -123,9 +123,11 @@ export function PathMentionResults({
 export function PathReferenceBlocks({
   references,
   remove,
+  disabled,
 }: {
   references: readonly PathReference[];
   remove(path: string): void;
+  disabled?: boolean;
 }) {
   if (!references.length) return null;
   return (
@@ -137,6 +139,7 @@ export function PathReferenceBlocks({
             label={`${kind === "directory" ? "目录" : "文件"} · ${path}`}
             removeLabel={`移除路径引用 ${path}`}
             remove={() => remove(path)}
+            disabled={disabled}
           />
         ))}
       </ul>
@@ -148,10 +151,12 @@ export function ReferenceAttachment({
   label,
   removeLabel,
   remove,
+  disabled,
 }: {
   label: string;
   removeLabel: string;
   remove(): void;
+  disabled?: boolean;
 }) {
   return (
     <Attachment asChild>
@@ -160,7 +165,14 @@ export function ReferenceAttachment({
           <AttachmentTitle>{label}</AttachmentTitle>
         </AttachmentContent>
         <AttachmentActions>
-          <IconButton size="icon-sm" tooltip label={removeLabel} icon={<X aria-hidden />} onClick={remove} />
+          <IconButton
+            size="icon-sm"
+            tooltip
+            label={removeLabel}
+            icon={<X aria-hidden />}
+            disabled={disabled}
+            onClick={remove}
+          />
         </AttachmentActions>
       </li>
     </Attachment>

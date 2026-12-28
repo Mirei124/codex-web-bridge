@@ -33,6 +33,8 @@
 - 工作区范围、事件、文件树、路径查找、文件预览和 Git 状态、历史、提交详情、差异共用[同一组操作](../../../packages/workbench-host/src/api-client.ts)，Worker 由请求中的远端目标区分。提交详情仅读取原提交。
 - 知识库列表、正文和 Worker 历史查询是读取。主服务 `knowledge-history` 按[请求校验和读写判定](../../../packages/runtime-core/src/knowledge-contracts.ts)区分，只将 `history`、`version`、`trash` 归为读取。移动、删除、恢复、清理和独立的 Worker 历史写入仍可能已经生效。处理见[知识库](knowledge-base.md)。
 
+Dashboard 将 [首发路径搜索](conversations.md#首发目录授权)作为[只读操作](../../../apps/web/src/dashboard/bridge.ts)处理。Electron 和浏览器共享[目录选择校验](../../../packages/workbench-host/src/broker.ts)。主服务允许已登记的工作目录、设备默认目录和未归档项目目录。Worker 通过所选设备的目录回执查找。
+
 主服务与 Worker 的项目列表、单个项目和按请求 ID 查询操作记录都属于读取。查询原操作失败时，[项目客户端](../../../apps/web/src/workbench/features/projects/client.ts)保留待核对请求，并禁止重复保存。创建、更新、归档和移动会话丢失回执时仍按结果未知处理。回归见[传输测试](../../../apps/web/src/dashboard/bridge.test.ts)与[项目状态测试](../../../apps/web/src/workbench/features/projects/client.test.ts)。
 
 ## 接口与验证

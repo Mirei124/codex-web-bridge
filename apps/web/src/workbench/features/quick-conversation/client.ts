@@ -1,8 +1,10 @@
 import { draftImageKey, imageFileData, type DraftImage } from "../conversation-images/draft";
 import { conversationImageCountLimit, sameConversationImages, validKnowledgeReferences } from "@cwb/runtime-core";
-import type { PathReference } from "../path-references/paths";
+import { absoluteReference, messageWithReferences, type PathReference } from "../path-references/paths";
 import {
   sameInitialExecutionPreferences,
+  sameFirstConversationPathReferences,
+  type WorkspaceScope,
   validExecutionPreferences,
   validConversationModelId,
   type ExecutionPreferences,
@@ -25,6 +27,13 @@ import {
   knownIntentRejection,
   retainDraft,
 } from "../../store/intent-store";
+interface FirstPathReference extends PathReference {
+  relative: PathReference;
+  scope: WorkspaceScope;
+}
+interface FirstPathCandidate extends FirstPathReference {
+  current(): boolean;
+}
 export interface QuickDraft {
   key: string;
   originKey?: string;
@@ -42,6 +51,7 @@ export interface QuickDraft {
   defaultCwd: string;
   preferencesRevision: number;
   text: string;
+  paths?: readonly FirstPathReference[];
   images?: readonly Extract<DraftImage, { kind: "upload" }>[];
   initialExecutionPreferences?: ExecutionPreferences;
   candidateExecutionPreferences?: ExecutionPreferences;
@@ -49,6 +59,8 @@ export interface QuickDraft {
   busy: boolean;
   picking: boolean;
   pending?: ConversationStartInput;
+  pendingText?: string;
+  pendingPathRoot?: string;
   receipt?: Extract<ConversationStartReceipt, { state: "accepted" }>;
   error?: string;
 }
@@ -72,6 +84,8 @@ const initialState = (): State => ({
   archived: [],
 });
 
+export class RejectedWorkerFirstPathStart extends Error {}
+
 export class QuickConversationClient extends IntentStore<State> {
   protected state = initialState();
   private scopes = new Map<string, State>();
@@ -94,7 +108,7 @@ export class QuickConversationClient extends IntentStore<State> {
       DesktopBridge,
       "startConversation" | "conversationStartReceipt" | "chooseDirectory" | "agentEngineConfiguration"
     > &
-      Partial<Pick<DesktopBridge, "uploadConversationImage" | "selectPrimarySource">>,
+      Partial<Pick<DesktopBridge, "uploadConversationImage" | "selectPrimarySource" | "searchFirstConversationPaths">>,
   ) {
     super();
   }
@@ -117,6 +131,7 @@ export class QuickConversationClient extends IntentStore<State> {
             ...d,
             busy: false,
             picking: false,
+            paths: undefined,
             ...(d.pending ? { error: "执行来源或连接已改变，保留原首消息待核对，不会重发。" } : {}),
           },
         ]),
@@ -239,7 +254,12 @@ export class QuickConversationClient extends IntentStore<State> {
     const existing = this.state.drafts.get(key);
     if (existing && !existing.receipt) {
       if (!existing.pending && !existing.busy) {
-        if (project && existing.defaultCwd !== project.cwd) this.put({ ...existing, defaultCwd: project.cwd });
+        if (project && existing.defaultCwd !== project.cwd)
+          this.put({
+            ...existing,
+            defaultCwd: project.cwd,
+            paths: existing.cwd !== undefined ? existing.paths : undefined,
+          });
         else if (
           !project &&
           existing.defaultCwd === defaults.defaultCwd &&
@@ -266,6 +286,7 @@ export class QuickConversationClient extends IntentStore<State> {
       (draft.agentId !== draft.initialAgentId ||
         draft.text.trim() ||
         draft.images?.length ||
+        draft.paths?.length ||
         (draft.cwd !== undefined && (!draft.memberPrivate || draft.cwd !== draft.defaultCwd)) ||
         draft.initialExecutionPreferences ||
         draft.candidateExecutionPreferences) &&
@@ -303,8 +324,9 @@ export class QuickConversationClient extends IntentStore<State> {
   changeDirectory(key: string, cwd: string) {
     const draft = this.state.drafts.get(key);
     if (!this.ready || !draft || draft.picking || intentBlocked(draft.busy, draft.pending, draft.receipt)) return;
+    if (draft.cwd === cwd) return;
     this.nextDirectoryIntent(key);
-    this.put({ ...draft, cwd, manualCwd: true, error: undefined });
+    this.put({ ...draft, cwd, manualCwd: true, paths: undefined, error: undefined });
   }
   restoreProjectDirectory(key: string) {
     const draft = this.state.drafts.get(key);
@@ -314,8 +336,10 @@ export class QuickConversationClient extends IntentStore<State> {
       draft.cwd !== undefined &&
       !draft.picking &&
       !intentBlocked(draft.busy, draft.pending, draft.receipt)
-    )
-      this.put({ ...draft, cwd: undefined, manualCwd: undefined, error: undefined });
+    ) {
+      this.nextDirectoryIntent(key);
+      this.put({ ...draft, cwd: undefined, manualCwd: undefined, paths: undefined, error: undefined });
+    }
   }
   async reloadDefaults(key: string, read: () => Promise<WorkbenchPreferences | undefined>) {
     const draft = this.state.drafts.get(key);
@@ -355,6 +379,7 @@ export class QuickConversationClient extends IntentStore<State> {
           cwd: undefined,
           manualCwd: undefined,
           defaultCwd: value.defaultCwd,
+          paths: undefined,
           preferencesRevision: value.revision,
         });
     } catch (error) {
@@ -373,7 +398,8 @@ export class QuickConversationClient extends IntentStore<State> {
     ]);
     const existing = [...ids].filter((id) => this.hasSourceDraft(instanceId, id)).length;
     const first = [...source.drafts.values()].filter(
-      (draft) => !draft.originKey && !draft.receipt && (draft.text.trim() || draft.images?.length),
+      (draft) =>
+        !draft.originKey && !draft.receipt && (draft.text.trim() || draft.images?.length || draft.paths?.length),
     ).length;
     return existing + first;
   }
@@ -597,6 +623,67 @@ export class QuickConversationClient extends IntentStore<State> {
     }
     return draft;
   }
+  async searchPaths(key: string, query: string, isVisible: () => boolean) {
+    const draft = this.state.drafts.get(key);
+    const search = this.bridge.searchFirstConversationPaths;
+    const generation = this.generation;
+    const directoryIntent = this.directoryIntents.get(key);
+    const path = draft?.cwd ?? draft?.defaultCwd;
+    if (!this.ready || !draft || !search || !path?.trim()) throw Error("请先选择工作目录。");
+    const current = () => {
+      const value = this.state.drafts.get(key);
+      return (
+        this.ready &&
+        generation === this.generation &&
+        directoryIntent === this.directoryIntents.get(key) &&
+        value?.id === draft.id &&
+        (value.cwd ?? value.defaultCwd) === path &&
+        !value.pending &&
+        !value.busy &&
+        !value.picking
+      );
+    };
+    let cwd = path;
+    if (draft.manualCwd && this.bridge.selectPrimarySource) {
+      const selection = await this.bridge.selectPrimarySource({ purpose: "cwd", path });
+      if (selection.instanceId !== this.instance || selection.purpose !== "cwd") throw Error("目录选择回执不匹配。");
+      cwd = selection.path;
+    }
+    if (!current() || !isVisible()) throw Error("路径查找已失效。");
+    const { id, conversationId, executionId } = draft;
+    const result = await search({ id, conversationId, executionId, cwd, query });
+    if (!current() || !isVisible() || result.scope.conversationId !== conversationId) throw Error("路径查找已失效。");
+    return {
+      partial: result.partial,
+      entries: result.entries.flatMap((relative) => {
+        const entry = absoluteReference(result.scope, relative);
+        return entry ? [{ ...entry, relative, scope: result.scope, current: () => current() && isVisible() }] : [];
+      }),
+    };
+  }
+  addPath(key: string, entry: FirstPathCandidate, removeSuggestion: () => string | undefined) {
+    const draft = this.state.drafts.get(key);
+    if (!draft || !entry.current()) return;
+    const { current: _current, ...reference } = entry;
+    const existing = draft.paths?.[0]?.scope.scopeId === entry.scope.scopeId ? draft.paths : undefined;
+    if ((existing?.length ?? 0) >= 40 && !existing?.some(({ path }) => path === entry.path)) {
+      this.put({ ...draft, error: "一条消息最多可添加 40 个路径引用。" });
+      return;
+    }
+    const value = removeSuggestion();
+    if (value !== undefined)
+      this.put({
+        ...draft,
+        text: value,
+        paths: existing?.some(({ path }) => path === entry.path) ? existing : [...(existing ?? []), reference],
+        error: undefined,
+      });
+  }
+  removePath(key: string, path: string) {
+    const draft = this.state.drafts.get(key);
+    if (draft && !draft.busy && !draft.pending)
+      this.put({ ...draft, paths: draft.paths?.filter((entry) => entry.path !== path) });
+  }
   private accept(key: string, receipt: ConversationStartReceipt) {
     const d = this.state.drafts.get(key);
     if (!d?.pending) return;
@@ -622,6 +709,11 @@ export class QuickConversationClient extends IntentStore<State> {
       receipt.execution.id !== expected.executionId ||
       receipt.execution.conversationId !== expected.conversationId ||
       receipt.execution.agentId !== expected.agentId ||
+      (expected.pathReferences !== undefined &&
+        (receipt.execution.input !== expected.input ||
+          receipt.resolved.cwd !== d.pendingPathRoot ||
+          receipt.conversation.cwd !== d.pendingPathRoot)) ||
+      !sameFirstConversationPathReferences(expected.pathReferences, receipt.intent.pathReferences) ||
       !sameConversationImages(expected.images, receipt.intent.images) ||
       !sameConversationImages(expected.images, receipt.execution.images) ||
       !sameInitialExecutionPreferences(expected.initialExecutionPreferences, receipt.intent.initialExecutionPreferences)
@@ -629,13 +721,16 @@ export class QuickConversationClient extends IntentStore<State> {
       this.put({ ...d, busy: false, error: "回执与原首消息意图不符，请核对原记录；不会重发。" });
       return;
     }
-    const text = d.text === expected.input ? "" : d.text;
+    const text = d.text === (d.pendingText ?? expected.input) ? "" : d.text;
     this.setMessage(receipt.conversation.id, text);
     this.update({
       drafts: retainDraft(this.state.drafts, d.key, {
         ...d,
         text,
         images: undefined,
+        paths: undefined,
+        pendingText: undefined,
+        pendingPathRoot: undefined,
         busy: false,
         pending: undefined,
         receipt,
@@ -659,7 +754,10 @@ export class QuickConversationClient extends IntentStore<State> {
       pending: undefined,
       receipt: undefined,
       error: undefined,
-      text: d.text === d.pending.input ? "" : d.text,
+      text: d.text === (d.pendingText ?? d.pending.input) ? "" : d.text,
+      pendingText: undefined,
+      pendingPathRoot: undefined,
+      paths: undefined,
       images: undefined,
     };
     this.update({ drafts: archiveDraft(this.state.drafts, archived.key, archived, key, next) });
@@ -673,7 +771,7 @@ export class QuickConversationClient extends IntentStore<State> {
       !!d.agentOptionsRequestId ||
       d.picking ||
       !(d.cwd ?? d.defaultCwd).trim() ||
-      (!d.text.trim() && !d.images?.length) ||
+      (!d.text.trim() && !d.images?.length && !d.paths?.length) ||
       !d.agentId
     )
       return;
@@ -721,7 +819,10 @@ export class QuickConversationClient extends IntentStore<State> {
       conversationId: d.conversationId,
       executionId: d.executionId,
       agentId: d.agentId,
-      input: d.text,
+      input: messageWithReferences(d.text, d.paths),
+      ...(d.paths?.length
+        ? { pathReferences: { scopeId: d.paths[0]!.scope.scopeId, entries: d.paths.map(({ relative }) => relative) } }
+        : {}),
       ...(d.images?.length ? { images: d.images.map(({ id }) => ({ kind: "upload" as const, id })) } : {}),
       ...(d.initialExecutionPreferences === undefined
         ? {}
@@ -729,13 +830,36 @@ export class QuickConversationClient extends IntentStore<State> {
       ...(d.projectId ? { projectId: d.projectId } : {}),
       ...(d.cwd !== undefined ? { cwd: d.cwd } : d.projectId ? {} : { preferencesRevision: d.preferencesRevision }),
     };
-    this.put({ ...d, pending: input, busy: true, error: undefined });
+    this.put({
+      ...d,
+      pending: input,
+      pendingText: d.text,
+      pendingPathRoot: d.paths?.[0]?.scope.root,
+      busy: true,
+      error: undefined,
+    });
     try {
       const receipt = await this.bridge.startConversation(input);
       if (generation === this.generation) this.accept(key, receipt);
     } catch (error) {
       if (generation !== this.generation) return;
       const current = this.state.drafts.get(key)!;
+      if (error instanceof RejectedWorkerFirstPathStart && input.pathReferences) {
+        this.put({
+          ...current,
+          id: randomId(),
+          conversationId: randomId(),
+          executionId: randomId(),
+          busy: false,
+          pending: undefined,
+          pendingText: undefined,
+          pendingPathRoot: undefined,
+          paths: undefined,
+          images: current.images?.map((image) => ({ ...image, id: randomId(), uploaded: false, error: undefined })),
+          error: error.message,
+        });
+        return;
+      }
       this.put({
         ...current,
         busy: false,
@@ -768,7 +892,11 @@ export class QuickConversationClient extends IntentStore<State> {
       const cwd = await this.bridge.chooseDirectory();
       if (generation !== this.generation) return;
       const current = this.state.drafts.get(key)!;
-      this.put({ ...current, picking: false, ...(cwd ? { cwd, manualCwd: undefined, error: undefined } : {}) });
+      this.put({
+        ...current,
+        picking: false,
+        ...(cwd ? { cwd, manualCwd: undefined, paths: undefined, error: undefined } : {}),
+      });
     } catch (error) {
       if (generation !== this.generation) return;
       const current = this.state.drafts.get(key)!;

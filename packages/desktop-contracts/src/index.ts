@@ -143,6 +143,14 @@ export interface DesktopBridge
     input: import("@cwb/runtime-core").SaveExecutionPreferences,
   ): Promise<import("@cwb/runtime-core").ExecutionPreferencesReceipt>;
   executionPreferencesReceipt(id: string): Promise<import("@cwb/runtime-core").ExecutionPreferencesReceiptReply>;
+  searchFirstConversationPaths(
+    input:
+      | import("@cwb/runtime-core").FirstConversationPathSearch
+      | (Omit<import("@cwb/runtime-core").FirstConversationPathSearch, "cwd"> & {
+          remote: import("./remotes.js").RemoteTarget;
+          selectionId: string;
+        }),
+  ): Promise<import("@cwb/runtime-core").WorkspacePathSearch>;
   startConversation(
     input: import("@cwb/runtime-core").ConversationStartInput,
   ): Promise<import("@cwb/runtime-core").ConversationStartReceipt>;

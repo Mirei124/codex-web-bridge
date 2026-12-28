@@ -321,3 +321,69 @@ it("treats an empty manual directory as an explicit invalid value and fences a l
   await client.submit("draft");
   expect(client.getState().drafts.get("draft")?.receipt?.conversation.cwd).toBe("/manual/fixed");
 });
+
+it("freezes only-path first input, verifies its directory, and retains typing after a lost receipt", async () => {
+  const { bridge } = makeBridge();
+  const client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  client.begin("private", "a", defaults);
+  bridge.searchFirstConversationPaths.mockImplementationOnce(async ({ conversationId }) => ({
+    scope: { conversationId, cwd: defaults.defaultCwd, root: defaults.defaultCwd, scopeId: "a".repeat(64) },
+    entries: [{ path: "docs/plan.md", kind: "file" }],
+    partial: false,
+  }));
+  const { entries } = await client.searchPaths("private", "plan", () => true);
+  client.addPath("private", entries[0]!, () => "");
+  bridge.startConversation.mockRejectedValueOnce(Error("lost ACK"));
+  const send = client.submit("private");
+  client.change("private", { text: "later" });
+  await send;
+  const original = bridge.startConversation.mock.calls[0]![0];
+  expect(original.input).toContain(`文件 "${defaults.defaultCwd}/docs/plan.md"`);
+  expect(original.pathReferences?.entries).toEqual([{ path: "docs/plan.md", kind: "file" }]);
+  const receipt = accepted(original);
+  bridge.conversationStartReceipt.mockResolvedValueOnce({
+    ...receipt,
+    resolved: { ...receipt.resolved, cwd: "/other" },
+    conversation: { ...receipt.conversation, cwd: "/other" },
+  });
+  await client.check("private");
+  expect(client.getState().drafts.get("private")?.pending).toEqual(original);
+  bridge.conversationStartReceipt.mockResolvedValueOnce(receipt);
+  await client.check("private");
+  expect(client.getState().messages.get(original.conversationId)).toBe("later");
+  expect(bridge.startConversation).toHaveBeenCalledTimes(1);
+});
+
+it("drops delayed candidates across A → B → A and disconnect without clearing draft text", async () => {
+  const { bridge } = makeBridge();
+  const client = new QuickConversationClient(bridge);
+  client.connect(ready);
+  client.begin("private", "a", defaults);
+  const late = deferred<Awaited<ReturnType<typeof bridge.searchFirstConversationPaths>>>();
+  bridge.searchFirstConversationPaths.mockReturnValueOnce(late.promise);
+  const result = client.searchPaths("private", "docs", () => true);
+  client.changeDirectory("private", "/elsewhere");
+  client.changeDirectory("private", defaults.defaultCwd);
+  client.change("private", { text: "new unrelated typing" });
+  const scope = {
+    conversationId: client.getState().drafts.get("private")!.conversationId,
+    cwd: defaults.defaultCwd,
+    root: defaults.defaultCwd,
+    scopeId: "a".repeat(64),
+  };
+  late.resolve({ scope, entries: [{ path: "docs", kind: "directory" }], partial: false });
+  await expect(result).rejects.toThrow("路径查找已失效");
+  bridge.selectPrimarySource.mockResolvedValueOnce({ instanceId: ready.instanceId, path: scope.cwd, purpose: "cwd" });
+  bridge.searchFirstConversationPaths.mockResolvedValueOnce({
+    scope,
+    entries: [{ path: "docs", kind: "directory" }],
+    partial: false,
+  });
+  const { entries } = await client.searchPaths("private", "docs", () => true);
+  client.addPath("private", entries[0]!, () => "new unrelated typing");
+  expect(client.getState().drafts.get("private")?.paths).toHaveLength(1);
+  client.connect({ ...ready, status: "failed" });
+  expect(client.getState().drafts.get("private")?.paths).toBeUndefined();
+  expect(client.getState().drafts.get("private")?.text).toBe("new unrelated typing");
+});

@@ -168,3 +168,57 @@ it("direct ready generation replacement releases busy but retains first proof an
   expect(adapter.quick.getState().drafts.get("private")?.receipt?.state).toBe("accepted");
   expect(bridge.startRemoteConversation).toHaveBeenCalledOnce();
 });
+
+it("uses fresh draft and upload identities only after a matching Worker rejection", async () => {
+  const { bridge, devices, adapter } = fixture();
+  await adapter.quick.chooseDirectory("private");
+  bridge.searchFirstConversationPaths.mockImplementation(async ({ conversationId }) => ({
+    entries: [{ path: "docs.txt", kind: "file" }],
+    partial: false,
+    scope: { conversationId, cwd: "/remote/chosen", root: "/remote/chosen", scopeId: conversationId },
+  }));
+  const select = async () => {
+    const { entries } = await adapter.quick.searchPaths("private", "docs", () => true);
+    adapter.quick.addPath("private", entries[0]!, () => "same body");
+  };
+  const file = new File(["fixture bytes"], "fixture.png", { type: "image/png" });
+  adapter.quick.addFirstImages("private", [{ id: "image-a", kind: "upload", uploaded: false, file }]);
+  bridge.uploadConversationImage.mockImplementation(async ({ id }) => ({ id }));
+  await select();
+  bridge.startRemoteConversation.mockImplementationOnce(
+    async ({ id }) =>
+      ({
+        operation: { ...target, requestId: id, target: id, action: "startConversation", state: "rejected" },
+      }) as Awaited<ReturnType<typeof bridge.startRemoteConversation>>,
+  );
+  vi.mocked(devices.mutation).mockImplementationOnce(async (_, call, expected) => {
+    const { operation } = await call();
+    expect(operation).toMatchObject(expected!);
+    throw Object.assign(Error("file moved"), { statusCode: 404 });
+  });
+  await adapter.quick.submit("private");
+  const original = bridge.startRemoteConversation.mock.calls[0]![0];
+  const retry = adapter.quick.getState().drafts.get("private")!;
+  expect(retry.id).not.toBe(original.id);
+  expect(retry.conversationId).not.toBe(original.conversationId);
+  expect(retry.executionId).not.toBe(original.executionId);
+  expect(retry.pending).toBeUndefined();
+  expect(retry.paths).toBeUndefined();
+  expect(retry.text).toBe("same body");
+  expect(retry.images?.[0]).toMatchObject({ uploaded: false, file });
+  expect(retry.images?.[0]?.id).not.toBe("image-a");
+  expect(bridge.startRemoteConversation).toHaveBeenCalledTimes(1);
+
+  await select();
+  bridge.startRemoteConversation.mockRejectedValueOnce(Error("new ACK lost"));
+  await adapter.quick.submit("private");
+  expect(adapter.quick.getState().drafts.get("private")?.pending?.id).toBe(retry.id);
+  expect(bridge.uploadConversationImage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      conversationId: retry.conversationId,
+      firstMessage: { requestId: retry.id, executionId: retry.executionId },
+    }),
+  );
+  await adapter.quick.submit("private");
+  expect(bridge.startRemoteConversation).toHaveBeenCalledTimes(2);
+});
