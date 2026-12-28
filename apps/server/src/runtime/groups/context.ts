@@ -1,4 +1,4 @@
-import type { GroupToolContext, GroupWorkerBinding } from "@cwb/runtime-core";
+import { isImageUploadId, type GroupToolContext, type GroupWorkerBinding } from "@cwb/runtime-core";
 import { requestHash } from "../remotes/runtime-actions.js";
 import { RuntimeServiceError } from "../service-errors.js";
 const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
@@ -17,6 +17,8 @@ export function checkToolContext(
         ![
           "coordinatorId",
           "canMentionAll",
+          "attachmentIds",
+          "localAttachmentPaths",
           "groupId",
           "memberId",
           "triggerMessageId",
@@ -28,6 +30,34 @@ export function checkToolContext(
           "dispatchRootExecutionId",
         ].includes(key),
     ) ||
+    (value.attachmentIds !== undefined &&
+      (!Array.isArray(value.attachmentIds) ||
+        value.attachmentIds.length > 36 ||
+        !value.attachmentIds.every(isImageUploadId) ||
+        new Set(value.attachmentIds).size !== value.attachmentIds.length)) ||
+    (value.localAttachmentPaths !== undefined &&
+      (!Array.isArray(value.localAttachmentPaths) ||
+        value.localAttachmentPaths.length > 20 ||
+        !Array.isArray(value.attachmentIds) ||
+        value.localAttachmentPaths.some(
+          (item) =>
+            !object(item) ||
+            Object.keys(item).length !== 3 ||
+            !isImageUploadId(item.id) ||
+            !(value.attachmentIds as unknown[]).includes(item.id) ||
+            !id(item.bindingId) ||
+            !object(item.reference) ||
+            Object.keys(item.reference).some(
+              (field) => !["scopeId", "path", "kind", "sourceConversationId"].includes(field),
+            ) ||
+            typeof item.reference.scopeId !== "string" ||
+            !/^[a-f0-9]{64}$/.test(item.reference.scopeId) ||
+            typeof item.reference.path !== "string" ||
+            !item.reference.path ||
+            item.reference.path.length > 4096 ||
+            !["file", "directory"].includes(item.reference.kind as string) ||
+            (item.reference.sourceConversationId !== undefined && !id(item.reference.sourceConversationId)),
+        ))) ||
     (value.canMentionAll !== undefined && value.canMentionAll !== true) ||
     ![value.coordinatorId, value.groupId, value.memberId, value.triggerMessageId, value.sourceEpochId].every(id) ||
     !["reply", "router", "summary"].includes(value.purpose as string) ||

@@ -1,3 +1,4 @@
+import { GroupMessageAttachments } from "./group-image-attachments";
 import { groupBodyRange, revealGroupBodyRange, type GroupSearchLocation } from "./group-search-text";
 import { holdTextHighlight } from "../components/ui/text-highlight";
 import { GroupCreateDialog } from "./group-create-dialog";
@@ -238,7 +239,6 @@ function GroupsPageView({
     messageDraft,
     members,
     staleMentions,
-    canShareKnowledge,
     modeDraft,
     stableRemote,
     locked,
@@ -1239,7 +1239,7 @@ function GroupsPageView({
                       message={
                         <GroupThreadMessage
                           message={message}
-                          text={bodyText.trim() ? bodyText : "无正文"}
+                          text={bodyText.trim() ? bodyText : message.attachments?.length ? "" : "无正文"}
                           agent={authorAgent}
                           publicText={publicText}
                           authorAvatar={
@@ -1290,6 +1290,7 @@ function GroupsPageView({
                             })
                           }
                         >
+                          <GroupMessageAttachments bridge={bridge} message={message} active={active} />
                           {(original || message.steeringDeliveryId) && (
                             <MessageNotice>
                               {original ? `转交原消息 #${original.sequence}` : ""}
@@ -1420,15 +1421,14 @@ function GroupsPageView({
                 checkMessage={checkMessage}
                 editorRef={setEntryEditor}
                 stale={staleMentions}
-                canShareKnowledge={canShareKnowledge}
                 controlsLocked={locked || !active}
                 disabled={
                   settingsLocked ||
                   staleMentions.length > 0 ||
                   (!messageDraft.text.trim() &&
                     !messageDraft.paths.length &&
-                    !messageDraft.knowledgeReferences?.length) ||
-                  (!!messageDraft.knowledgeReferences?.length && !canShareKnowledge)
+                    !messageDraft.knowledgeReferences?.length &&
+                    !messageDraft.images?.length)
                 }
                 paused={group.rounds?.manualPaused}
                 preparePresentation={preparePresentation}

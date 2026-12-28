@@ -1,3 +1,4 @@
+import { validAttachmentFetchRequest } from "../groups/attachment-relay.js";
 import { validCronGroupIntent, type GroupOutboxPage } from "@cwb/runtime-core";
 import { isGroupHistoryRequest } from "../groups/history.js";
 import { validNativeResult } from "./runtime-actions.js";
@@ -18,6 +19,10 @@ export function groupOutboxReply(value: unknown, bindingId: string): GroupOutbox
         !value.scheduled.every(validCronGroupIntent))) ||
     (value.history !== undefined &&
       (!Array.isArray(value.history) || value.history.length > 4 || !value.history.every(isGroupHistoryRequest))) ||
+    (value.attachmentFetches !== undefined &&
+      (!Array.isArray(value.attachmentFetches) ||
+        value.attachmentFetches.length > 4 ||
+        !value.attachmentFetches.every(validAttachmentFetchRequest))) ||
     typeof value.more !== "boolean"
   )
     throw new RemoteError("远端群工具账本格式无效。", 502);

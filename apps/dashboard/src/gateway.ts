@@ -1,6 +1,7 @@
 import {
   agentSetupBodyLimit,
   conversationImageBodyLimit,
+  groupImageRequestBodyLimit,
   canonicalServerOrigin,
   runtimeRequestBodyLimit,
 } from "@cwb/runtime-core";
@@ -258,10 +259,20 @@ export async function startDashboard(options: {
         }
         const agentSetup = url.pathname === `/api/rpc/${workbenchOperations.setupAgent}`;
         const uploadImage = url.pathname === `/api/rpc/${workbenchOperations.uploadConversationImage}`;
-        if (request.method === "POST" && (url.pathname === "/api/rpc" || agentSetup || uploadImage)) {
+        const uploadGroupImage = url.pathname === `/api/rpc/${workbenchOperations.uploadGroupImage}`;
+        if (
+          request.method === "POST" &&
+          (url.pathname === "/api/rpc" || agentSetup || uploadImage || uploadGroupImage)
+        ) {
           const input = await body(
             request,
-            agentSetup ? agentSetupBodyLimit : uploadImage ? conversationImageBodyLimit : undefined,
+            agentSetup
+              ? agentSetupBodyLimit
+              : uploadGroupImage
+                ? groupImageRequestBodyLimit
+                : uploadImage
+                  ? conversationImageBodyLimit
+                  : undefined,
           );
           exact(input, ["operation", "input"]);
           if (!active(session)) throw new RequestError(401, "登录已过期。");
@@ -269,7 +280,8 @@ export async function startDashboard(options: {
             throw new RequestError(400, "Unknown fixed operation");
           if (
             (agentSetup && input.operation !== workbenchOperations.setupAgent) ||
-            (uploadImage && input.operation !== workbenchOperations.uploadConversationImage)
+            (uploadImage && input.operation !== workbenchOperations.uploadConversationImage) ||
+            (uploadGroupImage && input.operation !== workbenchOperations.uploadGroupImage)
           )
             throw new RequestError(400, "Unknown fixed operation");
           const action = session.broker.actions.get(`workbench:${input.operation}`);

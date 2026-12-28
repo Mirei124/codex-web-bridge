@@ -30,12 +30,13 @@
 
 仅有[群投递工具上下文](../../../apps/server/src/runtime/groups/tools.ts)的任务注册，Worker 使用所属绑定。成员身份来自本轮上下文。逐个点名或分派时指定 1 至 20 个不重复的其他成员。正文须非空且不超过 64000 个 UTF-8 字节。worker-recorded 仅表示 Worker 落账，published 仅表示已发布。明确 rejected 时更正后使用新 ID。结果未知时查询 receipt，或者原 ID 原内容核对，不得换 ID 重发。
 
-| 工具            | 输入和范围                                                                             | 成功结果和核对方式                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| roster、receipt | roster 不传参数，receipt 传 requestId                                                  | 本轮成员和路由信息、原请求回执或 recorded 为 false                                                           |
-| dispatch        | 仅路由轮，requestId、memberIds，可选 summarize                                         | 确认一次分派，重复请求核对原记录，不能换内容或另发一轮分派                                                   |
-| send_to_members | 总结轮不提供。requestId、text，逐个点名用 memberIds，助理可用 all，可选 quoteMessageId | 定向发言回执。发送内容或成员不合法时拒绝                                                                     |
-| history         | 有历史能力时提供，可传 from、through、keyword、cursor（sequence、offset）              | 分页读取公开消息，Worker 按绑定转发。按原条件续读，带 keyword 时 offset 必须为零。与知识库同名，命名空间不同 |
+| 工具              | 输入和范围                                                                             | 成功结果和核对方式                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| roster、receipt   | roster 不传参数，receipt 传 requestId                                                  | 本轮成员和路由信息、原请求回执或 recorded 为 false                                                                    |
+| fetch_attachments | 仅本轮有取回权限时提供，`attachmentIds` 传清单中的 1 至 36 个不同标识                  | 返回执行设备上的路径。单次合计最多 100 MiB，不能传其他群、设备或任意路径。详见[群资料](group.md#群知识引用与只读回执) |
+| dispatch          | 仅路由轮，requestId、memberIds，可选 summarize                                         | 确认一次分派，重复请求核对原记录，不能换内容或另发一轮分派                                                            |
+| send_to_members   | 总结轮不提供。requestId、text，逐个点名用 memberIds，助理可用 all，可选 quoteMessageId | 定向发言回执。发送内容或成员不合法时拒绝                                                                              |
+| history           | 有历史能力时提供，可传 from、through、keyword、cursor（sequence、offset）              | 分页读取公开消息，Worker 按绑定转发。按原条件续读，带 keyword 时 offset 必须为零。与知识库同名，命名空间不同          |
 
 群助理可以用 `send_to_members` 发送[全员提及](group.md#全员提及)。`all` 只能传 `true` 或省略。全员时可省略 `memberIds`，回执的 `all: true` 表示全员意图，`memberIds` 只记录额外点名，不是最终投递清单。助理本人不接收这条投递。普通成员仍须传具体成员标识。`dispatch` 继续用于转交原始请求，不接受 `all`。
 

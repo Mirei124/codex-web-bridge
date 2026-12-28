@@ -1,3 +1,6 @@
+import { conversationImageCountLimit } from "@cwb/runtime-core";
+import { MessageNotice } from "../components/ui/message";
+import { acceptClientImages, ComposerImageButton, ComposerImages } from "./conversation-images/view";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { GroupMember, GroupPathReference } from "@cwb/runtime-core";
@@ -45,7 +48,6 @@ export function GroupComposer({
   attachments,
   preparePresentation,
   paused,
-  canShareKnowledge,
 }: {
   bridge: DesktopBridge;
   instanceId?: string;
@@ -67,7 +69,6 @@ export function GroupComposer({
   attachments?: ReactNode;
   preparePresentation?: () => Promise<() => void>;
   paused?: boolean;
-  canShareKnowledge: boolean;
 }) {
   const id = useId();
   const [suggestion, setSuggestion] = useState<ComposerSuggestion>();
@@ -210,10 +211,33 @@ export function GroupComposer({
     return true;
   };
 
+  const [imageError, setImageError] = useState<{ draftId: string; message: string }>();
+  const addImages = (files: Iterable<File>) => {
+    if (!editable) return;
+    const message = acceptClientImages(files, (values) => {
+      const next = [...(draft.images ?? []), ...values.filter((image) => image.kind === "upload")];
+      update({ ...draft, images: next.slice(0, conversationImageCountLimit) });
+      return next.length <= conversationImageCountLimit;
+    });
+    setImageError(message ? { draftId: draft.id, message } : undefined);
+  };
   return (
     <MessageComposer
       aria-label="发送群消息"
       activity={activity ?? null}
+      onDragOver={(event) => {
+        if (editable && event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDropCapture={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        addImages(event.dataTransfer.files);
+      }}
+      onPasteCapture={(event) => {
+        if (!event.clipboardData.files?.length) return;
+        if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+        addImages(event.clipboardData.files);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -380,11 +404,29 @@ export function GroupComposer({
             : undefined
         }
       />
-      {!!draft.knowledgeReferences?.length && !canShareKnowledge && (
-        <p role="status">发送知识库引用前，请先提及群成员。</p>
+      {!!draft.images?.length && (
+        <AttachmentShelf>
+          <ComposerImages
+            disabled={!editable}
+            controls={{
+              values: draft.images,
+              remove: (index) =>
+                update({ ...draft, images: draft.images?.filter((_, position) => position !== index) }),
+              move: (index, direction) => {
+                const images = [...draft.images!];
+                const target = index + direction;
+                if (!images[target]) return;
+                [images[index], images[target]] = [images[target]!, images[index]!];
+                update({ ...draft, images });
+              },
+            }}
+          />
+        </AttachmentShelf>
       )}
+      {imageError?.draftId === draft.id && <MessageNotice role="alert">{imageError.message}</MessageNotice>}
       {attachments}
       <InputGroupAddon align="block-end">
+        <ComposerImageButton add={addImages} disabled={!editable} />
         <IconButton
           type="button"
           size="icon-sm"

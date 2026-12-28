@@ -19,6 +19,7 @@ import type {
   EngineProgram,
 } from "@cwb/runtime-core";
 import { runtimeServiceEventConversationId, sharedKnowledgeMethod, cronBashApprovalMethod } from "@cwb/runtime-core";
+import { GroupImagesLedger } from "./group-images.js";
 import { ConversationImageLedger } from "./conversation-images.js";
 import { ConversationReadingLedger, deliveredReply } from "./conversation-reading.js";
 import { ExecutionPreferencesLedger } from "./execution-preferences.js";
@@ -48,6 +49,7 @@ export class RuntimeStorage {
   readonly traces: TraceLedger;
   readonly reading: ConversationReadingLedger;
   readonly conversationImages: ConversationImageLedger;
+  readonly groupImages: GroupImagesLedger;
   private transactionDepth = 0;
   constructor(path: string) {
     this.storage = new SqliteDatabase(path);
@@ -89,6 +91,7 @@ export class RuntimeStorage {
     try {
       this.knowledgeHistory = new KnowledgeHistoryLedger(this.storage.db);
       this.conversationImages = new ConversationImageLedger(this.storage.db);
+      this.groupImages = new GroupImagesLedger(this.storage.db);
       this.reading = new ConversationReadingLedger(this.storage.db);
       this.transaction(() => this.reading.initializeHistory());
       this.groups = new GroupLedger(this.storage.db, (operation) => this.transaction(operation));

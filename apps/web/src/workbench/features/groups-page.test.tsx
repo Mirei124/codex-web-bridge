@@ -1601,8 +1601,8 @@ it("selects a saved knowledge title from a later page, keeps it private, and che
   expect(within(shelf).getByText("项目核验指南")).toBeVisible();
   expect(within(shelf).getByRole("button", { name: "移除知识库引用 nested/saved.md" })).toBeVisible();
   const send = screen.getByRole("button", { name: "发送群消息" });
-  expect(send).toBeDisabled();
-  expect(screen.getByText("发送知识库引用前，请先提及群成员。")).toBeVisible();
+  expect(send).toBeEnabled();
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
   await mentionMember("@ 助手一 · 本机");
   f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("lost acknowledgement"));
   fireEvent.click(send);
@@ -2235,4 +2235,71 @@ it("sends everyone only from the structured picker and retains individual member
       }),
     ),
   );
+});
+
+it("keeps image-only drafts, retries only unconfirmed uploads and verifies a lost publication without resending", async () => {
+  const f = setup();
+  const bitmap = vi.fn(async () => ({ width: 960, height: 720, close: vi.fn() }));
+  vi.stubGlobal("createImageBitmap", bitmap);
+  const draw = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: draw } as never);
+  const encode = vi
+    .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+    .mockReturnValue(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=",
+    );
+  try {
+    const editor = await screen.findByRole("textbox", { name: "群消息" });
+    const png = (name: string) => new File([name], name, { type: "image/png" });
+    const form = editor.closest("form")!;
+    fireEvent.paste(editor, { clipboardData: { files: [png("first.png")], getData: () => "" } });
+    fireEvent.drop(editor, { dataTransfer: { files: [png("second.png")], types: ["Files"] } });
+    expect(within(form).getByRole("list", { name: "待发送图片" })).toHaveTextContent("first.png");
+    expect(within(form).getByRole("list", { name: "待发送图片" })).toHaveTextContent("second.png");
+
+    f.bridge.uploadGroupImage.mockImplementationOnce(async ({ imageId }) => ({ id: imageId }));
+    f.bridge.uploadGroupImage.mockRejectedValueOnce(new Error("simulated missing upload response"));
+    f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("simulated missing publication response"));
+    const send = screen.getByRole("button", { name: "发送群消息" });
+    fireEvent.click(send);
+    expect(await screen.findByText("图片上传未完成，可重新尝试。")).toBeVisible();
+    expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+    fireEvent.click(send);
+    const check = await screen.findByRole("button", { name: "核对原消息" });
+    const [first, second, retried] = f.bridge.uploadGroupImage.mock.calls.map(([input]) => input);
+    expect(f.bridge.uploadGroupImage).toHaveBeenCalledTimes(3);
+    expect(retried).toEqual(second);
+    expect(first.imageId).not.toBe(second.imageId);
+    expect(draw).toHaveBeenCalledWith(expect.anything(), 0, 0, 160, 120);
+    const intent = f.bridge.postGroupMessage.mock.calls[0][0];
+    expect(intent).toMatchObject({ groupId: "g", text: "", mentions: [], imageIds: [first.imageId, second.imageId] });
+    expect(first.messageId).toBe(intent.id);
+    expect(second.messageId).toBe(intent.id);
+
+    f.groups.g = {
+      ...f.groups.g!,
+      messages: [
+        {
+          groupId: "g",
+          id: intent.id,
+          sequence: 1,
+          author: "user",
+          createdAt: "2026-12-28T00:00:00Z",
+          text: "",
+          mentions: [],
+          attachments: intent.imageIds!.map((id) => ({ kind: "image", id })),
+        },
+      ],
+    };
+    f.bridge.groupMessageProof.mockResolvedValueOnce({ accepted: true });
+    fireEvent.click(check);
+    expect(await screen.findByText("已找到原消息，没有重新发送。")).toBeVisible();
+    expect(f.bridge.groupMessageProof).toHaveBeenCalledExactlyOnceWith(intent);
+    expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("list", { name: "待发送图片" })).toBeNull();
+  } finally {
+    encode.mockRestore();
+    context.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

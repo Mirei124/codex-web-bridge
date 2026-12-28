@@ -7,7 +7,14 @@ import { useAction } from "../use-workbench";
 import { usePortalContainer } from "../components/ui/portal-container";
 import { knownRejection, type DevicesClient } from "./devices/client";
 import { freshRemoteDraft, type GroupRemoteDraft } from "./group-remote-member";
-import { GroupsClient, groupIntentWithMentionRanges, messageProof, type GroupMessageDraft } from "./groups-client";
+import {
+  GroupsClient,
+  groupIntentWithMentionRanges,
+  messageProof,
+  sameGroupMessageImages,
+  type GroupMessageDraft,
+} from "./groups-client";
+import { groupImageUploadData } from "./group-image-attachments";
 interface RoutingDraft {
   expectedRevision: number;
   mode: "mentions" | "assistant";
@@ -137,16 +144,14 @@ export function useGroupsModel({
   };
   const draftDocument = messageDraft?.document;
   const projected = useMemo(() => draftDocument && composerProjection(draftDocument), [draftDocument]);
-  const canShareKnowledge =
-    (!!projected?.mentionAll && members.length > 0) ||
-    !!messageDraft?.mentions.length ||
-    (group?.mode === "assistant" && members.some((member) => member.id === group.assistantMemberId));
   const send = () => {
     if (
       !selected ||
       !messageDraft ||
-      (!messageDraft.text.trim() && !messageDraft.paths.length && !messageDraft.knowledgeReferences?.length) ||
-      (!!messageDraft.knowledgeReferences?.length && !canShareKnowledge) ||
+      (!messageDraft.text.trim() &&
+        !messageDraft.paths.length &&
+        !messageDraft.knowledgeReferences?.length &&
+        !messageDraft.images?.length) ||
       staleMentions.length > 0 ||
       messageDraft.unknown ||
       messageDraft.sending ||
@@ -162,6 +167,7 @@ export function useGroupsModel({
         id: messageDraft.id,
         text: messageDraft.text,
         mentions: [...messageDraft.mentions],
+        ...(messageDraft.images?.length ? { imageIds: messageDraft.images.map(({ id }) => id) } : {}),
         ...(projected?.mentionAll ? { mentionAll: true } : {}),
         ...(messageDraft.paths.length ? { paths: [...messageDraft.paths] } : {}),
         ...(messageDraft.knowledgeReferences?.length
@@ -173,11 +179,40 @@ export function useGroupsModel({
     );
     void act(async () => {
       if (
-        (!intent.text.trim() && !intent.paths?.length && !intent.knowledgeReferences?.length) ||
+        (!intent.text.trim() &&
+          !intent.paths?.length &&
+          !intent.knowledgeReferences?.length &&
+          !intent.imageIds?.length) ||
         new TextEncoder().encode(intent.text).byteLength > 1000000
       )
         throw Object.assign(new Error("群消息为空或超过1MB，草稿已保留。"), { statusCode: 400 });
       client.setDraft(instanceId, intent.groupId, { ...messageDraft, sending: true });
+      const images = [...(messageDraft.images ?? [])];
+      const currentOwner = () => client.getSnapshot().instanceId === instanceId;
+      for (const [index, image] of images.entries()) {
+        if (image.uploaded) continue;
+        try {
+          if (!image.file) throw new Error("原图片已不可用，请重新选择。");
+          const payload = await groupImageUploadData(image.file);
+          if (!currentOwner()) throw new Error("主服务已变化，原草稿已保留。");
+          const result = await bridge.uploadGroupImage({
+            groupId: intent.groupId,
+            messageId: intent.id,
+            imageId: image.id,
+            ...payload,
+          });
+          if (!currentOwner() || result.id !== image.id) throw new Error("群图片上传回执未确认。");
+          images[index] = { ...image, uploaded: true, error: undefined };
+        } catch (failure) {
+          images[index] = { ...image, error: "图片上传未完成，可重新尝试。" };
+          client.setDraft(instanceId, intent.groupId, { ...messageDraft, images });
+          throw failure;
+        }
+      }
+      if (!currentOwner()) {
+        client.setDraft(instanceId, intent.groupId, { ...messageDraft, images });
+        return;
+      }
       try {
         const result = await bridge.postGroupMessage(intent);
         if (
@@ -187,6 +222,7 @@ export function useGroupsModel({
           result.quote?.messageId !== intent.quoteMessageId ||
           result.author !== "user" ||
           result.mentionAll !== intent.mentionAll ||
+          !sameGroupMessageImages(result, intent) ||
           JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions) ||
           !sameGroupMentionRanges(result.mentionRanges, intent.mentionRanges)
         )
@@ -194,6 +230,7 @@ export function useGroupsModel({
       } catch (failure) {
         client.setDraft(instanceId, intent.groupId, {
           ...messageDraft,
+          images,
           ...(!knownRejection(failure) ? { unknown: intent } : {}),
         });
         throw failure;
@@ -210,7 +247,7 @@ export function useGroupsModel({
       if (
         proof &&
         messageProof(proof, intent) &&
-        ((!intent.paths?.length && !intent.knowledgeReferences?.length) ||
+        ((!intent.paths?.length && !intent.knowledgeReferences?.length && !intent.imageIds?.length) ||
           (await bridge.groupMessageProof(intent)).accepted)
       ) {
         client.setDraft(instanceId, intent.groupId);
@@ -280,7 +317,6 @@ export function useGroupsModel({
     messageDraft,
     members,
     staleMentions,
-    canShareKnowledge,
     modeDraft,
     stableRemote,
     locked,

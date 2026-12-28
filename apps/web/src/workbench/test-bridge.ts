@@ -277,6 +277,8 @@ export function makeBridge(snapshot = emptySnapshot()) {
         throw new Error("not configured");
       },
     ),
+    uploadGroupImage: vi.fn<DesktopBridge["uploadGroupImage"]>(async ({ imageId }) => ({ id: imageId })),
+    groupImageThumbnail: vi.fn<DesktopBridge["groupImageThumbnail"]>(async () => ({ mimeType: "image/png", data: "" })),
     groupMessageProof: vi.fn<DesktopBridge["groupMessageProof"]>(async () => ({ accepted: false })),
     setGroupPaused: vi.fn(
       async (..._args: Parameters<DesktopBridge["setGroupPaused"]>): ReturnType<DesktopBridge["setGroupPaused"]> => {

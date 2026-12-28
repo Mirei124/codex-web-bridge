@@ -1,3 +1,4 @@
+import { validAttachmentFrame, type AttachmentFrame } from "../groups/attachment-files.js";
 import { tracePrefix } from "@cwb/storage/runtime";
 import { RemoteDeviceHistory } from "./device-history.js";
 import { isDeepStrictEqual } from "node:util";
@@ -1973,7 +1974,7 @@ export class RemoteHostService {
     instanceId: string,
     bindingId: string,
     coordinatorId: string,
-  ): Promise<GroupWorkerBinding & { supportsGroupMentionAll?: true }> {
+  ): Promise<GroupWorkerBinding & { supportsGroupMentionAll?: true; supportsGroupAttachments?: true }> {
     return this.readRuntime(
       hostId,
       instanceId,
@@ -1985,7 +1986,10 @@ export class RemoteHostService {
           value.coordinatorId !== coordinatorId
         )
           throw new RemoteError("远端群绑定回执无效。", 502);
-        return value as unknown as GroupWorkerBinding & { supportsGroupMentionAll?: true };
+        return value as unknown as GroupWorkerBinding & {
+          supportsGroupMentionAll?: true;
+          supportsGroupAttachments?: true;
+        };
       },
     );
   }
@@ -2078,6 +2082,92 @@ export class RemoteHostService {
       },
       send ? "POST" : "GET",
       send ? nativeGroupSteering(intent) : undefined,
+    );
+  }
+  private async readGroupAttachmentRuntime<T>(
+    hostId: string,
+    instanceId: string,
+    path: string,
+    read: (value: unknown) => T,
+    method: "GET" | "POST" | "DELETE",
+    body?: unknown,
+    content: "output" | "file" = "output",
+  ) {
+    const session = this.connectedSession(hostId, instanceId);
+    for (;;) {
+      if (this.sessions.get(hostId) !== session) throw new RemoteError("原附件设备连接已变化。", 409);
+      const busy = this.tasks.get(hostId);
+      if (!busy) return this.readRuntime(hostId, instanceId, path, read, method, body, content);
+      await busy.catch(() => {});
+    }
+  }
+  async *groupAttachmentSource(
+    remote: NonNullable<import("@cwb/runtime-core").GroupMember["remote"]>,
+    reference: import("@cwb/runtime-core").GroupPathReference,
+  ): AsyncGenerator<AttachmentFrame> {
+    const route = `/group-workers/bindings/${encodeURIComponent(remote.bindingId)}/attachment-sources`;
+    const query = new URLSearchParams({ coordinatorId: remote.coordinatorId });
+    const instanceId = remote.instanceId;
+    if (!instanceId) throw new RemoteError("原附件设备未连接。", 409);
+    const transferId = await this.readGroupAttachmentRuntime(
+      remote.hostId,
+      instanceId,
+      `${route}?${query}`,
+      (value) => {
+        if (!record(value) || typeof value.id !== "string" || !/^[a-f0-9-]{36}$/.test(value.id))
+          throw new RemoteError("原附件的读回身份无效。", 502);
+        return value.id;
+      },
+      "POST",
+      {
+        scopeId: reference.scopeId,
+        path: reference.path,
+        kind: reference.kind,
+        ...(reference.sourceConversationId ? { sourceConversationId: reference.sourceConversationId } : {}),
+      },
+    );
+    const target = `${route}/${encodeURIComponent(transferId)}?${query}`;
+    try {
+      for (;;) {
+        // Each request reads one bounded frame. A lost response abandons the transfer.
+        const frame = await this.readGroupAttachmentRuntime(
+          remote.hostId,
+          instanceId,
+          target,
+          (value) => {
+            if (!record(value) || !(value.frame === null || validAttachmentFrame(value.frame)))
+              throw new RemoteError("原附件的传输帧无效。", 502);
+            return value.frame;
+          },
+          "GET",
+          undefined,
+          "file",
+        );
+        if (!frame) break;
+        yield frame;
+      }
+    } finally {
+      await this.readGroupAttachmentRuntime(remote.hostId, instanceId, target, (value) => value, "DELETE").catch(
+        () => {},
+      );
+    }
+  }
+  groupAttachmentResult(
+    remote: NonNullable<import("@cwb/runtime-core").GroupMember["remote"]>,
+    requestId: string,
+    input: { attachmentId: string; frame: AttachmentFrame; sequence: number } | { state: "complete" | "unavailable" },
+  ) {
+    const route = `/group-workers/bindings/${encodeURIComponent(remote.bindingId)}/attachment-fetches/${encodeURIComponent(requestId)}/result?${new URLSearchParams({ coordinatorId: remote.coordinatorId })}`;
+    return this.readGroupAttachmentRuntime(
+      remote.hostId,
+      remote.instanceId!,
+      route,
+      (value) => {
+        if (!record(value) || value.received !== true) throw new RemoteError("取回尝试已结束。", 409);
+        return true;
+      },
+      "POST",
+      input,
     );
   }
   groupOutbox(hostId: string, instanceId: string, bindingId: string, coordinatorId: string): Promise<GroupOutboxPage> {

@@ -1,3 +1,6 @@
+import { GroupAttachmentRelay, WorkspaceAttachmentSessions } from "./attachment-relay.js";
+import { streamWorkspaceAttachment } from "./attachment-files.js";
+import { groupAttachmentDenied } from "./attachment-access.js";
 import { createHash } from "node:crypto";
 import type {
   GroupWorkerBinding,
@@ -19,6 +22,7 @@ export const groupInputHash = (input: string) => createHash("sha256").update(inp
 interface Options {
   store: RuntimeStorage;
   history: GroupHistoryRelay;
+  attachments?: GroupAttachmentRelay;
   workspaces: WorkspaceService;
   steer(input: NativeGroupSteering): Promise<StoredSteering>;
   assertWritable(): void;
@@ -29,6 +33,7 @@ interface Options {
 }
 /** Worker owns only bounded execution receipts; group routing remains on the local coordinator. */
 export class GroupWorkerService {
+  private readonly attachmentSources = new WorkspaceAttachmentSessions();
   constructor(private readonly options: Options) {}
   create(input: GroupWorkerBindingInput): GroupWorkerBinding {
     this.options.assertWritable();
@@ -71,6 +76,60 @@ export class GroupWorkerService {
       reference.sourceConversationId ? undefined : binding,
     );
   }
+  directAttachmentPath(
+    groupId: string,
+    coordinatorId: string,
+    descriptor: import("@cwb/runtime-core").LocalGroupAttachmentPath,
+  ) {
+    const binding = this.binding(descriptor.bindingId, coordinatorId);
+    if (binding.groupId !== groupId) throw groupAttachmentDenied();
+    const reference = descriptor.reference;
+    return this.options.workspaces.directGroupPath(
+      reference.sourceConversationId ?? binding.conversationId,
+      reference.scopeId,
+      reference,
+      reference.sourceConversationId ? undefined : binding,
+    );
+  }
+  async openAttachmentSource(
+    bindingId: string,
+    coordinatorId: string,
+    reference: Omit<GroupPathReference, "memberId" | "conversationId">,
+  ) {
+    this.binding(bindingId, coordinatorId);
+    const validate = () => this.validatePath(bindingId, coordinatorId, reference);
+    const original = await validate();
+    async function* frames() {
+      for await (const frame of streamWorkspaceAttachment(original.path, original.kind)) {
+        if (frame.kind === "end" && (await validate()).path !== original.path) throw groupAttachmentDenied();
+        yield frame;
+      }
+    }
+    return this.attachmentSources.open(bindingId, frames());
+  }
+  attachmentSource(bindingId: string, coordinatorId: string, id: string, close = false) {
+    this.binding(bindingId, coordinatorId);
+    return close
+      ? this.attachmentSources.close(bindingId, id).then(() => ({ closed: true }))
+      : this.attachmentSources.read(bindingId, id);
+  }
+  receiveAttachment(bindingId: string, coordinatorId: string, id: string, input: unknown) {
+    const binding = this.binding(bindingId, coordinatorId);
+    return (
+      this.options.attachments?.receive(bindingId, id, input, (request) => {
+        const delivery = this.options.store.groups.workerDeliveryForExecution(request.executionId);
+        const execution = this.options.store.execution(request.executionId);
+        return (
+          delivery?.bindingId === binding.id &&
+          delivery.contextHash === request.contextHash &&
+          execution?.conversationId === binding.conversationId &&
+          execution.agentId === binding.agentId &&
+          execution.status === "running" &&
+          execution.attempts === request.attempt
+        );
+      }) ?? { received: false }
+    );
+  }
   freezeCron(bindingId: string, coordinatorId: string, departed: boolean) {
     this.options.assertWritable();
     const binding = this.binding(bindingId, coordinatorId);
@@ -87,8 +146,11 @@ export class GroupWorkerService {
       entries = this.options.store.groups.pendingOutbox(bindingId, 21);
     const pending = this.options.history.list(bindingId);
     const history = pending.length ? pending : undefined;
+    const attachmentFetches = this.options.attachments?.list(bindingId);
     let count = 0;
-    let size = Buffer.byteLength(JSON.stringify({ binding, entries: [], more: true, history, scheduled: [] }));
+    let size = Buffer.byteLength(
+      JSON.stringify({ binding, entries: [], more: true, history, scheduled: [], attachmentFetches }),
+    );
     const scheduled = [];
     for (const intent of this.options.store.pendingCronGroupIntents(binding.conversationId)) {
       const next = Buffer.byteLength(JSON.stringify(intent)) + 1;
@@ -106,6 +168,7 @@ export class GroupWorkerService {
       entries: entries.slice(0, count),
       more: entries.length > count,
       ...(history ? { history } : {}),
+      ...(attachmentFetches?.length ? { attachmentFetches } : {}),
       ...(scheduled.length ? { scheduled } : {}),
     };
   }

@@ -91,7 +91,7 @@ function ClientImage({ file, label }: { file: File; label: string }) {
   return url ? <img src={url} alt={label} /> : null;
 }
 
-function UploadedImage({
+export function UploadedImage({
   executionId,
   id,
   label,
@@ -180,7 +180,7 @@ export function ComposerImages({
   controls,
   disabled = false,
 }: {
-  controls: ComposerImageControls;
+  controls: Omit<ComposerImageControls, "add"> & Partial<Pick<ComposerImageControls, "add">>;
   disabled?: boolean;
 }) {
   if (!controls.values.length) return null;

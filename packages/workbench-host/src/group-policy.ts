@@ -3,6 +3,9 @@ import {
   isAgentAvatar,
   validKnowledgeReferences,
   validGroupMentionRanges,
+  validGroupImageIds,
+  isImageUploadId,
+  groupImageRequestBodyLimit,
   isGroupProfileUpdate,
   isGroupSidebarPreferencesPatch,
   type CreateGroupInput,
@@ -119,18 +122,24 @@ export function groupMessageInput(value: unknown) {
     "id",
     "text",
     "mentions",
+    "imageIds",
     "quoteMessageId",
     "paths",
     "knowledgeReferences",
     "mentionRanges",
     "mentionAll",
   ]);
+  const imageIds = input.imageIds;
+  if (imageIds !== undefined && !validGroupImageIds(imageIds)) throw new GroupInputError("群图片引用无效。");
   const references = input.knowledgeReferences;
   if (references !== undefined && !validKnowledgeReferences(references))
     throw new GroupInputError("知识库引用格式无效。");
   if (
     typeof input.text !== "string" ||
-    (!input.text.trim() && !(Array.isArray(input.paths) && input.paths.length) && !references?.length) ||
+    (!input.text.trim() &&
+      !(Array.isArray(input.paths) && input.paths.length) &&
+      !references?.length &&
+      !imageIds?.length) ||
     Buffer.byteLength(input.text, "utf8") > 1000000 ||
     !Array.isArray(input.mentions) ||
     input.mentions.length > 20 ||
@@ -182,6 +191,7 @@ export function groupMessageInput(value: unknown) {
     ...(paths?.length ? { paths } : {}),
     ...(references?.length ? { knowledgeReferences: references } : {}),
     mentions: input.mentions.map(groupId),
+    ...(imageIds?.length ? { imageIds } : {}),
     ...(input.mentionAll === true ? { mentionAll: true as const } : {}),
     ...(ranges?.length ? { mentionRanges: ranges } : {}),
     ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
@@ -314,4 +324,23 @@ export function manageGroupMemberInput(
       throw new GroupInputError("请先在当前远端设备实例选择工作目录。");
   }
   return { groupId: groupId(group), ...input };
+}
+
+const groupImageKeys = ["groupId", "messageId", "imageId"];
+export function groupImageTarget(value: unknown) {
+  const input = object(value, groupImageKeys);
+  if (!isImageUploadId(input.imageId)) throw new GroupInputError("群图片身份无效。");
+  return { groupId: groupId(input.groupId), messageId: groupId(input.messageId), imageId: input.imageId };
+}
+
+export function groupImageUpload(value: unknown) {
+  const input = object(value, [...groupImageKeys, "data", "thumbnail"]);
+  if (
+    typeof input.data !== "string" ||
+    typeof input.thumbnail !== "string" ||
+    input.data.length + input.thumbnail.length > groupImageRequestBodyLimit
+  )
+    throw new GroupInputError("群图片上传格式无效或超过大小限制。");
+  const { data, thumbnail, ...target } = input;
+  return { ...groupImageTarget(target), data, thumbnail };
 }

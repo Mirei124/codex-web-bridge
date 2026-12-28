@@ -1,3 +1,4 @@
+import type { ConversationImageMime } from "@cwb/runtime-core";
 import { constants } from "node:fs";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -86,7 +87,7 @@ export function decodeText(buffer: Buffer): string {
     throw new RuntimeServiceError("文件不是可预览的 UTF-8 文本。", 415);
   }
 }
-export function workspaceImageMime(bytes: Buffer) {
+export function workspaceImageMime(bytes: Buffer): ConversationImageMime | undefined {
   return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     ? "image/png"
     : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255

@@ -4,6 +4,9 @@ import {
   isGroupSidebarPreferencesPatch,
   isGroupProfileUpdate,
   knowledgeReferenceLimit,
+  groupImageRequestBodyLimit,
+  conversationImageCountLimit,
+  validGroupImageIds,
   validKnowledgeReferences,
   validGroupMentionRanges,
   type GroupPathSearchInput,
@@ -39,6 +42,7 @@ const messageBody = object(
     text: { type: "string", maxLength: 1_000_000 },
     mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
     mentionAll: { const: true },
+    imageIds: { type: "array", items: id, maxItems: conversationImageCountLimit, uniqueItems: true },
     mentionRanges: {
       type: "array",
       items: object({ memberId: id, start: { type: "integer" }, end: { type: "integer" } }, [
@@ -93,7 +97,17 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       path === "/groups"
         ? ["id", "name", "members", "remoteMembers", "assistantMemberId", "avatar"]
         : publication
-          ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences", "mentionRanges", "mentionAll"]
+          ? [
+              "id",
+              "text",
+              "mentions",
+              "quoteMessageId",
+              "paths",
+              "knowledgeReferences",
+              "mentionRanges",
+              "mentionAll",
+              "imageIds",
+            ]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
@@ -111,6 +125,8 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         throw new RuntimeServiceError("群请求包含不支持的字段。", 400);
     };
     rejectExtras(body, keys);
+    if (publication && body && typeof body === "object" && "imageIds" in body && !validGroupImageIds(body.imageIds))
+      throw new RuntimeServiceError("群图片引用无效。", 400);
     if (publication && body && typeof body === "object" && "mentionAll" in body && body.mentionAll !== true)
       throw new RuntimeServiceError("全员提及标记无效。", 400);
     if (
@@ -365,14 +381,36 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     },
     async ({ params, body }) => service.steer({ ...body, groupId: params.id, deliveryId: params.deliveryId }),
   );
+  const imagePath = "/groups/:id/messages/:messageId/images/:imageId";
+  const imageParams = object({ id, messageId: id, imageId: id }, ["id", "messageId", "imageId"]);
+  app.post<{ Params: { id: string; messageId: string; imageId: string }; Body: { data: string; thumbnail: string } }>(
+    imagePath,
+    {
+      bodyLimit: groupImageRequestBodyLimit,
+      schema: { params: imageParams },
+    },
+    async ({ params, body }) => {
+      if (!body || typeof body !== "object" || Object.keys(body).length !== 2)
+        throw new RuntimeServiceError("图片上传格式无效。", 400);
+      return service.uploadImage({
+        groupId: params.id,
+        messageId: params.messageId,
+        imageId: params.imageId,
+        data: body.data,
+        thumbnail: body.thumbnail,
+      });
+    },
+  );
+  app.get<{ Params: { id: string; messageId: string; imageId: string } }>(
+    imagePath,
+    { schema: { params: imageParams } },
+    async ({ params }) =>
+      service.thumbnail({ groupId: params.id, messageId: params.messageId, imageId: params.imageId }),
+  );
   app.post<{ Params: { id: string }; Body: GroupMessageInput }>(
     "/groups/:id/messages",
     { schema: { params, body: messageBody } },
-    async ({ params, body }) => {
-      if (!body.text.trim() && !body.paths?.length && !body.knowledgeReferences?.length)
-        throw new RuntimeServiceError("群消息不可为空。", 400);
-      return service.publish(params.id, body);
-    },
+    async ({ params, body }) => service.publish(params.id, body),
   );
   app.post<{ Params: { id: string }; Body: GroupMessageInput }>(
     "/groups/:id/messages/proof",

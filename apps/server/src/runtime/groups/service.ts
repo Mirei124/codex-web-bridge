@@ -1,3 +1,5 @@
+import type { GroupAttachmentAccessService } from "./attachment-access.js";
+import { readGroupThumbnail, stageGroupImage } from "./images.js";
 import { prepareGroupWorkers } from "./create-remote.js";
 import { nativeGroupSteering, projectGroupSteering, type NativeGroupSteering } from "./interactions.js";
 import { requestHash } from "../remotes/runtime-actions.js";
@@ -11,12 +13,18 @@ import {
   isAgentAvatar,
   validKnowledgeReferences,
   validGroupMentionRanges,
+  validGroupImageIds,
   sameGroupMentionRanges,
   groupTurn,
   groupTurnFits,
+  groupAttachmentReferences,
   plainGroupMessage,
   type GroupMessage,
   type GroupMessageInput,
+  type GroupImageTarget,
+  type GroupAttachmentPreview,
+  type GroupAttachmentSource,
+  type GroupImageUpload,
   type GroupLabeledPath,
   type GroupKnowledgeReference,
   type GroupPathReference,
@@ -42,9 +50,11 @@ import { RuntimeServiceError } from "../service-errors.js";
 
 interface Options {
   readonly store: RuntimeStorage;
+  readonly attachments?: GroupAttachmentAccessService;
   readonly enabled?: boolean;
   readonly workspaces?: WorkspaceService;
   readonly readKnowledge?: (id: string) => string;
+  readonly describeKnowledge?: (id: string) => { documentKey: string; title: string; summary: string };
   readonly remotes: RemoteHostService;
   readonly fault: (error: unknown) => void;
   readonly assertWritable: () => void;
@@ -65,13 +75,26 @@ interface Options {
   readonly onCronBindingFrozen?: (conversationId: string) => void;
   readonly steer?: (input: NativeGroupSteering) => Promise<StoredSteering>;
 }
-function publicationDigest({ paths, knowledgeReferences }: GroupMessageInput) {
+function publicationDigest({ paths, knowledgeReferences, imageIds }: GroupMessageInput) {
+  if (imageIds?.length)
+    return requestHash({ paths: paths ?? [], knowledgeReferences: knowledgeReferences ?? [], imageIds });
   if (knowledgeReferences?.length) return requestHash({ paths: paths ?? [], knowledgeReferences });
   return paths?.length ? requestHash(paths) : undefined;
 }
 
-function publicDelivery({ pathReferences, knowledgeReferences, input, ...delivery }: GroupDelivery): GroupDelivery {
-  return { ...delivery, ...(!pathReferences && !knowledgeReferences && input ? { input } : {}) };
+function publicDelivery({
+  pathReferences,
+  knowledgeReferences,
+  input,
+  toolContext,
+  ...delivery
+}: GroupDelivery): GroupDelivery {
+  const { attachmentIds, localAttachmentPaths: _privatePaths, ...publicContext } = toolContext ?? {};
+  return {
+    ...delivery,
+    ...(toolContext ? { toolContext: publicContext as typeof toolContext } : {}),
+    ...(!pathReferences && !knowledgeReferences && !attachmentIds && input ? { input } : {}),
+  };
 }
 
 /** Durable group messages are inputs, not background memory or an observer-owned event log. */
@@ -117,7 +140,7 @@ export class GroupService {
       throw new RuntimeServiceError("群成员不存在。", 404);
     return this.remote.reconcile(member);
   }
-  private pathMember(groupId: string, memberId: string, conversationId: string) {
+  pathMember(groupId: string, memberId: string, conversationId: string) {
     const ledger = this.options.store.groups;
     const member = ledger.member(memberId);
     if (!member || member.groupId !== groupId || member.departedAt || member.conversationId !== conversationId)
@@ -617,11 +640,23 @@ export class GroupService {
       throw new RuntimeServiceError("消息身份已存在但内容不同。", 409);
     return old;
   }
+  uploadImage(input: GroupImageUpload) {
+    this.assertWritable();
+    this.needGroup(input.groupId);
+    return stageGroupImage(this.options.store, input);
+  }
+  thumbnail(input: GroupImageTarget) {
+    return readGroupThumbnail(this.options.store, input);
+  }
   pathMessageProof(groupId: string, input: GroupMessageInput) {
     return { accepted: !!this.matchPublication(groupId, input, publicationDigest(input)) };
   }
   async publish(groupId: string, input: GroupMessageInput) {
     const { paths: refs, knowledgeReferences: knowledgeIds, ...message } = input;
+    if (input.imageIds !== undefined && !validGroupImageIds(input.imageIds))
+      throw new RuntimeServiceError("群图片引用无效。", 400);
+    if (!input.text.trim() && !refs?.length && !knowledgeIds?.length && !input.imageIds?.length)
+      throw new RuntimeServiceError("群消息不能为空。", 400);
     if (knowledgeIds !== undefined && !validKnowledgeReferences(knowledgeIds))
       throw new RuntimeServiceError("知识库引用无效或超过数量上限。", 400);
     const digest = publicationDigest(input);
@@ -638,7 +673,12 @@ export class GroupService {
     const published = this.matchPublication(groupId, input, digest);
     if (published) return published;
     for (const ref of refs ?? []) this.pathMember(groupId, ref.memberId, ref.conversationId);
-    return this.post(groupId, message, { digest, paths, knowledgeIds });
+    return this.post(groupId, message, {
+      digest,
+      paths,
+      references: this.options.attachments ? refs : undefined,
+      knowledgeIds,
+    });
   }
   private freezeKnowledge(ids: readonly string[]): GroupKnowledgeReference[] {
     const read = this.options.readKnowledge;
@@ -658,7 +698,7 @@ export class GroupService {
     }
     return documents;
   }
-  private async resolvePathReference(groupId: string, reference: GroupPathReference): Promise<GroupLabeledPath> {
+  async resolvePathReference(groupId: string, reference: GroupPathReference): Promise<GroupLabeledPath> {
     const { member, binding } = this.pathMember(groupId, reference.memberId, reference.conversationId);
     const remote = member.remote;
     const source = reference.sourceConversationId ?? binding.conversationId;
@@ -690,7 +730,12 @@ export class GroupService {
   post(
     groupId: string,
     input: Omit<GroupMessageInput, "paths" | "knowledgeReferences">,
-    privateReferences?: { digest: string; paths: readonly GroupLabeledPath[]; knowledgeIds?: readonly string[] },
+    privateReferences?: {
+      digest: string;
+      paths: readonly GroupLabeledPath[];
+      references?: readonly GroupPathReference[];
+      knowledgeIds?: readonly string[];
+    },
   ) {
     this.assertWritable();
     this.needGroup(groupId);
@@ -705,6 +750,9 @@ export class GroupService {
       throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
     if (input.mentionRanges !== undefined && !validGroupMentionRanges(input.mentionRanges, input.text, input.mentions))
       throw new RuntimeServiceError("群消息的提及位置无效。", 400);
+    const imageIds = input.imageIds ?? [];
+    if (imageIds.some((imageId) => !this.options.store.groupImages.has({ groupId, messageId: input.id, imageId })))
+      throw new RuntimeServiceError("群图片还没有上传，或不属于这条消息。", 400);
     if (ledger.steering(input.id)) throw new RuntimeServiceError("消息身份已被群插话使用。", 409);
     const { quoteMessageId } = input;
     const quoted = quoteMessageId ? ledger.message(quoteMessageId) : undefined;
@@ -717,12 +765,32 @@ export class GroupService {
           : undefined;
     const recipients = input.mentionAll ? members.map(({ id }) => id) : router ? [router] : input.mentions;
     const knowledgeIds = privateReferences?.knowledgeIds;
-    if (
-      knowledgeIds?.length &&
-      (!recipients.length || recipients.some((id) => !members.some((member) => member.id === id)))
-    )
-      throw new RuntimeServiceError("发送知识库引用前，请选择可用的群成员。", 400);
-    const knowledgeReferences = knowledgeIds?.length ? this.freezeKnowledge(knowledgeIds) : undefined;
+    const previews: GroupAttachmentPreview[] = imageIds.map((id) => ({ kind: "image", id }));
+    const sources: GroupAttachmentSource[] = imageIds.map((imageId) => ({ kind: "image", id: randomUUID(), imageId }));
+    for (const [index, reference] of (privateReferences?.references ?? []).entries()) {
+      const id = randomUUID();
+      previews.push({ kind: reference.kind, id, path: reference.path });
+      sources.push({
+        kind: "workspace",
+        id: randomUUID(),
+        reference,
+        sourceDevice: privateReferences!.paths[index]!.sourceDevice,
+      });
+    }
+    for (const path of knowledgeIds ?? []) {
+      let document: ReturnType<NonNullable<Options["describeKnowledge"]>> | undefined;
+      try {
+        document = this.options.describeKnowledge?.(path.slice(0, -3));
+      } catch {
+        throw new RuntimeServiceError("知识库文档已不可用，请重新选择。", 409);
+      }
+      if (!document) continue;
+      const id = randomUUID();
+      previews.push({ kind: "knowledge", id, title: document.title, summary: document.summary });
+      sources.push({ kind: "knowledge", id: randomUUID(), documentKey: document.documentKey, sourcePath: path });
+    }
+    const knowledgeReferences =
+      knowledgeIds?.length && !this.options.describeKnowledge ? this.freezeKnowledge(knowledgeIds) : undefined;
     const deliveries = recipients.map((memberId) => ({
       id: randomUUID(),
       groupId,
@@ -732,13 +800,16 @@ export class GroupService {
       state: "pending" as const,
       source: router ? ("assistant-router" as const) : ("user-mention" as const),
       purpose: router ? ("router" as const) : ("reply" as const),
-      ...(privateReferences?.paths.length ? { pathReferences: privateReferences.paths } : {}),
+      ...(!privateReferences?.references?.length && privateReferences?.paths.length
+        ? { pathReferences: privateReferences.paths }
+        : {}),
       ...(knowledgeReferences ? { knowledgeReferences } : {}),
     }));
     const publication: Omit<GroupMessage, "sequence"> = {
       id: input.id,
       text: input.text,
       mentions: input.mentions,
+      ...(previews.length ? { attachments: previews } : {}),
       ...(input.mentionAll ? { mentionAll: true } : {}),
       ...(input.mentionRanges?.length ? { mentionRanges: input.mentionRanges } : {}),
       groupId,
@@ -753,8 +824,9 @@ export class GroupService {
           !groupTurnFits(
             { ...publication, sequence: Number.MAX_SAFE_INTEGER },
             memberId,
-            privateReferences?.paths,
+            privateReferences?.references?.length ? undefined : privateReferences?.paths,
             knowledgeReferences,
+            groupAttachmentReferences(sources),
           ),
       )
     )
@@ -763,6 +835,8 @@ export class GroupService {
       ledger.atomic(() => {
         const publicMessage = ledger.post(publication, deliveries, true);
         if (privateReferences) ledger.setPathPublicationProof(publicMessage.id, privateReferences.digest);
+        this.options.store.groupImages.claim(groupId, input.id, imageIds);
+        this.options.store.groupImages.saveSources(groupId, input.id, sources);
         return publicMessage;
       }),
     );
@@ -866,6 +940,7 @@ export class GroupService {
         }
         const trigger = ledger.message(delivery.triggerMessageId)!;
         const cutoff = delivery.continuation?.cutoffSequence ?? trigger.sequence;
+        const attachmentReferences = groupAttachmentReferences(this.attachmentSources(delivery));
         const rendered =
           delivery.source === "cron"
             ? { messages: [] as GroupMessage[], input: delivery.input! }
@@ -886,6 +961,7 @@ export class GroupService {
                     groupId: delivery.groupId,
                     replyingToMessageId: trigger.id,
                     memberId: member.id,
+                    ...(attachmentReferences.length ? { attachmentReferences } : {}),
                     ...(delivery.pathReferences ? { pathReferences: delivery.pathReferences } : {}),
                     ...(delivery.knowledgeReferences ? { knowledgeReferences: delivery.knowledgeReferences } : {}),
                     ...(delivery.continuation
@@ -915,6 +991,13 @@ export class GroupService {
       this.ticking = false;
     }
   }
+  private attachmentSources(delivery: GroupDelivery) {
+    return !delivery.continuation &&
+      !delivery.browserReady &&
+      ["user-mention", "assistant-router"].includes(delivery.source ?? "user-mention")
+      ? this.options.store.groupImages.sources(delivery.groupId, delivery.triggerMessageId)
+      : [];
+  }
   private freeze(
     delivery: GroupDelivery,
     member: GroupMember,
@@ -923,6 +1006,7 @@ export class GroupService {
   ): GroupDelivery {
     const ledger = this.options.store.groups;
     const root = delivery.continuation ? ledger.browserRootDelivery(delivery) : undefined;
+    const attachmentIds = this.attachmentSources(delivery).map(({ id }) => id);
     return {
       ...delivery,
       fromSequence: member.completedThrough,
@@ -939,6 +1023,7 @@ export class GroupService {
         memberId: member.id,
         triggerMessageId: delivery.triggerMessageId,
         sourceEpochId: this.needGroup(delivery.groupId).rounds!.epochId,
+        ...(attachmentIds.length ? { attachmentIds } : {}),
         ...(delivery.browserReady
           ? {}
           : {

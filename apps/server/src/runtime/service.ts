@@ -1,3 +1,5 @@
+import { GroupAttachmentAccessService, groupAttachmentDenied } from "./groups/attachment-access.js";
+import { streamWorkspaceAttachment, type AttachmentFrame } from "./groups/attachment-files.js";
 import { validKnowledgeReferences, type ConversationMessageInput } from "@cwb/runtime-core";
 import { ConversationImages } from "./conversation-images/service.js";
 import { isConversationProjectInput, type ConversationProjectInput } from "@cwb/runtime-core";
@@ -237,9 +239,33 @@ export class RuntimeService {
       safe: (id, value) => this.redactValue(id, value),
     });
     this.conversationImages = new ConversationImages(this.store, this.workspaces, () => this.assertWritable());
+    const groupAttachments = new GroupAttachmentAccessService({
+      store: this.store,
+      knowledge: (key) => {
+        const head = this.store.knowledgeHistory.byKey(key);
+        if (!head || head.deleted) throw groupAttachmentDenied();
+        const document = this.knowledge.read(head.last.id);
+        if (document.historyKey !== key) throw groupAttachmentDenied();
+        return document.text;
+      },
+      workspace: (groupId, reference) => this.groupAttachmentFrames(groupId, reference),
+      localWorkspace: (groupId, reference) => {
+        const { member, binding } = this.groups.pathMember(groupId, reference.memberId, reference.conversationId);
+        if (member.remote) return;
+        return this.workspaces.directGroupPath(
+          reference.sourceConversationId ?? binding.conversationId,
+          reference.scopeId,
+          reference,
+          reference.sourceConversationId ? undefined : binding,
+        );
+      },
+    });
     this.groupTools = new GroupTools({
       store: this.store,
       directory: resolve(options.agentDataDirectory, "../group-tools"),
+      attachments: groupAttachments,
+      workerLocalPath: (groupId, coordinatorId, descriptor) =>
+        this.groupWorkers.directAttachmentPath(groupId, coordinatorId, descriptor),
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
     });
@@ -557,6 +583,7 @@ export class RuntimeService {
     this.groupWorkers = new GroupWorkerService({
       store: this.store,
       history: this.groupTools.history,
+      attachments: this.groupTools.attachments,
       onCronBindingFrozen: (id) => this.cronProposals.invalidateConversation(id),
       workspaces: this.workspaces,
       steer: (input) => this.steer(input, "group"),
@@ -568,8 +595,18 @@ export class RuntimeService {
     this.groups = new GroupService({
       store: this.store,
       enabled: options.groupCoordinator,
+      attachments: groupAttachments,
       workspaces: this.workspaces,
       readKnowledge: (id) => this.knowledge.readSavedText(id),
+      describeKnowledge: (id) => {
+        const document = this.knowledge.read(id);
+        if (!document.historyKey) throw new RuntimeServiceError("知识库文档身份不可用。", 409);
+        return {
+          documentKey: document.historyKey,
+          title: document.title.slice(0, 200),
+          summary: document.text.trim().slice(0, 240),
+        };
+      },
       remotes: this.remotes,
       fault: (error) => {
         this.fault = error;
@@ -1358,16 +1395,36 @@ export class RuntimeService {
       throw new RuntimeServiceError("已读位置不是该会话的回复。", 409);
     this.commit(() => this.store.markConversationRead(conversationId, through));
   }
+  private async *groupAttachmentFrames(
+    groupId: string,
+    reference: import("@cwb/runtime-core").GroupPathReference,
+  ): AsyncGenerator<AttachmentFrame> {
+    const { member } = this.groups.pathMember(groupId, reference.memberId, reference.conversationId);
+    const original = await this.groups.resolvePathReference(groupId, reference);
+    const frames = member.remote
+      ? this.remotes.groupAttachmentSource(member.remote, reference)
+      : streamWorkspaceAttachment(original.path, original.kind);
+    for await (const frame of frames) {
+      if (frame.kind === "end" && (await this.groups.resolvePathReference(groupId, reference)).path !== original.path)
+        throw groupAttachmentDenied();
+      yield frame;
+    }
+  }
   projectExecution(execution: StoredExecution): StoredExecution {
-    if (!execution.input.startsWith("{") || !execution.input.includes('"knowledgeReferences":')) return execution;
+    if (
+      !execution.input.startsWith("{") ||
+      !['"knowledgeReferences":', '"attachmentReferences":'].some((field) => execution.input.includes(field))
+    )
+      return execution;
     if (
       !this.store.groups.conversation(execution.conversationId) &&
       !this.store.groups.workerConversation(execution.conversationId)
     )
       return execution;
     try {
-      const { knowledgeReferences, ...publicInput } = JSON.parse(execution.input);
-      if (Array.isArray(knowledgeReferences)) return { ...execution, input: JSON.stringify(publicInput) };
+      const { knowledgeReferences, attachmentReferences, ...publicInput } = JSON.parse(execution.input);
+      if (Array.isArray(knowledgeReferences) || Array.isArray(attachmentReferences))
+        return { ...execution, input: JSON.stringify(publicInput) };
     } catch {
       // Old group execution input can be ordinary text.
     }

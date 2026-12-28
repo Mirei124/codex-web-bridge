@@ -1,5 +1,4 @@
 import {
-  conversationImageByteLimit,
   isImageUploadId,
   validConversationImages,
   validFirstImageTarget,
@@ -10,7 +9,7 @@ import {
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
-import { workspaceImageMime } from "../workspaces/files.js";
+import { parseUploadedImage } from "./bytes.js";
 import type { WorkspaceService } from "../workspaces/service.js";
 
 export class ConversationImages {
@@ -22,18 +21,9 @@ export class ConversationImages {
 
   upload(input: ConversationImageUpload) {
     this.assertWritable();
-    if (
-      !/^[A-Za-z0-9_-]{1,100}$/.test(input.conversationId) ||
-      !isImageUploadId(input.id) ||
-      typeof input.data !== "string" ||
-      input.data.length > Math.ceil(conversationImageByteLimit / 3) * 4 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(input.data)
-    )
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(input.conversationId) || !isImageUploadId(input.id))
       throw new RuntimeServiceError("图片上传格式无效或超过 2 MiB。", 400);
-    const bytes = Buffer.from(input.data, "base64");
-    const mimeType = workspaceImageMime(bytes);
-    if (!mimeType || bytes.toString("base64") !== input.data || bytes.length > conversationImageByteLimit)
-      throw new RuntimeServiceError("仅支持 2 MiB 以内的 PNG、JPEG、GIF 和 WebP。", 415);
+    const { bytes, mimeType } = parseUploadedImage(input.data);
     if (input.firstMessage !== undefined) {
       if (!validFirstImageTarget(input.firstMessage)) throw new RuntimeServiceError("首消息图片身份无效。", 400);
       if (

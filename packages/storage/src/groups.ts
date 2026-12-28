@@ -1,5 +1,5 @@
 import { browserReturnInstruction } from "@cwb/runtime-core";
-import { groupDeliveryIsAutomatic, groupTurnFits, plainGroupMessage } from "@cwb/runtime-core";
+import { groupAttachmentSummary, groupDeliveryIsAutomatic, groupTurnFits, plainGroupMessage } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import type {
   Group,
@@ -164,6 +164,7 @@ export class GroupLedger {
         json_extract(latest.payload,'$.authorName') AS authorName,
         json_extract(latest.payload,'$.createdAt') AS createdAt,
         substr(json_extract(latest.payload,'$.text'),1,240) AS text,
+        json_extract(latest.payload,'$.attachments') AS attachments,
         (SELECT count(*) FROM runtime_group_messages unread
           WHERE unread.group_id=g.id AND unread.sequence > COALESCE(p.read_through,0)
           AND json_extract(unread.payload,'$.author') = 'member') AS unread,
@@ -205,6 +206,7 @@ export class GroupLedger {
       authorName: string | null;
       createdAt: string;
       text: string;
+      attachments: string | null;
       unread: number;
       running: number;
       pending: number;
@@ -251,7 +253,9 @@ export class GroupLedger {
                 author: row.author,
                 createdAt: row.createdAt,
                 ...(row.authorName ? { authorName: row.authorName } : {}),
-                text: row.text.replace(/\s+/g, " ").trim(),
+                text:
+                  row.text.replace(/\s+/g, " ").trim() ||
+                  (row.attachments ? groupAttachmentSummary(JSON.parse(row.attachments)) : ""),
               },
             }
           : {}),

@@ -25,6 +25,7 @@ const sourceReadOperations = new Set<string>([
   workbenchOperations.remoteWorkbenchPreferences,
   workbenchOperations.groupSidebar,
   workbenchOperations.groupProfile,
+  workbenchOperations.groupImageThumbnail,
   workbenchOperations.projects,
   workbenchOperations.project,
   workbenchOperations.projectOperation,
@@ -154,7 +155,9 @@ export class DashboardTransport {
   private async rpc(operation: string, input?: unknown): Promise<DesktopResult<unknown>> {
     try {
       const path =
-        operation === workbenchOperations.setupAgent || operation === workbenchOperations.uploadConversationImage
+        operation === workbenchOperations.setupAgent ||
+        operation === workbenchOperations.uploadConversationImage ||
+        operation === workbenchOperations.uploadGroupImage
           ? `/api/rpc/${operation}`
           : "/api/rpc";
       const response = await this.request(path, {

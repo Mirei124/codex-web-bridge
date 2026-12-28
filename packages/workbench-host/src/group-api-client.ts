@@ -1,6 +1,10 @@
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { KnowledgeApiClient } from "./knowledge-api-client.js";
 
+function groupImageRoute({ groupId, messageId, imageId }: Parameters<DesktopBridge["groupImageThumbnail"]>[0]) {
+  return `/groups/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}/images/${encodeURIComponent(imageId)}`;
+}
+
 export abstract class GroupApiClient extends KnowledgeApiClient {
   manageGroupMember(
     input: Parameters<DesktopBridge["manageGroupMember"]>[0],
@@ -70,6 +74,16 @@ export abstract class GroupApiClient extends KnowledgeApiClient {
   ): ReturnType<DesktopBridge["postGroupMessage"]> {
     const { groupId, ...body } = input;
     return this.call("POST", `/groups/${encodeURIComponent(groupId)}/messages`, body);
+  }
+  uploadGroupImage(
+    input: Parameters<DesktopBridge["uploadGroupImage"]>[0],
+  ): ReturnType<DesktopBridge["uploadGroupImage"]> {
+    return this.call("POST", groupImageRoute(input), { data: input.data, thumbnail: input.thumbnail });
+  }
+  groupImageThumbnail(
+    input: Parameters<DesktopBridge["groupImageThumbnail"]>[0],
+  ): ReturnType<DesktopBridge["groupImageThumbnail"]> {
+    return this.call("GET", groupImageRoute(input));
   }
   groupMessageProof(
     input: Parameters<DesktopBridge["groupMessageProof"]>[0],

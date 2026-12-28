@@ -1,3 +1,4 @@
+import { groupAttachmentHints } from "@cwb/runtime-core";
 import { randomUUID } from "node:crypto";
 import type {
   GroupDelivery,
@@ -78,7 +79,13 @@ export function groupHistoryPage(
     if (scanned++ >= scanLimit || scannedUnits >= 256_000 || messages.length >= pageLimit)
       return { messages, next: { sequence: message.sequence, offset: 0 } };
 
-    scannedUnits += message.text.length + (message.quote?.text.length ?? 0);
+    const attachments = groupAttachmentHints(message);
+    const previews = attachments?.length ? [...attachments] : undefined;
+    if (previews)
+      for (const item of previews)
+        if (typeof item.path === "string" && item.path.length > 256) item.path = item.path.slice(0, 255) + "…";
+    scannedUnits +=
+      message.text.length + (message.quote?.text.length ?? 0) + (previews ? JSON.stringify(previews).length : 0);
     const match = query.keyword === undefined ? undefined : message.text.indexOf(query.keyword);
     const quoteMatch = query.keyword === undefined ? undefined : message.quote?.text.indexOf(query.keyword);
     const quoted = match === -1 && quoteMatch !== undefined && quoteMatch >= 0;
@@ -103,6 +110,7 @@ export function groupHistoryPage(
       createdAt: message.createdAt,
       text: text.slice(offset, end),
       offset,
+      ...(offset === 0 && !quoted && previews ? { attachments: previews } : {}),
       ...(offset > 0 || end < text.length ? { partial: true } : {}),
       ...(quoted ? { quoted: true } : {}),
       ...(message.quote ? { quote: message.quote } : {}),

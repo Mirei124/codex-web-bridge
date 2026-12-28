@@ -184,12 +184,17 @@ export interface DesktopBridge
     id: string;
     text: string;
     mentions: string[];
+    imageIds?: string[];
     mentionAll?: true;
     mentionRanges?: readonly import("@cwb/runtime-core").GroupMentionRange[];
     quoteMessageId?: string;
     paths?: import("@cwb/runtime-core").GroupPathReference[];
     knowledgeReferences?: string[];
   }): Promise<GroupMessage>;
+  uploadGroupImage(input: import("@cwb/runtime-core").GroupImageUpload): Promise<{ id: string }>;
+  groupImageThumbnail(
+    input: import("@cwb/runtime-core").GroupImageTarget,
+  ): Promise<import("@cwb/runtime-core").ConversationImageData>;
   groupMessageProof(input: Parameters<DesktopBridge["postGroupMessage"]>[0]): Promise<{ accepted: boolean }>;
   setGroupPaused(input: { groupId: string; expectedRevision: number; paused: boolean }): Promise<Group>;
   continueGroup(input: { groupId: string; expectedRevision: number }): Promise<Group>;

@@ -1,3 +1,9 @@
+import {
+  groupAttachmentAccess,
+  groupAttachmentDenied,
+  type GroupAttachmentAccessService,
+} from "./attachment-access.js";
+import type { AttachmentFetchRequest } from "./attachment-relay.js";
 import { publishCronGroupIntent } from "../cron/group-delivery.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -22,6 +28,7 @@ import { groupActionHash } from "./publication.js";
 import { groupInputHash } from "./worker.js";
 interface Options {
   store: RuntimeStorage;
+  attachments?: GroupAttachmentAccessService;
   remotes: RemoteHostService;
   assertWritable(): void;
   write<T>(operation: () => T): T;
@@ -31,6 +38,7 @@ interface Options {
 export class RemoteGroupCoordinator {
   private sealed = false;
   private readonly flights = new Map<string, { promise: Promise<unknown>; groupId: string; admission: boolean }>();
+  private readonly attachmentFetches = new Map<string, number>();
   private readonly steeringAfter = new Map<string, string>();
   private readonly outboxCandidates = new Map<string, Map<string, GroupMember>>();
   private readonly candidates = new Map<string, Map<string, { member: GroupMember; delivery: GroupDelivery }>>();
@@ -391,6 +399,7 @@ export class RemoteGroupCoordinator {
           result,
         );
       }
+      for (const request of page.attachmentFetches ?? []) await this.fetchAttachments(member, request);
       for (const entry of page.entries) {
         checkToolContext(entry.context, page.binding);
         if (
@@ -553,7 +562,71 @@ export class RemoteGroupCoordinator {
     return {
       member: this.acceptBinding(member, binding, state.runtime.instanceId),
       supportsGroupMentionAll: binding.supportsGroupMentionAll === true,
+      supportsGroupAttachments: binding.supportsGroupAttachments === true,
     };
+  }
+  private async fetchAttachments(member: GroupMember, request: AttachmentFetchRequest) {
+    const remote = member.remote!;
+    const now = Date.now();
+    for (const [id, expiry] of this.attachmentFetches) if (expiry <= now) this.attachmentFetches.delete(id);
+    if (this.attachmentFetches.has(request.id)) return;
+    this.attachmentFetches.set(request.id, now + 180_000);
+    try {
+      const attachments = this.options.attachments;
+      if (!attachments) throw groupAttachmentDenied();
+      const validate = () => {
+        const current = groupAttachmentAccess(this.options.store, request);
+        if (
+          current.member.id !== member.id ||
+          current.member.conversationId !== member.conversationId ||
+          current.member.remote?.bindingId !== remote.bindingId
+        )
+          throw groupAttachmentDenied();
+        return current;
+      };
+      const { delivery, sources } = validate();
+      const proof = await this.options.remotes.groupDelivery(
+        remote.hostId,
+        remote.instanceId!,
+        remote.bindingId,
+        delivery.id,
+        remote.coordinatorId,
+      );
+      if (
+        proof.id !== delivery.id ||
+        proof.bindingId !== remote.bindingId ||
+        proof.dataId !== remote.dataId ||
+        proof.coordinatorId !== remote.coordinatorId ||
+        proof.groupId !== member.groupId ||
+        proof.memberId !== member.id ||
+        proof.agentId !== member.agentId ||
+        proof.conversationId !== member.conversationId ||
+        proof.executionId !== request.executionId ||
+        proof.execution?.id !== request.executionId ||
+        proof.execution.status !== "running" ||
+        proof.execution.attempts !== request.attempt ||
+        proof.contextHash !== request.contextHash ||
+        !delivery.input ||
+        proof.inputHash !== groupInputHash(delivery.input)
+      )
+        throw groupAttachmentDenied();
+      let sequence = 0;
+      for (const source of sources) {
+        for await (const frame of attachments.frames(delivery, source)) {
+          if (this.sealed) throw groupAttachmentDenied();
+          validate();
+          await this.options.remotes.groupAttachmentResult(remote, request.id, {
+            attachmentId: source.id,
+            frame,
+            sequence: sequence++,
+          });
+        }
+      }
+      validate();
+      await this.options.remotes.groupAttachmentResult(remote, request.id, { state: "complete" });
+    } catch {
+      await this.options.remotes.groupAttachmentResult(remote, request.id, { state: "unavailable" }).catch(() => {});
+    }
   }
   private bindingProof(member: GroupMember, binding: GroupWorkerBinding) {
     const remote = member.remote!;
@@ -648,6 +721,47 @@ export class RemoteGroupCoordinator {
         );
         this.project(member, delivery, receipt);
         return;
+      }
+      if (!verified.supportsGroupAttachments && delivery.toolContext?.attachmentIds?.length) {
+        this.block(delivery, "原执行设备需要升级后才能接收本轮群附件。");
+        return;
+      }
+      if (delivery.toolContext?.attachmentIds?.length) {
+        const localAttachmentPaths = this.options.store.groupImages
+          .sources(delivery.groupId, delivery.triggerMessageId)
+          .flatMap((item) => {
+            if (item.kind !== "workspace") return [];
+            const {
+              memberId,
+              conversationId,
+              scopeId,
+              kind,
+              path,
+              sourceConversationId,
+              sourceHostId,
+              sourceInstanceId,
+            } = item.reference;
+            const source = ledger.member(memberId);
+            if (
+              !source?.remote ||
+              source.departedAt ||
+              source.conversationId !== conversationId ||
+              source.remote.dataId !== remote.dataId ||
+              source.remote.hostId !== remote.hostId ||
+              source.remote.instanceId !== remote.instanceId ||
+              (sourceConversationId && (sourceHostId !== remote.hostId || sourceInstanceId !== remote.instanceId))
+            )
+              return [];
+            return [
+              {
+                id: item.id,
+                bindingId: source.remote.bindingId,
+                reference: { scopeId, kind, path, ...(sourceConversationId ? { sourceConversationId } : {}) },
+              },
+            ];
+          });
+        if (localAttachmentPaths.length)
+          delivery = { ...delivery, toolContext: { ...delivery.toolContext, localAttachmentPaths } };
       }
       if (this.sealed || !ledger.canAdmit(delivery)) return;
       if (!this.options.write(() => ledger.admit(delivery, () => {}))) return;

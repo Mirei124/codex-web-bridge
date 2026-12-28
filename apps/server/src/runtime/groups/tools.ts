@@ -1,6 +1,13 @@
+import { GroupAttachmentRelay, validAttachmentIds } from "./attachment-relay.js";
+import { AttachmentReceiver } from "./attachment-files.js";
+import {
+  groupAttachmentAccess,
+  groupAttachmentDenied,
+  type GroupAttachmentAccessService,
+} from "./attachment-access.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { writeFileSync, existsSync } from "node:fs";
 import type {
   EngineStartRequest,
@@ -29,6 +36,12 @@ const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other
 interface Options {
   store: RuntimeStorage;
   directory: string;
+  attachments?: GroupAttachmentAccessService;
+  workerLocalPath?(
+    groupId: string,
+    coordinatorId: string,
+    descriptor: import("@cwb/runtime-core").LocalGroupAttachmentPath,
+  ): string;
   assertWritable(): void;
   write<T>(operation: () => T): T;
 }
@@ -42,6 +55,7 @@ interface Capability {
   contextHash: string;
   bindingId?: string;
   active: boolean;
+  privatePaths: Set<string>;
   version?: string;
 }
 /** In-memory attempt authority only. No main API token or credential is stored in the group ledger. */
@@ -52,7 +66,10 @@ export class GroupTools {
   private sealed = false;
   private readonly capabilities = new Map<string, Capability>();
   private readonly attempts = new Map<string, Capability>();
-  constructor(private readonly options: Options) {}
+  readonly attachments: GroupAttachmentRelay;
+  constructor(private readonly options: Options) {
+    this.attachments = new GroupAttachmentRelay(resolve(options.directory, "../group-attachments"));
+  }
   async start() {
     if (this.server || this.sealed) throw new Error("Group tool listener already started or sealed");
     const server = createServer((request, response) => {
@@ -81,6 +98,7 @@ export class GroupTools {
   seal() {
     this.sealed = true;
     this.history.cancel();
+    this.attachments.cancel();
     for (const capability of this.capabilities.values()) capability.active = false;
   }
   async close() {
@@ -130,9 +148,47 @@ export class GroupTools {
         contextHash: contextHash(scope.context),
         bindingId: scope.bindingId,
         active: true,
+        privatePaths: new Set(),
       };
+    if (scope.context.attachmentIds?.length) {
+      const { attachmentReferences } = JSON.parse(request.execution.input);
+      if (Array.isArray(attachmentReferences))
+        for (const entry of attachmentReferences)
+          if (entry?.kind === "knowledge" && typeof entry.path === "string") capability.privatePaths.add(entry.path);
+    }
     this.attempts.set(key, capability);
     this.capabilities.set(hash(token), capability);
+  }
+  withLocalAttachments(request: EngineStartRequest) {
+    const execution = request.execution;
+    const capability = this.attempts.get(`${execution.id}:${execution.attempts}`);
+    const attachmentIds = capability?.context.attachmentIds;
+    if (!capability || !attachmentIds?.length) return execution;
+    try {
+      const { groupId, coordinatorId } = capability.context;
+      const paths = capability.bindingId
+        ? (capability.context.localAttachmentPaths ?? []).flatMap((descriptor) => {
+            try {
+              const path = this.options.workerLocalPath?.(groupId, coordinatorId, descriptor);
+              return path ? [{ id: descriptor.id, path }] : [];
+            } catch {
+              return [];
+            }
+          })
+        : this.options.attachments?.localPaths(resolve(this.options.directory, "../group-attachments"), {
+            executionId: execution.id,
+            attempt: execution.attempts,
+            contextHash: capability.contextHash,
+            attachmentIds,
+          });
+      if (!paths?.length) return execution;
+      for (const { path } of paths) capability.privatePaths.add(path);
+      const input = JSON.parse(execution.input);
+      return { ...execution, input: JSON.stringify({ ...input, localAttachments: paths }) };
+    } catch {
+      // A local source may have changed. The scoped tool can retry or report it unavailable.
+      return execution;
+    }
   }
   compose(
     request: EngineStartRequest,
@@ -180,15 +236,21 @@ export class GroupTools {
   secrets(executionId: string): string[] {
     return [...this.attempts.values()]
       .filter((capability) => capability.executionId === executionId)
-      .map((capability) => capability.token);
+      .flatMap((capability) => [
+        capability.token,
+        ...(capability.context.attachmentIds ?? []),
+        ...capability.privatePaths,
+      ]);
   }
   revoke(executionId: string) {
     this.history.cancel(executionId);
+    this.attachments.cancel(executionId);
     for (const capability of this.attempts.values())
       if (capability.executionId === executionId) capability.active = false;
   }
   release(executionId: string, attempt: number) {
     this.history.cancel(executionId, attempt);
+    this.attachments.cancel(executionId, attempt);
     const key = `${executionId}:${attempt}`,
       capability = this.attempts.get(key);
     if (capability) {
@@ -386,6 +448,30 @@ export class GroupTools {
             },
           ]
         : []),
+      ...(capability.context.attachmentIds?.length
+        ? [
+            {
+              name: "fetch_attachments",
+              description:
+                "Retrieve originals for this delivery. Use only IDs listed for this turn. Returns private paths on the executing machine, at most 100 MiB total per call. Knowledge documents use their current versions.",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  attachmentIds: {
+                    type: "array",
+                    items: { type: "string", format: "uuid" },
+                    minItems: 1,
+                    maxItems: 36,
+                    uniqueItems: true,
+                  },
+                },
+                required: ["attachmentIds"],
+                additionalProperties: false,
+              },
+              annotations,
+            },
+          ]
+        : []),
       ...(capability.context.history
         ? [
             {
@@ -468,6 +554,50 @@ export class GroupTools {
   }
   private async call(capability: Capability, name: string, args: unknown, signal: AbortSignal) {
     if (!record(args)) throw new RuntimeServiceError("群工具参数必须是对象。", 400);
+    if (name === "fetch_attachments") {
+      if (
+        Object.keys(args).length !== 1 ||
+        !validAttachmentIds(args.attachmentIds) ||
+        args.attachmentIds.some((id) => !capability.context.attachmentIds?.includes(id))
+      )
+        throw groupAttachmentDenied();
+      const request = {
+        executionId: capability.executionId,
+        attempt: capability.attempt,
+        contextHash: capability.contextHash,
+        attachmentIds: args.attachmentIds,
+      };
+      if (capability.bindingId) {
+        const files = await this.attachments.fetch(capability.bindingId, request, signal);
+        this.check(capability);
+        for (const { path } of files) capability.privatePaths.add(path);
+        return files;
+      }
+      const attachments = this.options.attachments;
+      if (!attachments || signal.aborted) throw groupAttachmentDenied();
+      const { delivery, sources } = groupAttachmentAccess(this.options.store, request);
+      const receiver = await AttachmentReceiver.create(
+        resolve(this.options.directory, "../group-attachments"),
+        capability.executionId,
+      );
+      try {
+        for (const source of sources) {
+          for await (const frame of attachments.frames(delivery, source)) {
+            if (signal.aborted) throw groupAttachmentDenied();
+            await receiver.accept(source.id, frame);
+          }
+        }
+        this.check(capability);
+        groupAttachmentAccess(this.options.store, request);
+        const files = await receiver.finish(request.attachmentIds);
+        for (const { path } of files) capability.privatePaths.add(path);
+        return files;
+      } catch {
+        throw groupAttachmentDenied();
+      } finally {
+        await receiver.discard();
+      }
+    }
     if (name === "history") {
       if (!capability.context.history) throw new RuntimeServiceError("当前执行没有可读的群历史范围。", 400);
       if (!isGroupHistoryQuery(args)) throw new RuntimeServiceError(groupHistoryQueryError(args)!, 400);

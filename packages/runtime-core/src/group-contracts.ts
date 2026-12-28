@@ -196,6 +196,7 @@ export function sameGroupMentionRanges(a?: readonly GroupMentionRange[], b?: rea
 }
 
 export interface GroupMessageInput {
+  readonly imageIds?: readonly string[];
   readonly mentionAll?: true;
   readonly id: string;
   readonly text: string;
@@ -213,6 +214,7 @@ export interface GroupQuote {
   readonly truncated?: boolean;
 }
 export interface GroupMessage {
+  readonly attachments?: readonly import("./group-attachments.js").GroupAttachmentPreview[];
   readonly mentionAll?: true;
   readonly id: string;
   readonly groupId: string;
@@ -243,6 +245,8 @@ export type GroupDeliverySource =
   | "cron";
 export interface GroupToolContext {
   readonly canMentionAll?: true;
+  readonly attachmentIds?: readonly string[];
+  readonly localAttachmentPaths?: readonly import("./group-attachments.js").LocalGroupAttachmentPath[];
   readonly coordinatorId: string;
   readonly groupId: string;
   readonly memberId: string;
@@ -482,6 +486,7 @@ export interface GroupHistoryPage {
     readonly authorName: string;
     readonly createdAt: string;
     readonly text: string;
+    readonly attachments?: ReturnType<typeof import("./group-publication.js").groupAttachmentHints>;
     readonly offset: number;
     readonly partial?: boolean;
     readonly quoted?: boolean;
@@ -493,6 +498,13 @@ export type GroupHistoryResponse = { readonly page: GroupHistoryPage } | { reado
 
 export interface GroupOutboxPage {
   readonly scheduled?: readonly import("./cron-contracts.js").CronGroupIntent[];
+  readonly attachmentFetches?: readonly {
+    readonly id: string;
+    readonly executionId: string;
+    readonly attempt: number;
+    readonly contextHash: string;
+    readonly attachmentIds: readonly string[];
+  }[];
   readonly history?: readonly GroupHistoryRequest[];
   readonly binding: GroupWorkerBinding;
   readonly entries: readonly GroupOutboxEntry[];

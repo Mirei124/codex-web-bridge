@@ -110,6 +110,8 @@ export function connectDesktopBridge(
     manageGroupMember: (...args) => unwrap(wire.manageGroupMember(...args)),
     createGroup: (...args) => unwrap(wire.createGroup(...args)),
     postGroupMessage: (...args) => unwrap(wire.postGroupMessage(...args)),
+    uploadGroupImage: (...args) => unwrap(wire.uploadGroupImage(...args)),
+    groupImageThumbnail: (...args) => unwrap(wire.groupImageThumbnail(...args)),
     groupMessageProof: (...args) => unwrap(wire.groupMessageProof(...args)),
     setGroupPaused: (...args) => unwrap(wire.setGroupPaused(...args)),
     continueGroup: (...args) => unwrap(wire.continueGroup(...args)),

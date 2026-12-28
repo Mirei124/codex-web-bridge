@@ -25,6 +25,16 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     if (!path.startsWith("/group-workers/")) return;
     if (request.headers["x-cwb-runtime-instance"] !== instanceId)
       throw new RuntimeServiceError("群执行接口要求当前服务实例。", 409);
+    if (request.method === "POST" && path.endsWith("/attachment-sources")) {
+      if (
+        !request.body ||
+        typeof request.body !== "object" ||
+        Array.isArray(request.body) ||
+        Object.keys(request.body).some((field) => !["sourceConversationId", "scopeId", "path", "kind"].includes(field))
+      )
+        throw new RuntimeServiceError("附件来源请求包含不支持的字段。", 400);
+      return;
+    }
     if (
       request.method === "POST" &&
       (path.endsWith("/result") || path.endsWith("/path-search") || path.endsWith("/path-reference"))
@@ -93,7 +103,51 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
     async (request) => ({
       ...service.binding(request.params.bindingId, request.query.coordinatorId),
       supportsGroupMentionAll: true,
+      supportsGroupAttachments: true,
     }),
+  );
+  app.post<{
+    Params: { bindingId: string };
+    Querystring: { coordinatorId: string };
+    Body: Pick<GroupPathReference, "sourceConversationId" | "scopeId" | "path" | "kind">;
+  }>(
+    "/group-workers/bindings/:bindingId/attachment-sources",
+    {
+      schema: {
+        params,
+        querystring,
+        body: object(
+          {
+            sourceConversationId: id,
+            scopeId: { type: "string", pattern: "^[a-f0-9]{64}$" },
+            path: { type: "string", minLength: 1, maxLength: 4096 },
+            kind: { type: "string", enum: ["file", "directory"] },
+          },
+          ["scopeId", "path", "kind"],
+        ),
+      },
+    },
+    async ({ params, query, body }) => service.openAttachmentSource(params.bindingId, query.coordinatorId, body),
+  );
+  app.route<{
+    Params: { bindingId: string; transferId: string };
+    Querystring: { coordinatorId: string };
+  }>({
+    method: ["GET", "DELETE"],
+    url: "/group-workers/bindings/:bindingId/attachment-sources/:transferId",
+    schema: { params: object({ bindingId: id, transferId: id }, ["bindingId", "transferId"]), querystring },
+    handler: async ({ params, query, method }) =>
+      service.attachmentSource(params.bindingId, query.coordinatorId, params.transferId, method === "DELETE"),
+  });
+  app.post<{
+    Params: { bindingId: string; transferId: string };
+    Querystring: { coordinatorId: string };
+    Body: unknown;
+  }>(
+    "/group-workers/bindings/:bindingId/attachment-fetches/:transferId/result",
+    { schema: { params: object({ bindingId: id, transferId: id }, ["bindingId", "transferId"]), querystring } },
+    async ({ params, query, body }) =>
+      service.receiveAttachment(params.bindingId, query.coordinatorId, params.transferId, body),
   );
   app.post<{ Params: { bindingId: string }; Querystring: { coordinatorId: string }; Body: { query: string } }>(
     "/group-workers/bindings/:bindingId/path-search",
@@ -232,6 +286,20 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
                           offset: { type: "integer", minimum: 0 },
                           partial: { type: "boolean" },
                           quoted: { type: "boolean" },
+                          attachments: {
+                            type: "array",
+                            maxItems: 36,
+                            items: object(
+                              {
+                                kind: { type: "string", enum: ["image", "file", "directory", "knowledge"] },
+                                description: { type: "string", maxLength: 100 },
+                                path: { type: "string", maxLength: 256 },
+                                title: { type: "string", maxLength: 200 },
+                                summary: { type: "string", maxLength: 240 },
+                              },
+                              ["kind"],
+                            ),
+                          },
                           quote: object(
                             {
                               messageId: id,

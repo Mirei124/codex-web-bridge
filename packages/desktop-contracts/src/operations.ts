@@ -201,6 +201,8 @@ export const workbenchOperations = {
   manageGroupMember: "manage-group-member",
   createGroup: "create-group",
   postGroupMessage: "post-group-message",
+  uploadGroupImage: "upload-group-image",
+  groupImageThumbnail: "group-image-thumbnail",
   groupMessageProof: "group-message-proof",
   setGroupPaused: "set-group-paused",
   continueGroup: "continue-group",

@@ -1,6 +1,6 @@
 # 浏览器工作台网关
 
-> 状态：现行 | 最后核对：2026-12-27
+> 状态：现行 | 最后核对：2026-12-29
 >
 > 对应代码：`apps/web/dashboard.html`, `apps/dashboard/src/assets.ts`, `scripts/sea/dashboard-ui.mjs`, `apps/web/src/dashboard/app.tsx`, `apps/web/src/dashboard/bridge.ts`, `apps/dashboard/src/gateway.ts`, `apps/dashboard/src/options.ts`, `apps/web/src/dashboard/main.tsx`, `apps/web/src/workbench/components/design-provider.tsx`, `apps/web/tailwind.css`, `packages/runtime-core/src/knowledge-contracts.ts`
 >
@@ -19,6 +19,8 @@
 [共享主题提供器](../../../apps/web/src/workbench/components/design-provider.tsx)包住登录页和工作台，选择「跟随系统」时两者都监听颜色偏好，手动选择浅色或深色后不再跟随。两个客户端从[同一个 Tailwind 入口](../../../apps/web/tailwind.css)引入样式，显式扫描 Dashboard 目录。验证正式构建时应检查登录页独有的选择器，工作台使用同名工具类可能掩盖遗漏。
 
 [登录表单](../../../apps/web/src/dashboard/app.tsx)检查 `GET /api/session` 后才开放提交，显隐按钮不提交表单。登录期间阻止重复提交，失败显示固定提示并将焦点还给口令框。网关每次启动生成临时口令，登录会话有效期为 8 小时。退出或过期都会卸载工作台、清空口令并恢复隐藏。
+
+群图片通过[网页桥](../../../apps/web/src/dashboard/bridge.ts)的 `POST /api/rpc/upload-group-image` 逐张提交。[网关](../../../apps/dashboard/src/gateway.ts)核对操作名并单独使用 `groupImageRequestBodyLimit`，普通 RPC 沿用原限制。群消息通过图片标识关联已上传内容，预览通过 `group-image-thumbnail` 读取。
 
 ## 边界与故障处理
 

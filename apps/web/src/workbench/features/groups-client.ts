@@ -13,6 +13,7 @@ import type {
 } from "@cwb/runtime-core";
 import { randomId } from "../random-id";
 import { errorMessage } from "../client";
+import type { DraftImage } from "./conversation-images/draft";
 import { GroupDeliveryControls } from "./group-delivery-controls";
 import type { GroupDetailTab } from "./group-detail-tabs";
 export type GroupMessageIntent = Parameters<DesktopBridge["postGroupMessage"]>[0];
@@ -33,11 +34,16 @@ export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent
     message.text !== intent.text ||
     message.quote?.messageId !== intent.quoteMessageId ||
     message.mentionAll !== intent.mentionAll ||
+    !sameGroupMessageImages(message, intent) ||
     JSON.stringify(message.mentions) !== JSON.stringify(intent.mentions) ||
     !sameGroupMentionRanges(message.mentionRanges, intent.mentionRanges)
   )
     throw Object.assign(new Error("原消息身份存在但内容不同，请保留草稿并核对。"), { statusCode: 409 });
   return true;
+}
+export function sameGroupMessageImages(message: import("@cwb/runtime-core").GroupMessage, intent: GroupMessageIntent) {
+  const images = message.attachments?.filter(({ kind }) => kind === "image").map(({ id }) => id) ?? [];
+  return JSON.stringify(images) === JSON.stringify(intent.imageIds ?? []);
 }
 export function creationProof(
   snapshot: GroupSnapshot,
@@ -90,6 +96,7 @@ export interface GroupMessageDraft {
   pathCatalog?: GroupPathReference[];
   knowledgeReferences?: string[];
   knowledgeTitles?: Record<string, string>;
+  images?: Extract<DraftImage, { kind: "upload" }>[];
   quoteMessageId?: string;
   sending?: boolean;
   unknown?: GroupMessageIntent;

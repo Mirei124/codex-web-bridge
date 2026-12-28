@@ -3367,3 +3367,134 @@ it("publishes an atomic cross-device group only after every Worker is prepared a
   await expect(group.createPrepared({ ...input, name: "另一个请求" })).rejects.toThrow("创建身份已存在");
   expect(group.list()).toHaveLength(1);
 });
+
+it("fetches local and Worker directory attachments through the active Worker handshake without preloading original content", async () => {
+  const results: string[] = [];
+  const f = await setup(undefined, {
+    onStart: async (request, service) => {
+      const input = JSON.parse(request.execution.input);
+      expect(input.localAttachments).toMatchObject([{ path: join(f.directory, "nested") }]);
+      expect(input).not.toHaveProperty("pathReferences");
+      const attachmentIds = (input.attachmentReferences as { id: string }[]).map(({ id }) => id);
+      const native = service.groupTools.compose(request, {}, []).mcpServers.cwb_internal_group;
+      if (native.transport !== "http") throw new Error("Expected HTTP");
+      const rpc = async (method: string, params: unknown = {}) => {
+        const response = await fetch(native.url, {
+          method: "POST",
+          headers: { ...native.headers, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+        return (await response.json()).result;
+      };
+      await rpc("initialize", {});
+      const forged = await rpc("tools/call", {
+        name: "fetch_attachments",
+        arguments: { attachmentIds: [randomUUID()] },
+      });
+      expect(forged.isError).toBe(true);
+      const received = await rpc("tools/call", { name: "fetch_attachments", arguments: { attachmentIds } });
+      if (received.isError) throw new Error(received.content[0].text);
+      const files = JSON.parse(received.content[0].text) as { path: string }[];
+      results.push(
+        await readFile(join(files[0].path, "payload"), "utf8"),
+        await readFile(join(files[1].path, "other"), "utf8"),
+      );
+    },
+  });
+  await f.service.groupTools.start();
+  const { GroupService } = await import("../groups/service.js");
+  const { GroupAttachmentAccessService } = await import("../groups/attachment-access.js");
+  const { streamWorkspaceAttachment } = await import("../groups/attachment-files.js");
+  const { WorkspaceService } = await import("../workspaces/service.js");
+  const cwd = join(f.root, "local-files");
+  await mkdir(join(cwd, "nested"), { recursive: true });
+  await mkdir(join(f.directory, "nested"));
+  const localPayload = "主端分段".repeat(50_000);
+  const workerPayload = "Worker original contents";
+  await writeFile(join(cwd, "nested", "payload"), localPayload);
+  await writeFile(join(f.directory, "nested", "other"), workerPayload);
+  const store = new RuntimeStorage(join(f.root, "attached-primary.sqlite"));
+  const workspaces = new WorkspaceService(() => store.conversations());
+  const attachments = new GroupAttachmentAccessService({
+    store,
+    knowledge: () => "",
+    localWorkspace: () => undefined,
+    workspace: async function* (groupId, reference) {
+      const { member } = group.pathMember(groupId, reference.memberId, reference.conversationId);
+      const source = await group.resolvePathReference(groupId, reference);
+      yield* member.remote
+        ? f.manager.groupAttachmentSource(member.remote, reference)
+        : streamWorkspaceAttachment(source.path, source.kind);
+    },
+  });
+  const group: InstanceType<typeof GroupService> = new GroupService({
+    attachments,
+    store,
+    workspaces,
+    remotes: f.manager,
+    write: (operation) => operation(),
+    assertWritable() {},
+    fault(error) {
+      throw error;
+    },
+    bindLocal() {},
+    admit: () => false,
+    create(_input, value, members) {
+      for (const member of members)
+        store.createConversation({
+          id: member.conversationId,
+          agentId: member.agentId,
+          cwd: member.cwd!,
+          purpose: { kind: "group-member", groupId: value.id, memberId: member.id },
+        });
+      store.groups.create(value, members);
+    },
+  });
+  cleanup.push(async () => {
+    await group.seal();
+    await workspaces.close();
+    store.close();
+  });
+  store.createAgent({ id: "local", engine: "codex" });
+  group.create({
+    id: "g",
+    name: "attachment test",
+    members: [{ id: "local", agentId: "local", conversationId: "local-group", cwd }],
+  });
+  f.service.createAgent({ id: "worker", engine: "codex" });
+  configureFixtureAgent(f.service, "worker");
+  const selection = await f.manager.selectDirectory(f.hostId, f.instanceId, f.directory);
+  await group.addRemote("g", {
+    id: "worker",
+    agentId: "worker",
+    conversationId: "worker-group",
+    hostId: f.hostId,
+    instanceId: f.instanceId,
+    selectionId: selection.selectionId,
+    alias: "Worker",
+  });
+  const paths = await Promise.all(
+    [
+      ["local", "local-group"],
+      ["worker", "worker-group"],
+    ].map(async ([memberId, conversationId]) => {
+      const scope = await group.searchPaths({ groupId: "g", memberId, conversationId, query: "nested" });
+      return { memberId, conversationId, scopeId: scope.scope.scopeId, path: "nested", kind: "directory" as const };
+    }),
+  );
+  const published = await group.publish("g", { id: "mixed", text: "", mentions: ["worker"], paths });
+  expect(published.attachments).toMatchObject([
+    { kind: "directory", path: "nested" },
+    { kind: "directory", path: "nested" },
+  ]);
+  expect(results).toEqual([]);
+  await vi.waitFor(
+    () => {
+      group.tick();
+      expect(results).toEqual([localPayload, workerPayload]);
+    },
+    { timeout: 4000 },
+  );
+  expect(JSON.stringify(group.snapshot("g").messages)).not.toContain(cwd);
+  expect(JSON.stringify(group.snapshot("g").deliveries)).not.toContain(cwd);
+});

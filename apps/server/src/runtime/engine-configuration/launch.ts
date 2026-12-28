@@ -97,11 +97,15 @@ export function redact(text: string, profile: EngineConfiguration, additional: r
 /** Buffer only potential secret prefixes so delta boundaries cannot expose a key. */
 export class SecretOutput {
   private pending = "";
-  private readonly keys: readonly string[];
+  private keys: readonly string[];
   constructor(key?: string | readonly string[]) {
     this.keys = [...new Set(typeof key === "string" ? [key] : (key ?? []))]
       .filter(Boolean)
       .sort((a, b) => b.length - a.length);
+  }
+  addKeys(values: readonly string[]) {
+    const additional = values.filter((value) => value && !this.keys.includes(value));
+    if (additional.length) this.keys = [...new Set([...this.keys, ...additional])].sort((a, b) => b.length - a.length);
   }
   push(text: string, final = false): string {
     this.pending += text;

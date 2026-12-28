@@ -96,6 +96,8 @@
 
 未指定成员时，群服务按已保存的群回复模式处理。真人显式选择多个成员时，每个目标收到消息的全部路径。仅 @ 模式按选择投递；助理模式可回答或显式分派。普通成员回复不自动唤醒助理。暂停阻止后续分派，已入队继续；自动回复达 50 轮暂停。公开历史、成员私有执行和工具回执有各自可见范围。「协作」里的「协作额度与暂停」用 [Progress](../../../apps/web/src/workbench/components/ui/progress.tsx) 显示已用自动回合，读屏值和文字均以 50 为上限。
 
+群图片从「添加图片」选择，也可以粘贴或拖入。与单聊的图片入口共用附件操作和格式验证。对照[图片与预览组件](../../../apps/web/src/workbench/features/group-image-attachments.tsx)和[发布及回执核对](../../../apps/web/src/workbench/features/groups-page-model.ts)。图片按张上传，成功项在草稿中标记。已提交但尚未确认的消息按原请求查询，不在网络恢复时自动重发。
+
 ### 群运行动态
 
 [群输入框](../../../apps/web/src/workbench/features/group-composer.tsx)把运行动态放在[共享输入区](../../../apps/web/src/workbench/components/ui/composer-activity.tsx)的上方，独立于发送表单。没有活动时收起底板，编辑器仍挂载。开启和关闭只影响展示，不能暂停分派、停止任务或发送草稿。
@@ -109,10 +111,18 @@
 ### 群知识引用与只读回执
 
 - [群知识选择器](../../../apps/web/src/workbench/features/group-knowledge-picker.tsx)从主服务检索，按标题和正文搜索。群没有唯一的项目或 Agent，不套用单聊的固定范围。复用[知识引用校验](../../../packages/runtime-core/src/knowledge-contracts.ts)，每条最多 8 份不同的文档，格式为带 `.md` 的设备内相对路径。
-- [发布与核对接口](../../../apps/server/src/runtime/groups/api.ts)分别为 `POST /groups/:id/messages` 和 `POST /groups/:id/messages/proof`。[宿主](../../../packages/workbench-host/src/group-api-client.ts)将 `groupId` 放入请求路径，其余字段见 [GroupMessageInput](../../../packages/runtime-core/src/group-contracts.ts)。可选的 `knowledgeReferences` 只传文档引用，客户端不能随请求夹带一份自称已保存的正文。标题留在草稿里供识别。仅附资料且没有公开正文时，气泡本地显示「无正文」。
-- 群成员可以来自不同设备。为让所有实际收件人看到相同的版本，[主服务](../../../apps/server/src/runtime/groups/service.ts)在接受消息时读取本机已保存的正文，仅随本轮投递写入。没有实际收件人、文档不可读或超出[群输入预算](../../../packages/runtime-core/src/group-publication.ts)时拒绝整条请求。Worker 收到已组装的输入，不在自己的知识库解析同名路径。
-- 公开消息只保留正文、提及、公开引用与路由等消息字段。群快照和撤回响应会剔除私有路径和知识材料，同时剔除包含这些内容的投递输入。主服务与 Worker 对外返回的执行详情与事件中也会[省略群知识材料](runtime.md)。其他成员之后收到的补充历史以及引用摘要仍来自公开消息。Agent 主动写在群回复里的内容仍然公开。
-- 回执核对同时校验公开字段与私有引用清单的摘要。单条消息最多 20 个路径。知识材料连同正文、引用和投递元数据须满足群消息输入上限（1,000,000 字节）。沿用旧路径请求的摘要格式。核对及相同请求重试都以原消息为准，不因文档改动而替换已保存的投递材料。
+- [发布与核对接口](../../../apps/server/src/runtime/groups/api.ts)分别为 `POST /groups/:id/messages` 和 `POST /groups/:id/messages/proof`。[宿主](../../../packages/workbench-host/src/group-api-client.ts)将 `groupId` 放入请求路径，其余字段见 [GroupMessageInput](../../../packages/runtime-core/src/group-contracts.ts)。可选的 `knowledgeReferences` 只传文档引用，客户端不能随请求夹带一份自称已保存的正文。标题留在草稿里供识别。仅附资料时，消息气泡显示资料预览。
+- [群消息图片](../../../apps/server/src/runtime/groups/images.ts)以 `POST /groups/:id/messages/:messageId/images/:imageId` 独立上传原件和 PNG 缩略图。该地址的 GET 只读取已发布的缩略图。[暂存与认领](../../../packages/storage/src/group-images.ts)按群、消息及图片三者绑定。原件沿用单聊的格式和大小限制。公开预览最长边 160 像素，PNG 最多 128 KiB。发消息只传 `imageIds`，每条最多 8 张。
+- 新消息按[附件契约](../../../packages/runtime-core/src/group-attachments.ts)分开持久化预览和原件来源。公开 `attachments` 给出图片预览标识、文件或目录的相对路径、知识标题与短摘要。引用本身不会点名成员。没有收件人时可以单独发布预览，不创建额外投递。
+- [群服务](../../../apps/server/src/runtime/groups/service.ts)在发布时生成知识预览，保留稳定文档标识。原件按取用时的最新版本处理。其他成员的补充历史只提供公开信息，不能用公开标识代替原收件人的授权。已发布的旧消息不补预览，旧投递继续保留发送时写入的材料。Agent 自行写在群回复里的内容仍会公开。
+- 回执核对校验公开字段与原请求的引用清单摘要。单条消息最多 20 个工作目录路径。对不带图片的旧请求保留原摘要格式。同一请求的核对不重新生成预览，不重复创建投递。
+
+### 群资料取回
+
+- [授权检查](../../../apps/server/src/runtime/groups/attachment-access.ts)仅接受本轮原始投递的附件标识，核对当前执行、成员绑定、群、触发消息和上下文。公开预览不授予读取原件的能力。执行输入中的 `attachmentReferences` 另用私有标识。`preview` 从 1 起对应预览顺序，`sourceDevice` 标明来源，工作目录和知识引用附上发送时的相对路径。成员补历史、助理转派和后续普通轮次不会继承取回权限。
+- [执行前准备](../../../apps/server/src/runtime/groups/tools.ts)为同机资料提供 `localAttachments`。工作目录指向来源设备上的路径。图片和知识文档在主服务按执行写出私有文件。文档以稳定标识解析，移走或删除后不能用同路径的新文档代替。已写出的文件不会随原文档的修改同步。
+- 群工具 `fetch_attachments` 接受 `attachmentIds`，一次可取回 1 至 36 项，返回执行设备上的路径。主服务在[远端派发](../../../apps/server/src/runtime/groups/remote.ts)中协调[按需传输](../../../apps/server/src/runtime/groups/attachment-relay.ts)。接收方若是旧版 Worker 且不能处理新附件，投递会明确失败。没有附带资料的消息沿用原有流程。
+- [文件与目录传输](../../../apps/server/src/runtime/groups/attachment-files.ts)递归处理普通文件和目录。每次调用按所有文件的内容合计限制为 100 MiB，包含本次取回的图片和知识正文。拒绝符号链接、特殊文件、越界路径及含 `.git` 的路径。逐个校验文件读取前后和目录遍历前后的状态。目录不提供同一时刻的快照，先读完的文件在其他文件传输期间仍可能被外部修改。分块写入临时目录，全部完成后统一移交。已交付副本随原执行保留。
 
 ## 成员列表与详情
 

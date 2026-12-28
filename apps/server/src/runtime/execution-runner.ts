@@ -163,7 +163,8 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
   }
   let handle;
   try {
-    const withMemory = context.memory.withBackground(request.execution);
+    const withAttachments = context.groupTools.withLocalAttachments(request);
+    const withMemory = context.memory.withBackground(withAttachments);
     const withKnowledge = withKnowledgeReferences(withMemory, context.knowledge, (material) => {
       try {
         saveAttempt({ knowledge: traceMaterial(material, redactMaterial) });
@@ -171,11 +172,12 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
         // Optional trace context cannot change model input.
       }
     });
-    saveAttempt({ memoryIncluded: withMemory.input !== request.execution.input });
+    saveAttempt({ memoryIncluded: withMemory.input !== withAttachments.input });
     handle = adapter.start({
       ...request,
       execution: withKnowledge,
       emitOutput: (text) => {
+        output.addKeys(context.groupTools.secrets(executionId));
         const safe = output.push(text);
         if (safe) {
           context.commit(() => context.store.appendOutput(request.execution.id, safe));
@@ -214,6 +216,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
           async (result) => {
             finishAttempt(result.cancelled ? "cancelled" : "completed");
             normalCompletion = !result.cancelled;
+            output.addKeys(context.groupTools.secrets(executionId));
             const tail = output.push("", true);
             if (tail) {
               context.commit(() => context.store.appendOutput(request.execution.id, tail));
@@ -221,7 +224,14 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
             }
             const safeResult = {
               ...result,
-              ...(result.output !== undefined ? { output: redact(result.output, profile, resourceSecrets) } : {}),
+              ...(result.output !== undefined
+                ? {
+                    output: redact(result.output, profile, [
+                      ...resourceSecrets,
+                      ...context.groupTools.secrets(executionId),
+                    ]),
+                  }
+                : {}),
             };
             if (
               !result.cancelled &&
@@ -259,6 +269,7 @@ export function startDurable(context: ExecutionContext, request: EngineStartRequ
             return safeResult;
           },
           (error) => {
+            output.addKeys(context.groupTools.secrets(executionId));
             const tail = output.push("", true);
             if (tail) {
               context.commit(() => context.store.appendOutput(request.execution.id, tail));

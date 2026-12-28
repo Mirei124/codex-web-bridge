@@ -31,6 +31,8 @@ import {
   createGroupInput,
   manageGroupMemberInput,
   groupMessageInput,
+  groupImageTarget,
+  groupImageUpload,
   groupPauseInput,
   groupContinueInput,
   groupRoutingInput,
@@ -389,6 +391,8 @@ export function createWorkbenchBroker(options: {
     host.createGroup(createGroupInput(value, await groupDirectories(), groupRemoteSelections)),
   );
   handle("workbench:post-group-message", (value) => host.postGroupMessage(groupMessageInput(value)));
+  handle("workbench:upload-group-image", (value) => host.uploadGroupImage(groupImageUpload(value)));
+  handle("workbench:group-image-thumbnail", (value) => host.groupImageThumbnail(groupImageTarget(value)));
   handle("workbench:group-message-proof", (value) => host.groupMessageProof(groupMessageInput(value)));
   handle("workbench:set-group-paused", (value) => host.setGroupPaused(groupPauseInput(value)));
   handle("workbench:continue-group", (value) => host.continueGroup(groupContinueInput(value)));

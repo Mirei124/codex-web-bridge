@@ -112,28 +112,28 @@
 
 ## 2026-12-28 群聊重设计
 
-按[群聊与共用聊天界面设计](docs/developer/requirements/group-redesign.md)实施。UI39 为隔离样板，用户看样后指定调整消息悬停位置和执行区层次。UI40 真实群列表与 UI48 群详情已验收。UI51 已验收偏好同步、重连、静音和归档。UI41 已接入单行群头及公开消息关键词搜索。UI42 已接入群消息气泡、连续发言归组和阅读位置恢复。UI43 已接入悬浮操作、复制、引用跳转和消息详情。UI44 已接入行内提及、工作目录路径与私有知识引用。UI45 已接入群聊动态执行栏。UI46 已接入投递摘要与执行详情。UI47 已接入成员名片、行内提及和独立私聊。UI49 已接入两步建群。UI50 已接入群消息筛选、高亮与精确定位。UI52 已验收真人和群助理全员提及。UI53 已将单聊和首发接入共用编辑器，单聊动态栏已显示本轮执行时长。UI54 已清理旧控件并完成跨端回归。后续按 UI55 和 UI56 推进群聊资料与新会话首发路径引用。
+按[群聊与共用聊天界面设计](docs/developer/requirements/group-redesign.md)实施。UI39 为隔离样板，用户看样后指定调整消息悬停位置和执行区层次。UI40 真实群列表与 UI48 群详情已验收。UI51 已验收偏好同步、重连、静音和归档。UI41 已接入单行群头及公开消息关键词搜索。UI42 已接入群消息气泡、连续发言归组和阅读位置恢复。UI43 已接入悬浮操作、复制、引用跳转和消息详情。UI44 已接入行内提及、工作目录路径与私有知识引用。UI45 已接入群聊动态执行栏。UI46 已接入投递摘要与执行详情。UI47 已接入成员名片、行内提及和独立私聊。UI49 已接入两步建群。UI50 已接入群消息筛选、高亮与精确定位。UI52 已验收真人和群助理全员提及。UI53 已将单聊和首发接入共用编辑器，单聊动态栏已显示本轮执行时长。UI54 已清理旧控件并完成跨端回归。UI55 已接入群资料预览及原件按需取回，知识文档现取最新版。下一项为 UI56 新会话首发路径引用。
 
-| 工单                                                                   | 状态   | 结果或下一步                             |
-| ---------------------------------------------------------------------- | ------ | ---------------------------------------- |
-| [UI39 群聊交互样板与共用输入底座](docs/developer/requirements/UI39.md) | 已关闭 | 仅样板，已按看样意见调整两处             |
-| [UI40 群列表和空状态](docs/developer/requirements/UI40.md)             | 已关闭 | 真实列表、空群、自定义头像双端通过       |
-| [UI41 单行群头与详情布局](docs/developer/requirements/UI41.md)         | 已关闭 | 单行群头、正文搜索、详情返回双端通过     |
-| [UI42 群消息气泡和阅读位置](docs/developer/requirements/UI42.md)       | 已关闭 | 气泡、归组、折叠与阅读位置双端通过       |
-| [UI43 消息操作、引用与回复](docs/developer/requirements/UI43.md)       | 已关闭 | 消息悬浮操作、引用、回复与详情双端通过   |
-| [UI44 行内提及与群输入](docs/developer/requirements/UI44.md)           | 已关闭 | 行内提及、工作目录和知识私有投递双端通过 |
-| [UI45 动态执行栏](docs/developer/requirements/UI45.md)                 | 已关闭 | 成员运行动态、原任务控制和核对双端通过   |
-| [UI46 投递反馈和执行详情](docs/developer/requirements/UI46.md)         | 已关闭 | 摘要、成员详情、待办与原任务定位双端通过 |
-| [UI47 成员名片和私聊](docs/developer/requirements/UI47.md)             | 已关闭 | 名片、提及定位、主服务与远端私聊双端通过 |
-| [UI48 成员、协作与设置](docs/developer/requirements/UI48.md)           | 已关闭 | 三标签、成员详情、资料与冲突处理双端通过 |
-| [UI49 两步建群](docs/developer/requirements/UI49.md)                   | 已关闭 | 双端跨设备建群、目录选择与失败重试通过   |
-| [UI50 群内消息搜索](docs/developer/requirements/UI50.md)               | 已关闭 | 双端已验公开消息筛选、命中定位与重读     |
-| [UI51 群列表偏好与跨端同步](docs/developer/requirements/UI51.md)       | 已关闭 | 双端已验重连、归档及本机与远端免打扰     |
-| [UI52 群内全员提及](docs/developer/requirements/UI52.md)               | 已关闭 | 双端及远端通过，已验权限和重复投递       |
-| [UI53 单聊复用新输入和动态栏](docs/developer/requirements/UI53.md)     | 已关闭 | 单聊共用输入与计时栏，Linux 双端复验通过 |
-| [UI54 旧界面清理与跨端回归](docs/developer/requirements/UI54.md)       | 已关闭 | 旧输入控件已清理，Linux 双端 9 组通过    |
-| [UI55 群聊本机附件上传](docs/developer/requirements/UI55.md)           | 待核对 | 本机上传另行设计，区别于工作目录引用     |
-| [UI56 新会话首发路径引用](docs/developer/requirements/UI56.md)         | 待开发 | 补齐建会话前的目录授权和路径引用         |
+| 工单                                                                   | 状态   | 结果或下一步                                |
+| ---------------------------------------------------------------------- | ------ | ------------------------------------------- |
+| [UI39 群聊交互样板与共用输入底座](docs/developer/requirements/UI39.md) | 已关闭 | 仅样板，已按看样意见调整两处                |
+| [UI40 群列表和空状态](docs/developer/requirements/UI40.md)             | 已关闭 | 真实列表、空群、自定义头像双端通过          |
+| [UI41 单行群头与详情布局](docs/developer/requirements/UI41.md)         | 已关闭 | 单行群头、正文搜索、详情返回双端通过        |
+| [UI42 群消息气泡和阅读位置](docs/developer/requirements/UI42.md)       | 已关闭 | 气泡、归组、折叠与阅读位置双端通过          |
+| [UI43 消息操作、引用与回复](docs/developer/requirements/UI43.md)       | 已关闭 | 消息悬浮操作、引用、回复与详情双端通过      |
+| [UI44 行内提及与群输入](docs/developer/requirements/UI44.md)           | 已关闭 | 行内提及、工作目录和知识私有投递双端通过    |
+| [UI45 动态执行栏](docs/developer/requirements/UI45.md)                 | 已关闭 | 成员运行动态、原任务控制和核对双端通过      |
+| [UI46 投递反馈和执行详情](docs/developer/requirements/UI46.md)         | 已关闭 | 摘要、成员详情、待办与原任务定位双端通过    |
+| [UI47 成员名片和私聊](docs/developer/requirements/UI47.md)             | 已关闭 | 名片、提及定位、主服务与远端私聊双端通过    |
+| [UI48 成员、协作与设置](docs/developer/requirements/UI48.md)           | 已关闭 | 三标签、成员详情、资料与冲突处理双端通过    |
+| [UI49 两步建群](docs/developer/requirements/UI49.md)                   | 已关闭 | 双端跨设备建群、目录选择与失败重试通过      |
+| [UI50 群内消息搜索](docs/developer/requirements/UI50.md)               | 已关闭 | 双端已验公开消息筛选、命中定位与重读        |
+| [UI51 群列表偏好与跨端同步](docs/developer/requirements/UI51.md)       | 已关闭 | 双端已验重连、归档及本机与远端免打扰        |
+| [UI52 群内全员提及](docs/developer/requirements/UI52.md)               | 已关闭 | 双端及远端通过，已验权限和重复投递          |
+| [UI53 单聊复用新输入和动态栏](docs/developer/requirements/UI53.md)     | 已关闭 | 单聊共用输入与计时栏，Linux 双端复验通过    |
+| [UI54 旧界面清理与跨端回归](docs/developer/requirements/UI54.md)       | 已关闭 | 旧输入控件已清理，Linux 双端 9 组通过       |
+| [UI55 群聊资料与跨设备取回](docs/developer/requirements/UI55.md)       | 已关闭 | 双端上传、最新知识和双向 100 MiB 取回已验收 |
+| [UI56 新会话首发路径引用](docs/developer/requirements/UI56.md)         | 待开发 | 补齐建会话前的目录授权和路径引用            |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

@@ -1,5 +1,5 @@
 import { request as httpRequest } from "node:http";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import type {
@@ -469,7 +469,8 @@ describe("local persistent group coordination", () => {
     const sent = await f.post("/groups/g/messages", message);
     expect(sent.statusCode, sent.body).toBe(200);
     expect(sent.json()).toMatchObject({ id: "with-path", text: "正文", mentions: ["m"] });
-    expect(sent.body).not.toContain("same.txt");
+    expect(sent.json().attachments).toMatchObject([{ kind: "file", path: "nested/same.txt" }]);
+    expect(sent.body).not.toContain(oldCwd);
     expect((await f.post("/groups/g/messages/proof", message)).json()).toEqual({ accepted: true });
     expect(
       (await f.post("/groups/g/messages/proof", { ...message, paths: [{ ...ref, path: "different.txt" }] })).statusCode,
@@ -491,10 +492,13 @@ describe("local persistent group coordination", () => {
     f.service.groups.tick();
     await flush();
     expect(f.starts[0].request.conversation.id).toBe("group-conv");
-    expect(JSON.parse(f.starts[0].request.execution.input).pathReferences).toEqual([
-      { kind: "file", path: join(oldCwd, "nested", "same.txt"), sourceDevice: "主 Server" },
-    ]);
-    expect(JSON.stringify(f.service.groups.snapshot("g"))).not.toContain("same.txt");
+    const deliveredInput = JSON.parse(f.starts[0].request.execution.input);
+    expect(deliveredInput.pathReferences).toBeUndefined();
+    expect(deliveredInput.localAttachments).toBeUndefined();
+    expect(deliveredInput.attachmentReferences).toMatchObject([{ kind: "file", path: "nested/same.txt" }]);
+    const publicSnapshot = JSON.stringify(f.service.groups.snapshot("g"));
+    expect(publicSnapshot).toContain("nested/same.txt");
+    expect(publicSnapshot).not.toContain(join(oldCwd, "nested", "same.txt"));
     const rpc = await groupMcp(f.service, f.starts[0].request);
     expect(
       JSON.parse(
@@ -2282,14 +2286,15 @@ it("saves group name and image atomically, checks conflicts, and projects the im
   expect((await read("/groups/sidebar")).json()[0]).not.toHaveProperty("avatar");
 });
 
-it("freezes saved private knowledge only for the approved group recipients and proves the original request without rereading", async () => {
+it("publishes a knowledge preview, resolves current content by key and proves attachment identity without replay", async () => {
   const f = await setup();
   await f.create();
   const id = randomUUID();
   const marker = "SYNTHETIC PRIVATE GROUP ATTACHMENT";
-  const saved = f.service.knowledge.create(id, marker);
+  const saved = f.service.knowledge.create(id, `# Public title\n${"preview ".repeat(45)}\n${marker}`);
   const posting = { id: "knowledge-attachment", text: "", mentions: ["m"], knowledgeReferences: [`${id}.md`] };
-  expect((await f.post("/groups/g/messages", { ...posting, mentions: [] })).statusCode).toBe(400);
+  expect((await f.post("/groups/g/messages", { ...posting, id: "public-only", mentions: [] })).statusCode).toBe(200);
+  expect(f.store.groups.deliveries("g")).toHaveLength(0);
   expect(
     (await f.post("/groups/g/messages", { ...posting, knowledgeReferences: [f.dir + "/private.md"] })).statusCode,
   ).toBe(400);
@@ -2297,8 +2302,10 @@ it("freezes saved private knowledge only for the approved group recipients and p
     409,
   );
   expect(f.store.groups.message(posting.id)).toBeUndefined();
+  await f.service.groups.pause("g", f.store.groups.group("g")!.revision, true);
   const published = await f.post("/groups/g/messages", posting);
-  expect(published.statusCode).toBe(200);
+  expect(published.statusCode, published.body).toBe(200);
+  expect(published.json().attachments).toMatchObject([{ kind: "knowledge", title: "Public title" }]);
   expect(published.body).not.toContain(id);
   expect(published.body).not.toContain(marker);
   f.service.knowledge.save(id, saved.hash, "changed after send");
@@ -2308,26 +2315,30 @@ it("freezes saved private knowledge only for the approved group recipients and p
   expect((await f.post("/groups/g/messages", { ...posting, knowledgeReferences: ["different.md"] })).statusCode).toBe(
     409,
   );
+  await f.service.groups.pause("g", f.store.groups.group("g")!.revision, false);
   f.service.groups.tick();
   await vi.waitFor(() => expect(f.starts).toHaveLength(1));
   const execution = f.starts[0]!.request.execution;
-  expect(JSON.parse(execution.input).knowledgeReferences).toEqual([{ id: `${id}.md`, text: marker }]);
-  expect(JSON.stringify(f.service.groups.snapshot("g"))).not.toContain(marker);
-  expect(JSON.stringify(f.service.runtimeEvents(0, 200))).not.toContain(marker);
-  const state = await f.app.inject({
-    method: "GET",
-    url: "/snapshot",
-    headers: { authorization: `Bearer ${f.token}` },
-  });
-  expect(state.statusCode).toBe(200);
-  expect(state.body).not.toContain(marker);
-  const stored = await f.app.inject({
-    method: "GET",
-    url: `/executions/${execution.id}`,
-    headers: { authorization: `Bearer ${f.token}` },
-  });
-  expect(stored.statusCode).toBe(200);
-  expect(stored.body).not.toContain(marker);
+  const key = JSON.parse(execution.input).attachmentReferences[0].id;
+  expect(key).not.toBe(published.json().attachments[0].id);
+  const localAttachments = JSON.parse(execution.input).localAttachments;
+  expect(localAttachments).toMatchObject([{ id: key, path: expect.any(String) }]);
+  expect(await readFile(localAttachments[0].path, "utf8")).toBe("changed after send");
+  const rpc = await groupMcp(f.service, f.starts[0].request);
+  const response = await rpc("tools/call", { name: "fetch_attachments", arguments: { attachmentIds: [key] } });
+  expect(response.isError).toBe(false);
+  const files = JSON.parse(response.content[0].text);
+  expect(await readFile(files[0].path, "utf8")).toBe("changed after send");
+  expect(
+    (await rpc("tools/call", { name: "fetch_attachments", arguments: { attachmentIds: [randomUUID()] } })).isError,
+  ).toBe(true);
+  for (const url of ["/snapshot", `/executions/${execution.id}`, "/events?after=0"]) {
+    const view = await f.app.inject({ url, headers: { authorization: `Bearer ${f.token}` } });
+    expect(view.statusCode).toBe(200);
+    expect(view.body).not.toContain(marker);
+    expect(view.body).not.toContain(localAttachments[0].path);
+    expect(view.body).not.toContain("attachmentReferences");
+  }
 });
 
 it("persists explicit mention positions as display metadata and checks the same positions on replay", async () => {
@@ -2505,4 +2516,27 @@ it("checks the current assistant for all even on a reply and keeps the original 
   expect(await send("broadcast")).toEqual(first);
   expect((await send("stale-assistant")).error).toBe(true);
   expect((await send("ordinary", false)).error).toBe(true);
+});
+
+it("publishes an unaddressed image with a bounded thumbnail and proves the original attachment intent", async () => {
+  const f = await setup();
+  await f.create();
+  const id = randomUUID();
+  const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwAB/6X7cAAAAABJRU5ErkJggg==";
+  const thumbnail = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=";
+  const route = `/groups/g/messages/image-only/images/${id}`;
+  const intent = { id: "image-only", text: "", mentions: [], imageIds: [id] };
+  expect((await f.post("/groups/g/messages", intent)).statusCode).toBe(400);
+  expect((await f.post(route, { data: image, thumbnail })).statusCode).toBe(200);
+  expect((await f.post(route, { data: image, thumbnail })).statusCode).toBe(200);
+  const posted = await f.post("/groups/g/messages", intent);
+  expect(posted.statusCode, posted.body).toBe(200);
+  expect(posted.json()).toMatchObject({ attachments: [{ kind: "image", id }] });
+  expect(posted.body).not.toContain(image);
+  expect(f.store.groups.deliveries("g")).toHaveLength(0);
+  const preview = await f.app.inject({ url: route, headers: { authorization: `Bearer ${f.token}` } });
+  expect(preview.statusCode).toBe(200);
+  expect(preview.json()).toEqual({ mimeType: "image/png", data: thumbnail });
+  expect((await f.post("/groups/g/messages/proof", intent)).json()).toEqual({ accepted: true });
+  expect((await f.post("/groups/g/messages/proof", { ...intent, imageIds: [randomUUID()] })).statusCode).toBe(409);
 });
