@@ -35,6 +35,8 @@ pnpm dashboard:dev
 
 这是使用模拟数据的交互预览。无需运行 Server 或登录引擎，请勿输入真实口令、密钥或私有资料。正式 Electron 和 Dashboard 共用工作台组件，分别通过桌面桥和网页网关使用真实数据。预览页只验证样式和示例交互。用 `pnpm --filter @cwb/web test:pilot` 运行试点测试。
 
+[Vite 配置](../../apps/web/vite.config.ts)只在 `visual-pilot` 模式使用样板入口。正式构建如果解析到 `apps/web/reference/visual-pilot/` 中的模块会报错。要在两边复用代码，请将共用部分放入正式组件目录，示例数据和模拟客户端留在样板目录。
+
 ### 群聊重设计样板
 
 在同一服务打开 `/visual-pilot.html?view=groups`，切换示例群查看消息、引用回复和行内提及。打开 `/visual-pilot.html?view=groups&empty=1` 检查尚未建群的引导。刷新后恢复示例数据。此入口与下方原试点分开，范围及后续接线见[群聊设计](requirements/group-redesign.md)。

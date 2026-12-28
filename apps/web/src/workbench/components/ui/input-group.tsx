@@ -1,7 +1,6 @@
 // Adapted from the shadcn/ui New York Input Group registry (MIT); see components/README.md.
 import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
-import { Textarea } from "./textarea";
 import { Input } from "./input";
 
 export function InputGroup({
@@ -32,19 +31,6 @@ export function InputGroupInput({ className, ...props }: ComponentProps<typeof I
     <Input
       data-slot="input-group-control"
       className={cn("h-full min-w-0 flex-1 rounded-none border-0 bg-transparent focus-visible:ring-0", className)}
-      {...props}
-    />
-  );
-}
-
-export function InputGroupTextarea({ className, ...props }: ComponentProps<typeof Textarea>) {
-  return (
-    <Textarea
-      data-slot="input-group-control"
-      className={cn(
-        "min-h-[var(--multiline-min-height)] @max-input-group-compact:min-h-[var(--multiline-compact-height)] max-h-[var(--multiline-max-height)] min-w-0 resize-y overflow-auto rounded-none border-0 bg-transparent px-[var(--multiline-inline)] py-[var(--multiline-block)] text-[length:var(--conversation-font-size)] md:text-[length:var(--conversation-font-size)] leading-[var(--multiline-line-height)] shadow-none focus-visible:ring-0 dark:bg-transparent",
-        className,
-      )}
       {...props}
     />
   );

@@ -129,7 +129,6 @@
   --conversation-scroll-compact-inline: 8px;
   --conversation-initial-width: 540px;
   --conversation-initial-min-height: 84px;
-  --conversation-queue-max-height: min(100px, 20vh);
   --conversation-approval-max-height: min(36vh, 21rem);
   --dock-content-min-width: 520px;
   --dock-short-pane-message-height: 110px;

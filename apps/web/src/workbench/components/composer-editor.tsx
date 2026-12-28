@@ -10,7 +10,7 @@ import { X } from "lucide-react";
 import { IconButton } from "./ui/icon-button";
 import styles from "./composer-editor.module.css";
 
-export interface ComposerToken {
+interface ComposerToken {
   kind: "member" | "everyone" | "path";
   id: string;
   label: string;
@@ -143,18 +143,6 @@ export function composerProjection(document: JSONContent) {
     }
   });
   return { text, mentions: [...mentions], paths, mentionRanges, mentionAll };
-}
-
-export function withoutComposerToken(document: JSONContent, kind: ComposerToken["kind"], id: string): JSONContent {
-  return {
-    ...document,
-    content: document.content?.map((paragraph) => ({
-      ...paragraph,
-      content: paragraph.content?.filter(
-        ({ type, attrs }) => type !== "composerToken" || attrs?.kind !== kind || attrs?.id !== id,
-      ),
-    })),
-  };
 }
 
 const findPathSuggestion: NonNullable<SuggestionOptions["findSuggestionMatch"]> = ({ $position }) => {

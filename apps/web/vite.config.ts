@@ -2,9 +2,21 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import { normalizePath, type Plugin } from "vite";
+
+function excludeVisualPilot(): Plugin {
+  const pilotRoot = normalizePath(fileURLToPath(new URL("./reference/visual-pilot/", import.meta.url)));
+  return {
+    name: "exclude-visual-pilot",
+    apply: "build",
+    moduleParsed({ id }) {
+      if (normalizePath(id).startsWith(pilotRoot)) this.error(`Production build imports the visual pilot: ${id}`);
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ...(mode === "visual-pilot" ? [] : [excludeVisualPilot()])],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {
     manifest: mode !== "visual-pilot",

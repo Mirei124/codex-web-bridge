@@ -138,7 +138,7 @@ export interface GroupActivityEntry {
   pendingRequest?: StoredPendingRequest;
 }
 
-export function activityPending({ delivery, pendingRequest }: GroupActivityEntry) {
+function activityPending({ delivery, pendingRequest }: GroupActivityEntry) {
   return !!(pendingRequest || delivery.requests?.pendingInput || delivery.requests?.pendingApproval);
 }
 

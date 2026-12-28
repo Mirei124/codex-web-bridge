@@ -2,10 +2,9 @@ import type { ComponentProps, ReactNode } from "react";
 import { ArrowUp } from "lucide-react";
 import { Button } from "./ui/button";
 import { IconButton } from "./ui/icon-button";
-import { Label } from "./ui/label";
 import { ComposerActivityLayout } from "./ui/composer-activity";
 import { cn } from "../lib/utils";
-import { InputGroup, InputGroupTextarea, InputGroupText } from "./ui/input-group";
+import { InputGroup, InputGroupText } from "./ui/input-group";
 
 const composerWidth =
   "mx-auto mt-[var(--input-group-margin-top)] mb-[var(--input-group-margin-bottom)] w-[calc(100%_-_var(--input-group-gutter))] max-w-conversation-reading flex-none min-w-0 @max-input-group-compact:w-[calc(100%_-_var(--input-group-compact-gutter))] @max-input-group-compact:mb-[var(--input-group-compact-margin-bottom)]";
@@ -30,37 +29,6 @@ export function MessageComposer({
     <form className={cn(composerWidth, className)} {...props}>
       <InputGroup>{children}</InputGroup>
     </form>
-  );
-}
-
-export function ComposerField({
-  id,
-  label = "消息",
-  onKeyDown,
-  ...props
-}: ComponentProps<typeof InputGroupTextarea> & { id: string; label?: string }) {
-  return (
-    <>
-      <Label className="sr-only" htmlFor={id}>
-        {label}
-      </Label>
-      <InputGroupTextarea
-        id={id}
-        name="message"
-        rows={2}
-        placeholder="描述你想完成的工作…"
-        maxLength={1_000_000}
-        {...props}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-          onKeyDown?.(event);
-          if (!event.defaultPrevented && event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-      />
-    </>
   );
 }
 

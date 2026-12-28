@@ -167,7 +167,7 @@ export function ReferenceAttachment({
   );
 }
 
-export function PathCandidate({ entry, onClick }: { entry: PathReference; onClick(): void }) {
+function PathCandidate({ entry, onClick }: { entry: PathReference; onClick(): void }) {
   const kind = entry.kind === "directory" ? "目录" : "文件";
   const filename = entry.path.split(/[\\/]/).filter(Boolean).at(-1) ?? entry.path;
   const full = `${kind} · ${entry.path}`;

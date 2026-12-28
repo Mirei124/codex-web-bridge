@@ -55,7 +55,10 @@ The registry snapshot SHA-256 is
 The adaptation reuses the existing Textarea, follows the local design tokens,
 retains vertical resizing and existing footer order, and omits unused input and
 button variants and the addon's automatic input focus. CWB retains its own form
-submission, draft, attachment and reference behavior.
+submission, draft, attachment and reference behavior. UI54 removed the registry textarea
+adaptation after production messages and first-send drafts moved to the shared
+ProseMirror-backed ComposerEditor. The original source and hashes above remain
+provenance for the surviving Input Group code.
 
 The single-line layout uses InputGroupInput and the inline-end addon from the same
 [Input Group pattern](https://ui.shadcn.com/docs/components/radix/input-group).
