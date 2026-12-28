@@ -304,7 +304,7 @@ export function buildRuntimeApi({
     projects: service.projects.list(),
     resourceSelections: service.store.agents().map((agent) => service.resources.selection(agent.id)),
     conversations: service.conversationProjection(),
-    executions: service.store.executions(),
+    executions: service.store.executions().map((execution) => service.projectExecution(execution)),
     pending: service.store.pending(),
     browserTakeoverRequests: service.store.browsers.pendingTakeoverRequests(),
     steering: service.store.steering(),
@@ -474,7 +474,9 @@ export function buildRuntimeApi({
   );
   app.get<{ Params: { id: string } }>("/executions/:id", async (request, reply) => {
     const execution = service.store.execution(request.params.id);
-    return execution ?? reply.code(404).send({ message: "Execution does not exist" });
+    return execution
+      ? service.projectExecution(execution)
+      : reply.code(404).send({ message: "Execution does not exist" });
   });
   app.post<{ Params: { id: string } }>("/executions/:id/continue-configuration", async (request) => {
     if (
@@ -484,12 +486,14 @@ export function buildRuntimeApi({
       Object.keys(request.query as object).length
     )
       throw new RuntimeServiceError("继续原消息不接受请求正文或查询参数。", 400);
-    return service.continueConfigurationConflict(request.params.id);
+    return service.projectExecution(service.continueConfigurationConflict(request.params.id));
   });
   app.post<{ Params: { id: string } }>("/executions/:id/reconcile", async (request) =>
-    service.reconcile(request.params.id),
+    service.projectExecution(await service.reconcile(request.params.id)),
   );
-  app.post<{ Params: { id: string } }>("/executions/:id/cancel", async (request) => service.cancel(request.params.id));
+  app.post<{ Params: { id: string } }>("/executions/:id/cancel", async (request) =>
+    service.projectExecution(await service.cancel(request.params.id)),
+  );
   app.post<{
     Body: {
       executionId: string;

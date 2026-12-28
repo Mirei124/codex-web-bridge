@@ -1,4 +1,4 @@
-import { Copy, FileCode, Info, Quote, Reply, Route, X } from "lucide-react";
+import { Copy, FileCode, Info, Quote, Reply, Route, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { copyWorkbenchMessage } from "../components/clipboard";
 import { plainMarkdownText } from "../components/markdown-content";
@@ -8,20 +8,28 @@ import { MessageActionEntry, type MessageAction } from "../components/ui/message
 import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { Field, FieldContent } from "../components/ui/field";
-import { MessageComposer, ComposerField, ComposerSendButton } from "../components/message-composer";
-import { InputGroupAddon, InputGroupText } from "../components/ui/input-group";
 import { MessageNotice, MessageSource } from "../components/ui/message";
 import { Checkbox } from "../components/ui/checkbox";
 import { NativeSelect } from "../components/ui/native-select";
 import { FieldDescription } from "../components/ui/field-description";
 import { ConfirmationDisclosure, ConfirmationSummary } from "../components/ui/confirmation";
 import { EmptyState, FormError, ConnectionNotice } from "../components/ui/status";
-import { AttachmentGroup, AttachmentShelf } from "../components/ui/attachment";
-import { ReferenceAttachment } from "./path-references/mention";
 import { ManagementLayout, ManagementContent } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
 import { TooltipProvider } from "../components/ui/tooltip";
-import { ActionTooltip } from "../components/ui/action-tooltip";
+import {
+  composerDocument,
+  composerProjection,
+  composerToken,
+  type ComposerEditorHandle,
+} from "../components/composer-editor";
+import { GroupComposer } from "./group-composer";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { IconButton } from "../components/ui/icon-button";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
 import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
@@ -64,9 +72,6 @@ import { knownRejection } from "./devices/client";
 import { AgentAvatar } from "./agent-profile";
 import { AddLocalGroupMember, ManageGroupMember } from "./group-member-management";
 import { GroupRemoteMember } from "./group-remote-member";
-import { ComposerMentionFloating } from "../components/composer-floating";
-import { GroupPathPicker, useGroupPathPicker } from "./group-path-picker";
-import { groupPathKey } from "./groups-client";
 import { GroupDeliveryDetails } from "./group-delivery-details";
 import { useGroupsModel } from "./groups-page-model";
 import { ActivityPanel } from "./requests";
@@ -211,6 +216,7 @@ function GroupsPageView({
     messageDraft,
     members,
     staleMentions,
+    canShareKnowledge,
     modeDraft,
     stableRemote,
     locked,
@@ -342,7 +348,9 @@ function GroupsPageView({
   }, [groupTab, group?.id, memberView, memberTarget]);
   const invoker = useRef<HTMLElement | null>(null);
   const closeFocus = useRef(false);
-  const requestedEntry = useRef<{ groupId: string; request?: { id: string; source: string } } | undefined>(undefined);
+  const requestedEntry = useRef<
+    { groupId: string; request?: { id: string; source: string }; routing?: boolean } | undefined
+  >(undefined);
   const openManagement = (
     groupId: string,
     tab: GroupPane,
@@ -393,31 +401,22 @@ function GroupsPageView({
       if (target) revealPendingCard(target);
       else {
         panel.scrollTop = 0;
-        if (pane === "search") messageSearch.current?.focus({ preventScroll: true });
+        if (intent.routing && routingField.current) {
+          routingField.current.focus({ preventScroll: true });
+          routingField.current.scrollIntoView?.({ block: "nearest" });
+        } else if (pane === "search") messageSearch.current?.focus({ preventScroll: true });
         else panel.focus({ preventScroll: true });
       }
     });
     return () => owner.cancelAnimationFrame(frame);
   }, [active, group?.id, pane, managementView]);
-  const entryBox = useRef<HTMLTextAreaElement>(null);
-  const pathsId = useId();
+  const entryBox = useRef<ComposerEditorHandle>(null);
+  const routingField = useRef<HTMLSelectElement>(null);
+  const composerSettings = useRef<HTMLButtonElement>(null);
+  const composerSettingsSelected = useRef(false);
   const managementId = useId();
   const titleId = useId();
   const formId = useId();
-  const messageFieldId = useId();
-  const sendHintId = useId();
-  const pathPicker = useGroupPathPicker(bridge, instanceId, active && ready ? group?.id : undefined, members);
-  const selectAt = (change: Partial<NonNullable<typeof messageDraft>>) => {
-    if (!messageDraft || !pathPicker.match) return;
-    const { start, end } = pathPicker.match;
-    updateMessage({
-      ...messageDraft,
-      ...change,
-      text: messageDraft.text.slice(0, start) + messageDraft.text.slice(end),
-    });
-    entryBox.current?.focus();
-    pathPicker.close();
-  };
   const pendingFocus = useContext(PendingFocusContext);
   const focusedGroup =
     pendingFocus &&
@@ -457,13 +456,35 @@ function GroupsPageView({
   const excerpt = quoted && plainGroupMessage(quoted);
   const quote = (message: GroupMessage, reply: boolean) => {
     if (!messageDraft || messageDraft.unknown || settingsLocked) return;
+    let document = messageDraft.document;
+    if (reply && message.author === "member" && message.memberId && !messageDraft.mentions.includes(message.memberId)) {
+      const author = members.find((member) => member.id === message.memberId);
+      const label = author?.alias ?? memberAgent(author)?.name ?? message.authorName ?? author?.agentId ?? "原成员";
+      const existing = document ?? composerDocument(messageDraft.text);
+      const paragraphs = existing.content ?? [];
+      const last = paragraphs.at(-1);
+      document = {
+        ...existing,
+        content: [
+          ...paragraphs.slice(0, -1),
+          {
+            type: "paragraph",
+            content: [
+              ...(last?.content ?? []),
+              ...(last?.content?.length ? [{ type: "text", text: " " }] : []),
+              composerToken({ kind: "member", id: message.memberId, label }),
+            ],
+          },
+        ],
+      };
+    }
+    const projection = document ? composerProjection(document) : messageDraft;
     updateMessage({
       ...messageDraft,
+      document,
+      text: projection.text,
+      mentions: projection.mentions,
       quoteMessageId: message.id,
-      mentions:
-        reply && message.author === "member" && message.memberId && !messageDraft.mentions.includes(message.memberId)
-          ? [...messageDraft.mentions, message.memberId]
-          : messageDraft.mentions,
     });
     entryBox.current?.focus();
   };
@@ -1056,7 +1077,7 @@ function GroupsPageView({
                             .join("、")}
                         </FieldDescription>
                       )}
-                      <EmptyState>还没有消息。勾选成员或输入 @ 选择想邀请回复的人。</EmptyState>
+                      <EmptyState>还没有消息。输入 @ 选择想邀请回复的人。</EmptyState>
                     </div>
                   </li>
                 )}
@@ -1082,6 +1103,11 @@ function GroupsPageView({
                     cronDelivery && roster.find((member) => member.id === cronDelivery.memberId)?.remote?.hostId;
                   const authorMember = roster.find((member) => member.id === message.memberId);
                   const authorAgent = memberAgent(authorMember);
+                  const unrepresented = message.mentions.filter((id) => {
+                    const member = roster.find((entry) => entry.id === id);
+                    const label = member?.alias ?? memberAgent(member)?.name;
+                    return !label || !message.text.includes(`@${label}`);
+                  });
                   return (
                     <MessageActionEntry
                       key={message.id}
@@ -1094,7 +1120,7 @@ function GroupsPageView({
                       message={
                         <GroupThreadMessage
                           message={message}
-                          text={original?.text ?? message.text}
+                          text={(original?.text ?? message.text).trim() ? (original?.text ?? message.text) : "无正文"}
                           agent={authorAgent}
                           memberName={message.authorName ?? memberName(authorMember)}
                           assistant={
@@ -1123,10 +1149,10 @@ function GroupsPageView({
                                 `公开插话${interrupted ? ` · 原消息 #${interrupted.sequence}` : ""}`}
                             </MessageNotice>
                           )}
-                          {message.mentions.length > 0 && (
+                          {unrepresented.length > 0 && (
                             <MessageNotice>
                               @{" "}
-                              {message.mentions
+                              {unrepresented
                                 .map((id) => memberName(roster.find((member) => member.id === id)))
                                 .join("、")}
                             </MessageNotice>
@@ -1203,86 +1229,34 @@ function GroupsPageView({
                   {newMessages ? "有新消息，跳到最新" : "返回最新消息"}
                 </Button>
               )}
-              <MessageComposer
-                aria-label="发送群消息"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  send();
-                }}
-              >
-                <fieldset className="relative grid min-w-0 gap-2" disabled={settingsLocked || !!messageDraft.unknown}>
-                  <legend>显式@成员</legend>
-                  <div className="flex max-h-20 flex-wrap items-center gap-2 overflow-auto p-1">
-                    {members.map((member) => (
-                      <div className="relative flex min-w-0 items-center gap-2" key={member.id}>
-                        <Checkbox
-                          id={`${messageFieldId}-mention-${member.id}`}
-                          disabled={settingsLocked || !!messageDraft.unknown}
-                          checked={messageDraft.mentions.includes(member.id)}
-                          onCheckedChange={(checked) =>
-                            updateMessage({
-                              ...messageDraft,
-                              mentions:
-                                checked === true
-                                  ? [...messageDraft.mentions, member.id]
-                                  : messageDraft.mentions.filter((id) => id !== member.id),
-                            })
-                          }
-                        />
-                        <Label htmlFor={`${messageFieldId}-mention-${member.id}`}>{memberName(member)}</Label>
-                      </div>
-                    ))}
-                  </div>
-                  {staleMentions.map((id) => (
-                    <div key={id} role="status">
-                      原收件人已离群 · {memberName(roster.find((member) => member.id === id))}
-                      <Button
-                        type="button"
-                        variant="ghost"
-
-                        onClick={() =>
-                          updateMessage({
-                            ...messageDraft,
-                            mentions: messageDraft.mentions.filter((memberId) => memberId !== id),
-                          })
-                        }
-                      >
-                        移除旧 @
-                      </Button>
-                    </div>
-                  ))}
-                  {!!messageDraft.mentions.some((id) => members.some((member) => member.id === id)) && (
-                    <AttachmentGroup aria-label="已选提及">
-                      {messageDraft.mentions.map((id) => {
-                        const member = members.find((value) => value.id === id);
-                        if (!member) return null;
-                        const name = memberName(member);
-                        const label = `移除提及 ${name}`;
-                        return (
-                          <ActionTooltip key={id} content={label}>
-                            <Button
-                              className="max-w-full min-w-0 shrink-0"
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              aria-label={label}
-                              disabled={settingsLocked || !!messageDraft.unknown}
-                              onClick={() =>
-                                updateMessage({
-                                  ...messageDraft,
-                                  mentions: messageDraft.mentions.filter((value) => value !== id),
-                                })
-                              }
-                            >
-                              <span className="min-w-0 truncate">@{name}</span>
-                              <X aria-hidden className="shrink-0" />
-                            </Button>
-                          </ActionTooltip>
-                        );
-                      })}
-                    </AttachmentGroup>
-                  )}
-                  {messageDraft.quoteMessageId && (
+              <GroupComposer
+                key={JSON.stringify([instanceId, group.id])}
+                bridge={bridge}
+                instanceId={instanceId}
+                groupId={group.id}
+                members={members}
+                memberName={memberName}
+                memberLabel={(member) => member.alias ?? memberAgent(member)?.name ?? member.agentId}
+                draft={messageDraft}
+                update={updateMessage}
+                submit={send}
+                checkMessage={checkMessage}
+                editorRef={entryBox}
+                stale={staleMentions}
+                canShareKnowledge={canShareKnowledge}
+                controlsLocked={locked || !active}
+                disabled={
+                  settingsLocked ||
+                  staleMentions.length > 0 ||
+                  (!messageDraft.text.trim() &&
+                    !messageDraft.paths.length &&
+                    !messageDraft.knowledgeReferences?.length) ||
+                  (!!messageDraft.knowledgeReferences?.length && !canShareKnowledge)
+                }
+                paused={group.rounds?.manualPaused}
+                preparePresentation={preparePresentation}
+                quote={
+                  messageDraft.quoteMessageId && (
                     <MessageSource>
                       {excerpt ? (
                         <GroupMessageQuote quote={excerpt} onSelect={() => jumpFromQuote(excerpt.messageId)} />
@@ -1292,154 +1266,46 @@ function GroupsPageView({
                       <Button
                         type="button"
                         variant="ghost"
-
                         size="sm"
-                        onClick={() =>
-                          updateMessage({
-                            ...messageDraft,
-                            quoteMessageId: undefined,
-                          })
-                        }
+                        disabled={!!messageDraft.unknown}
+                        onClick={() => updateMessage({ ...messageDraft, quoteMessageId: undefined })}
                       >
                         移除引用
                       </Button>
                     </MessageSource>
-                  )}
-                  <ComposerField
-                    label="群消息"
-                    id={messageFieldId}
-                    ref={entryBox}
-                    aria-controls={pathPicker.match ? pathsId : undefined}
-                    required={!messageDraft.paths.length}
-                    maxLength={1000000}
-                    value={messageDraft.text}
-                    aria-describedby={sendHintId}
-                    onChange={(event) => {
-                      updateMessage({ ...messageDraft, text: event.target.value });
-                      pathPicker.update(event.target.value, event.target.selectionStart);
-                    }}
-                    onSelect={(event) =>
-                      pathPicker.update(event.currentTarget.value, event.currentTarget.selectionStart)
-                    }
-                    onKeyDown={(event) => {
-                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                      if (pathPicker.match && ["ArrowDown", "Enter", "Escape"].includes(event.key) && !event.shiftKey) {
-                        event.preventDefault();
-                        if (event.key === "Escape") pathPicker.close();
-                        else pathPicker.focusFirst();
-                        return;
-                      }
-                      if (
-                        event.key === "Enter" &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing &&
-                        event.keyCode !== 229
-                      ) {
-                        event.preventDefault();
-                        send();
-                      }
-                    }}
-                  />
-                  {pathPicker.match && entryBox.current && (
-                    <ComposerMentionFloating
-                      anchor={entryBox.current}
-                      preparePresentation={preparePresentation}
-                      close={(restore) => {
-                        pathPicker.close();
-                        if (restore) entryBox.current?.focus();
+                  )
+                }
+                settings={
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton
+                        type="button"
+                        size="icon-sm"
+                        label="群消息设置"
+                        icon={<Settings2 aria-hidden />}
+                        ref={composerSettings}
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      onCloseAutoFocus={(event) => {
+                        if (composerSettingsSelected.current) event.preventDefault();
+                        composerSettingsSelected.current = false;
                       }}
                     >
-                      <GroupPathPicker
-                        id={pathsId}
-                        picker={pathPicker}
-                        members={members}
-                        memberName={memberName}
-                        mention={(member) =>
-                          selectAt({
-                            mentions: [...new Set([...messageDraft.mentions, member.id])],
-                          })
-                        }
-                        reference={(entry) => {
-                          if (messageDraft.paths.length >= 20) return;
-                          const paths = messageDraft.paths.some((value) => groupPathKey(value) === groupPathKey(entry))
-                            ? messageDraft.paths
-                            : [...messageDraft.paths, entry];
-                          selectAt({ paths });
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          composerSettingsSelected.current = true;
+                          openManagement(group.id, "settings", composerSettings.current ?? undefined);
+                          if (requestedEntry.current) requestedEntry.current.routing = true;
                         }}
-                        close={() => {
-                          pathPicker.close();
-                          entryBox.current?.focus();
-                        }}
-                      />
-                    </ComposerMentionFloating>
-                  )}
-                  {messageDraft.paths.length > 0 && (
-                    <AttachmentShelf>
-                      <AttachmentGroup asChild>
-                        <ul aria-label="群消息路径引用">
-                          {messageDraft.paths.map((entry) => {
-                            const target = members.find(
-                              (value) => value.id === entry.memberId && value.conversationId === entry.conversationId,
-                            );
-                            return (
-                              <ReferenceAttachment
-                                key={groupPathKey(entry)}
-                                label={`${entry.kind === "directory" ? "目录" : "文件"} · ${entry.path} · ${target ? memberName(target) : "原成员会话已变化"}`}
-                                removeLabel={`移除路径引用 ${entry.path}`}
-                                remove={() =>
-                                  updateMessage({
-                                    ...messageDraft,
-                                    paths: messageDraft.paths.filter(
-                                      (value) => groupPathKey(value) !== groupPathKey(entry),
-                                    ),
-                                  })
-                                }
-                              />
-                            );
-                          })}
-                        </ul>
-                      </AttachmentGroup>
-                    </AttachmentShelf>
-                  )}
-                </fieldset>
-                <InputGroupAddon align="block-end">
-                  <InputGroupText id={sendHintId} className="min-w-0 flex-1 wrap-anywhere">
-                    勾选或选择成员才是显式@。选择路径不改变收件人。
-                    {staleMentions.length > 0
-                      ? "请先移除已不可用的成员，再发送。"
-                      : messageDraft.mentions.length > 0
-                        ? "发送给 " +
-                          messageDraft.mentions
-                            .map((id) => memberName(members.find((member) => member.id === id)))
-                            .join("、") +
-                          "。"
-                        : group.mode === "assistant"
-                          ? members.some((member) => member.id === group.assistantMemberId)
-                            ? `未勾选时交给群助理 ${memberName(members.find((member) => member.id === group.assistantMemberId))}；普通成员回复不会再次唤醒助理。`
-                            : "未勾选且没有可用群助理时，仅保存消息。"
-                          : "未勾选时只保存消息，不执行成员。"}{" "}
-                    Enter发送，Shift+Enter换行。
-                    {group.rounds?.manualPaused ? "当前手动暂停，消息仍可保存，已入队继续。" : ""}
-                  </InputGroupText>
-                  {messageDraft.unknown ? (
-                    <div role="status">
-                      <p>发送结果未确认，保留原消息身份；核对只读取，不会重发。</p>
-                      <Button type="button" disabled={locked} onClick={checkMessage}>
-                        核对原消息
-                      </Button>
-                    </div>
-                  ) : (
-                    <ComposerSendButton
-                      label="发送群消息"
-                      disabled={
-                        settingsLocked ||
-                        staleMentions.length > 0 ||
-                        (!messageDraft.text.trim() && !messageDraft.paths.length)
-                      }
-                    />
-                  )}
-                </InputGroupAddon>
-              </MessageComposer>
+                      >
+                        {group.mode === "assistant" ? "助理分派" : "仅 @ 指派"} · 设置回复模式
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                }
+              />
             </section>
             <aside
               ref={management}
@@ -1918,6 +1784,7 @@ function GroupsPageView({
                         aria-label="群回复模式"
                         onSubmit={(event) => {
                           event.preventDefault();
+                          management.current?.focus({ preventScroll: true });
                           control("routing");
                         }}
                       >
@@ -1927,6 +1794,7 @@ function GroupsPageView({
                             <Label htmlFor={`${formId}-group-routing`}>回复模式</Label>
                             <NativeSelect
                               id={`${formId}-group-routing`}
+                              ref={routingField}
                               value={modeDraft!.mode}
                               onChange={(event) =>
                                 setRoutingDrafts((existing) => ({

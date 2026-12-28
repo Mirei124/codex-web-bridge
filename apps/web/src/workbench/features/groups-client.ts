@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type {
   CreateGroupInput,
@@ -55,8 +56,12 @@ export function creationProof(
 export interface GroupMessageDraft {
   id: string;
   text: string;
+  document?: JSONContent;
   mentions: string[];
   paths: GroupPathReference[];
+  pathCatalog?: GroupPathReference[];
+  knowledgeReferences?: string[];
+  knowledgeTitles?: Record<string, string>;
   quoteMessageId?: string;
   sending?: boolean;
   unknown?: GroupMessageIntent;

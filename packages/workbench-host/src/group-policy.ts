@@ -1,5 +1,6 @@
 import {
   isGroupMembershipChange,
+  validKnowledgeReferences,
   isGroupProfileUpdate,
   isGroupSidebarPreferencesPatch,
   type CreateGroupInput,
@@ -76,10 +77,13 @@ export function createGroupInput(value: unknown, directories: ReadonlySet<string
   return { id: groupId(input.id), name: input.name, members };
 }
 export function groupMessageInput(value: unknown) {
-  const input = object(value, ["groupId", "id", "text", "mentions", "quoteMessageId", "paths"]);
+  const input = object(value, ["groupId", "id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences"]);
+  const references = input.knowledgeReferences;
+  if (references !== undefined && !validKnowledgeReferences(references))
+    throw new GroupInputError("知识库引用格式无效。");
   if (
     typeof input.text !== "string" ||
-    (!input.text.trim() && !(Array.isArray(input.paths) && input.paths.length)) ||
+    (!input.text.trim() && !(Array.isArray(input.paths) && input.paths.length) && !references?.length) ||
     Buffer.byteLength(input.text, "utf8") > 1000000 ||
     !Array.isArray(input.mentions) ||
     input.mentions.length > 20 ||
@@ -125,6 +129,7 @@ export function groupMessageInput(value: unknown) {
     id: groupId(input.id),
     text: input.text,
     ...(paths?.length ? { paths } : {}),
+    ...(references?.length ? { knowledgeReferences: references } : {}),
     mentions: input.mentions.map(groupId),
     ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
   };

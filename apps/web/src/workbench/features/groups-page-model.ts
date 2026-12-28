@@ -127,11 +127,15 @@ export function useGroupsModel({
     if (selected) await client.reload(selected);
     else await client.reload();
   };
+  const canShareKnowledge =
+    !!messageDraft?.mentions.length ||
+    (group?.mode === "assistant" && members.some((member) => member.id === group.assistantMemberId));
   const send = () => {
     if (
       !selected ||
       !messageDraft ||
-      (!messageDraft.text.trim() && !messageDraft.paths.length) ||
+      (!messageDraft.text.trim() && !messageDraft.paths.length && !messageDraft.knowledgeReferences?.length) ||
+      (!!messageDraft.knowledgeReferences?.length && !canShareKnowledge) ||
       staleMentions.length > 0 ||
       messageDraft.unknown ||
       messageDraft.sending ||
@@ -146,10 +150,16 @@ export function useGroupsModel({
       text: messageDraft.text,
       mentions: [...messageDraft.mentions],
       ...(messageDraft.paths.length ? { paths: [...messageDraft.paths] } : {}),
+      ...(messageDraft.knowledgeReferences?.length
+        ? { knowledgeReferences: [...messageDraft.knowledgeReferences] }
+        : {}),
       ...(messageDraft.quoteMessageId ? { quoteMessageId: messageDraft.quoteMessageId } : {}),
     };
     void act(async () => {
-      if ((!intent.text.trim() && !intent.paths?.length) || new TextEncoder().encode(intent.text).byteLength > 1000000)
+      if (
+        (!intent.text.trim() && !intent.paths?.length && !intent.knowledgeReferences?.length) ||
+        new TextEncoder().encode(intent.text).byteLength > 1000000
+      )
         throw Object.assign(new Error("群消息为空或超过1MB，草稿已保留。"), { statusCode: 400 });
       client.setDraft(instanceId, intent.groupId, { ...messageDraft, sending: true });
       try {
@@ -182,7 +192,8 @@ export function useGroupsModel({
       if (
         proof &&
         messageProof(proof, intent) &&
-        (!intent.paths?.length || (await bridge.groupMessageProof(intent)).accepted)
+        ((!intent.paths?.length && !intent.knowledgeReferences?.length) ||
+          (await bridge.groupMessageProof(intent)).accepted)
       ) {
         client.setDraft(instanceId, intent.groupId);
         setNotice("已找到原消息，没有重新发送。");
@@ -264,6 +275,7 @@ export function useGroupsModel({
     messageDraft,
     members,
     staleMentions,
+    canShareKnowledge,
     modeDraft,
     stableRemote,
     locked,

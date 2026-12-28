@@ -1,14 +1,16 @@
 # 执行与持久化
 
-> 状态：现行 | 最后核对：2026-12-12
+> 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-runner.ts`
+> 对应代码：`apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-runner.ts`, `apps/server/src/runtime/api.ts`
 >
 > 历史记录：[local-runtime.md](../archive/implementation/local-runtime.md)
 
 ## 职责与行为
 
 Server 负责持久化和执行，SQLite 记录会话、执行及各功能回执。引擎适配器消费调度结果；Electron、Dashboard 都不另建一套执行队列。
+
+[群知识引用](group.md#群知识引用与只读回执)在发布时读取，投递和执行使用当时的内容。当前版本的主服务与 Worker 在[普通快照和执行响应](../../../apps/server/src/runtime/api.ts)以及 `execution.stored` 事件中，通过 [projectExecution](../../../apps/server/src/runtime/service.ts) 省略群成员执行输入顶层的 `knowledgeReferences`。存储中的执行输入不变，普通会话输入即使写有同名 JSON 字段也保持原文。
 
 ## 边界与故障处理
 

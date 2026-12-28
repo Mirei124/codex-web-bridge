@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-thread-message.tsx`, `apps/web/src/workbench/components/ui/message.tsx`, `apps/web/src/workbench/components/ui/message-action-bar.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`, `packages/runtime-core/src/group-publication.ts`, `apps/web/src/workbench/components/ui/message-markdown.tsx`, `apps/web/src/workbench/components/markdown-content.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
+> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-composer.tsx`, `apps/web/src/workbench/features/group-knowledge-picker.tsx`, `apps/web/src/workbench/components/composer-editor.tsx`, `apps/web/src/workbench/features/group-thread-message.tsx`, `apps/web/src/workbench/components/ui/message.tsx`, `apps/web/src/workbench/components/ui/message-action-bar.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`, `packages/runtime-core/src/group-publication.ts`, `apps/web/src/workbench/components/ui/message-markdown.tsx`, `apps/web/src/workbench/components/markdown-content.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `apps/server/src/runtime/knowledge-service.ts`, `packages/workbench-host/src/group-policy.ts`, `packages/desktop-contracts/src/index.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
@@ -10,7 +10,7 @@
 
 成员列表和群内 Agent 消息复用 [Agent 头像](agent.md)。远端成员按所属设备和实例查找当前资料，资料缺失时显示首字。头像随当前资料变化，历史消息的署名保持原值。
 
-[群列表](../../../apps/web/src/workbench/features/group-sidebar.tsx)在标题旁提供新建，刷新和已归档群入口收到更多菜单。支持群名搜索，置顶优先，再按最近消息排序。右键和行内更多共用操作。选中的群使用[会话输入](../../../apps/web/src/workbench/components/message-composer.tsx)和[消息组件](../../../apps/web/src/workbench/components/ui/message.tsx)，保留群消息的原始文本、署名和消息序号。
+[群列表](../../../apps/web/src/workbench/features/group-sidebar.tsx)在标题旁提供新建，刷新和已归档群入口收在更多菜单。支持群名搜索，置顶优先，再按最近消息排序。右键和行内更多共用操作。选中的群使用[群输入框](../../../apps/web/src/workbench/features/group-composer.tsx)和[消息组件](../../../apps/web/src/workbench/components/ui/message.tsx)，保留群消息的原始文本、署名和消息序号。
 
 [群头](../../../apps/web/src/workbench/features/group-heading.tsx)位于消息区与右栏上方。标题单行省略，保留完整群名。人数按钮、最多四张成员头像叠图和成员图标共用成员入口，叠图旁标明其余人数。空间不足时保留人数按钮，避免其他入口挤掉标题。仅群暂停时显示「已暂停」。群内「…」直达协作和设置，免打扰复用列表偏好。
 
@@ -54,9 +54,21 @@
 
 [群工具](../../../apps/server/src/runtime/groups/tools.ts)对照本轮成员名单校验目标，按 UTF-8 字节限制正文。历史查询要求起点不晚于终点，带关键词时游标偏移须为零。页码游标落在查询范围外仍按[历史读取](../../../apps/server/src/runtime/groups/history.ts)取交集或返回空页。参数错误指出字段，不在错误里回显消息原文。
 
-输入 `@` 时，[群聊选择器](../../../apps/web/src/workbench/features/group-path-picker.tsx)在文本框上方显示成员和工作目录，沿用[会话浮层](conversations.md)。选择目录只限定路径搜索，点选成员才会加入明确收件人。
+## 群输入与投递
 
-未指定成员时，输入区按群模式区分仅保存和交给助理。真人显式选择多个成员时，每个目标收到消息的全部路径。仅 @ 模式按选择投递；助理模式可回答或显式分派。普通成员回复不自动唤醒助理。暂停阻止后续分派，已入队继续；自动回复达 50 轮暂停。公开历史、成员私有执行和工具回执有各自可见范围。「协作」里的「协作额度与暂停」用 [Progress](../../../apps/web/src/workbench/components/ui/progress.tsx) 显示已用自动回合，读屏值和文字均以 50 为上限。
+[群输入框](../../../apps/web/src/workbench/features/group-composer.tsx)复用[输入组与发送按钮](../../../apps/web/src/workbench/components/message-composer.tsx)。[共享编辑器](../../../apps/web/src/workbench/components/composer-editor.tsx)用 Tiptap 在草稿中保留文本、换行和行内节点。发送时成员标签在公开正文中显示为 `@` 加群内名称，另以节点携带的成员标识生成去重的 `mentions`。删除最后一次提及才取消该目标。键入或粘贴的同名文本没有身份，编辑器 HTML 不进入发送请求。引用与提及各自独立。
+
+输入 `@` 或点击 @ 在编辑器上方打开候选。加号直达文件与目录。[路径选择器](../../../apps/web/src/workbench/features/group-path-picker.tsx)按成员工作目录搜索，选择来源不会顺带点名。选中路径以独立的 `paths` 发送，公开正文不拼入路径。
+
+未指定成员时，群服务按已保存的群回复模式处理。真人显式选择多个成员时，每个目标收到消息的全部路径。仅 @ 模式按选择投递；助理模式可回答或显式分派。普通成员回复不自动唤醒助理。暂停阻止后续分派，已入队继续；自动回复达 50 轮暂停。公开历史、成员私有执行和工具回执有各自可见范围。「协作」里的「协作额度与暂停」用 [Progress](../../../apps/web/src/workbench/components/ui/progress.tsx) 显示已用自动回合，读屏值和文字均以 50 为上限。
+
+### 群知识引用与只读回执
+
+- [群知识选择器](../../../apps/web/src/workbench/features/group-knowledge-picker.tsx)从主服务检索，按标题和正文搜索。群没有唯一的项目或 Agent，不套用单聊的固定范围。复用[知识引用校验](../../../packages/runtime-core/src/knowledge-contracts.ts)，每条最多 8 份不同的文档，格式为带 `.md` 的设备内相对路径。
+- [发布与核对接口](../../../apps/server/src/runtime/groups/api.ts)分别为 `POST /groups/:id/messages` 和 `POST /groups/:id/messages/proof`。[宿主](../../../packages/workbench-host/src/group-api-client.ts)将 `groupId` 放入请求路径，其余字段见 [GroupMessageInput](../../../packages/runtime-core/src/group-contracts.ts)。可选的 `knowledgeReferences` 只传文档引用，客户端不能随请求夹带一份自称已保存的正文。标题留在草稿里供识别。仅附资料且没有公开正文时，气泡本地显示「无正文」。
+- 群成员可以来自不同设备。为让所有实际收件人看到相同的版本，[主服务](../../../apps/server/src/runtime/groups/service.ts)在接受消息时读取本机已保存的正文，仅随本轮投递写入。没有实际收件人、文档不可读或超出[群输入预算](../../../packages/runtime-core/src/group-publication.ts)时拒绝整条请求。Worker 收到已组装的输入，不在自己的知识库解析同名路径。
+- 公开消息只保留正文、提及、公开引用与路由等消息字段。群快照和撤回响应会剔除私有路径和知识材料，同时剔除包含这些内容的投递输入。主服务与 Worker 对外返回的执行详情与事件中也会[省略群知识材料](runtime.md)。其他成员之后收到的补充历史以及引用摘要仍来自公开消息。Agent 主动写在群回复里的内容仍然公开。
+- 回执核对同时校验公开字段与私有引用清单的摘要。单条消息最多 20 个路径。知识材料连同正文、引用和投递元数据须满足群消息输入上限（1,000,000 字节）。沿用旧路径请求的摘要格式。核对及相同请求重试都以原消息为准，不因文档改动而替换已保存的投递材料。
 
 ## 成员列表与详情
 

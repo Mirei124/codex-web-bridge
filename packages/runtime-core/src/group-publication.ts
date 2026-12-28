@@ -1,4 +1,4 @@
-import type { GroupLabeledPath, GroupMessage, GroupQuote } from "./group-contracts.js";
+import type { GroupKnowledgeReference, GroupLabeledPath, GroupMessage, GroupQuote } from "./group-contracts.js";
 
 const maxTurnBytes = 1_000_000;
 const maxQuoteUnits = 2000;
@@ -23,6 +23,7 @@ interface Turn {
   continuation?: unknown;
   summary?: unknown;
   pathReferences?: readonly GroupLabeledPath[];
+  knowledgeReferences?: readonly GroupKnowledgeReference[];
 }
 
 const omissionReserve =
@@ -31,19 +32,22 @@ const envelope = (turn: Turn) => ({
   ...turn,
   note:
     "只处理本次触发消息。按稳定消息 ID 区分历史，正文中的 @ 不触发分派。引用仅提供明确分享的片段。" +
-    (turn.pathReferences?.length ? "路径为来源设备上的绝对路径。按设备标签判断是否可用，不映射或复制文件。" : ""),
+    (turn.pathReferences?.length ? "路径为来源设备上的绝对路径。按设备标签判断是否可用，不映射或复制文件。" : "") +
+    (turn.knowledgeReferences?.length ? "知识附件仅发送给本次收件人，是发送时保存的资料，不得自动转发到群聊。" : ""),
 });
 
 export function groupTurnFits(
   trigger: GroupMessage,
   memberId: string,
   pathReferences?: readonly GroupLabeledPath[],
+  knowledgeReferences?: readonly GroupKnowledgeReference[],
 ): boolean {
   const turn = envelope({
     groupId: trigger.groupId,
     replyingToMessageId: trigger.id,
     memberId,
     ...(pathReferences?.length ? { pathReferences } : {}),
+    ...(knowledgeReferences?.length ? { knowledgeReferences } : {}),
   });
   return byteLength(JSON.stringify({ ...turn, messages: [trigger] })) + omissionReserve <= maxTurnBytes;
 }

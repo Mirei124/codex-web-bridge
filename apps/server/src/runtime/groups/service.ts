@@ -7,12 +7,14 @@ import { realpath, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   groupAliasKey,
+  validKnowledgeReferences,
   groupTurn,
   groupTurnFits,
   plainGroupMessage,
   type GroupMessage,
   type GroupMessageInput,
   type GroupLabeledPath,
+  type GroupKnowledgeReference,
   type GroupPathReference,
   type GroupPathSearchInput,
   type GroupPathTarget,
@@ -38,6 +40,7 @@ interface Options {
   readonly store: RuntimeStorage;
   readonly enabled?: boolean;
   readonly workspaces?: WorkspaceService;
+  readonly readKnowledge?: (id: string) => string;
   readonly remotes: RemoteHostService;
   readonly fault: (error: unknown) => void;
   readonly assertWritable: () => void;
@@ -52,6 +55,15 @@ interface Options {
   readonly onCronBindingFrozen?: (conversationId: string) => void;
   readonly steer?: (input: NativeGroupSteering) => Promise<StoredSteering>;
 }
+function publicationDigest({ paths, knowledgeReferences }: GroupMessageInput) {
+  if (knowledgeReferences?.length) return requestHash({ paths: paths ?? [], knowledgeReferences });
+  return paths?.length ? requestHash(paths) : undefined;
+}
+
+function publicDelivery({ pathReferences, knowledgeReferences, input, ...delivery }: GroupDelivery): GroupDelivery {
+  return { ...delivery, ...(!pathReferences && !knowledgeReferences && input ? { input } : {}) };
+}
+
 /** Durable group messages are inputs, not background memory or an observer-owned event log. */
 export class GroupService {
   private sealed = false;
@@ -182,10 +194,7 @@ export class GroupService {
       messages: ledger.messages(id),
       deliveries: ledger
         .deliveries(id)
-        .map(({ pathReferences, input, ...delivery }) => ({
-          ...delivery,
-          ...(!pathReferences && input ? { input } : {}),
-        }))
+        .map(publicDelivery)
         .map((delivery) =>
           ledger.memberForDelivery(delivery)?.remote
             ? delivery
@@ -425,12 +434,12 @@ export class GroupService {
     const ledger = this.options.store.groups;
     const delivery = ledger.delivery(deliveryId);
     if (!delivery || delivery.groupId !== groupId) throw new RuntimeServiceError("群投递不存在。", 404);
-    if (delivery.state === "cancelled") return delivery;
+    if (delivery.state === "cancelled") return publicDelivery(delivery);
     if (delivery.state !== "pending") throw new RuntimeServiceError("投递已入队或仍待确认，请从原执行停止。", 409);
     const cancelled = { ...delivery, state: "cancelled" as const, error: "真人已撤回未入队投递。" };
     this.options.write(() => ledger.save(cancelled));
     this.wake();
-    return cancelled;
+    return publicDelivery(cancelled);
   }
   async steer(input: GroupSteeringInput) {
     this.assertWritable();
@@ -516,24 +525,45 @@ export class GroupService {
     return old;
   }
   pathMessageProof(groupId: string, input: GroupMessageInput) {
-    const digest = input.paths?.length ? requestHash(input.paths) : undefined;
-    return { accepted: !!this.matchPublication(groupId, input, digest) };
+    return { accepted: !!this.matchPublication(groupId, input, publicationDigest(input)) };
   }
   async publish(groupId: string, input: GroupMessageInput) {
-    const { paths: refs, ...message } = input;
-    if (!refs?.length) return this.post(groupId, message);
+    const { paths: refs, knowledgeReferences: knowledgeIds, ...message } = input;
+    if (knowledgeIds !== undefined && !validKnowledgeReferences(knowledgeIds))
+      throw new RuntimeServiceError("知识库引用无效或超过数量上限。", 400);
+    const digest = publicationDigest(input);
+    if (!digest) return this.post(groupId, message);
     this.assertWritable();
     this.needGroup(groupId);
-    if (refs.length > 20) throw new RuntimeServiceError("本条消息的路径引用超过上限。", 400);
-    const digest = requestHash(refs);
     const previous = this.matchPublication(groupId, input, digest);
     if (previous) return previous;
-    // Perform filesystem reads before the SQLite publication, then check every binding again.
+    if ((refs?.length ?? 0) > 20) throw new RuntimeServiceError("本条消息的路径引用超过上限。", 400);
+    // Resolve device paths first. Read saved knowledge at publication, after rechecking any racing receipt.
     const paths: GroupLabeledPath[] = [];
-    for (const reference of refs) paths.push(await this.resolvePathReference(groupId, reference));
+    for (const reference of refs ?? []) paths.push(await this.resolvePathReference(groupId, reference));
     this.assertWritable();
-    for (const ref of refs) this.pathMember(groupId, ref.memberId, ref.conversationId);
-    return this.post(groupId, message, { digest, paths });
+    const published = this.matchPublication(groupId, input, digest);
+    if (published) return published;
+    for (const ref of refs ?? []) this.pathMember(groupId, ref.memberId, ref.conversationId);
+    return this.post(groupId, message, { digest, paths, knowledgeIds });
+  }
+  private freezeKnowledge(ids: readonly string[]): GroupKnowledgeReference[] {
+    const read = this.options.readKnowledge;
+    if (!read) throw new RuntimeServiceError("当前群无法读取知识库引用。", 409);
+    const documents: GroupKnowledgeReference[] = [];
+    let bytes = 0;
+    for (const id of ids) {
+      let text: string;
+      try {
+        text = read(id.slice(0, -3));
+      } catch {
+        throw new RuntimeServiceError("知识库文档已不可用或超出限制，请重新选择。", 409);
+      }
+      bytes += Buffer.byteLength(text);
+      if (bytes > 1_000_000) throw new RuntimeServiceError("知识库引用超过分派输入上限，请减少引用。", 400);
+      documents.push({ id, text });
+    }
+    return documents;
   }
   private async resolvePathReference(groupId: string, reference: GroupPathReference): Promise<GroupLabeledPath> {
     const { member, binding } = this.pathMember(groupId, reference.memberId, reference.conversationId);
@@ -566,14 +596,14 @@ export class GroupService {
   }
   post(
     groupId: string,
-    input: Omit<GroupMessageInput, "paths">,
-    paths?: { digest: string; paths: readonly GroupLabeledPath[] },
+    input: Omit<GroupMessageInput, "paths" | "knowledgeReferences">,
+    privateReferences?: { digest: string; paths: readonly GroupLabeledPath[]; knowledgeIds?: readonly string[] },
   ) {
     this.assertWritable();
     this.needGroup(groupId);
     const ledger = this.options.store.groups,
       members = ledger.members(groupId);
-    const old = this.matchPublication(groupId, input, paths?.digest);
+    const old = this.matchPublication(groupId, input, privateReferences?.digest);
     if (old) return old;
     if (
       new Set(input.mentions).size !== input.mentions.length ||
@@ -581,13 +611,21 @@ export class GroupService {
     )
       throw new RuntimeServiceError("@ 成员不属于本群或重复。", 400);
     if (ledger.steering(input.id)) throw new RuntimeServiceError("消息身份已被群插话使用。", 409);
-    const { quoteMessageId, ...content } = input;
+    const { quoteMessageId } = input;
     const quoted = quoteMessageId ? ledger.message(quoteMessageId) : undefined;
     if (quoteMessageId && (!quoted || quoted.groupId !== groupId))
       throw new RuntimeServiceError("引用必须来自本群公开消息。", 400);
     const group = this.needGroup(groupId),
       router = input.mentions.length === 0 && group.mode === "assistant" ? group.assistantMemberId : undefined;
-    const deliveries = (router ? [router] : input.mentions).map((memberId) => ({
+    const recipients = router ? [router] : input.mentions;
+    const knowledgeIds = privateReferences?.knowledgeIds;
+    if (
+      knowledgeIds?.length &&
+      (!recipients.length || recipients.some((id) => !members.some((member) => member.id === id)))
+    )
+      throw new RuntimeServiceError("发送知识库引用前，请选择可用的群成员。", 400);
+    const knowledgeReferences = knowledgeIds?.length ? this.freezeKnowledge(knowledgeIds) : undefined;
+    const deliveries = recipients.map((memberId) => ({
       id: randomUUID(),
       groupId,
       memberId,
@@ -596,10 +634,13 @@ export class GroupService {
       state: "pending" as const,
       source: router ? ("assistant-router" as const) : ("user-mention" as const),
       purpose: router ? ("router" as const) : ("reply" as const),
-      ...(paths ? { pathReferences: paths.paths } : {}),
+      ...(privateReferences?.paths.length ? { pathReferences: privateReferences.paths } : {}),
+      ...(knowledgeReferences ? { knowledgeReferences } : {}),
     }));
     const publication: Omit<GroupMessage, "sequence"> = {
-      ...content,
+      id: input.id,
+      text: input.text,
+      mentions: input.mentions,
       groupId,
       author: "user",
       ...(quoted ? { quote: plainGroupMessage(quoted) } : {}),
@@ -608,14 +649,20 @@ export class GroupService {
     };
     if (
       deliveries.some(
-        ({ memberId }) => !groupTurnFits({ ...publication, sequence: Number.MAX_SAFE_INTEGER }, memberId, paths?.paths),
+        ({ memberId }) =>
+          !groupTurnFits(
+            { ...publication, sequence: Number.MAX_SAFE_INTEGER },
+            memberId,
+            privateReferences?.paths,
+            knowledgeReferences,
+          ),
       )
     )
       throw new RuntimeServiceError("本次消息连同引用超过分派输入上限，请缩短正文。", 400);
     const message = this.options.write(() =>
       ledger.atomic(() => {
         const publicMessage = ledger.post(publication, deliveries, true);
-        if (paths) ledger.setPathPublicationProof(publicMessage.id, paths.digest);
+        if (privateReferences) ledger.setPathPublicationProof(publicMessage.id, privateReferences.digest);
         return publicMessage;
       }),
     );
@@ -740,6 +787,7 @@ export class GroupService {
                     replyingToMessageId: trigger.id,
                     memberId: member.id,
                     ...(delivery.pathReferences ? { pathReferences: delivery.pathReferences } : {}),
+                    ...(delivery.knowledgeReferences ? { knowledgeReferences: delivery.knowledgeReferences } : {}),
                     ...(delivery.continuation
                       ? {
                           continuation: {

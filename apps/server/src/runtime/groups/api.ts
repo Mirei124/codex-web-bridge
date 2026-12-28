@@ -3,6 +3,8 @@ import {
   isGroupMembershipChange,
   isGroupSidebarPreferencesPatch,
   isGroupProfileUpdate,
+  knowledgeReferenceLimit,
+  validKnowledgeReferences,
   type GroupPathSearchInput,
   type GroupMessageInput,
   type GroupSteeringInput,
@@ -36,6 +38,12 @@ const messageBody = object(
     text: { type: "string", maxLength: 1_000_000 },
     mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
     quoteMessageId: id,
+    knowledgeReferences: {
+      type: "array",
+      maxItems: knowledgeReferenceLimit,
+      uniqueItems: true,
+      items: { type: "string" },
+    },
     paths: {
       type: "array",
       maxItems: 20,
@@ -75,7 +83,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       path === "/groups"
         ? ["id", "name", "members"]
         : publication
-          ? ["id", "text", "mentions", "quoteMessageId", "paths"]
+          ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences"]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
@@ -93,6 +101,14 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         throw new RuntimeServiceError("群请求包含不支持的字段。", 400);
     };
     rejectExtras(body, keys);
+    if (
+      publication &&
+      body &&
+      typeof body === "object" &&
+      "knowledgeReferences" in body &&
+      !validKnowledgeReferences(body.knowledgeReferences)
+    )
+      throw new RuntimeServiceError("知识库引用格式无效。", 400);
     if (publication && body && typeof body === "object" && "paths" in body && Array.isArray(body.paths))
       for (const reference of body.paths) rejectExtras(reference, referenceKeys);
     if (path === "/groups" && body && typeof body === "object" && "members" in body && Array.isArray(body.members))
@@ -279,7 +295,8 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     "/groups/:id/messages",
     { schema: { params, body: messageBody } },
     async ({ params, body }) => {
-      if (!body.text.trim() && !body.paths?.length) throw new RuntimeServiceError("群消息不可为空。", 400);
+      if (!body.text.trim() && !body.paths?.length && !body.knowledgeReferences?.length)
+        throw new RuntimeServiceError("群消息不可为空。", 400);
       return service.publish(params.id, body);
     },
   );

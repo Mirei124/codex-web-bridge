@@ -3054,7 +3054,10 @@ it("sends both original same-named paths in order to local and Worker targets wi
   await writeFile(join(f.directory, "same.txt"), "WORKER FILE NEVER COPIED");
   store.createAgent({ id: "local", engine: "codex" });
   const workspaces = new WorkspaceService(() => store.conversations());
+  let savedText = "PRIVATE KNOWLEDGE AT SEND";
+  const readKnowledge = vi.fn(() => savedText);
   const group = new GroupService({
+    readKnowledge,
     store,
     workspaces,
     remotes: f.manager,
@@ -3141,9 +3144,22 @@ it("sends both original same-named paths in order to local and Worker targets wi
       kind: "file" as const,
     },
   ];
-  const message = { id: "cross-device-paths", text: "compare references", mentions: ["local", "worker"], paths: refs };
+  const message = {
+    id: "cross-device-paths",
+    text: "compare references",
+    mentions: ["local", "worker"],
+    paths: refs,
+    knowledgeReferences: ["private-group-note.md"],
+  };
   const published = await group.publish("g", message);
   expect(group.pathMessageProof("g", message)).toEqual({ accepted: true });
+  expect(readKnowledge).toHaveBeenCalledExactlyOnceWith("private-group-note");
+  savedText = "NEW CONTENT AFTER SEND";
+  await expect(group.publish("g", message)).resolves.toEqual(published);
+  expect(readKnowledge).toHaveBeenCalledTimes(1);
+  await expect(group.publish("g", { ...message, knowledgeReferences: ["other.md"] })).rejects.toMatchObject({
+    statusCode: 409,
+  });
   await expect(group.publish("g", { ...message, paths: [...refs].reverse() })).rejects.toMatchObject({
     statusCode: 409,
   });
@@ -3165,8 +3181,13 @@ it("sends both original same-named paths in order to local and Worker targets wi
   ];
   expect(JSON.parse(workerInputs[0]).pathReferences).toEqual(expected);
   expect(JSON.parse(store.executions()[0].input).pathReferences).toEqual(expected);
+  const originalKnowledge = [{ id: "private-group-note.md", text: "PRIVATE KNOWLEDGE AT SEND" }];
+  expect(JSON.parse(workerInputs[0]).knowledgeReferences).toEqual(originalKnowledge);
+  expect(JSON.parse(store.executions()[0].input).knowledgeReferences).toEqual(originalKnowledge);
+  const workerExecution = f.service.store.executions().find((entry) => entry.conversationId === "worker-group")!;
+  expect(f.service.projectExecution(workerExecution).input).not.toMatch(/private-group-note|PRIVATE KNOWLEDGE AT SEND/);
   const publicState = JSON.stringify(group.snapshot("g"));
-  expect(publicState).not.toMatch(/same\.txt|NEVER COPIED/);
+  expect(publicState).not.toMatch(/same\.txt|NEVER COPIED|private-group-note|PRIVATE KNOWLEDGE/);
   expect(published.text).toBe("compare references");
   expect(group.snapshot("g").deliveries.every((delivery) => delivery.triggerMessageId === published.id)).toBe(true);
   group.configureRouting("g", group.snapshot("g").group.revision, "assistant", "worker");
@@ -3177,6 +3198,7 @@ it("sends both original same-named paths in order to local and Worker targets wi
     expect(workerInputs).toHaveLength(2);
   });
   expect(JSON.parse(workerInputs[1]).pathReferences).toEqual(expected);
+  expect(JSON.parse(workerInputs[1]).knowledgeReferences).toBeUndefined();
   expect(
     group.snapshot("g").deliveries.filter((delivery) => delivery.triggerMessageId === "assistant-paths"),
   ).toMatchObject([{ memberId: "worker", source: "assistant-router" }]);

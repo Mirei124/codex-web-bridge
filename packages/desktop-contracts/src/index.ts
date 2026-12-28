@@ -186,6 +186,7 @@ export interface DesktopBridge
     mentions: string[];
     quoteMessageId?: string;
     paths?: import("@cwb/runtime-core").GroupPathReference[];
+    knowledgeReferences?: string[];
   }): Promise<GroupMessage>;
   groupMessageProof(input: Parameters<DesktopBridge["postGroupMessage"]>[0]): Promise<{ accepted: boolean }>;
   setGroupPaused(input: { groupId: string; expectedRevision: number; paused: boolean }): Promise<Group>;

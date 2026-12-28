@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-27
+> 状态：现行 | 最后核对：2026-12-28
 >
 > 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -13,6 +13,8 @@
 [设备页](../../../apps/web/src/workbench/features/devices-page.tsx)通过[共享详情布局](desktop.md)显示设备详情与工作区。打开完整工作区时，宽容器使用紧凑的设备列表，为远端页面留出空间。窄容器内工作区排在列表下方。设备名称列单行显示，完整名称保留在按钮文本、悬停提示和详情中。搜索仍按全名与地址匹配。内嵌计划也按自己的宽度排列。只调整布局不会切换设备实例或重建连接。
 
 远端来源选择始终使用当前 Worker 的目标信息。[目录选择](../../../apps/web/src/workbench/features/devices/directory-picker.tsx)在请求前后核对设备、实例与连接状态，工作目录和 Skill 目录分别确认。[配置文件选择](../../../apps/web/src/workbench/features/engine-configurations/source-picker.tsx)按引擎与文件用途列举和确认文件。选择结果交回发起操作的页面，预览、导入与保存仍由该页面触发。主服务自身的选择入口见[工作台](desktop.md)。
+
+群聊明确附带[知识文档](group.md#群知识引用与只读回执)时，远端成员收到主服务在发送时读取的已保存内容。Worker 无需查找同名文件，也不会将文档登记入本机知识库。实际投递仍会将材料传到收件人所在设备。普通执行响应中的可见范围见[执行与持久化](runtime.md)。
 
 从群投递进入「到设备处理执行/授权」时，工作区定位到「群成员执行与授权」。从[待处理中心](conversations.md)进入具体请求时，如果当前窗口已聚焦同一来源、同一会话和同一请求的卡片，工作区保留该焦点和滚动位置，避免再跳回面板顶部。
 

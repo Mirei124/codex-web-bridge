@@ -2236,3 +2236,51 @@ it("saves group name and image atomically, checks conflicts, and projects the im
   expect(restored.json().avatar).toBeNull();
   expect((await read("/groups/sidebar")).json()[0]).not.toHaveProperty("avatar");
 });
+
+it("freezes saved private knowledge only for the approved group recipients and proves the original request without rereading", async () => {
+  const f = await setup();
+  await f.create();
+  const id = randomUUID();
+  const marker = "SYNTHETIC PRIVATE GROUP ATTACHMENT";
+  const saved = f.service.knowledge.create(id, marker);
+  const posting = { id: "knowledge-attachment", text: "", mentions: ["m"], knowledgeReferences: [`${id}.md`] };
+  expect((await f.post("/groups/g/messages", { ...posting, mentions: [] })).statusCode).toBe(400);
+  expect(
+    (await f.post("/groups/g/messages", { ...posting, knowledgeReferences: [f.dir + "/private.md"] })).statusCode,
+  ).toBe(400);
+  expect((await f.post("/groups/g/messages", { ...posting, knowledgeReferences: ["unavailable.md"] })).statusCode).toBe(
+    409,
+  );
+  expect(f.store.groups.message(posting.id)).toBeUndefined();
+  const published = await f.post("/groups/g/messages", posting);
+  expect(published.statusCode).toBe(200);
+  expect(published.body).not.toContain(id);
+  expect(published.body).not.toContain(marker);
+  f.service.knowledge.save(id, saved.hash, "changed after send");
+  const proof = await f.post("/groups/g/messages/proof", posting);
+  expect(proof.json()).toEqual({ accepted: true });
+  expect((await f.post("/groups/g/messages", posting)).json()).toEqual(published.json());
+  expect((await f.post("/groups/g/messages", { ...posting, knowledgeReferences: ["different.md"] })).statusCode).toBe(
+    409,
+  );
+  f.service.groups.tick();
+  await vi.waitFor(() => expect(f.starts).toHaveLength(1));
+  const execution = f.starts[0]!.request.execution;
+  expect(JSON.parse(execution.input).knowledgeReferences).toEqual([{ id: `${id}.md`, text: marker }]);
+  expect(JSON.stringify(f.service.groups.snapshot("g"))).not.toContain(marker);
+  expect(JSON.stringify(f.service.runtimeEvents(0, 200))).not.toContain(marker);
+  const state = await f.app.inject({
+    method: "GET",
+    url: "/snapshot",
+    headers: { authorization: `Bearer ${f.token}` },
+  });
+  expect(state.statusCode).toBe(200);
+  expect(state.body).not.toContain(marker);
+  const stored = await f.app.inject({
+    method: "GET",
+    url: `/executions/${execution.id}`,
+    headers: { authorization: `Bearer ${f.token}` },
+  });
+  expect(stored.statusCode).toBe(200);
+  expect(stored.body).not.toContain(marker);
+});

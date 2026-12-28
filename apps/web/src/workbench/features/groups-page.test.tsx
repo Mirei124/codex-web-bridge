@@ -1,10 +1,22 @@
 import { useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, afterAll, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { GroupSnapshot } from "@cwb/runtime-core";
 import { makeBridge, emptySnapshot, makeDevicesClient } from "../test-bridge";
 import { GroupsClient, creationProof } from "./groups-client";
 import { GroupsPage } from "./groups-page";
+const rangeRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+const rangeBounds = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+beforeAll(() => {
+  Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: () => [] });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: () => new DOMRect() });
+});
+afterAll(() => {
+  if (rangeRects) Object.defineProperty(Range.prototype, "getClientRects", rangeRects);
+  else Reflect.deleteProperty(Range.prototype, "getClientRects");
+  if (rangeBounds) Object.defineProperty(Range.prototype, "getBoundingClientRect", rangeBounds);
+  else Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+});
 afterEach(cleanup);
 function refreshGroups() {
   fireEvent.keyDown(screen.getByRole("button", { name: "更多群聊操作" }), { key: "Enter" });
@@ -15,6 +27,13 @@ function chooseLocalMember() {
 }
 function chooseDetailTab(name: string) {
   fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+}
+function pasteGroupText(field: HTMLElement, text: string, html = "") {
+  fireEvent.paste(field, { clipboardData: { getData: (type: string) => (type === "text/plain" ? text : html) } });
+}
+async function mentionMember(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name: "提及成员或文件" }));
+  fireEvent.click(await screen.findByRole("button", { name }));
 }
 const makeGroup = (id = "g"): GroupSnapshot => ({
   group: {
@@ -124,39 +143,39 @@ it("groups @ candidates by source and retains ordered paths without silently sel
   const field = screen.getByRole("textbox", { name: "群消息" });
   expect(field.closest('[data-slot="input-group"]')).not.toBeNull();
   expect(screen.getByRole("button", { name: "发送群消息" })).toHaveAttribute("aria-label", "发送群消息");
-  fireEvent.change(field, { target: { value: "@same" } });
+  fireEvent.click(screen.getByRole("button", { name: "添加文件或目录" }));
   const matches = await screen.findByRole("group", { name: "按成员工作目录查找" });
   expect(matches.closest("[data-composer-floating]")).not.toBeNull();
   expect(matches.closest("form")).toBeNull();
-  fireEvent.keyDown(field, { key: "Enter", isComposing: true, keyCode: 229 });
-  fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
-  fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
-  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
-  expect(field).toHaveValue("@same");
+  fireEvent.change(screen.getByRole("searchbox", { name: "查找成员或文件" }), { target: { value: "same" } });
   fireEvent.click(within(matches).getByRole("button", { name: "查找 助手一 · 本机 的目录" }));
   fireEvent.click(await screen.findByRole("button", { name: "文件 · nested/same.txt" }));
-  expect(screen.getByRole("checkbox", { name: "助手一 · 本机" })).not.toBeChecked();
-  expect(field).toHaveValue("");
-  fireEvent.change(field, { target: { value: "@same" } });
+  expect(field.querySelectorAll('[data-kind="member"]')).toHaveLength(0);
+  await waitFor(() => expect(field.querySelectorAll('[data-kind="path"]')).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "添加文件或目录" }));
   const again = await screen.findByRole("group", { name: "按成员工作目录查找" });
   fireEvent.click(within(again).getByRole("button", { name: /查找 remote-agent/ }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "查找成员或文件" }), { target: { value: "same" } });
   fireEvent.click(await screen.findByRole("button", { name: "文件 · nested/same.txt" }));
-  expect(screen.getByRole("checkbox", { name: /remote-agent/ })).not.toBeChecked();
+  expect(field.querySelectorAll('[data-kind="member"]')).toHaveLength(0);
   expect(f.bridge.groupSearchPaths.mock.calls.map(([item]) => item.conversationId)).toEqual([
     "group-conv",
     "remote-conv",
   ]);
   fireEvent.click(screen.getByRole("button", { name: "其他群" }));
   await screen.findByRole("heading", { name: "其他群" });
-  expect(screen.queryByRole("list", { name: "群消息路径引用" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "群消息" }).querySelectorAll('[data-kind="path"]')).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "设计群" }));
   await screen.findByRole("heading", { name: "设计群" });
-  const refs = screen.getByRole("list", { name: "群消息路径引用" });
-  expect(within(refs).getAllByRole("listitem")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /remote-agent/ }));
-  expect(screen.getByText(/发送给 助手一/)).toBeVisible();
-  fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "compare the references" } });
+  const restored = await screen.findByRole("textbox", { name: "群消息" });
+  expect(restored.querySelectorAll('[data-kind="path"]')).toHaveLength(2);
+  await mentionMember("@ 助手一 · 本机");
+  await mentionMember(/@ remote-agent/);
+  pasteGroupText(restored, "compare the references");
+  fireEvent.keyDown(restored, { key: "Enter", isComposing: true, keyCode: 229 });
+  fireEvent.keyDown(restored, { key: "Enter", keyCode: 229 });
+  fireEvent.keyDown(restored, { key: "Enter", shiftKey: true });
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
   f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("lost receipt"));
   fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
   const check = await screen.findByRole("button", { name: "核对原消息" });
@@ -187,7 +206,7 @@ it("groups @ candidates by source and retains ordered paths without silently sel
   await screen.findByText("已找到原消息，没有重新发送。");
   expect(f.bridge.groupMessageProof).toHaveBeenCalledExactlyOnceWith(intent);
   expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
-  expect(screen.queryByRole("list", { name: "群消息路径引用" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "群消息" }).querySelectorAll("[data-kind=path]")).toHaveLength(0);
 });
 
 it("reads only the selected original group execution and submits public steering separately from mentions", async () => {
@@ -336,10 +355,10 @@ it("quotes a departed member without swallowing the draft or retargeting the rep
   await f.client.reload("g");
   fireEvent.click(await screen.findByRole("button", { name: "回复消息 #1" }));
   const textbox = screen.getByRole("textbox", { name: "群消息" });
-  fireEvent.change(textbox, { target: { value: "我的回复" } });
+  pasteGroupText(textbox, "我的回复");
   expect(screen.getByRole("button", { name: "发送群消息" })).toBeDisabled();
   expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "移除旧 @" }));
+  fireEvent.click(await screen.findByRole("button", { name: "移除提及 原成员" }));
   f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("回执丢失"));
   fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
   const check = await screen.findByRole("button", { name: "核对原消息" });
@@ -365,28 +384,32 @@ it("quotes a departed member without swallowing the draft or retargeting the rep
   await screen.findByText("已找到原消息，没有重新发送。");
   expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
 });
-it("uses explicit checkbox member IDs, ignores textual @ and IME confirmation, and recovers unknown messages by read proof only", async () => {
+it("uses explicit inline member IDs, ignores textual @ and IME confirmation, and recovers unknown messages by read proof only", async () => {
   const f = setup();
   await screen.findByRole("heading", { name: "设计群" });
   const textbox = screen.getByRole("textbox", { name: "群消息" });
-  fireEvent.change(textbox, { target: { value: "中文 @只是正文" } });
+  pasteGroupText(textbox, "中文 @只是正文", '<span data-kind="member" data-id="member">@只是正文</span>');
   fireEvent.keyDown(textbox, { key: "Enter", code: "Enter", isComposing: true });
   fireEvent.keyDown(textbox, { key: "Enter", shiftKey: true });
   expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
+  await mentionMember("@ 助手一 · 本机");
   f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("回执丢失"));
   fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
   await screen.findByRole("button", { name: "核对原消息" });
   const intent = f.bridge.postGroupMessage.mock.calls[0][0];
-  expect(intent).toMatchObject({ groupId: "g", text: "中文 @只是正文", mentions: ["member"] });
-  expect(textbox).toBeDisabled();
+  expect(intent).toMatchObject({ groupId: "g", mentions: ["member"] });
+  expect(intent.text).toContain("中文 @只是正文");
+  expect(intent.text).toContain("@助手一");
+  expect(intent.text).toContain("\n");
+  expect(textbox).toHaveAttribute("aria-readonly", "true");
   fireEvent.click(screen.getByRole("button", { name: "其他群" }));
   await screen.findByRole("heading", { name: "其他群" });
-  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("");
-  fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "其他草稿" } });
+  expect(screen.getByRole("textbox", { name: "群消息" }).textContent).toBe("");
+  pasteGroupText(screen.getByRole("textbox", { name: "群消息" }), "其他草稿");
   fireEvent.click(screen.getByRole("button", { name: "设计群" }));
   await screen.findByRole("heading", { name: "设计群" });
-  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("中文 @只是正文");
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveTextContent("中文 @只是正文");
+  expect(screen.getByRole("button", { name: "移除提及 助手一" })).toBeDisabled();
   f.groups.g = {
     ...f.groups.g,
     messages: [
@@ -404,7 +427,7 @@ it("uses explicit checkbox member IDs, ignores textual @ and IME confirmation, a
   fireEvent.click(screen.getByRole("button", { name: "核对原消息" }));
   await screen.findByText("已找到原消息，没有重新发送。");
   expect(f.bridge.postGroupMessage).toHaveBeenCalledOnce();
-  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("");
+  expect(screen.getByRole("textbox", { name: "群消息" }).textContent).toBe("");
 });
 it("locks a known create acknowledgement when follow-up GET fails and verifies the original identity without another POST", async () => {
   const f = setup(null);
@@ -728,8 +751,8 @@ it("offers the shared local browser only for local group members", async () => {
 it("manages the original member from the group page and preserves a stale selected identity for explicit removal", async () => {
   const f = setup();
   await screen.findByRole("heading", { name: "设计群" });
-  fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "保留草稿" } });
+  await mentionMember("@ 助手一 · 本机");
+  pasteGroupText(screen.getByRole("textbox", { name: "群消息" }), "保留草稿");
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
   chooseLocalMember();
   fireEvent.click(screen.getByText("管理 助手一"));
@@ -753,7 +776,8 @@ it("manages the original member from the group page and preserves a stale select
       paused: false,
     }),
   );
-  expect(await screen.findByRole("checkbox", { name: "群助手 · 本机" })).toBeChecked();
+  expect(await screen.findByRole("button", { name: "移除提及 助手一" })).toBeVisible();
+  expect(f.client.draft("test-runtime", "g").mentions).toEqual(["member"]);
 
   const current = f.groups.g;
   f.groups.g = {
@@ -763,9 +787,9 @@ it("manages the original member from the group page and preserves a stale select
     members: [{ ...current.members[0], id: "fresh-member", conversationId: "fresh-conversation" }],
   };
   await f.client.reload("g");
-  const remove = await screen.findByRole("button", { name: "移除旧 @" });
-  expect(screen.getByRole("checkbox", { name: "群助手 · 本机" })).not.toBeChecked();
-  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveValue("保留草稿");
+  const remove = await screen.findByRole("button", { name: "移除提及 助手一" });
+  expect(screen.getByText("请先移除已离群成员的提及，再发送。")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "群消息" })).toHaveTextContent("保留草稿");
   fireEvent.click(remove);
   fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
   await waitFor(() =>
@@ -838,14 +862,14 @@ it("keeps selected group and composer contents while returning from member manag
   await screen.findByRole("heading", { name: "设计群" });
   expect(screen.getByRole("button", { name: "设计群" })).toHaveAttribute("aria-current", "page");
   const field = screen.getByRole("textbox", { name: "群消息" });
-  fireEvent.change(field, { target: { value: "保留草稿" } });
+  pasteGroupText(field, "保留草稿");
   const toggle = screen.getByRole("button", { name: "群成员与设置" });
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("button", { name: "返回群消息" }));
   expect(toggle).toHaveFocus();
   expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(field).toHaveValue("保留草稿");
+  expect(field).toHaveTextContent("保留草稿");
   expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
 });
 
@@ -1211,7 +1235,7 @@ it("uses one real group heading and preserves settings and composer drafts acros
   expect(count).toHaveFocus();
 
   const composer = screen.getByRole("textbox", { name: "群消息" });
-  fireEvent.change(composer, { target: { value: "线程草稿" } });
+  pasteGroupText(composer, "线程草稿");
   const more = header.getByRole("button", { name: "当前群聊更多操作" });
   fireEvent.keyDown(more, { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
@@ -1230,7 +1254,7 @@ it("uses one real group heading and preserves settings and composer drafts acros
   fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
   const settings = screen.getByRole("tabpanel", { name: "设置" });
   expect(within(settings).getByRole("textbox", { name: "群名称" })).toHaveValue("尚未保存");
-  expect(composer).toHaveValue("线程草稿");
+  expect(composer).toHaveTextContent("线程草稿");
 });
 
 it("groups adjacent historical Agent messages and reveals a folded public reply through search", async () => {
@@ -1358,12 +1382,13 @@ it("opens message actions from the keyboard and quotes a system message without 
   fireEvent.click(screen.getByRole("menuitem", { name: "引用" }));
   expect(screen.getByRole("textbox", { name: "群消息" })).toHaveFocus();
   expect(screen.getByRole("button", { name: /引用.*系统/ })).toBeVisible();
-  expect(screen.getByRole("checkbox", { name: "助手一 · 本机" })).not.toBeChecked();
+  expect(screen.getByRole("textbox", { name: "群消息" }).querySelectorAll("[data-kind=member]")).toHaveLength(0);
 });
 
 it("copies selected public text or full Markdown and jumps from a quoted reply without mixing recipients", async () => {
   const writeText = vi.fn(async (_text: string) => {});
-  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   try {
     const f = setup();
     await screen.findByRole("heading", { name: "设计群" });
@@ -1440,19 +1465,19 @@ it("copies selected public text or full Markdown and jumps from a quoted reply w
     selection.removeAllRanges();
 
     fireEvent.click(within(row).getByRole("button", { name: "回复消息 #1" }));
-    const mention = screen.getByRole("button", { name: "移除提及 助手一 · 本机" });
+    const mention = await screen.findByRole("button", { name: "移除提及 助手一" });
     expect(mention).toBeVisible();
-    const mentionText = within(mention).getByText("@助手一 · 本机");
-    expect(mentionText).toHaveClass("truncate");
-    expect(mentionText.nextElementSibling).toHaveClass("lucide-x");
-    expect(mentionText.nextElementSibling).toHaveClass("shrink-0");
+    const atom = mention.closest("[data-token-id]")!;
+    expect(within(atom as HTMLElement).getByText("@助手一")).toHaveClass("truncate");
+    expect(mention.querySelector(".lucide-x")).not.toBeNull();
+    expect(mention).toHaveClass("shrink-0");
     const composer = screen.getByRole("form", { name: "发送群消息" });
     expect(within(composer).getByRole("button", { name: /引用 #1 · 原署名/ })).toBeVisible();
     fireEvent.click(mention);
     expect(within(composer).getByRole("button", { name: /引用 #1 · 原署名/ })).toBeVisible();
     fireEvent.click(within(row).getByRole("button", { name: "回复消息 #1" }));
     fireEvent.click(within(composer).getByRole("button", { name: "移除引用" }));
-    expect(screen.getByRole("button", { name: "移除提及 助手一 · 本机" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "移除提及 助手一" })).toBeVisible();
     fireEvent.click(within(document.getElementById("group-message-quoted")!).getByRole("button", { name: /引用 #1/ }));
     expect(row).toHaveFocus();
     expect(row).toHaveAttribute("data-highlighted", "true");
@@ -1462,6 +1487,153 @@ it("copies selected public text or full Markdown and jumps from a quoted reply w
     expect(within(missing).queryByRole("button", { name: /引用 #0/ })).toBeNull();
     expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
   } finally {
-    vi.unstubAllGlobals();
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
   }
+});
+
+it("opens the real composer member picker from its @ toolbar", async () => {
+  setup();
+  fireEvent.click(await screen.findByRole("button", { name: "提及成员或文件" }));
+  expect(await screen.findByRole("button", { name: "@ 助手一 · 本机" })).toBeVisible();
+});
+
+it("selects a saved knowledge title from a later page, keeps it private, and checks the original lost receipt", async () => {
+  const f = setup();
+  await screen.findByRole("heading", { name: "设计群" });
+  f.bridge.knowledgeList.mockImplementation(async (input) => ({
+    root: "/private/root",
+    query: input?.query ?? "",
+    documents: input?.offset
+      ? [
+          {
+            id: "nested/saved",
+            path: "/private/root/nested/saved.md",
+            title: "项目核验指南",
+            hash: "unchanged",
+            excerpt: "private",
+          },
+        ]
+      : [],
+    diagnostics: [],
+    total: 21,
+    matched: 21,
+    offset: input?.offset ?? 0,
+    limit: 20,
+    hasMore: !input?.offset,
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "引用知识库" }));
+  const search = await screen.findByRole("searchbox", { name: "搜索知识文档" });
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(f.bridge.postGroupMessage).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+  expect(search).toHaveFocus();
+  fireEvent.click(await screen.findByRole("button", { name: "nested/saved.md" }));
+  const shelf = screen.getByRole("list", { name: "私有知识库引用" });
+  expect(within(shelf).getByText("项目核验指南")).toBeVisible();
+  expect(within(shelf).getByRole("button", { name: "移除知识库引用 nested/saved.md" })).toBeVisible();
+  const send = screen.getByRole("button", { name: "发送群消息" });
+  expect(send).toBeDisabled();
+  expect(screen.getByText("发送知识库引用前，请先提及群成员。")).toBeVisible();
+  await mentionMember("@ 助手一 · 本机");
+  f.bridge.postGroupMessage.mockRejectedValueOnce(new Error("lost acknowledgement"));
+  fireEvent.click(send);
+  const check = await screen.findByRole("button", { name: "核对原消息" });
+  const intent = f.bridge.postGroupMessage.mock.calls[0][0];
+  expect(intent).toEqual({
+    groupId: "g",
+    id: expect.any(String),
+    text: "@助手一 ",
+    mentions: ["member"],
+    knowledgeReferences: ["nested/saved.md"],
+  });
+  expect(f.client.draft("test-runtime", "g").knowledgeTitles).toEqual({ "nested/saved.md": "项目核验指南" });
+  f.groups.g = {
+    ...f.groups.g!,
+    messages: [
+      {
+        id: intent.id,
+        groupId: "g",
+        sequence: 1,
+        text: intent.text,
+        mentions: intent.mentions,
+        author: "user",
+        createdAt: "2026-12-28T00:00:00Z",
+      },
+    ],
+  };
+  f.bridge.groupMessageProof.mockResolvedValueOnce({ accepted: true });
+  fireEvent.click(check);
+  await screen.findByText("已找到原消息，没有重新发送。");
+  expect(f.bridge.groupMessageProof).toHaveBeenCalledExactlyOnceWith(intent);
+  expect(f.bridge.postGroupMessage).toHaveBeenCalledTimes(1);
+  expect(f.client.draft("test-runtime", "g").knowledgeTitles).toBeUndefined();
+  expect(screen.queryByRole("list", { name: "私有知识库引用" })).toBeNull();
+});
+
+it("opens routing settings from the composer and keeps a focusable return after saving", async () => {
+  const f = setup();
+  const button = await screen.findByRole("button", { name: "群消息设置" });
+  fireEvent.keyDown(button, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "仅 @ 指派 · 设置回复模式" }));
+  const routing = await screen.findByRole("combobox", { name: "回复模式" });
+  await waitFor(() => expect(routing).toHaveFocus());
+  expect(f.bridge.configureGroupRouting).not.toHaveBeenCalled();
+  fireEvent.change(routing, { target: { value: "assistant" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "群助理" }), { target: { value: "member" } });
+  f.bridge.configureGroupRouting.mockImplementationOnce(async () => {
+    const group = { ...f.groups.g!.group, mode: "assistant" as const, assistantMemberId: "member", revision: 2 };
+    f.groups.g = { ...f.groups.g!, group };
+    return group;
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存回复模式" }));
+  await waitFor(() =>
+    expect(f.bridge.configureGroupRouting).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ groupId: "g", expectedRevision: 1, mode: "assistant", assistantMemberId: "member" }),
+    ),
+  );
+  const panel = screen.getByRole("complementary", { name: "群成员与设置" });
+  expect(panel).toHaveFocus();
+  fireEvent.keyDown(panel, { key: "Escape" });
+  expect(button).toHaveFocus();
+});
+
+it("cancels toolbar pickers without adding text and resets undo after successful send", async () => {
+  const f = setup();
+  const editor = await screen.findByRole("textbox", { name: "群消息" });
+  for (const label of ["提及成员或文件", "添加文件或目录"]) {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    const search = await screen.findByRole("searchbox", { name: "查找成员或文件" });
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(editor).toHaveFocus();
+    expect(editor.textContent).toBe("");
+    expect(screen.getByRole("button", { name: "发送群消息" })).toBeDisabled();
+  }
+  await mentionMember("@ 助手一 · 本机");
+  await mentionMember("@ 助手一 · 本机");
+  expect(screen.getAllByRole("button", { name: "移除提及 助手一" })).toHaveLength(2);
+  expect(f.client.draft("test-runtime", "g").mentions).toEqual(["member"]);
+  fireEvent.click(screen.getAllByRole("button", { name: "移除提及 助手一" })[0]!);
+  expect(f.client.draft("test-runtime", "g").mentions).toEqual(["member"]);
+  fireEvent.click(screen.getByRole("button", { name: "移除提及 助手一" }));
+  expect(f.client.draft("test-runtime", "g").mentions).toEqual([]);
+  fireEvent.keyDown(editor, { key: "z", ctrlKey: true });
+  expect(await screen.findByRole("button", { name: "移除提及 助手一" })).toBeVisible();
+  f.bridge.postGroupMessage.mockImplementationOnce(async ({ id, groupId, text, mentions }) => ({
+    id,
+    groupId,
+    text,
+    mentions,
+    sequence: 1,
+    author: "user",
+    createdAt: "2026-12-28T00:00:00Z",
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "移除提及 助手一" })).toBeNull());
+  const newEditor = screen.getByRole("textbox", { name: "群消息" });
+  expect(newEditor).not.toBe(editor);
+  fireEvent.keyDown(newEditor, { key: "z", ctrlKey: true });
+  expect(screen.queryByRole("button", { name: "移除提及 助手一" })).toBeNull();
+  expect(f.bridge.postGroupMessage).toHaveBeenCalledTimes(1);
 });

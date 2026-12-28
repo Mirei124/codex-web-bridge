@@ -569,6 +569,7 @@ export class RuntimeService {
       store: this.store,
       enabled: options.groupCoordinator,
       workspaces: this.workspaces,
+      readKnowledge: (id) => this.knowledge.readSavedText(id),
       remotes: this.remotes,
       fault: (error) => {
         this.fault = error;
@@ -1357,11 +1358,30 @@ export class RuntimeService {
       throw new RuntimeServiceError("已读位置不是该会话的回复。", 409);
     this.commit(() => this.store.markConversationRead(conversationId, through));
   }
+  projectExecution(execution: StoredExecution): StoredExecution {
+    if (!execution.input.startsWith("{") || !execution.input.includes('"knowledgeReferences":')) return execution;
+    if (
+      !this.store.groups.conversation(execution.conversationId) &&
+      !this.store.groups.workerConversation(execution.conversationId)
+    )
+      return execution;
+    try {
+      const { knowledgeReferences, ...publicInput } = JSON.parse(execution.input);
+      if (Array.isArray(knowledgeReferences)) return { ...execution, input: JSON.stringify(publicInput) };
+    } catch {
+      // Old group execution input can be ordinary text.
+    }
+    return execution;
+  }
   private projectEvent(envelope: RuntimeEventEnvelope): RuntimeEventEnvelope {
     const event = envelope.event;
-    return event.type === "conversation.created" || event.type === "conversation.updated"
-      ? { ...envelope, event: { ...event, conversation: this.projectConversation(event.conversation) } }
-      : envelope;
+    if (event.type === "conversation.created" || event.type === "conversation.updated")
+      return { ...envelope, event: { ...event, conversation: this.projectConversation(event.conversation) } };
+    if (event.type === "execution.stored") {
+      const execution = this.projectExecution(event.execution);
+      if (execution !== event.execution) return { ...envelope, event: { ...event, execution } };
+    }
+    return envelope;
   }
   runtimeEvents(after: number, limit: number) {
     return this.store.eventsAfter(after, limit).map((event) => this.projectEvent(event));

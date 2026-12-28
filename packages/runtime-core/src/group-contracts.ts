@@ -142,12 +142,17 @@ export interface GroupLabeledPath extends GroupExecutionPath {
   readonly sourceDevice: string;
   readonly sourceHostId?: string;
 }
+export interface GroupKnowledgeReference {
+  readonly id: string;
+  readonly text: string;
+}
 export interface GroupMessageInput {
   readonly id: string;
   readonly text: string;
   readonly mentions: readonly string[];
   readonly quoteMessageId?: string;
   readonly paths?: readonly GroupPathReference[];
+  readonly knowledgeReferences?: readonly string[];
 }
 export interface GroupQuote {
   readonly messageId: string;
@@ -218,6 +223,7 @@ export interface GroupDelivery {
   readonly cron?: GroupMessage["cronSource"];
   readonly requests?: GroupRequestActivity;
   readonly pathReferences?: readonly GroupLabeledPath[];
+  readonly knowledgeReferences?: readonly GroupKnowledgeReference[];
   readonly purpose?: "reply" | "router" | "summary";
   readonly summary?: { readonly cutoffSequence: number };
   readonly toolContext?: GroupToolContext;

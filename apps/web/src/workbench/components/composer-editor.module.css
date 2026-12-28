@@ -1,0 +1,37 @@
+/* Third-party ProseMirror owns the editable DOM and the layout of its React inline node views. */
+.editor {
+  min-height: var(--multiline-min-height);
+  max-height: var(--multiline-max-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--multiline-block) var(--multiline-inline);
+  outline: none;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mention {
+  display: inline-flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  align-items: center;
+  border-radius: var(--inline-status-radius);
+  padding-inline: var(--inline-status-padding);
+  background: var(--accent);
+  color: var(--foreground);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.mention[data-kind="path"] {
+  background: var(--muted);
+}
+
+.empty::before {
+  color: var(--muted-foreground);
+  content: attr(data-placeholder);
+  float: inline-start;
+  block-size: 0;
+  pointer-events: none;
+}
