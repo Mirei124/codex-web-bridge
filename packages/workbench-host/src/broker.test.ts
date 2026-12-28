@@ -397,3 +397,29 @@ it("checks initial group member directory authorization on the exact primary and
     createGroupInput({ ...input, remoteMembers: [{ ...input.remoteMembers[0], instanceId: hostId }] }, local, grants),
   ).toThrow();
 });
+
+it("forwards all mentions consistently in group publication and proof without accepting coercible inputs", async () => {
+  const host = new Host();
+  const broker = createWorkbenchBroker({ host, quit: vi.fn() });
+  const intent = { groupId: "g", id: "message", text: "@所有人", mentions: ["all"] };
+  try {
+    for (const [channel, path] of [
+      ["post-group-message", "/groups/g/messages"],
+      ["group-message-proof", "/groups/g/messages/proof"],
+    ]) {
+      const call = (input: unknown) => Promise.resolve().then(() => broker.actions.get("workbench:" + channel)!(input));
+      const { groupId: _groupId, ...body } = intent;
+      await call(intent);
+      expect(host.request).toHaveBeenLastCalledWith("POST", path, body);
+      await call({ ...intent, mentionAll: true });
+      expect(host.request).toHaveBeenLastCalledWith("POST", path, { ...body, mentionAll: true });
+      const calls = host.request.mock.calls.length;
+      for (const mentionAll of [false, "true", 1, null]) {
+        await expect(call({ ...intent, mentionAll })).rejects.toMatchObject({ statusCode: 400 });
+      }
+      expect(host.request).toHaveBeenCalledTimes(calls);
+    }
+  } finally {
+    broker.close();
+  }
+});

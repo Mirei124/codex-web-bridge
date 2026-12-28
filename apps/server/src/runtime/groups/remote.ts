@@ -171,7 +171,7 @@ export class RemoteGroupCoordinator {
     if (cwd === remote.cwd || ledger.memberBinding(member.id, input.conversationId))
       throw new RuntimeServiceError("请选择新目录和未使用的会话。", 409);
     return this.run(remote.hostId, member.groupId, false, async () => {
-      const current = await this.verify(member);
+      const { member: current } = await this.verify(member);
       if (
         ledger.group(member.groupId)?.revision !== input.expectedRevision ||
         current.departedAt ||
@@ -280,7 +280,7 @@ export class RemoteGroupCoordinator {
             proof,
           );
         }
-        return await this.verify(latest);
+        return (await this.verify(latest)).member;
       } catch (error) {
         if (error instanceof RemoteError || error instanceof RuntimeServiceError)
           return this.update(member, { error: "远端群绑定尚未核对，请先连接正确设备。" });
@@ -320,7 +320,7 @@ export class RemoteGroupCoordinator {
   }
   private async pullOutbox(original: GroupMember) {
     try {
-      const member = await this.verify(original),
+      const { member } = await this.verify(original),
         remote = member.remote!,
         ledger = this.options.store.groups;
       if (member.departedAt && !remote.plansPaused) {
@@ -406,8 +406,9 @@ export class RemoteGroupCoordinator {
           (entry.kind === "dispatch"
             ? entry.context.purpose !== "router" || entry.text !== undefined
             : typeof entry.text !== "string" || Buffer.byteLength(entry.text, "utf8") > 64000 || !entry.text.trim()) ||
+          (entry.all !== undefined && (entry.all !== true || entry.kind !== "send" || !entry.context.canMentionAll)) ||
           !Array.isArray(entry.memberIds) ||
-          entry.memberIds.length < 1 ||
+          (!entry.all && entry.memberIds.length < 1) ||
           entry.memberIds.length > 20 ||
           new Set(entry.memberIds).size !== entry.memberIds.length ||
           entry.memberIds.some(
@@ -549,7 +550,10 @@ export class RemoteGroupCoordinator {
       remote.bindingId,
       remote.coordinatorId,
     );
-    return this.acceptBinding(member, binding, state.runtime.instanceId);
+    return {
+      member: this.acceptBinding(member, binding, state.runtime.instanceId),
+      supportsGroupMentionAll: binding.supportsGroupMentionAll === true,
+    };
   }
   private bindingProof(member: GroupMember, binding: GroupWorkerBinding) {
     const remote = member.remote!;
@@ -614,7 +618,8 @@ export class RemoteGroupCoordinator {
         this.block(delivery, "远端群绑定被拒绝，请重新选择目录后明确重试。");
         return;
       }
-      member = await this.verify(member);
+      const verified = await this.verify(member);
+      member = verified.member;
       const remote = member.remote!;
       const latest = ledger.delivery(delivery.id)!;
       delivery =
@@ -624,7 +629,12 @@ export class RemoteGroupCoordinator {
               fromSequence: originalDelivery.fromSequence,
               throughSequence: originalDelivery.throughSequence,
               input: originalDelivery.input,
-              toolContext: originalDelivery.toolContext,
+              toolContext:
+                originalDelivery.toolContext &&
+                verified.supportsGroupMentionAll &&
+                ledger.group(delivery.groupId)?.assistantMemberId === member.id
+                  ? { ...originalDelivery.toolContext, canMentionAll: true }
+                  : originalDelivery.toolContext,
             }
           : latest;
       if (delivery.state === "cancelled") return;

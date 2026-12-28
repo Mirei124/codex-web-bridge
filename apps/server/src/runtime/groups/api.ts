@@ -38,6 +38,7 @@ const messageBody = object(
     id,
     text: { type: "string", maxLength: 1_000_000 },
     mentions: { type: "array", maxItems: 20, uniqueItems: true, items: id },
+    mentionAll: { const: true },
     mentionRanges: {
       type: "array",
       items: object({ memberId: id, start: { type: "integer" }, end: { type: "integer" } }, [
@@ -92,7 +93,7 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
       path === "/groups"
         ? ["id", "name", "members", "remoteMembers", "assistantMemberId", "avatar"]
         : publication
-          ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences", "mentionRanges"]
+          ? ["id", "text", "mentions", "quoteMessageId", "paths", "knowledgeReferences", "mentionRanges", "mentionAll"]
           : path.endsWith("/remote-members")
             ? ["id", "hostId", "instanceId", "agentId", "conversationId", "selectionId", "alias"]
             : path.endsWith("/routing")
@@ -110,6 +111,8 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
         throw new RuntimeServiceError("群请求包含不支持的字段。", 400);
     };
     rejectExtras(body, keys);
+    if (publication && body && typeof body === "object" && "mentionAll" in body && body.mentionAll !== true)
+      throw new RuntimeServiceError("全员提及标记无效。", 400);
     if (
       publication &&
       body &&

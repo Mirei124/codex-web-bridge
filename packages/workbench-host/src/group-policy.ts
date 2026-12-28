@@ -123,6 +123,7 @@ export function groupMessageInput(value: unknown) {
     "paths",
     "knowledgeReferences",
     "mentionRanges",
+    "mentionAll",
   ]);
   const references = input.knowledgeReferences;
   if (references !== undefined && !validKnowledgeReferences(references))
@@ -136,6 +137,7 @@ export function groupMessageInput(value: unknown) {
     new Set(input.mentions).size !== input.mentions.length
   )
     throw new GroupInputError("群消息或@成员清单无效。");
+  if (input.mentionAll !== undefined && input.mentionAll !== true) throw new GroupInputError("全员提及标记无效。");
   const ranges = input.mentionRanges;
   if (ranges !== undefined && !validGroupMentionRanges(ranges, input.text, input.mentions))
     throw new GroupInputError("群消息的提及位置无效。");
@@ -180,6 +182,7 @@ export function groupMessageInput(value: unknown) {
     ...(paths?.length ? { paths } : {}),
     ...(references?.length ? { knowledgeReferences: references } : {}),
     mentions: input.mentions.map(groupId),
+    ...(input.mentionAll === true ? { mentionAll: true as const } : {}),
     ...(ranges?.length ? { mentionRanges: ranges } : {}),
     ...(input.quoteMessageId !== undefined ? { quoteMessageId: groupId(input.quoteMessageId) } : {}),
   };

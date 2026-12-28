@@ -25,7 +25,7 @@ const id = (value: unknown): value is string => typeof value === "string" && idP
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are the group routing assistant for the original human request. For “delegate/assign this request to these members” (委派、分派、交给某成员处理), resolve their IDs with roster then use dispatch exactly once with all named targets together. Do not use send_to_members for this routing decision or rewrite the original request. If the user wants you to handle it directly, answer without dispatch. Set summarize to true to ask for a single summary in this same conversation after all direct destinations finish. It defaults to false. A summary turn should report outstanding verification honestly and only publish a normal final reply. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nReport the result of your own assignment in your normal final answer. The application publishes it in the original group automatically. Acknowledge or report completion there; do not call send_to_members to relay your own result to the router or replicate the assignment. Use that tool only for a distinct, intentional request to another member.\n`;
+const skillBody = `---\nname: ${SKILL_NAME}\ndescription: Send messages to other members in the current group using scoped collaboration tools.\n---\nUse the ${MCP_NAME} MCP tools for the current group only. Call roster to resolve member IDs.\nPlain text @names do not route messages. To contact other members call send_to_members with text, memberIds and a stable requestId for the intended action. Only the current group assistant may use all=true to contact everyone else; use it only for a distinct intentional follow-up, never instead of dispatch. Do not target yourself.\nA worker-recorded receipt has not yet been confirmed by the group coordinator. A published receipt confirms the public message and delivery intents, not execution. If receipt reports rejected, update the target list or message and use a new requestId. Never wait synchronously for another member.\nIf a tool response is lost, call receipt with the same requestId or repeat exactly the same action identity; do not invent a new identity to retry.\nWhen dispatch is available you are the group routing assistant for the original human request. For “delegate/assign this request to these members” (委派、分派、交给某成员处理), resolve their IDs with roster then use dispatch exactly once with all named targets together. Do not use send_to_members for this routing decision or rewrite the original request. If the user wants you to handle it directly, answer without dispatch. Set summarize to true to ask for a single summary in this same conversation after all direct destinations finish. It defaults to false. A summary turn should report outstanding verification honestly and only publish a normal final reply. The dispatch target decision is immutable for the original routing task, including browser continuations. Read roster.previousDispatch and receipt using its original requestId; never dispatch again with another ID and never wait for another member.\nUse history with optional from and through public message numbers. Add keyword for literal search. Continue with next as cursor and the same filters, even if a page has no matches. Reopen a numbered message without keyword to read every part. Shared quote excerpts do not grant access to the original message.\nReport the result of your own assignment in your normal final answer. The application publishes it in the original group automatically. Acknowledge or report completion there; do not call send_to_members to relay your own result to the router or replicate the assignment. Use that tool only for a distinct, intentional request to another member.\n`;
 interface Options {
   store: RuntimeStorage;
   directory: string;
@@ -349,6 +349,7 @@ export class GroupTools {
     }
   }
   private tools(capability: Capability) {
+    const canMentionAll = this.canMentionAll(capability);
     const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     return [
       ...(capability.context.purpose === "router"
@@ -434,7 +435,7 @@ export class GroupTools {
             {
               name: "send_to_members",
               description:
-                "Publish a distinct follow-up or clarification authored by you to other members. To report your current assignment result, answer normally; the application posts your final answer to the group, so do not send it to the router or peers. As the routing assistant, use dispatch to delegate the original request instead of sending a rewrite. Optional quoteMessageId must refer to a public message visible in this turn. Publication and member execution are separate.",
+                "Publish a distinct follow-up or clarification authored by you to other members. To report your current assignment result, answer normally; the application posts your final answer to the group, so do not send it to the router or peers. As the routing assistant, use dispatch to delegate the original request instead of sending a rewrite. The current group assistant may send all=true to include each other current member once, optionally alongside memberIds. Otherwise memberIds is required. Optional quoteMessageId must refer to a public message visible in this turn. Publication and member execution are separate.",
               inputSchema: {
                 type: "object",
                 properties: {
@@ -446,9 +447,18 @@ export class GroupTools {
                     description: "Nonblank public message; maximum 64000 UTF-8 bytes.",
                   },
                   quoteMessageId: idField,
-                  memberIds: { type: "array", items: idField, minItems: 1, maxItems: 20, uniqueItems: true },
+                  memberIds: {
+                    type: "array",
+                    items: idField,
+                    minItems: canMentionAll ? 0 : 1,
+                    maxItems: 20,
+                    uniqueItems: true,
+                  },
+                  ...(canMentionAll
+                    ? { all: { type: "boolean", enum: [true], description: "Include all other current members." } }
+                    : {}),
                 },
-                required: ["requestId", "text", "memberIds"],
+                required: ["requestId", "text", ...(canMentionAll ? [] : ["memberIds"])],
                 additionalProperties: false,
               },
               annotations,
@@ -510,7 +520,7 @@ export class GroupTools {
       throw new RuntimeServiceError("当前执行不能使用此群工具。", 400);
     const fields = dispatch
       ? ["requestId", "memberIds", "summarize"]
-      : ["requestId", "text", "memberIds", "quoteMessageId"];
+      : ["requestId", "text", "memberIds", "quoteMessageId", "all"];
     if (Object.keys(args).some((key) => !fields.includes(key)))
       throw new RuntimeServiceError("群工具不接受未声明的字段。", 400);
     if (!id(args.requestId))
@@ -522,13 +532,16 @@ export class GroupTools {
       (typeof args.text !== "string" || !args.text.trim() || Buffer.byteLength(args.text, "utf8") > 64000)
     )
       throw new RuntimeServiceError("text 必须是非空白公开消息，UTF-8 大小不能超过 64000 字节。", 400);
+    if (args.all !== undefined && args.all !== true) throw new RuntimeServiceError("all 必须为 true 或省略。", 400);
+    const all = args.all === true ? true : undefined;
+    const requested = all && args.memberIds === undefined ? [] : args.memberIds;
     if (
-      !Array.isArray(args.memberIds) ||
-      args.memberIds.length < 1 ||
-      args.memberIds.length > 20 ||
-      !args.memberIds.every(id) ||
-      new Set(args.memberIds).size !== args.memberIds.length ||
-      args.memberIds.some(
+      !Array.isArray(requested) ||
+      (!all && requested.length < 1) ||
+      requested.length > 20 ||
+      !requested.every(id) ||
+      new Set(requested).size !== requested.length ||
+      requested.some(
         (id) => id === capability.context.memberId || !capability.context.roster.some((peer) => peer.id === id),
       )
     )
@@ -540,11 +553,11 @@ export class GroupTools {
       throw new RuntimeServiceError("引用必须来自本轮已提供的公开消息。", 400);
     const requestId = args.requestId,
       text = dispatch ? undefined : (args.text as string),
-      memberIds = args.memberIds as string[],
+      memberIds = requested as string[],
       kind = dispatch ? ("dispatch" as const) : ("send" as const),
       quoteMessageId = typeof args.quoteMessageId === "string" ? args.quoteMessageId : undefined,
       summarize = dispatch && args.summarize === true ? true : undefined,
-      fingerprint = groupActionHash({ kind, memberIds, text, quoteMessageId, summarize });
+      fingerprint = groupActionHash({ kind, memberIds, text, quoteMessageId, summarize, all });
     // No await occurs between the final authority check and the durable write.
     // Expected scope/idempotency rejection must never enter the persistence fault boundary.
     this.check(capability);
@@ -553,6 +566,7 @@ export class GroupTools {
       if (old.requestHash !== fingerprint) throw new RuntimeServiceError("该请求ID已记录不同内容，请只读核对。", 409);
       return this.receipt(old);
     }
+    if (all && !this.canMentionAll(capability)) throw new RuntimeServiceError("只有当前群助理可以提及所有人。", 403);
     if (dispatch) {
       const previous = this.options.write(() =>
         this.options.store.groups.dispatchForExecution(
@@ -581,6 +595,7 @@ export class GroupTools {
       ...(text !== undefined ? { text } : {}),
       ...(quoteMessageId ? { quoteMessageId } : {}),
       memberIds,
+      ...(all ? { all } : {}),
       requestHash: fingerprint,
       acknowledged: false,
       createdAt: new Date().toISOString(),
@@ -599,6 +614,11 @@ export class GroupTools {
       }),
     );
   }
+  private canMentionAll(capability: Capability) {
+    if (capability.bindingId) return capability.context.canMentionAll === true;
+    const { groupId, memberId } = capability.context;
+    return this.options.store.groups.group(groupId)?.assistantMemberId === memberId;
+  }
   private receipt(entry: GroupOutboxEntry) {
     const publication =
       entry.publication ?? (!entry.bindingId ? this.options.store.groups.outboxPublication(entry.id) : undefined);
@@ -609,6 +629,7 @@ export class GroupTools {
       kind: entry.kind,
       ...(entry.summarize ? { summarize: true } : {}),
       memberIds: entry.memberIds,
+      ...(entry.all ? { all: true } : {}),
       acknowledged: entry.acknowledged,
       status: publication?.state ?? "worker-recorded",
       ...(publication ? { publication } : {}),

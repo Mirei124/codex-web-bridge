@@ -90,7 +90,10 @@ export function registerGroupWorkerApi(app: FastifyInstance, service: GroupWorke
   app.get<{ Params: { bindingId: string }; Querystring: { coordinatorId: string } }>(
     "/group-workers/bindings/:bindingId",
     { schema: { params, querystring } },
-    async (request) => service.binding(request.params.bindingId, request.query.coordinatorId),
+    async (request) => ({
+      ...service.binding(request.params.bindingId, request.query.coordinatorId),
+      supportsGroupMentionAll: true,
+    }),
   );
   app.post<{ Params: { bindingId: string }; Querystring: { coordinatorId: string }; Body: { query: string } }>(
     "/group-workers/bindings/:bindingId/path-search",

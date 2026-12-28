@@ -1,8 +1,8 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-28
+> 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/remotes/api.ts`
+> 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/groups/remote.ts`, `apps/server/src/runtime/groups/worker-api.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
 > 历史记录：[remote-runtime.md](../archive/implementation/remote-runtime.md)
 
@@ -33,6 +33,10 @@
 Worker 的[会话和 Agent 模型设置](conversations.md#模型与推理的应用范围)经 `POST /remote-hosts/:hostId/runtime/conversation-execution-preferences` 转交目标实例。同一地址重新连接后须核对实例和原请求，不能把本机或另一设备的同名 Agent 当作目标。
 
 [两步建群](group.md#两步建群)先准备所选 Worker 的群专属会话。主服务尚未提交时，Worker 上已有的空专属会话仍与普通会话隔离。重试时校验原绑定、协调服务、群、成员、Agent、会话和目录。不能将另一台设备的同名 Agent 当作原成员。
+
+[Worker 绑定查询](../../../apps/server/src/runtime/groups/worker-api.ts)在 `GET /group-workers/bindings/:bindingId` 的响应中声明 `supportsGroupMentionAll: true`。[协调端](../../../apps/server/src/runtime/groups/remote.ts)在核对绑定时读取它。只有支持此能力的 Worker 上的群助理在新投递时才能获得 `canMentionAll`。旧 Worker 没有该字段，使用原有点名方式。这样旧版无需解析新增的工具上下文字段。
+
+Worker 记下的[全员提及](group.md#全员提及)需要主服务确认。主服务对照原投递、会话、绑定和工具上下文，在写入公开消息时重新核对群助理身份。确认回执丢失后，重复导入沿用第一次发布或拒绝的结论。
 
 从[群成员名片](group.md#成员名片与独立私聊)发起 Worker 私聊，工作台先同步原设备适配器的连接身份，再在其中建立独立草稿，避免首次打开设备工作区时清空新草稿。[设备路由](../../../apps/web/src/workbench/navigation/routes.ts)只携带设备、实例和 `remoteDraftId`，没有消息正文或工作目录。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace-model.ts)核对目标实例和草稿后打开首发页。此入口不会让主服务代替原 Worker 创建会话。
 

@@ -1449,56 +1449,101 @@ describe("local persistent group coordination", () => {
     expect(f.service.health().healthy).toBe(true);
   });
 
-  it("drains a terminal remote source while paused and retries a lost ACK without importing twice", async () => {
-    const f = await remoteSetup();
-    await f.post("/groups/g/messages", { id: "remote-source", text: "send", mentions: ["remote-member"] });
-    f.service.groups.tick();
-    await flush();
-    await flush();
-    const source = f.store.groups.deliveries("g")[0],
-      member = f.store.groups.member("remote-member")!;
-    const entry: import("@cwb/runtime-core").GroupOutboxEntry = {
-      id: randomUUID(),
-      bindingId: member.remote!.bindingId,
-      dataId: member.remote!.dataId!,
-      coordinatorId: f.store.groups.identity(),
-      groupId: "g",
-      memberId: member.id,
-      executionId: source.executionId,
-      attempt: 1,
-      requestId: "remote-tool",
-      context: source.toolContext!,
-      kind: "send",
-      text: "remote delegated",
-      memberIds: ["m"],
-      requestHash: requestHash({ kind: "send", text: "remote delegated", memberIds: ["m"] }),
-      acknowledged: false,
-      createdAt: new Date().toISOString(),
-    };
-    vi.mocked(f.service.remotes.groupOutbox).mockResolvedValue({ binding: f.binding(), entries: [entry], more: false });
-    const ack = vi
-      .spyOn(f.service.remotes, "acknowledgeGroupOutbox")
-      .mockRejectedValueOnce(new RemoteError("lost ACK", 502))
-      .mockResolvedValue({ ...entry, acknowledged: true, publication: { state: "published" } });
-    await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
-    f.service.groups.tick();
-    await flush();
-    await flush();
-    expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
-    expect(f.store.groups.member(member.id)?.remote?.outboxError).toBe("lost ACK");
-    expect(f.starts).toHaveLength(0);
-    f.service.groups.tick();
-    await flush();
-    await flush();
-    expect(ack.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(ack.mock.calls.every((call) => call[5]?.state === "published")).toBe(true);
-    expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
-    expect(f.store.groups.member(member.id)?.remote?.outboxError).toBeUndefined();
-    await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, false);
-    f.service.groups.tick();
-    await flush();
-    expect(f.starts).toHaveLength(1);
-  });
+  it.each([false, true])(
+    "drains a remote source while paused and retries a lost ACK without importing twice (all: %s)",
+    async (all) => {
+      const f = await remoteSetup();
+      if (all) {
+        vi.mocked(f.service.remotes.groupBinding).mockImplementation(async () => ({
+          ...f.binding(),
+          supportsGroupMentionAll: true,
+        }));
+        f.service.groups.configureRouting("g", f.store.groups.group("g")!.revision, "assistant", "remote-member");
+      }
+      await f.post("/groups/g/messages", { id: "remote-source", text: "send", mentions: ["remote-member"] });
+      f.service.groups.tick();
+      await flush();
+      await flush();
+      const source = f.store.groups.deliveries("g")[0],
+        member = f.store.groups.member("remote-member")!;
+      expect(source.toolContext?.canMentionAll).toBe(all ? true : undefined);
+      const entry: import("@cwb/runtime-core").GroupOutboxEntry = {
+        id: randomUUID(),
+        bindingId: member.remote!.bindingId,
+        dataId: member.remote!.dataId!,
+        coordinatorId: f.store.groups.identity(),
+        groupId: "g",
+        memberId: member.id,
+        executionId: source.executionId,
+        attempt: 1,
+        requestId: "remote-tool",
+        context: source.toolContext!,
+        kind: "send",
+        text: "remote delegated",
+        memberIds: all ? [] : ["m"],
+        ...(all ? { all: true } : {}),
+        requestHash: requestHash({
+          kind: "send",
+          text: "remote delegated",
+          memberIds: all ? [] : ["m"],
+          ...(all ? { all: true } : {}),
+        }),
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      };
+      vi.mocked(f.service.remotes.groupOutbox).mockResolvedValue({
+        binding: f.binding(),
+        entries: [entry],
+        more: false,
+      });
+      const ack = vi
+        .spyOn(f.service.remotes, "acknowledgeGroupOutbox")
+        .mockRejectedValueOnce(new RemoteError("lost ACK", 502))
+        .mockResolvedValue({ ...entry, acknowledged: true, publication: { state: "published" } });
+      await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, true);
+      f.service.groups.tick();
+      await flush();
+      await flush();
+      expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
+      expect(f.store.groups.member(member.id)?.remote?.outboxError).toBe("lost ACK");
+      expect(f.starts).toHaveLength(0);
+      expect(
+        f.store.groups
+          .deliveries("g")
+          .filter(({ triggerMessageId }) => triggerMessageId === entry.id)
+          .map(({ memberId }) => memberId),
+      ).toEqual(["m"]);
+      if (all) {
+        f.service.createAgent({ id: "later", engine: "codex" });
+        configureFixtureAgent(f.service, "later");
+        f.service.createConversation({ id: "later-group-conv", agentId: "later", cwd: f.dir });
+        f.store.groups.addMember({
+          id: "later",
+          groupId: "g",
+          agentId: "later",
+          conversationId: "later-group-conv",
+          completedThrough: 0,
+        });
+      }
+      f.service.groups.tick();
+      await flush();
+      await flush();
+      expect(ack.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(ack.mock.calls.every((call) => call[5]?.state === "published")).toBe(true);
+      expect(f.store.groups.messages("g").filter((m) => m.id === entry.id)).toHaveLength(1);
+      expect(f.store.groups.member(member.id)?.remote?.outboxError).toBeUndefined();
+      expect(
+        f.store.groups
+          .deliveries("g")
+          .filter(({ triggerMessageId }) => triggerMessageId === entry.id)
+          .map(({ memberId }) => memberId),
+      ).toEqual(["m"]);
+      await f.service.groups.pause("g", f.service.groups.snapshot("g").group.revision, false);
+      f.service.groups.tick();
+      await flush();
+      expect(f.starts).toHaveLength(1);
+    },
+  );
   it("summarizes direct success and failure once in the original assistant despite a follow-up and pending indirect help", async () => {
     const f = await setup();
     await f.create();
@@ -2386,4 +2431,78 @@ it("keeps archived muted groups hidden while new work and unread replies continu
     preferences: { archived: false, pinned: true, muted: true },
     unread: 1,
   });
+});
+
+it("freezes a human structured all mention without routing literal text or replaying to new members", async () => {
+  const f = await setup();
+  await f.create();
+  expect((await f.post("/groups/g/messages", { id: "literal-all", text: "@所有人", mentions: [] })).statusCode).toBe(
+    200,
+  );
+  expect(f.service.groups.snapshot("g").deliveries).toHaveLength(0);
+  f.service.createAgent({ id: "b", engine: "codex" });
+  configureFixtureAgent(f.service, "b");
+  f.service.createConversation({ id: "extra-group-conv", agentId: "b", cwd: f.dir });
+  f.store.groups.addMember({
+    id: "all",
+    groupId: "g",
+    agentId: "b",
+    conversationId: "extra-group-conv",
+    completedThrough: 0,
+  });
+  const intent = { id: "structured-all", text: "@所有人", mentions: ["m"], mentionAll: true };
+  expect((await f.post("/groups/g/messages", { ...intent, mentionAll: "true" })).statusCode).toBe(400);
+  expect((await f.post("/groups/g/messages", intent)).statusCode).toBe(200);
+  expect((await f.post("/groups/g/messages", intent)).statusCode).toBe(200);
+  expect(
+    (await f.post("/groups/g/messages", { id: intent.id, text: intent.text, mentions: intent.mentions })).statusCode,
+  ).toBe(409);
+  expect(
+    f.service.groups
+      .snapshot("g")
+      .deliveries.filter(({ triggerMessageId }) => triggerMessageId === intent.id)
+      .map(({ memberId }) => memberId),
+  ).toEqual(["m", "all"]);
+});
+
+it("checks the current assistant for all even on a reply and keeps the original request identity", async () => {
+  const f = await setup();
+  await f.create();
+  f.service.createAgent({ id: "b", engine: "codex" });
+  configureFixtureAgent(f.service, "b");
+  f.service.createConversation({ id: "other-group-conv", agentId: "b", cwd: f.dir });
+  f.store.groups.addMember({
+    id: "all",
+    groupId: "g",
+    agentId: "b",
+    conversationId: "other-group-conv",
+    completedThrough: 0,
+  });
+  f.service.groups.configureRouting("g", f.store.groups.group("g")!.revision, "assistant", "m");
+  expect((await f.message("assistant-reply")).statusCode).toBe(200);
+  f.service.groups.tick();
+  await flush();
+  const rpc = await groupMcp(f.service, f.starts[0]!.request);
+  const send = async (requestId: string, all: boolean | undefined = true) => {
+    const response = await rpc("tools/call", {
+      name: "send_to_members",
+      arguments: { requestId, text: "Please review independently.", memberIds: ["all"], all },
+    });
+    return {
+      error: response.isError,
+      receipt: response.isError ? response.content[0].text : JSON.parse(response.content[0].text),
+    };
+  };
+  const first = await send("broadcast");
+  expect(first).toMatchObject({ error: false, receipt: { all: true, status: "published" } });
+  expect(
+    f.service.groups
+      .snapshot("g")
+      .deliveries.filter(({ triggerMessageId }) => triggerMessageId === first.receipt.id)
+      .map(({ memberId }) => memberId),
+  ).toEqual(["all"]);
+  f.service.groups.configureRouting("g", f.store.groups.group("g")!.revision, "mentions");
+  expect(await send("broadcast")).toEqual(first);
+  expect((await send("stale-assistant")).error).toBe(true);
+  expect((await send("ordinary", false)).error).toBe(true);
 });

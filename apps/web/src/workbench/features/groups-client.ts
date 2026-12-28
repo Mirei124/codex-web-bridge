@@ -32,6 +32,7 @@ export function messageProof(snapshot: GroupSnapshot, intent: GroupMessageIntent
     message.steeringDeliveryId !== undefined ||
     message.text !== intent.text ||
     message.quote?.messageId !== intent.quoteMessageId ||
+    message.mentionAll !== intent.mentionAll ||
     JSON.stringify(message.mentions) !== JSON.stringify(intent.mentions) ||
     !sameGroupMentionRanges(message.mentionRanges, intent.mentionRanges)
   )

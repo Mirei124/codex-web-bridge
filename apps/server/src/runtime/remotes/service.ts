@@ -1973,7 +1973,7 @@ export class RemoteHostService {
     instanceId: string,
     bindingId: string,
     coordinatorId: string,
-  ): Promise<GroupWorkerBinding> {
+  ): Promise<GroupWorkerBinding & { supportsGroupMentionAll?: true }> {
     return this.readRuntime(
       hostId,
       instanceId,
@@ -1985,7 +1985,7 @@ export class RemoteHostService {
           value.coordinatorId !== coordinatorId
         )
           throw new RemoteError("远端群绑定回执无效。", 502);
-        return value as unknown as GroupWorkerBinding;
+        return value as unknown as GroupWorkerBinding & { supportsGroupMentionAll?: true };
       },
     );
   }

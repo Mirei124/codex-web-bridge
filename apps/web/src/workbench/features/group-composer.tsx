@@ -124,7 +124,21 @@ export function GroupComposer({
           run: () => pathPicker.choose(member.id),
         }))
       : [];
-  const options: { key: string; label: string; run(): void; selected?: boolean }[] = [...sources, ...choices];
+  const everyone =
+    scope === "people" && members.length > 0 && ("所有人".includes(query) || "all".includes(query))
+      ? [
+          {
+            key: "everyone:all",
+            label: "@ 所有人",
+            run: () => editor.current?.insertToken({ kind: "everyone", id: "", label: "所有人" }, suggestion),
+          },
+        ]
+      : [];
+  const options: { key: string; label: string; run(): void; selected?: boolean }[] = [
+    ...sources,
+    ...choices,
+    ...everyone,
+  ];
   const activeIndex = Math.min(index, options.length - 1);
 
   const setEditor = useRef((value: ComposerEditorHandle | null) => {

@@ -2200,3 +2200,39 @@ it("shows the selected group read error even without an initial snapshot", async
   refreshGroups();
   expect(await screen.findByRole("heading", { name: "设计群" })).toBeVisible();
 });
+
+it("sends everyone only from the structured picker and retains individual member identities", async () => {
+  const f = setup();
+  await screen.findByRole("textbox", { name: "群消息" });
+  fireEvent.click(screen.getByRole("button", { name: "提及成员或文件" }));
+  const search = await screen.findByRole("searchbox", { name: "查找成员或文件" });
+  fireEvent.change(search, { target: { value: "all" } });
+  fireEvent.click(await screen.findByRole("button", { name: "@ 所有人" }));
+  await mentionMember("@ 所有人");
+  await mentionMember("@ 助手一 · 本机");
+  fireEvent.click(screen.getAllByRole("button", { name: "移除提及 所有人" })[0]!);
+  expect(screen.getByRole("button", { name: "移除提及 所有人" })).toBeVisible();
+  f.bridge.postGroupMessage.mockImplementationOnce(
+    async ({ id, groupId, text, mentions, mentionAll, mentionRanges }) => ({
+      id,
+      groupId,
+      text,
+      mentions,
+      mentionAll,
+      mentionRanges,
+      sequence: 1,
+      author: "user",
+      createdAt: new Date().toISOString(),
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "发送群消息" }));
+  await waitFor(() =>
+    expect(f.bridge.postGroupMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        mentionAll: true,
+        mentions: ["member"],
+        text: expect.stringContaining("@所有人"),
+      }),
+    ),
+  );
+});

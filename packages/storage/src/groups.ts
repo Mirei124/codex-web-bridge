@@ -1171,13 +1171,23 @@ export class GroupLedger {
     // Older ledgers only stored acceptance of the outbox acknowledgement.
     return this.message(id) ? { state: "published" } : { state: "rejected", reason: "member-left" };
   }
+  private outboxRecipients(entry: GroupOutboxEntry): readonly string[] {
+    return entry.all
+      ? this.members(entry.groupId)
+          .filter(({ id }) => id !== entry.memberId)
+          .map(({ id }) => id)
+      : entry.memberIds;
+  }
   validateOutbox(entry: GroupOutboxEntry): GroupPublication {
     const author = this.member(entry.memberId);
     if (!author || author.groupId !== entry.groupId || entry.coordinatorId !== this.identity())
       return { state: "rejected", reason: "source-unavailable" };
+    if (entry.all && (entry.kind !== "send" || this.group(entry.groupId)?.assistantMemberId !== author.id))
+      return { state: "rejected", reason: "source-unavailable" };
+    const recipients = this.outboxRecipients(entry);
     if (
       author.departedAt ||
-      !entry.memberIds.length ||
+      !recipients.length ||
       new Set(entry.memberIds).size !== entry.memberIds.length ||
       entry.memberIds.some(
         (id) => id === author.id || this.member(id)?.groupId !== entry.groupId || this.member(id)?.departedAt,
@@ -1210,12 +1220,12 @@ export class GroupLedger {
       (!quoted || quoted.groupId !== entry.groupId || !entry.context.readableMessageIds?.includes(entry.quoteMessageId))
     )
       return { state: "rejected", reason: "quote-unavailable" };
-    const message = { ...this.outboxMessage(entry), sequence: Number.MAX_SAFE_INTEGER };
-    if (entry.memberIds.some((memberId) => !groupTurnFits(message, memberId)))
+    const message = { ...this.outboxMessage(entry, recipients), sequence: Number.MAX_SAFE_INTEGER };
+    if (recipients.some((memberId) => !groupTurnFits(message, memberId)))
       return { state: "rejected", reason: "too-large" };
     return { state: "published" };
   }
-  private outboxMessage(entry: GroupOutboxEntry): Omit<GroupMessage, "sequence"> {
+  private outboxMessage(entry: GroupOutboxEntry, recipients: readonly string[]): Omit<GroupMessage, "sequence"> {
     const author = this.member(entry.memberId)!;
     const trigger = this.message(entry.context.triggerMessageId)!;
     const quoted = entry.quoteMessageId && this.message(entry.quoteMessageId);
@@ -1235,7 +1245,8 @@ export class GroupLedger {
         : entry.kind === "dispatch" && trigger.quote
           ? { quote: trigger.quote }
           : {}),
-      mentions: [...entry.memberIds],
+      mentions: [...recipients],
+      ...(entry.all ? { mentionAll: true } : {}),
       createdAt: entry.createdAt,
     };
   }
@@ -1253,7 +1264,8 @@ export class GroupLedger {
       }
       const publication = this.validateOutbox(entry);
       if (publication.state === "published") {
-        const deliveries = entry.memberIds.map((memberId) => ({
+        const recipients = this.outboxRecipients(entry);
+        const deliveries = recipients.map((memberId) => ({
           id: randomUUID(),
           groupId: entry.groupId,
           memberId,
@@ -1263,7 +1275,7 @@ export class GroupLedger {
           source: entry.kind === "dispatch" ? ("assistant-dispatch" as const) : ("agent-mention" as const),
           purpose: "reply" as const,
         }));
-        this.post(this.outboxMessage(entry), deliveries);
+        this.post(this.outboxMessage(entry, recipients), deliveries);
         if (entry.summarize) {
           const source = this.deliveryForExecution(entry.executionId);
           const origin = source && this.memberForDelivery(source);

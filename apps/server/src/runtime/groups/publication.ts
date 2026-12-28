@@ -7,11 +7,12 @@ export const groupActionHash = ({
   text,
   quoteMessageId,
   summarize,
-}: Pick<GroupOutboxEntry, "kind" | "memberIds" | "text" | "quoteMessageId" | "summarize">) =>
+  all,
+}: Pick<GroupOutboxEntry, "kind" | "memberIds" | "text" | "quoteMessageId" | "summarize" | "all">) =>
   requestHash(
     kind === "dispatch"
       ? { kind, memberIds, ...(summarize ? { summarize } : {}) }
-      : { kind, text, memberIds, ...(quoteMessageId ? { quoteMessageId } : {}) },
+      : { kind, text, memberIds, ...(all ? { all } : {}), ...(quoteMessageId ? { quoteMessageId } : {}) },
   );
 
 export const groupRejection = (publication: Extract<GroupPublication, { state: "rejected" }>) =>

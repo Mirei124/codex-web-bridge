@@ -2,7 +2,7 @@ import { sameGroupMentionRanges } from "@cwb/runtime-core";
 import { composerProjection } from "../components/composer-editor";
 import type { DesktopBridge, RuntimeSnapshot } from "@cwb/desktop-contracts";
 import type { Group, GroupMember, StoredPendingRequest } from "@cwb/runtime-core";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAction } from "../use-workbench";
 import { usePortalContainer } from "../components/ui/portal-container";
 import { knownRejection, type DevicesClient } from "./devices/client";
@@ -135,7 +135,10 @@ export function useGroupsModel({
     if (selected) await client.reload(selected);
     else await client.reload();
   };
+  const draftDocument = messageDraft?.document;
+  const projected = useMemo(() => draftDocument && composerProjection(draftDocument), [draftDocument]);
   const canShareKnowledge =
+    (!!projected?.mentionAll && members.length > 0) ||
     !!messageDraft?.mentions.length ||
     (group?.mode === "assistant" && members.some((member) => member.id === group.assistantMemberId));
   const send = () => {
@@ -152,7 +155,6 @@ export function useGroupsModel({
       settingsUnknown[selected]
     )
       return;
-    const projected = messageDraft.document && composerProjection(messageDraft.document);
     const ranges = projected?.text === messageDraft.text ? projected.mentionRanges : [];
     const intent = groupIntentWithMentionRanges(
       {
@@ -160,6 +162,7 @@ export function useGroupsModel({
         id: messageDraft.id,
         text: messageDraft.text,
         mentions: [...messageDraft.mentions],
+        ...(projected?.mentionAll ? { mentionAll: true } : {}),
         ...(messageDraft.paths.length ? { paths: [...messageDraft.paths] } : {}),
         ...(messageDraft.knowledgeReferences?.length
           ? { knowledgeReferences: [...messageDraft.knowledgeReferences] }
@@ -183,6 +186,7 @@ export function useGroupsModel({
           result.text !== intent.text ||
           result.quote?.messageId !== intent.quoteMessageId ||
           result.author !== "user" ||
+          result.mentionAll !== intent.mentionAll ||
           JSON.stringify(result.mentions) !== JSON.stringify(intent.mentions) ||
           !sameGroupMentionRanges(result.mentionRanges, intent.mentionRanges)
         )

@@ -10,7 +10,7 @@ import { IconButton } from "./ui/icon-button";
 import styles from "./composer-editor.module.css";
 
 export interface ComposerToken {
-  kind: "member" | "path";
+  kind: "member" | "everyone" | "path";
   id: string;
   label: string;
 }
@@ -56,14 +56,14 @@ function TokenView({ node, deleteNode, editor }: NodeViewProps) {
   return (
     <NodeViewWrapper as="span" className={styles.mention} data-kind={kind} data-token-id={id} contentEditable={false}>
       <span className="min-w-0 truncate" title={label}>
-        {kind === "member" ? "@" : ""}
+        {kind !== "path" ? "@" : ""}
         {label}
       </span>
       <IconButton
         type="button"
         size="icon-sm"
         className="shrink-0"
-        label={kind === "member" ? `移除提及 ${label}` : `移除路径引用 ${label}`}
+        label={kind !== "path" ? `移除提及 ${label}` : `移除路径引用 ${label}`}
         icon={<X aria-hidden />}
         disabled={disabled}
         onMouseDown={(event) => event.preventDefault()}
@@ -88,10 +88,10 @@ const Token = Node.create({
   },
   // No HTML parser: identity-bearing nodes may only come from the host's picker.
   renderHTML({ node }) {
-    return ["span", {}, node.attrs.kind === "member" ? `@${node.attrs.label}` : ""];
+    return ["span", {}, node.attrs.kind !== "path" ? `@${node.attrs.label}` : ""];
   },
   renderText({ node }) {
-    return node.attrs.kind === "member" ? `@${node.attrs.label}` : "";
+    return node.attrs.kind !== "path" ? `@${node.attrs.label}` : "";
   },
   addNodeView() {
     return ReactNodeViewRenderer(TokenView, { as: "span" });
@@ -116,6 +116,7 @@ export function composerProjection(document: JSONContent) {
   const paths = new Set<string>();
   const mentionRanges: GroupMentionRange[] = [];
   let text = "";
+  let mentionAll = false;
   (document.content ?? []).forEach(({ content }, index) => {
     if (index) text += "\n";
     for (const node of content ?? []) {
@@ -127,6 +128,9 @@ export function composerProjection(document: JSONContent) {
         const token = node.attrs as ComposerToken;
         if (token.kind === "path") {
           paths.add(token.id);
+        } else if (token.kind === "everyone") {
+          mentionAll = true;
+          text += "@" + token.label;
         } else {
           mentions.add(token.id);
           const start = text.length;
@@ -136,7 +140,7 @@ export function composerProjection(document: JSONContent) {
       }
     }
   });
-  return { text, mentions: [...mentions], paths, mentionRanges };
+  return { text, mentions: [...mentions], paths, mentionRanges, mentionAll };
 }
 
 export function withoutComposerToken(document: JSONContent, kind: ComposerToken["kind"], id: string): JSONContent {

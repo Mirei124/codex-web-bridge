@@ -609,6 +609,7 @@ export class GroupService {
       old.steeringDeliveryId !== undefined ||
       old.text !== input.text ||
       old.quote?.messageId !== input.quoteMessageId ||
+      old.mentionAll !== input.mentionAll ||
       JSON.stringify(old.mentions) !== JSON.stringify(input.mentions) ||
       !sameGroupMentionRanges(old.mentionRanges, input.mentionRanges) ||
       ledger.pathPublicationProof(input.id) !== digest
@@ -710,8 +711,11 @@ export class GroupService {
     if (quoteMessageId && (!quoted || quoted.groupId !== groupId))
       throw new RuntimeServiceError("引用必须来自本群公开消息。", 400);
     const group = this.needGroup(groupId),
-      router = input.mentions.length === 0 && group.mode === "assistant" ? group.assistantMemberId : undefined;
-    const recipients = router ? [router] : input.mentions;
+      router =
+        !input.mentionAll && input.mentions.length === 0 && group.mode === "assistant"
+          ? group.assistantMemberId
+          : undefined;
+    const recipients = input.mentionAll ? members.map(({ id }) => id) : router ? [router] : input.mentions;
     const knowledgeIds = privateReferences?.knowledgeIds;
     if (
       knowledgeIds?.length &&
@@ -735,6 +739,7 @@ export class GroupService {
       id: input.id,
       text: input.text,
       mentions: input.mentions,
+      ...(input.mentionAll ? { mentionAll: true } : {}),
       ...(input.mentionRanges?.length ? { mentionRanges: input.mentionRanges } : {}),
       groupId,
       author: "user",

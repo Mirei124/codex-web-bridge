@@ -196,6 +196,7 @@ export function sameGroupMentionRanges(a?: readonly GroupMentionRange[], b?: rea
 }
 
 export interface GroupMessageInput {
+  readonly mentionAll?: true;
   readonly id: string;
   readonly text: string;
   readonly mentions: readonly string[];
@@ -212,6 +213,7 @@ export interface GroupQuote {
   readonly truncated?: boolean;
 }
 export interface GroupMessage {
+  readonly mentionAll?: true;
   readonly id: string;
   readonly groupId: string;
   readonly sequence: number;
@@ -240,6 +242,7 @@ export type GroupDeliverySource =
   | "browser-ready"
   | "cron";
 export interface GroupToolContext {
+  readonly canMentionAll?: true;
   readonly coordinatorId: string;
   readonly groupId: string;
   readonly memberId: string;
@@ -438,6 +441,7 @@ export function isGroupPublication(value: unknown): value is GroupPublication {
 }
 
 export interface GroupOutboxEntry {
+  readonly all?: true;
   readonly id: string;
   readonly dataId: string;
   readonly bindingId?: string;

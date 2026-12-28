@@ -16,6 +16,7 @@ export function checkToolContext(
       (key) =>
         ![
           "coordinatorId",
+          "canMentionAll",
           "groupId",
           "memberId",
           "triggerMessageId",
@@ -27,6 +28,7 @@ export function checkToolContext(
           "dispatchRootExecutionId",
         ].includes(key),
     ) ||
+    (value.canMentionAll !== undefined && value.canMentionAll !== true) ||
     ![value.coordinatorId, value.groupId, value.memberId, value.triggerMessageId, value.sourceEpochId].every(id) ||
     !["reply", "router", "summary"].includes(value.purpose as string) ||
     (value.dispatchRootExecutionId !== undefined && (!id(value.dispatchRootExecutionId) || !!binding)) ||
