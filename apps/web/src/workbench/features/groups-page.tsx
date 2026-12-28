@@ -23,10 +23,12 @@ import { ReferenceAttachment } from "./path-references/mention";
 import { ManagementLayout, ManagementContent } from "../components/ui/management";
 import { PanelHeader } from "../components/ui/panel";
 import { IconButton } from "../components/ui/icon-button";
-import { Users } from "lucide-react";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
 import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
-import { GroupDetailTabs, type GroupDetailTab } from "./group-detail-tabs";
+import { GroupDetailTabs } from "./group-detail-tabs";
+import { GroupHeading, GroupThreadLayout, type GroupPane } from "./group-heading";
+import { GroupMessageSearch } from "./group-message-search";
+import { usePageSidebarHidden } from "../components/ui/page-sidebar";
 import { GroupMemberFacts } from "./group-member-details";
 import { GroupProfileEditor } from "./group-profile";
 import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../components/ui/item";
@@ -123,7 +125,7 @@ function GroupsPageView({
 }) {
   const [managementView, setManagementView] = useState<{
     groupId: string;
-    tab: GroupDetailTab;
+    tab: GroupPane;
   }>();
   const [memberView, setMemberView] = useState<{ instanceId?: string; groupId: string; memberId: string }>();
   const [memberSearch, setMemberSearch] = useState<{
@@ -200,7 +202,11 @@ function GroupsPageView({
     const agent = source?.agents.find(({ id }) => id === member.agentId);
     return { name: member.name, avatar: agent?.avatar };
   };
-  const groupTab = managementView?.groupId === group?.id ? managementView?.tab : undefined;
+  const pane = managementView?.groupId === group?.id ? managementView?.tab : undefined;
+  const groupTab = pane === "search" ? undefined : pane;
+  const sidebarHidden = usePageSidebarHidden("groups");
+  const [searchBackGroup, setSearchBackGroup] = useState<string>();
+  const searchJump = useRef<{ groupId: string; messageId: string } | undefined>(undefined);
   const memberQuery = memberSearch?.groupId === group?.id ? (memberSearch?.text ?? "") : "";
   const matchesMember = (member: (typeof members)[number]) =>
     memberName(member).toLocaleLowerCase().includes(memberQuery.trim().toLocaleLowerCase());
@@ -253,6 +259,9 @@ function GroupsPageView({
     [newMessages, setNewMessages] = useState(false);
   const management = useRef<HTMLElement>(null);
   const managementToggle = useRef<HTMLButtonElement>(null);
+  const memberCount = useRef<HTMLButtonElement>(null);
+  const listSearch = useRef<HTMLInputElement>(null);
+  const messageSearch = useRef<HTMLInputElement>(null);
   const memberInvoker = useRef<HTMLElement | null>(null);
   const memberListScroll = useRef(0);
   const memberDetails = useRef<HTMLElement | null>(null);
@@ -288,7 +297,7 @@ function GroupsPageView({
   const requestedEntry = useRef<{ groupId: string; request?: { id: string; source: string } } | undefined>(undefined);
   const openManagement = (
     groupId: string,
-    tab: GroupDetailTab,
+    tab: GroupPane,
     source?: HTMLElement,
     request?: { id: string; source: string },
   ) => {
@@ -296,42 +305,51 @@ function GroupsPageView({
     requestedEntry.current = { groupId, request };
     setManagementView({ groupId, tab });
   };
-  const returnToThread = () => {
-    closeFocus.current = true;
+  const returnToThread = (restoreFocus = true) => {
+    closeFocus.current = restoreFocus;
+    if (!restoreFocus) invoker.current = null;
     setMemberView(undefined);
     memberFocus.current = undefined;
     requestedEntry.current = undefined;
     setManagementView(undefined);
   };
   useLayoutEffect(() => {
-    if (groupTab || !closeFocus.current) return;
+    if (pane || !closeFocus.current) return;
     closeFocus.current = false;
     const source = invoker.current;
     invoker.current = null;
     const target = source?.isConnected && !source.matches(":disabled") ? source : managementToggle.current;
     target?.focus({ preventScroll: true });
-    if (target?.ownerDocument.activeElement !== target) managementToggle.current?.focus({ preventScroll: true });
-  }, [groupTab]);
+    if (target?.ownerDocument.activeElement !== target) {
+      managementToggle.current?.focus({ preventScroll: true });
+      if (managementToggle.current?.ownerDocument.activeElement !== managementToggle.current)
+        memberCount.current?.focus({ preventScroll: true });
+    }
+  }, [pane]);
   useLayoutEffect(() => {
-    const pane = management.current;
+    const panel = management.current;
     const intent = requestedEntry.current;
-    const owner = pane?.ownerDocument.defaultView;
-    if (!active || !groupTab || !pane || !owner || !intent || intent.groupId !== group?.id) return;
+    const owner = panel?.ownerDocument.defaultView;
+    if (!active || !pane || !panel || !owner || !intent || intent.groupId !== group?.id) return;
     requestedEntry.current = undefined;
     const frame = owner.requestAnimationFrame(() => {
-      if (!pane.isConnected || pane.hidden) return;
+      if (!panel.isConnected || panel.hidden) return;
       const target =
         intent.request &&
-        Array.from(pane.querySelectorAll<HTMLElement>("[data-slot=confirmation][data-pending-target]")).find(
+        Array.from(panel.querySelectorAll<HTMLElement>("[data-slot=confirmation][data-pending-target]")).find(
           (element) =>
             element.dataset.pendingTarget === intent.request?.id &&
             element.dataset.pendingSource === intent.request?.source,
         );
       if (target) revealPendingCard(target);
-      else pane.focus({ preventScroll: true });
+      else {
+        panel.scrollTop = 0;
+        if (pane === "search") messageSearch.current?.focus({ preventScroll: true });
+        else panel.focus({ preventScroll: true });
+      }
     });
     return () => owner.cancelAnimationFrame(frame);
-  }, [active, group?.id, groupTab, managementView]);
+  }, [active, group?.id, pane, managementView]);
   const entryBox = useRef<HTMLTextAreaElement>(null);
   const pathsId = useId();
   const managementId = useId();
@@ -416,6 +434,29 @@ function GroupsPageView({
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "nearest" });
   };
+  const jumpFromSearch = (messageId: string) => {
+    if (!group) return;
+    searchJump.current = { groupId: group.id, messageId };
+    setSearchBackGroup(group.id);
+    returnToThread(false);
+  };
+  useLayoutEffect(() => {
+    const requested = searchJump.current;
+    if (pane || !requested) return;
+    searchJump.current = undefined;
+    if (!group || requested.groupId !== group.id || !list.current) return;
+    jumpToReply(requested.messageId);
+    positions.current[group.id] = { top: list.current.scrollTop, follow: false, hasNew: false };
+  }, [pane, group?.id]);
+  const backToGroups = () => {
+    const target = listSearch.current;
+    if (!target) return;
+    if (pane) {
+      invoker.current = target;
+      returnToThread();
+    } else target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+  };
   const jumpToRequest = (request: StoredPendingRequest, trigger: HTMLElement) => {
     if (!instanceId || !group) return;
     openManagement(group.id, "collaboration", trigger, {
@@ -484,7 +525,7 @@ function GroupsPageView({
       owner.cancelAnimationFrame(frame);
       owner.removeEventListener("focus", markVisibleLatest);
     };
-  }, [active, ready, selected, sequence, state.sidebar, groupTab]);
+  }, [active, ready, selected, sequence, state.sidebar, pane]);
   return (
     <section
       className="@container/management flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden hidden:hidden"
@@ -495,6 +536,7 @@ function GroupsPageView({
       {notice && <ConnectionNotice role="status">{notice}</ConnectionNotice>}
       <ManagementLayout>
         <GroupSidebar
+          searchInput={listSearch}
           rows={state.sidebar}
           selected={selected}
           ready={ready}
@@ -674,40 +716,54 @@ function GroupsPageView({
             </form>
           </ManagementContent>
         ) : group && current && messageDraft ? (
-          <div
-            className={
-              groupTab
-                ? "relative grid min-h-0 min-w-0 grid-cols-1 @min-detail-workspace/management:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]"
-                : "relative grid min-h-0 min-w-0 grid-cols-1"
+          <GroupThreadLayout
+            detailOpen={!!pane}
+            onKeyDown={(event) => {
+              if (
+                !pane ||
+                event.key !== "Escape" ||
+                event.defaultPrevented ||
+                !event.currentTarget.contains(event.target as Node)
+              )
+                return;
+              event.stopPropagation();
+              if (groupTab === "members" && memberTarget && management.current?.contains(event.target as Node))
+                returnToMembers();
+              else returnToThread();
+            }}
+            heading={
+              <GroupHeading
+                group={group}
+                avatar={sidebarEntry?.avatar}
+                members={members.map((member) => {
+                  const agent = memberAgent(member);
+                  return { id: member.id, name: member.alias ?? agent?.name ?? member.agentId, avatar: agent?.avatar };
+                })}
+                pane={pane}
+                titleId={titleId}
+                panelId={managementId}
+                memberButton={managementToggle}
+                memberCount={memberCount}
+                onOpen={(next, trigger) => {
+                  if (pane === next) {
+                    invoker.current = trigger;
+                    returnToThread();
+                  } else openManagement(group.id, next, trigger);
+                }}
+                onBack={sidebarHidden ? undefined : backToGroups}
+                muted={groupPreferences?.muted}
+                onMute={
+                  !locked && groupPreferences
+                    ? () => updateGroupPreferences(group.id, { muted: !groupPreferences.muted })
+                    : undefined
+                }
+              />
             }
           >
             <section
-              className={`@container flex min-h-0 min-w-0 flex-col overflow-auto ${groupTab ? "@max-detail-workspace/management:invisible" : ""}`}
+              className={`@container flex min-h-0 min-w-0 flex-col overflow-auto ${pane ? "@max-detail-workspace/management:invisible" : ""}`}
               aria-labelledby={titleId}
             >
-              <PanelHeader
-                actions={
-                  <IconButton
-                    ref={managementToggle}
-                    icon={<Users />}
-                    label="群成员与设置"
-                    aria-controls={managementId}
-                    aria-expanded={!!groupTab}
-                    onClick={(event) => {
-                      if (groupTab === "members") returnToThread();
-                      else openManagement(group.id, "members", event.currentTarget);
-                    }}
-                  />
-                }
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  {groupAvatar(group.name, sidebarEntry?.avatar)}
-                  <h2 id={titleId}>{group.name}</h2>
-                </div>
-                <FieldDescription>
-                  {members.length} 位成员 · {group.mode === "assistant" ? "助理分派" : "仅@"}
-                </FieldDescription>
-              </PanelHeader>
               <ol
                 ref={list}
                 className={`mx-auto grid w-full max-w-conversation-reading min-h-16 flex-1 grid-cols-1 gap-4 overflow-auto overscroll-contain p-3 ${current.messages.length ? "content-start" : "content-center"}`}
@@ -1013,7 +1069,7 @@ function GroupsPageView({
                   );
                 })}
               </ol>
-              {newMessages && (
+              {(newMessages || searchBackGroup === group.id) && (
                 <Button
                   type="button"
                   variant="outline"
@@ -1024,11 +1080,12 @@ function GroupsPageView({
                       list.current.scrollTop = list.current.scrollHeight;
                       positions.current[group.id] = { top: list.current.scrollTop, follow: true, hasNew: false };
                       setNewMessages(false);
+                      setSearchBackGroup(undefined);
                       markVisibleLatest();
                     }
                   }}
                 >
-                  有新消息，跳到最新
+                  {newMessages ? "有新消息，跳到最新" : "返回最新消息"}
                 </Button>
               )}
               <MessageComposer
@@ -1250,26 +1307,25 @@ function GroupsPageView({
               ref={management}
               id={managementId}
               className="@container flex min-h-0 min-w-0 flex-col gap-3 overflow-auto overscroll-contain wrap-anywhere bg-background p-3 hidden:hidden @max-detail-workspace/management:absolute @max-detail-workspace/management:inset-0 @max-detail-workspace/management:z-10"
-              aria-label="群成员与设置"
+              aria-label={pane === "search" ? "搜索群消息" : "群成员与设置"}
               tabIndex={-1}
-              hidden={!groupTab}
-              onKeyDown={(event) => {
-                if (
-                  event.key !== "Escape" ||
-                  event.defaultPrevented ||
-                  !event.currentTarget.contains(event.target as Node)
-                )
-                  return;
-                event.stopPropagation();
-                if (groupTab === "members" && memberTarget) returnToMembers();
-                else returnToThread();
-              }}
+              hidden={!pane}
             >
-              <PanelHeader back={{ label: "返回群消息", onBack: returnToThread }}>
-                <h2>群成员与设置</h2>
+              <PanelHeader back={{ label: "返回群消息", onBack: () => returnToThread() }}>
+                <h2>{pane === "search" ? "搜索群消息" : "群成员与设置"}</h2>
               </PanelHeader>
+              <div hidden={pane !== "search"}>
+                <GroupMessageSearch
+                  key={JSON.stringify([instanceId, group.id])}
+                  active={active && pane === "search"}
+                  messages={current.messages}
+                  input={messageSearch}
+                  onSelect={jumpFromSearch}
+                />
+              </div>
               <GroupDetailTabs
                 key={group.id}
+                hidden={pane === "search"}
                 value={groupTab ?? "members"}
                 onChange={(tab) => setManagementView({ groupId: group.id, tab })}
                 panels={{
@@ -1838,7 +1894,7 @@ function GroupsPageView({
                 }}
               />
             </aside>
-          </div>
+          </GroupThreadLayout>
         ) : state.loaded && !state.error && !state.sidebar.some(({ preferences }) => !preferences.archived) ? (
           <ManagementContent className="grid place-items-center">
             <div className="grid justify-items-center gap-3 p-3 text-center">

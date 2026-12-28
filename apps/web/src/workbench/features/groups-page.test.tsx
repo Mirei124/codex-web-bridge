@@ -1095,3 +1095,102 @@ it("prefers the group conversation model over the Agent and profile model", asyn
   expect(screen.queryByText("agent-model")).toBeNull();
   expect(bridge.agentEngineConfiguration).not.toHaveBeenCalled();
 });
+
+it("searches only public messages in the selected group and can return from a result to the latest", async () => {
+  const { groups, client } = setup();
+  groups.g = {
+    ...groups.g,
+    messages: [
+      {
+        id: "first",
+        groupId: "g",
+        sequence: 1,
+        author: "user",
+        text: "无关正文".repeat(80) + "公开华南清单",
+        mentions: [],
+        createdAt: "2026-12-28T09:00:00Z",
+      },
+      {
+        id: "latest",
+        groupId: "g",
+        sequence: 2,
+        author: "member",
+        text: "本群最新消息",
+        mentions: [],
+        createdAt: "2026-12-28T09:04:00Z",
+      },
+    ],
+  };
+  groups.other = {
+    ...groups.other,
+    messages: [
+      {
+        id: "other-only",
+        groupId: "other",
+        sequence: 3,
+        author: "member",
+        text: "其他群的华南清单",
+        mentions: [],
+        createdAt: "2026-12-28T09:05:00Z",
+      },
+    ],
+  };
+  await client.reload("g");
+  const open = await screen.findByRole("button", { name: "搜索群消息" });
+  fireEvent.click(open);
+  const pane = screen.getByRole("complementary", { name: "搜索群消息" });
+  const search = within(pane).getByRole("searchbox", { name: "搜索群消息正文" });
+  fireEvent.change(search, { target: { value: "华南" } });
+  const result = within(pane).getByRole("button", { name: /公开华南清单/ });
+  expect(within(pane).queryByText("其他群的华南清单")).not.toBeInTheDocument();
+  fireEvent.click(result);
+  expect(screen.queryByRole("complementary", { name: "搜索群消息" })).not.toBeInTheDocument();
+  expect(document.getElementById("group-message-first")).toHaveFocus();
+  const back = screen.getByRole("button", { name: "返回最新消息" });
+  fireEvent.click(back);
+  expect(screen.queryByRole("button", { name: "返回最新消息" })).not.toBeInTheDocument();
+});
+
+it("uses one real group heading and preserves settings and composer drafts across search", async () => {
+  const { groups, client } = setup();
+  groups.g = {
+    ...groups.g,
+    group: { ...groups.g.group, paused: true },
+    members: Array.from({ length: 5 }, (_, index) => ({
+      ...groups.g.members[0],
+      id: index ? `member-${index}` : "member",
+    })),
+  };
+  await client.reload("g");
+  const header = within((await screen.findByRole("heading", { name: "设计群" })).closest("header")!);
+  expect(header.getByText("已暂停")).toBeVisible();
+  expect(header.getByRole("button", { name: "查看全部 5 位群成员" })).toHaveTextContent("+1");
+  expect(header.queryByText(/仅@|助理分派/)).not.toBeInTheDocument();
+  const count = header.getByRole("button", { name: "查看 5 位群成员" });
+  fireEvent.click(count);
+  expect(screen.getByRole("tab", { name: "成员" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(screen.getByRole("complementary", { name: "群成员与设置" }), { key: "Escape" });
+  expect(count).toHaveFocus();
+
+  const composer = screen.getByRole("textbox", { name: "群消息" });
+  fireEvent.change(composer, { target: { value: "线程草稿" } });
+  const more = header.getByRole("button", { name: "当前群聊更多操作" });
+  fireEvent.keyDown(more, { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
+  const details = screen.getByRole("form", { name: "群资料" });
+  fireEvent.change(within(details).getByRole("textbox", { name: "群名称" }), { target: { value: "尚未保存" } });
+
+  const search = header.getByRole("button", { name: "搜索群消息" });
+  fireEvent.click(search);
+  const searchPane = screen.getByRole("complementary", { name: "搜索群消息" });
+  expect(screen.queryByRole("tablist", { name: "群详情分类" })).not.toBeInTheDocument();
+  fireEvent.change(within(searchPane).getByRole("searchbox"), { target: { value: "不匹配" } });
+  expect(within(searchPane).getByText("没有匹配的群消息。")).toBeVisible();
+  fireEvent.keyDown(searchPane, { key: "Escape" });
+  expect(search).toHaveFocus();
+  fireEvent.keyDown(more, { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "群设置" }));
+  const settings = screen.getByRole("tabpanel", { name: "设置" });
+  expect(within(settings).getByRole("textbox", { name: "群名称" })).toHaveValue("尚未保存");
+  expect(composer).toHaveValue("线程草稿");
+});

@@ -112,13 +112,13 @@
 
 ## 2026-12-28 群聊重设计
 
-按[群聊与共用聊天界面设计](docs/developer/requirements/group-redesign.md)实施。UI39 为隔离样板，用户看样后指定调整消息悬停位置和执行区层次。UI40 真实群列表与 UI48 群详情已验收。UI51 已接入偏好读写，重连与通知仍待验证。下一步从 UI41 单行群头继续。UI41–UI47、UI49–UI52 分别补齐群头、消息、输入、执行、成员、搜索与服务端行为，群聊验收后推进 UI53–UI54。
+按[群聊与共用聊天界面设计](docs/developer/requirements/group-redesign.md)实施。UI39 为隔离样板，用户看样后指定调整消息悬停位置和执行区层次。UI40 真实群列表与 UI48 群详情已验收。UI51 已接入偏好读写，重连与通知仍待验证。UI41 已接入单行群头及公开消息关键词搜索。下一步从 UI42 的群消息气泡与阅读位置继续。UI42–UI47、UI49–UI52 分别补齐消息、输入、执行、成员、搜索与服务端行为，群聊验收后推进 UI53–UI54。
 
 | 工单                                                                   | 状态   | 结果或下一步                             |
 | ---------------------------------------------------------------------- | ------ | ---------------------------------------- |
 | [UI39 群聊交互样板与共用输入底座](docs/developer/requirements/UI39.md) | 已关闭 | 仅样板，已按看样意见调整两处             |
 | [UI40 群列表和空状态](docs/developer/requirements/UI40.md)             | 已关闭 | 真实列表、空群、自定义头像双端通过       |
-| [UI41 单行群头与详情布局](docs/developer/requirements/UI41.md)         | 待开发 | 核对真实标签、宽窄窗和焦点               |
+| [UI41 单行群头与详情布局](docs/developer/requirements/UI41.md)         | 已关闭 | 单行群头、正文搜索、详情返回双端通过     |
 | [UI42 群消息气泡和阅读位置](docs/developer/requirements/UI42.md)       | 待开发 | 接入真实群消息和阅读状态                 |
 | [UI43 消息操作、引用与回复](docs/developer/requirements/UI43.md)       | 待开发 | 接入引用、跳转及消息详情                 |
 | [UI44 行内提及与群输入](docs/developer/requirements/UI44.md)           | 待开发 | 接入真实草稿、附件和投递                 |
@@ -127,7 +127,7 @@
 | [UI47 成员名片和私聊](docs/developer/requirements/UI47.md)             | 待开发 | 接入成员名片及独立私聊                   |
 | [UI48 成员、协作与设置](docs/developer/requirements/UI48.md)           | 已关闭 | 三标签、成员详情、资料与冲突处理双端通过 |
 | [UI49 两步建群](docs/developer/requirements/UI49.md)                   | 待开发 | 串起跨设备选择与建群                     |
-| [UI50 群内消息搜索](docs/developer/requirements/UI50.md)               | 待开发 | 接入公开消息检索                         |
+| [UI50 群内消息搜索](docs/developer/requirements/UI50.md)               | 待开发 | 补筛选、高亮和公开消息检索完整回归       |
 | [UI51 群列表偏好与跨端同步](docs/developer/requirements/UI51.md)       | 开发中 | 主服务已存偏好，待验重连与通知           |
 | [UI52 群内全员提及](docs/developer/requirements/UI52.md)               | 待开发 | 服务端校验身份并冻结目标                 |
 | [UI53 单聊复用新输入和动态栏](docs/developer/requirements/UI53.md)     | 待开发 | 群聊通过后替换单聊                       |

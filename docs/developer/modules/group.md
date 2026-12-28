@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
+> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-heading.tsx`, `apps/web/src/workbench/features/group-message-search.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
@@ -11,6 +11,10 @@
 成员列表和群内 Agent 消息复用 [Agent 头像](agent.md)。远端成员按所属设备和实例查找当前资料，资料缺失时显示首字。头像随当前资料变化，历史消息的署名保持原值。
 
 [群列表](../../../apps/web/src/workbench/features/group-sidebar.tsx)在标题旁提供新建，刷新和已归档群入口收到更多菜单。支持群名搜索，置顶优先，再按最近消息排序。右键和行内更多共用操作。选中的群使用[会话输入](../../../apps/web/src/workbench/components/message-composer.tsx)和[消息组件](../../../apps/web/src/workbench/components/ui/message.tsx)，保留群消息的原始文本、署名和消息序号。
+
+[群头](../../../apps/web/src/workbench/features/group-heading.tsx)位于消息区与右栏上方。标题单行省略，保留完整群名。人数按钮、最多四张成员头像叠图和成员图标共用成员入口，叠图旁标明其余人数。空间不足时保留人数按钮，避免其他入口挤掉标题。仅群暂停时显示「已暂停」。群内「…」直达协作和设置，免打扰复用列表偏好。
+
+[群消息搜索](../../../apps/web/src/workbench/features/group-message-search.tsx)与群详情共用右栏。按主服务实例和群标识隔离关键词。仅在打开搜索且有关键词时，按字面匹配当前群快照的 `messages[].text`，忽略大小写，较新的结果在前。群快照来自[群服务](../../../apps/server/src/runtime/groups/service.ts)，目前包含当前群全部公开消息。搜索不读成员目录、私有路径、待办、投递输入或其他群。点击结果后关闭右栏，按消息标识在当前面板内定位并聚焦原文，可返回最新。若以后快照改为分页，搜索范围也需要同步调整。
 
 [群详情标签](../../../apps/web/src/workbench/features/group-detail-tabs.tsx)默认收起。宽窗在右侧占用独立一列，窄窗覆盖消息区。群头入口打开「成员」，列表菜单里的「群设置」直达「设置」，消息待办直达「协作」。同一群内切换标签时保留已挂载的编辑表单，隐藏非当前内容。消息区保持挂载，便于返回后继续阅读和编辑。同一窗口有多个群标签时，表单标签与输入控件按面板实例关联。
 

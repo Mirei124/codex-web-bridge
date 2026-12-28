@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import {
   Archive,
   BellOff,
@@ -62,6 +62,7 @@ export function GroupSidebarAvatar({
 
 type GroupSidebarProps = {
   rows: readonly GroupSidebarEntry[];
+  searchInput?: Ref<HTMLInputElement>;
   selected?: string;
   ready: boolean;
   loaded?: boolean;
@@ -134,6 +135,7 @@ export function GroupSidebar(props: GroupSidebarProps) {
         <Input
           type="search"
           className="shrink-0"
+          ref={props.searchInput}
           aria-label="搜索群聊"
           placeholder="搜索群聊"
           value={query}

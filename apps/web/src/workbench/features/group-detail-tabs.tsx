@@ -11,16 +11,19 @@ export type GroupDetailTab = (typeof sections)[number][0];
 
 export function GroupDetailTabs({
   value,
+  hidden,
   onChange,
   panels,
 }: {
   value: GroupDetailTab;
+  hidden?: boolean;
   onChange(value: GroupDetailTab): void;
   panels: Record<GroupDetailTab, ReactNode>;
 }) {
   return (
     <Tabs
       value={value}
+      hidden={hidden}
       onValueChange={(next) => {
         const section = sections.find(([key]) => key === next);
         if (section) onChange(section[0]);
