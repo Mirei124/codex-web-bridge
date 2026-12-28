@@ -320,102 +320,110 @@ export function GroupComposer({
           </div>
         </div>
       )}
-      <InputGroup className="min-w-0">
-        {activity}
-        {(quote || draft.attachments.length > 0 || draft.knowledge.length > 0) && (
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-1 px-2 pt-1">
-            {quote && (
-              <div className="flex min-w-0 max-w-full items-center gap-1">
-                {quote}
-                <IconButton label="移除引用" icon={<X />} size="icon-sm" onClick={clearQuote} />
-              </div>
-            )}
-            {draft.attachments.map((item) => (
-              <span key={item} className="flex items-center gap-1 text-xs">
-                {item}
-                <IconButton
-                  label={`移除附件 ${item}`}
-                  icon={<X />}
-                  size="icon-sm"
-                  onClick={() => update({ ...draft, attachments: draft.attachments.filter((entry) => entry !== item) })}
-                />
-              </span>
-            ))}
-            {draft.knowledge.map((entry) => (
-              <span key={entry} className="flex items-center gap-1 text-xs">
-                {entry}
-                <IconButton
-                  label={`移除知识引用 ${entry}`}
-                  icon={<X />}
-                  size="icon-sm"
-                  onClick={() => update({ ...draft, knowledge: draft.knowledge.filter((item) => item !== entry) })}
-                />
-              </span>
-            ))}
+      <div className="relative isolate grid min-w-0">
+        {activity && (
+          <div className="relative z-0 -mb-[var(--input-group-radius)] rounded-t-[var(--input-group-radius)] bg-muted pb-[var(--input-group-radius)]">
+            {activity}
           </div>
         )}
-        <div className="relative w-full min-w-0">
-          {!focused && !draft.document?.content?.some((item) => item.content?.length) && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute start-3 top-2 text-sm text-muted-foreground"
-            >
-              {disabled ? "当前群聊暂不可发送" : "发送群消息，输入 @ 选择成员或路径"}
-            </span>
+        <InputGroup className="z-1 min-w-0">
+          {(quote || draft.attachments.length > 0 || draft.knowledge.length > 0) && (
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-1 px-2 pt-1">
+              {quote && (
+                <div className="flex min-w-0 max-w-full items-center gap-1">
+                  {quote}
+                  <IconButton label="移除引用" icon={<X />} size="icon-sm" onClick={clearQuote} />
+                </div>
+              )}
+              {draft.attachments.map((item) => (
+                <span key={item} className="flex items-center gap-1 text-xs">
+                  {item}
+                  <IconButton
+                    label={`移除附件 ${item}`}
+                    icon={<X />}
+                    size="icon-sm"
+                    onClick={() =>
+                      update({ ...draft, attachments: draft.attachments.filter((entry) => entry !== item) })
+                    }
+                  />
+                </span>
+              ))}
+              {draft.knowledge.map((entry) => (
+                <span key={entry} className="flex items-center gap-1 text-xs">
+                  {entry}
+                  <IconButton
+                    label={`移除知识引用 ${entry}`}
+                    icon={<X />}
+                    size="icon-sm"
+                    onClick={() => update({ ...draft, knowledge: draft.knowledge.filter((item) => item !== entry) })}
+                  />
+                </span>
+              ))}
+            </div>
           )}
-          <EditorContent editor={editor} className="min-h-[var(--multiline-min-height)] w-full min-w-0" />
-        </div>
-        <InputGroupAddon align="block-end" className="w-full justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconButton label="添加附件" icon={<Plus />} size="icon-sm" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem
-                  onSelect={() =>
-                    update({ ...draft, attachments: [...new Set([...draft.attachments, "布局截图.png"])] })
-                  }
-                >
-                  添加示例附件
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {choices && (
-              <IconButton
-                label="提及成员或路径"
-                icon={<AtSign />}
-                size="icon-sm"
-                tooltip
-                onClick={() => editor?.chain().focus().insertContent("@").run()}
-              />
+          <div className="relative w-full min-w-0">
+            {!focused && !draft.document?.content?.some((item) => item.content?.length) && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute start-3 top-2 text-sm text-muted-foreground"
+              >
+                {disabled ? "当前群聊暂不可发送" : "发送群消息，输入 @ 选择成员或路径"}
+              </span>
             )}
-            {!!knowledgeOptions.length && (
+            <EditorContent editor={editor} className="min-h-[var(--multiline-min-height)] w-full min-w-0" />
+          </div>
+          <InputGroupAddon align="block-end" className="w-full justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <IconButton label="引用知识库" icon={<BookOpen />} size="icon-sm" />
+                  <IconButton label="添加附件" icon={<Plus />} size="icon-sm" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  {knowledgeOptions.map((entry) => (
-                    <DropdownMenuItem key={entry} onSelect={() => addKnowledge(entry)}>
-                      {entry}
-                    </DropdownMenuItem>
-                  ))}
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      update({ ...draft, attachments: [...new Set([...draft.attachments, "布局截图.png"])] })
+                    }
+                  >
+                    添加示例附件
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            )}
-            {settings && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton label="群聊发送设置" icon={<Settings2 />} size="icon-sm" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">{settings}</DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-          <ComposerSendButton label="发送" disabled={disabled || !hasContent} />
-        </InputGroupAddon>
-      </InputGroup>
+              {choices && (
+                <IconButton
+                  label="提及成员或路径"
+                  icon={<AtSign />}
+                  size="icon-sm"
+                  tooltip
+                  onClick={() => editor?.chain().focus().insertContent("@").run()}
+                />
+              )}
+              {!!knowledgeOptions.length && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton label="引用知识库" icon={<BookOpen />} size="icon-sm" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {knowledgeOptions.map((entry) => (
+                      <DropdownMenuItem key={entry} onSelect={() => addKnowledge(entry)}>
+                        {entry}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {settings && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton label="群聊发送设置" icon={<Settings2 />} size="icon-sm" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">{settings}</DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+            <ComposerSendButton label="发送" disabled={disabled || !hasContent} />
+          </InputGroupAddon>
+        </InputGroup>
+      </div>
     </form>
   );
 }

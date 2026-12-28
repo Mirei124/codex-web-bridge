@@ -352,7 +352,7 @@ export function GroupPreview({ empty = false }: { empty?: boolean }) {
                       activity={
                         group.activity?.length ? (
                           <div
-                            className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-2 py-1 text-xs text-muted-foreground"
+                            className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-xs text-muted-foreground"
                             aria-label="运行动态"
                           >
                             {group.activity.map(({ member, status }) => (

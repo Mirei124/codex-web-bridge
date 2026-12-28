@@ -103,3 +103,28 @@ it("replaces an open message detail and returns focus to the latest message on E
   expect(screen.queryByRole("complementary", { name: "消息详情" })).not.toBeInTheDocument();
   await waitFor(() => expect(second).toHaveFocus());
 });
+
+it("places the message actions after the bubble and the activity surface before the input group", () => {
+  render(<GroupPreview />);
+  const archive = within(screen.getByRole("region", { name: "群消息" }));
+  const message = archive.getAllByRole("article").at(-1)!;
+  const actions = within(message).getByRole("group", { name: "消息操作" });
+  const bubble = message.querySelector("[data-slot=bubble]")!;
+  expect(bubble.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(actions).getByRole("button", { name: "复制文字" })).not.toHaveAttribute("title");
+
+  const activity = screen.getByLabelText("运行动态");
+  const composer = screen.getByRole("textbox", { name: "群聊消息" }).closest("[data-slot=input-group]")!;
+  expect(composer).not.toContainElement(activity);
+  expect(activity.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "客户端发布复查" }));
+  const delivery = within(screen.getByRole("region", { name: "群消息" })).getByRole("button", {
+    name: "等待审批 · 离线",
+  });
+  const deliveryActions = within(delivery.closest("article")!).getByRole("group", { name: "消息操作" });
+  expect(delivery.compareDocumentPosition(deliveryActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "发布手册校核" }));
+  expect(screen.queryByLabelText("运行动态")).not.toBeInTheDocument();
+});

@@ -112,26 +112,26 @@
 
 ## 2026-12-28 群聊重设计
 
-按[群聊与共用聊天界面设计](docs/developer/requirements/group-redesign.md)先验收 UI39 隔离样板。UI40–UI44 分别列出样板对应的正式功能要求，用户确认样板后接入真实数据。UI45–UI52 补齐执行、成员、搜索与服务端行为，群聊验收后推进 UI53–UI54。
+按[群聊与共用聊天界面设计](docs/developer/requirements/group-redesign.md)实施。UI39 为隔离样板，用户看样后指定调整消息悬停位置和执行区层次。UI40–UI44 分别接入真实数据，单独验收。UI45–UI52 补齐执行、成员、搜索与服务端行为，群聊验收后推进 UI53–UI54。
 
-| 工单                                                                   | 状态   | 结果或下一步               |
-| ---------------------------------------------------------------------- | ------ | -------------------------- |
-| [UI39 群聊交互样板与共用输入底座](docs/developer/requirements/UI39.md) | 待复核 | 隔离预览可操作，待用户看样 |
-| [UI40 群列表和空状态](docs/developer/requirements/UI40.md)             | 待开发 | 接入真实群列表和操作       |
-| [UI41 单行群头与详情布局](docs/developer/requirements/UI41.md)         | 待开发 | 核对真实标签、宽窄窗和焦点 |
-| [UI42 群消息气泡和阅读位置](docs/developer/requirements/UI42.md)       | 待开发 | 接入真实群消息和阅读状态   |
-| [UI43 消息操作、引用与回复](docs/developer/requirements/UI43.md)       | 待开发 | 接入引用、跳转及消息详情   |
-| [UI44 行内提及与群输入](docs/developer/requirements/UI44.md)           | 待开发 | 接入真实草稿、附件和投递   |
-| [UI45 动态执行栏](docs/developer/requirements/UI45.md)                 | 待开发 | 接入真实运行及控制状态     |
-| [UI46 投递反馈和执行详情](docs/developer/requirements/UI46.md)         | 待开发 | 区分公开历史与真人待办     |
-| [UI47 成员名片和私聊](docs/developer/requirements/UI47.md)             | 待开发 | 接入成员名片及独立私聊     |
-| [UI48 成员、协作与设置](docs/developer/requirements/UI48.md)           | 待开发 | 接入三类群详情及返回路径   |
-| [UI49 两步建群](docs/developer/requirements/UI49.md)                   | 待开发 | 串起跨设备选择与建群       |
-| [UI50 群内消息搜索](docs/developer/requirements/UI50.md)               | 待开发 | 接入公开消息检索           |
-| [UI51 群列表偏好与跨端同步](docs/developer/requirements/UI51.md)       | 待开发 | 主服务保存阅读状态和偏好   |
-| [UI52 群内全员提及](docs/developer/requirements/UI52.md)               | 待开发 | 服务端校验身份并冻结目标   |
-| [UI53 单聊复用新输入和动态栏](docs/developer/requirements/UI53.md)     | 待开发 | 群聊通过后替换单聊         |
-| [UI54 旧界面清理与跨端回归](docs/developer/requirements/UI54.md)       | 待开发 | 移除旧路径并完成跨端复验   |
+| 工单                                                                   | 状态   | 结果或下一步                 |
+| ---------------------------------------------------------------------- | ------ | ---------------------------- |
+| [UI39 群聊交互样板与共用输入底座](docs/developer/requirements/UI39.md) | 已关闭 | 仅样板，已按看样意见调整两处 |
+| [UI40 群列表和空状态](docs/developer/requirements/UI40.md)             | 待开发 | 接入真实群列表和操作         |
+| [UI41 单行群头与详情布局](docs/developer/requirements/UI41.md)         | 待开发 | 核对真实标签、宽窄窗和焦点   |
+| [UI42 群消息气泡和阅读位置](docs/developer/requirements/UI42.md)       | 待开发 | 接入真实群消息和阅读状态     |
+| [UI43 消息操作、引用与回复](docs/developer/requirements/UI43.md)       | 待开发 | 接入引用、跳转及消息详情     |
+| [UI44 行内提及与群输入](docs/developer/requirements/UI44.md)           | 待开发 | 接入真实草稿、附件和投递     |
+| [UI45 动态执行栏](docs/developer/requirements/UI45.md)                 | 待开发 | 接入真实运行及控制状态       |
+| [UI46 投递反馈和执行详情](docs/developer/requirements/UI46.md)         | 待开发 | 区分公开历史与真人待办       |
+| [UI47 成员名片和私聊](docs/developer/requirements/UI47.md)             | 待开发 | 接入成员名片及独立私聊       |
+| [UI48 成员、协作与设置](docs/developer/requirements/UI48.md)           | 待开发 | 接入三类群详情及返回路径     |
+| [UI49 两步建群](docs/developer/requirements/UI49.md)                   | 待开发 | 串起跨设备选择与建群         |
+| [UI50 群内消息搜索](docs/developer/requirements/UI50.md)               | 待开发 | 接入公开消息检索             |
+| [UI51 群列表偏好与跨端同步](docs/developer/requirements/UI51.md)       | 待开发 | 主服务保存阅读状态和偏好     |
+| [UI52 群内全员提及](docs/developer/requirements/UI52.md)               | 待开发 | 服务端校验身份并冻结目标     |
+| [UI53 单聊复用新输入和动态栏](docs/developer/requirements/UI53.md)     | 待开发 | 群聊通过后替换单聊           |
+| [UI54 旧界面清理与跨端回归](docs/developer/requirements/UI54.md)       | 待开发 | 移除旧路径并完成跨端复验     |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 
