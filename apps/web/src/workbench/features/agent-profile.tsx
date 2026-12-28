@@ -76,12 +76,12 @@ export function AgentAvatar({
   );
 }
 
-async function resizeAvatar(file: File) {
+async function resizeAvatar(file: File, owner: Document) {
   if (file.size > 8_000_000 || !["image/png", "image/jpeg", "image/webp"].includes(file.type))
     throw Error("请选择不超过 8 MB 的 PNG、JPEG 或 WebP 图片。");
   const image = await createImageBitmap(file);
   try {
-    const canvas = document.createElement("canvas");
+    const canvas = owner.createElement("canvas");
     canvas.width = 64;
     canvas.height = 64;
     const context = canvas.getContext("2d");
@@ -94,6 +94,63 @@ async function resizeAvatar(file: File) {
   } finally {
     image.close();
   }
+}
+
+export function useAvatarUpload({
+  selected,
+  onBusy,
+  onChange,
+}: {
+  selected: boolean;
+  onBusy(busy: boolean): void;
+  onChange(avatar: string): void;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  return {
+    busy,
+    clearError: () => setError(undefined),
+    button: (
+      <IconButton
+        size="icon-sm"
+        label="上传本地图片"
+        aria-describedby={error ? errorId : undefined}
+        aria-invalid={!!error}
+        icon={<ImageUp aria-hidden />}
+        variant={selected ? "secondary" : "outline"}
+        aria-pressed={selected}
+        onClick={() => fileInput.current?.click()}
+      />
+    ),
+    input: (
+      <Input
+        ref={fileInput}
+        type="file"
+        hidden
+        aria-label="选择头像图片"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(event) => {
+          const target = event.currentTarget;
+          const file = target.files?.[0];
+          target.value = "";
+          if (!file) return;
+          setBusy(true);
+          onBusy(true);
+          setError(undefined);
+          void resizeAvatar(file, target.ownerDocument)
+            .then(onChange)
+            .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
+            .finally(() => {
+              setBusy(false);
+              onBusy(false);
+            });
+        }}
+      />
+    ),
+    issue: error && <FieldError id={errorId}>{error}</FieldError>,
+  };
 }
 
 export function AgentAvatarPicker({
@@ -109,19 +166,16 @@ export function AgentAvatarPicker({
   onBusy: (busy: boolean) => void;
   onChange: (avatar: string | null) => void;
 }) {
-  const fileInput = useRef<HTMLInputElement>(null);
-  const uploadErrorId = useId();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
   const { animal, image } = avatarImage(avatar);
   const initial = avatarInitial(name);
+  const upload = useAvatarUpload({ selected: !!image && !animal, onBusy, onChange });
   const choose = (avatar: string | null) => {
-    setError(undefined);
+    upload.clearError();
     onChange(avatar);
   };
   return (
     <Field asChild>
-      <fieldset disabled={disabled || busy} className="agent-profile-avatar relative">
+      <fieldset disabled={disabled || upload.busy} className="agent-profile-avatar relative">
         <legend className="sr-only">头像</legend>
         <span aria-hidden>头像</span>
         <div className="flex min-w-0 flex-col gap-2">
@@ -146,41 +200,11 @@ export function AgentAvatarPicker({
                 onClick={() => choose(candidate)}
               />
             ))}
-            <IconButton
-              size="icon-sm"
-              label="上传本地图片"
-              aria-describedby={error ? uploadErrorId : undefined}
-              aria-invalid={!!error}
-              icon={<ImageUp aria-hidden />}
-              variant={image && !animal ? "secondary" : "outline"}
-              aria-pressed={!!image && !animal}
-              onClick={() => fileInput.current?.click()}
-            />
+            {upload.button}
           </div>
-          <Input
-            ref={fileInput}
-            type="file"
-            hidden
-            aria-label="选择头像图片"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              setBusy(true);
-              onBusy(true);
-              setError(undefined);
-              void resizeAvatar(file)
-                .then(choose)
-                .catch((failure) => setError(errorMessage(failure, "无法读取图片。")))
-                .finally(() => {
-                  setBusy(false);
-                  onBusy(false);
-                });
-            }}
-          />
+          {upload.input}
         </div>
-        {error && <FieldError id={uploadErrorId}>{error}</FieldError>}
+        {upload.issue}
       </fieldset>
     </Field>
   );

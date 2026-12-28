@@ -158,12 +158,25 @@ export class GroupService {
       throw new RuntimeServiceError("已读位置不属于当前群聊。", 400);
     return { saved: true as const };
   }
+  profile(id: string) {
+    this.needGroup(id);
+    return this.options.store.groups.profile(id)!;
+  }
+  updateProfile(id: string, input: import("@cwb/runtime-core").GroupProfileUpdate) {
+    this.assertWritable();
+    this.needGroup(id);
+    const result = this.options.write(() => this.options.store.groups.updateProfile(id, input));
+    if (!result) throw new RuntimeServiceError("群资料或配置版本已变化，请重新读取核对。", 409);
+    return result;
+  }
   snapshot(id: string): GroupSnapshot {
     const group = this.needGroup(id),
       ledger = this.options.store.groups;
+    const creationName = ledger.creationName(id);
     return {
       error: this.error,
       group,
+      ...(creationName && creationName !== group.name ? { creationName } : {}),
       members: ledger.members(id),
       formerMembers: ledger.allMembers(id).filter((member) => member.departedAt),
       messages: ledger.messages(id),
@@ -190,7 +203,7 @@ export class GroupService {
     if (existing) {
       const members = ledger.members(input.id);
       if (
-        existing.name !== input.name ||
+        (ledger.creationName(existing.id) ?? existing.name) !== input.name ||
         members.length !== input.members.length ||
         input.members.some((m, i) => {
           const old = members[i],

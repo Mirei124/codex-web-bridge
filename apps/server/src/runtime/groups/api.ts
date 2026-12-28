@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   isGroupMembershipChange,
   isGroupSidebarPreferencesPatch,
+  isGroupProfileUpdate,
   type GroupPathSearchInput,
   type GroupMessageInput,
   type GroupSteeringInput,
@@ -187,6 +188,17 @@ export function registerGroupApi(app: FastifyInstance, service: GroupService) {
     if (!isGroupMembershipChange(request.body)) throw new RuntimeServiceError("群成员操作格式无效。", 400);
     return service.manage(request.params.id, request.body);
   });
+  app.get<{ Params: { id: string } }>("/groups/:id/profile", { schema: { params } }, async ({ params }) =>
+    service.profile(params.id),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/groups/:id/profile",
+    { schema: { params }, bodyLimit: 26_000 },
+    async ({ params, body }) => {
+      if (!isGroupProfileUpdate(body)) throw new RuntimeServiceError("群名称、头像或资料版本无效。", 400);
+      return service.updateProfile(params.id, body);
+    },
+  );
   app.get("/groups/sidebar", async () => service.sidebar());
   app.post<{ Params: { id: string } }>(
     "/groups/:id/sidebar-preferences",

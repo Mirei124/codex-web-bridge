@@ -10,6 +10,9 @@ function refreshGroups() {
   fireEvent.keyDown(screen.getByRole("button", { name: "更多群聊操作" }), { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: "读取群聊状态" }));
 }
+function chooseLocalMember() {
+  fireEvent.click(screen.getByRole("button", { name: "助手一 · 本机" }));
+}
 function chooseDetailTab(name: string) {
   fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 }
@@ -33,7 +36,7 @@ function setup(
   includeRemote = false,
   remountOnSelect = false,
 ) {
-  const workspace = {
+  const workspace: ReturnType<typeof emptySnapshot> = {
       ...emptySnapshot(),
       agents: [{ id: "a", engine: "codex", name: "助手一", avatar: "🐼" }],
       conversations: [
@@ -674,10 +677,14 @@ it("offers the shared local browser only for local group members", async () => {
   const onBrowser = vi.fn();
   setup("g", onBrowser, true);
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseLocalMember();
   await waitFor(() => expect(screen.getByRole("button", { name: "查看浏览器" })).toBeInTheDocument());
   expect(screen.getAllByRole("button", { name: "查看浏览器" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "查看浏览器" }));
   expect(onBrowser).toHaveBeenCalledWith("a");
+  fireEvent.click(screen.getByRole("button", { name: "返回成员列表" }));
+  fireEvent.click(screen.getByRole("button", { name: /remote-agent ·/ }));
+  expect(screen.queryByRole("button", { name: "查看浏览器" })).not.toBeInTheDocument();
 });
 
 it("manages the original member from the group page and preserves a stale selected identity for explicit removal", async () => {
@@ -685,8 +692,9 @@ it("manages the original member from the group page and preserves a stale select
   await screen.findByRole("heading", { name: "设计群" });
   fireEvent.click(screen.getByRole("checkbox", { name: "助手一 · 本机" }));
   fireEvent.change(screen.getByRole("textbox", { name: "群消息" }), { target: { value: "保留草稿" } });
-  fireEvent.click(screen.getByText("管理 助手一"));
   fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseLocalMember();
+  fireEvent.click(screen.getByText("管理 助手一"));
   const form = screen.getByRole("form", { name: "群成员资料" });
   fireEvent.change(within(form).getByLabelText("群内别名"), { target: { value: "群助手" } });
   fireEvent.change(within(form).getByLabelText("群内职责"), { target: { value: "审阅" } });
@@ -899,6 +907,7 @@ it("keeps member edits mounted when switching the detail pane and closes via Esc
   const toggle = await screen.findByRole("button", { name: "群成员与设置" });
   fireEvent.click(toggle);
   const pane = screen.getByRole("complementary", { name: "群成员与设置" });
+  chooseLocalMember();
   fireEvent.click(within(pane).getByText("管理 助手一"));
   const memberForm = within(pane).getByRole("form", { name: "群成员资料" });
   const alias = within(memberForm).getByRole("textbox", { name: "群内别名" });
@@ -915,6 +924,9 @@ it("keeps member edits mounted when switching the detail pane and closes via Esc
   expect(within(memberForm).getByRole("textbox", { name: "群内别名" })).toBe(alias);
   expect(alias).toHaveValue("保留成员草稿");
   fireEvent.keyDown(alias, { key: "Escape" });
+  const row = within(pane).getByRole("button", { name: "助手一 · 本机" });
+  expect(row).toHaveFocus();
+  fireEvent.keyDown(row, { key: "Escape" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(toggle).toHaveFocus();
 });
@@ -928,4 +940,158 @@ it("reaches Settings for an unopened group when the workbench replaces the previ
   expect(await screen.findByRole("heading", { name: "其他群" })).toBeVisible();
   expect(await screen.findByRole("tab", { name: "设置" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("tabpanel", { name: "设置" })).toBeVisible();
+});
+
+it("opens an individual member, returns with Escape, and keeps the search and unsaved edit", async () => {
+  const { bridge } = setup();
+  bridge.agentEngineConfiguration.mockResolvedValue({ agentId: "a", configurationId: "cfg" });
+  bridge.engineConfigurations.mockResolvedValue([
+    {
+      id: "cfg",
+      revision: 1,
+      engine: "codex",
+      name: "配置",
+      model: "fixture-model",
+      endpointOrigin: "http://localhost",
+      authentication: "none",
+    },
+  ]);
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  const sidebar = screen.getByRole("complementary", { name: "群成员与设置" });
+  const search = within(sidebar).getByRole("searchbox", { name: "搜索群成员" });
+  fireEvent.change(search, { target: { value: "助手" } });
+  const member = within(sidebar).getByRole("button", { name: "助手一 · 本机" });
+  fireEvent.click(member);
+  const back = within(sidebar).getByRole("button", { name: "返回成员列表" });
+  expect(await within(sidebar).findByText("fixture-model")).toBeVisible();
+  fireEvent.click(within(sidebar).getByText("管理 助手一"));
+  const alias = within(within(sidebar).getByRole("form", { name: "群成员资料" })).getByRole("textbox", {
+    name: "群内别名",
+  });
+  fireEvent.change(alias, { target: { value: "未保存昵称" } });
+  fireEvent.keyDown(back, { key: "Escape" });
+  expect(search).toHaveValue("助手");
+  expect(member).toHaveFocus();
+  fireEvent.click(member);
+  expect(alias).toHaveValue("未保存昵称");
+  expect(bridge.manageGroupMember).not.toHaveBeenCalled();
+});
+
+const groupPng =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=";
+async function openGroupProfile() {
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseDetailTab("设置");
+  return within(screen.getByRole("form", { name: "群资料" }));
+}
+
+it("only reads after a lost group-profile receipt and applies the authoritative rename", async () => {
+  const { bridge, groups } = setup();
+  const form = await openGroupProfile();
+  fireEvent.change(form.getByRole("textbox", { name: "群名称" }), { target: { value: "核对后显示" } });
+  bridge.updateGroupProfile.mockImplementationOnce(async ({ profile }) => {
+    groups.g = { ...groups.g, group: { ...groups.g.group, revision: 2, name: profile.name } };
+    bridge.groupProfile.mockResolvedValue({
+      name: profile.name,
+      revision: 2,
+      avatar: profile.avatar,
+      lastRequestId: profile.requestId,
+    });
+    throw new Error("lost acknowledgement");
+  });
+  fireEvent.click(form.getByRole("button", { name: "保存群资料" }));
+  const check = await form.findByRole("button", { name: "核对当前群资料" });
+  expect(form.getByRole("button", { name: "保存群资料" })).toBeDisabled();
+  fireEvent.click(check);
+  expect(await screen.findByRole("heading", { name: "核对后显示" })).toBeVisible();
+  expect(bridge.updateGroupProfile).toHaveBeenCalledOnce();
+  expect(bridge.groupProfile).toHaveBeenCalledExactlyOnceWith("g");
+});
+
+it("keeps only edited profile fields when rebasing after a conflict", async () => {
+  const { bridge, groups } = setup();
+  const form = await openGroupProfile();
+  const name = form.getByRole("textbox", { name: "群名称" });
+  fireEvent.change(name, { target: { value: "我的群名" } });
+  bridge.updateGroupProfile.mockRejectedValueOnce(Object.assign(Error("conflict"), { statusCode: 409 }));
+  bridge.groupProfile.mockResolvedValue({ name: "另一端群名", revision: 3, avatar: groupPng });
+  fireEvent.click(form.getByRole("button", { name: "保存群资料" }));
+  fireEvent.click(await form.findByRole("button", { name: "核对当前群资料" }));
+  expect(name).toHaveValue("我的群名");
+  expect(bridge.updateGroupProfile).toHaveBeenCalledOnce();
+  fireEvent.click(await form.findByRole("button", { name: "保留我的修改" }));
+  bridge.updateGroupProfile.mockImplementationOnce(async ({ profile }) => {
+    groups.g = { ...groups.g, group: { ...groups.g.group, name: profile.name, revision: 4 } };
+    return { name: profile.name, revision: 4, avatar: profile.avatar, lastRequestId: profile.requestId };
+  });
+  fireEvent.click(form.getByRole("button", { name: "保存群资料" }));
+  await screen.findByRole("heading", { name: "我的群名" });
+  expect(bridge.updateGroupProfile.mock.calls[1][0]).toMatchObject({
+    groupId: "g",
+    profile: { name: "我的群名", expectedRevision: 3, avatar: groupPng },
+  });
+});
+
+it("uses the new group revision for an untouched member and routing form", async () => {
+  const { bridge, groups } = setup();
+  const form = await openGroupProfile();
+  bridge.updateGroupProfile.mockImplementationOnce(async ({ profile }) => {
+    groups.g = { ...groups.g, group: { ...groups.g.group, name: profile.name, revision: 2 } };
+    return { name: profile.name, revision: 2, avatar: profile.avatar, lastRequestId: profile.requestId };
+  });
+  fireEvent.change(form.getByRole("textbox", { name: "群名称" }), { target: { value: "群标题更新" } });
+  fireEvent.click(form.getByRole("button", { name: "保存群资料" }));
+  await screen.findByRole("heading", { name: "群标题更新" });
+  chooseDetailTab("成员");
+  chooseLocalMember();
+  fireEvent.click(screen.getByText("管理 助手一"));
+  const memberForm = within(screen.getByRole("form", { name: "群成员资料" }));
+  expect(memberForm.queryByRole("button", { name: "已核对，保留我的编辑" })).toBeNull();
+  fireEvent.change(memberForm.getByLabelText("群内别名"), { target: { value: "新别名" } });
+  bridge.manageGroupMember.mockResolvedValueOnce(groups.g);
+  fireEvent.click(memberForm.getByRole("button", { name: "保存成员资料" }));
+  await waitFor(() =>
+    expect(bridge.manageGroupMember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: "g",
+        memberId: "member",
+        expectedRevision: 2,
+        alias: "新别名",
+      }),
+    ),
+  );
+  chooseDetailTab("设置");
+  fireEvent.change(screen.getByLabelText("回复模式"), { target: { value: "assistant" } });
+  fireEvent.change(screen.getByLabelText("群助理"), { target: { value: "member" } });
+  bridge.configureGroupRouting.mockResolvedValueOnce(groups.g.group);
+  const saveMode = screen.getByRole("button", { name: "保存回复模式" });
+  await waitFor(() => expect(saveMode).toBeEnabled());
+  fireEvent.click(saveMode);
+  await waitFor(() =>
+    expect(bridge.configureGroupRouting).toHaveBeenCalledWith({
+      groupId: "g",
+      expectedRevision: 2,
+      mode: "assistant",
+      assistantMemberId: "member",
+    }),
+  );
+});
+
+it("prefers the group conversation model over the Agent and profile model", async () => {
+  const { bridge, workspace, client } = setup();
+  workspace.agents = [
+    { ...workspace.agents[0], executionPreferences: { revision: 1, model: "agent-model", reasoningEffort: null } },
+  ];
+  workspace.conversations = [
+    {
+      ...workspace.conversations[0],
+      executionPreferences: { revision: 1, model: "group-model", reasoningEffort: null },
+    },
+  ];
+  await client.reload("g");
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  chooseLocalMember();
+  expect(await screen.findByText("group-model")).toBeVisible();
+  expect(screen.queryByText("agent-model")).toBeNull();
+  expect(bridge.agentEngineConfiguration).not.toHaveBeenCalled();
 });

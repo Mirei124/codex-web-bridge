@@ -1,5 +1,6 @@
 import {
   isGroupMembershipChange,
+  isGroupProfileUpdate,
   isGroupSidebarPreferencesPatch,
   type CreateGroupInput,
   type GroupPathReference,
@@ -24,6 +25,11 @@ export const groupId = (value: unknown): string => {
     throw new GroupInputError("群、成员或执行身份无效。");
   return value;
 };
+export function groupProfileInput(value: unknown) {
+  const input = object(value, ["groupId", "profile"]);
+  if (!isGroupProfileUpdate(input.profile)) throw new GroupInputError("群名称、头像或资料版本无效。");
+  return { groupId: groupId(input.groupId), profile: input.profile };
+}
 export function groupSidebarInput(value: unknown) {
   const input = object(value, ["groupId", "patch"]);
   if (!isGroupSidebarPreferencesPatch(input.patch)) throw new GroupInputError("群列表偏好或已读位置无效。");

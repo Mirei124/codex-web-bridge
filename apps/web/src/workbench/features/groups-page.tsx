@@ -27,6 +27,9 @@ import { Users } from "lucide-react";
 import { PendingFocusContext, revealPendingCard } from "./pending/focus";
 import { GroupSidebar, GroupSidebarAvatar } from "./group-sidebar";
 import { GroupDetailTabs, type GroupDetailTab } from "./group-detail-tabs";
+import { GroupMemberFacts } from "./group-member-details";
+import { GroupProfileEditor } from "./group-profile";
+import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../components/ui/item";
 import { BrowserTakeoverCards } from "./pending/takeover-card";
 import { type StoredPendingRequest } from "@cwb/runtime-core";
 import { primaryPendingSource, requestKey } from "./pending/target";
@@ -35,6 +38,8 @@ import {
   plainGroupMessage,
   type Group,
   type GroupMessage,
+  type GroupProfile,
+  type GroupProfileUpdate,
   type GroupSidebarMember,
   type GroupSidebarPreferencesPatch,
 } from "@cwb/runtime-core";
@@ -120,6 +125,7 @@ function GroupsPageView({
     groupId: string;
     tab: GroupDetailTab;
   }>();
+  const [memberView, setMemberView] = useState<{ instanceId?: string; groupId: string; memberId: string }>();
   const [memberSearch, setMemberSearch] = useState<{
     groupId: string;
     text: string;
@@ -198,7 +204,37 @@ function GroupsPageView({
   const memberQuery = memberSearch?.groupId === group?.id ? (memberSearch?.text ?? "") : "";
   const matchesMember = (member: (typeof members)[number]) =>
     memberName(member).toLocaleLowerCase().includes(memberQuery.trim().toLocaleLowerCase());
-  const groupPreferences = state.sidebar.find(({ group: value }) => value.id === group?.id)?.preferences;
+  const sidebarEntry = state.sidebar.find(({ group: value }) => value.id === group?.id);
+  const groupPreferences = sidebarEntry?.preferences;
+  const memberTarget =
+    memberView && memberView.instanceId === instanceId && memberView.groupId === group?.id
+      ? members.find(({ id }) => id === memberView.memberId)
+      : undefined;
+  const groupAvatar = (name: string, avatar?: string | null, large = false) => (
+    <GroupSidebarAvatar
+      name={name}
+      avatar={avatar}
+      members={sidebarEntry?.members ?? []}
+      profile={sidebarProfile}
+      large={large}
+    />
+  );
+  const saveProfile = async (id: string, profile: GroupProfileUpdate) => {
+    if (!instanceId || client.getSnapshot().instanceId !== instanceId)
+      throw Object.assign(Error("执行设备已切换，请重新打开群设置。"), { statusCode: 400 });
+    const saved = await bridge.updateGroupProfile({ groupId: id, profile });
+    if (saved.lastRequestId === profile.requestId && saved.name === profile.name && saved.avatar === profile.avatar) {
+      client.acceptProfile(instanceId, id, saved, profile.expectedRevision);
+      if (client.getSnapshot().instanceId === instanceId) void client.reload(id).catch(() => {});
+    }
+    return saved;
+  };
+  const readProfile = async (id: string): Promise<GroupProfile> => {
+    if (!instanceId || client.getSnapshot().instanceId !== instanceId) throw Error("执行设备已切换。");
+    const value = await bridge.groupProfile(id);
+    client.acceptProfile(instanceId, id, value);
+    return value;
+  };
   const updateGroupPreferences = (id: string, patch: GroupSidebarPreferencesPatch) =>
     void act(async () => {
       if (!instanceId || client.getSnapshot().instanceId !== instanceId) return;
@@ -217,6 +253,36 @@ function GroupsPageView({
     [newMessages, setNewMessages] = useState(false);
   const management = useRef<HTMLElement>(null);
   const managementToggle = useRef<HTMLButtonElement>(null);
+  const memberInvoker = useRef<HTMLElement | null>(null);
+  const memberListScroll = useRef(0);
+  const memberDetails = useRef<HTMLElement | null>(null);
+  const memberSearchInput = useRef<HTMLInputElement>(null);
+  const memberFocus = useRef<"detail" | "list" | undefined>(undefined);
+  const returnToMembers = () => {
+    memberFocus.current = "list";
+    setMemberView(undefined);
+  };
+  useLayoutEffect(() => {
+    if (groupTab !== "members") return;
+    const focus = memberFocus.current;
+    memberFocus.current = undefined;
+    if (memberTarget && focus === "detail") {
+      if (management.current) management.current.scrollTop = 0;
+      memberDetails.current?.focus({ preventScroll: true });
+    }
+    if (!memberTarget && focus === "list") {
+      if (management.current) management.current.scrollTop = memberListScroll.current;
+      const source = memberInvoker.current;
+      const target = source?.isConnected ? source : memberSearchInput.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [groupTab, memberTarget?.id]);
+  useLayoutEffect(() => {
+    if (groupTab !== "members" || !memberView || memberView.groupId !== group?.id || memberTarget) return;
+    setMemberView(undefined);
+    memberSearchInput.current?.focus({ preventScroll: true });
+  }, [groupTab, group?.id, memberView, memberTarget]);
   const invoker = useRef<HTMLElement | null>(null);
   const closeFocus = useRef(false);
   const requestedEntry = useRef<{ groupId: string; request?: { id: string; source: string } } | undefined>(undefined);
@@ -232,6 +298,8 @@ function GroupsPageView({
   };
   const returnToThread = () => {
     closeFocus.current = true;
+    setMemberView(undefined);
+    memberFocus.current = undefined;
     requestedEntry.current = undefined;
     setManagementView(undefined);
   };
@@ -632,7 +700,10 @@ function GroupsPageView({
                   />
                 }
               >
-                <h2 id={titleId}>{group.name}</h2>
+                <div className="flex min-w-0 items-center gap-2">
+                  {groupAvatar(group.name, sidebarEntry?.avatar)}
+                  <h2 id={titleId}>{group.name}</h2>
+                </div>
                 <FieldDescription>
                   {members.length} 位成员 · {group.mode === "assistant" ? "助理分派" : "仅@"}
                 </FieldDescription>
@@ -660,12 +731,7 @@ function GroupsPageView({
                 {current.messages.every(({ author }) => author === "system") && (
                   <li>
                     <div className="grid justify-items-center gap-2 text-center">
-                      <GroupSidebarAvatar
-                        name={group.name}
-                        members={state.sidebar.find((row) => row.group.id === group.id)?.members ?? []}
-                        profile={sidebarProfile}
-                        large
-                      />
+                      {groupAvatar(group.name, sidebarEntry?.avatar, true)}
                       <p>{group.name}</p>
                       {!!members.length && (
                         <FieldDescription>
@@ -1195,7 +1261,8 @@ function GroupsPageView({
                 )
                   return;
                 event.stopPropagation();
-                returnToThread();
+                if (groupTab === "members" && memberTarget) returnToMembers();
+                else returnToThread();
               }}
             >
               <PanelHeader back={{ label: "返回群消息", onBack: returnToThread }}>
@@ -1209,182 +1276,245 @@ function GroupsPageView({
                   members: (
                     <div className="grid min-w-0 gap-3">
                       {" "}
-                      <ConfirmationDisclosure open>
-                        <ConfirmationSummary>成员与运行状态</ConfirmationSummary>
+                      <div hidden={!!memberTarget} className="grid min-w-0 grid-cols-1 gap-3 hidden:hidden">
                         <Input
+                          ref={memberSearchInput}
                           type="search"
                           aria-label="搜索群成员"
                           placeholder="搜索群成员"
                           value={memberQuery}
-                          onChange={(event) =>
-                            setMemberSearch({
-                              groupId: group.id,
-                              text: event.target.value,
-                            })
-                          }
+                          onChange={(event) => setMemberSearch({ groupId: group.id, text: event.target.value })}
                         />
-                        {!!memberQuery.trim() && !members.some(matchesMember) && (
-                          <p role="status">没有匹配的群成员。</p>
+                        {!members.some(matchesMember) && (
+                          <p role="status">{memberQuery.trim() ? "没有匹配的群成员。" : "还没有群成员。"}</p>
                         )}
-                        <ul className="grid min-w-0 gap-3 p-2">
-                          {members.map((member) => {
+                        <ul className="grid min-w-0 grid-cols-1 gap-1">
+                          {members.filter(matchesMember).map((member) => {
+                            const name = memberName(member);
                             const agent = memberAgent(member);
                             return (
-                              <li
-                                key={member.id}
-                                hidden={!matchesMember(member)}
-                                className="grid min-w-0 gap-2 hidden:hidden"
+                              <li key={member.id} className="min-w-0">
+                                <ItemButton
+                                  size="compact"
+                                  aria-label={name}
+                                  title={name}
+                                  onClick={(event) => {
+                                    memberInvoker.current = event.currentTarget;
+                                    memberListScroll.current = management.current?.scrollTop ?? 0;
+                                    memberFocus.current = "detail";
+                                    setMemberView({ instanceId, groupId: group.id, memberId: member.id });
+                                  }}
+                                >
+                                  <AgentAvatar size="small" agent={agent ?? { name: member.alias ?? member.agentId }} />
+                                  <ItemContent>
+                                    <ItemTitle>{name}</ItemTitle>
+                                    <ItemDescription>
+                                      {[
+                                        group.assistantMemberId === member.id ? "群助理" : undefined,
+                                        member.paused ? "暂停接单" : undefined,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </ItemDescription>
+                                  </ItemContent>
+                                </ItemButton>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        <ConfirmationDisclosure>
+                          <ConfirmationSummary>添加本机成员</ConfirmationSummary>
+                          <AddLocalGroupMember
+                            key={group.id}
+                            group={group}
+                            agents={snapshot?.agents ?? []}
+                            defaultCwd={defaultCwd}
+                            members={members}
+                            bridge={bridge}
+                            run={act}
+                            reload={reload}
+                            busy={locked}
+                          />
+                        </ConfirmationDisclosure>
+                        <ConfirmationDisclosure>
+                          <ConfirmationSummary>添加远端成员</ConfirmationSummary>
+                          <GroupRemoteMember
+                            key={group.id}
+                            groupId={group.id}
+                            bridge={bridge}
+                            devices={devices}
+                            value={remoteDrafts[group.id] ?? stableRemote.current[group.id]}
+                            onChange={(value) =>
+                              setRemoteDrafts((existing) => ({
+                                ...existing,
+                                [group.id]: value,
+                              }))
+                            }
+                            run={act}
+                            onDone={reload}
+                            busy={locked}
+                            onDevices={(hostId) => onDevices(hostId)}
+                          />
+                        </ConfirmationDisclosure>
+                      </div>
+                      {members.map((member) => {
+                        const agent = memberAgent(member);
+                        const selected = memberTarget?.id === member.id;
+                        const workspace = member.remote ? deviceState.workspaces[member.remote.hostId] : undefined;
+                        const remoteWorkspace =
+                          member.remote &&
+                          member.remote.state === "ready" &&
+                          deviceState.states[member.remote.hostId]?.phase === "connected" &&
+                          workspace?.target.hostId === member.remote.hostId &&
+                          workspace.target.instanceId === member.remote.instanceId
+                            ? workspace
+                            : undefined;
+                        const device = member.remote
+                          ? (deviceState.hosts.find(({ id }) => id === member.remote?.hostId)?.name ?? "远端设备")
+                          : "主 Server";
+                        return (
+                          <section
+                            key={JSON.stringify([instanceId, group.id, member.id, member.conversationId])}
+                            hidden={!selected}
+                            ref={selected ? memberDetails : undefined}
+                            tabIndex={-1}
+                            aria-label="群成员详情"
+                            className="grid min-w-0 gap-3 hidden:hidden"
+                          >
+                            <PanelHeader back={{ label: "返回成员列表", onBack: returnToMembers }}>
+                              <h3>{member.alias ?? agent?.name ?? member.agentId}</h3>
+                            </PanelHeader>
+                            {member.duty && <FieldDescription>{member.duty}</FieldDescription>}
+                            <GroupMemberFacts
+                              member={member}
+                              active={active && groupTab === "members" && selected}
+                              instanceId={instanceId}
+                              bridge={bridge}
+                              devices={devices}
+                              local={snapshot}
+                              remote={remoteWorkspace}
+                              device={device}
+                              assistant={group.assistantMemberId === member.id}
+                              groupPaused={group.paused}
+                            />
+                            {onConfigureAgent && agent && (!member.remote || remoteWorkspace) && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                  onConfigureAgent(member.agentId, member.remote?.hostId, member.remote?.instanceId)
+                                }
                               >
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <AgentAvatar
-                                    agent={
-                                      agent ?? {
-                                        name: member.alias ?? member.agentId,
-                                      }
-                                    }
-                                  />
-                                  <strong>{memberName(member)}</strong>
-                                  {group.assistantMemberId === member.id && <Badge variant="secondary">群助理</Badge>}
-                                </div>
-                                {member.duty && <FieldDescription>{member.duty}</FieldDescription>}
-                                {member.paused && <FieldDescription>本群已暂停接单</FieldDescription>}
-                                <ManageGroupMember
-                                  key={member.id + member.conversationId}
-                                  group={group}
-                                  member={member}
-                                  displayName={member.alias ?? agent?.name ?? member.agentId}
-                                  bridge={bridge}
-                                  devices={devices}
-                                  target={
-                                    member.remote && deviceState.states[member.remote.hostId]?.phase === "connected"
-                                      ? deviceState.workspaces[member.remote.hostId]?.target
-                                      : undefined
+                                Agent 设置
+                              </Button>
+                            )}
+                            <ManageGroupMember
+                              key={member.id + member.conversationId}
+                              group={group}
+                              member={member}
+                              displayName={member.alias ?? agent?.name ?? member.agentId}
+                              bridge={bridge}
+                              devices={devices}
+                              target={remoteWorkspace?.target}
+                              deliveries={current.deliveries}
+                              run={act}
+                              reload={reload}
+                              busy={locked}
+                            />
+                            <AgentPauseNotice
+                              agent={agent}
+                              onConfigure={
+                                (onConfigureAgent &&
+                                  (!member.remote || remoteWorkspace) &&
+                                  ((id) => onConfigureAgent(id, member.remote?.hostId, member.remote?.instanceId))) ||
+                                undefined
+                              }
+                            />
+                            <FieldDescription>
+                              {member.remote
+                                ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
+                                : "本机专用群会话"}
+                            </FieldDescription>
+                            {member.remote?.error && <FormError>{member.remote.error}</FormError>}
+                            {member.remote?.outboxError && (
+                              <FormError>工具消息同步：{member.remote.outboxError}</FormError>
+                            )}
+                            {!member.remote && onBrowser && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+
+                                onClick={() => onBrowser(member.agentId)}
+                              >
+                                查看浏览器
+                              </Button>
+                            )}
+                            {member.remote && (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+
+                                  onClick={() =>
+                                    onDevices(
+                                      member.remote!.hostId,
+                                      member.conversationId,
+                                      group.name,
+                                      group.id,
+                                      member.remote!.instanceId,
+                                    )
                                   }
-                                  deliveries={current.deliveries}
-                                  run={act}
-                                  reload={reload}
-                                  busy={locked}
-                                />
-                                <AgentPauseNotice
-                                  agent={agent}
-                                  onConfigure={
-                                    onConfigureAgent && ((id) => onConfigureAgent(id, member.remote?.hostId))
+                                >
+                                  到设备处理执行/授权
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+
+                                  disabled={locked}
+                                  onClick={() =>
+                                    void act(async () => {
+                                      await bridge.reconcileRemoteGroupMember({
+                                        groupId: group.id,
+                                        memberId: member.id,
+                                      });
+                                      await reload();
+                                    })
                                   }
-                                />
-                                <FieldDescription>
-                                  {member.remote
-                                    ? `远端绑定：${{ ready: "已确认", unknown: "待核对", creating: "登记中", rejected: "未接受" }[member.remote.state]}`
-                                    : "本机专用群会话"}
-                                </FieldDescription>
-                                {member.remote?.error && <FormError>{member.remote.error}</FormError>}
-                                {member.remote?.outboxError && (
-                                  <FormError>工具消息同步：{member.remote.outboxError}</FormError>
-                                )}
-                                {!member.remote && onBrowser && (
+                                >
+                                  核对成员绑定
+                                </Button>
+                                {member.remote.state === "rejected" && (
                                   <Button
                                     type="button"
                                     size="sm"
                                     variant="ghost"
 
-                                    onClick={() => onBrowser(member.agentId)}
+                                    disabled={locked}
+                                    onClick={() => {
+                                      returnToMembers();
+                                      setRemoteDrafts((existing) => ({
+                                        ...existing,
+                                        [group.id]: {
+                                          id: member.id,
+                                          conversationId: member.conversationId,
+                                          hostId: member.remote!.hostId,
+                                          agentId: member.agentId,
+                                        },
+                                      }));
+                                    }}
                                   >
-                                    查看浏览器
+                                    重选此成员目录
                                   </Button>
                                 )}
-                                {member.remote && (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-
-                                      onClick={() =>
-                                        onDevices(member.remote!.hostId, member.conversationId, group.name, group.id)
-                                      }
-                                    >
-                                      到设备处理执行/授权
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-
-                                      disabled={locked}
-                                      onClick={() =>
-                                        void act(async () => {
-                                          await bridge.reconcileRemoteGroupMember({
-                                            groupId: group.id,
-                                            memberId: member.id,
-                                          });
-                                          await reload();
-                                        })
-                                      }
-                                    >
-                                      核对成员绑定
-                                    </Button>
-                                    {member.remote.state === "rejected" && (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-
-                                        disabled={locked}
-                                        onClick={() =>
-                                          setRemoteDrafts((existing) => ({
-                                            ...existing,
-                                            [group.id]: {
-                                              id: member.id,
-                                              conversationId: member.conversationId,
-                                              hostId: member.remote!.hostId,
-                                              agentId: member.agentId,
-                                            },
-                                          }))
-                                        }
-                                      >
-                                        重选此成员目录
-                                      </Button>
-                                    )}
-                                  </>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </ConfirmationDisclosure>
-                      <ConfirmationDisclosure>
-                        <ConfirmationSummary>添加本机成员</ConfirmationSummary>
-                        <AddLocalGroupMember
-                          key={group.id}
-                          group={group}
-                          agents={snapshot?.agents ?? []}
-                          defaultCwd={defaultCwd}
-                          members={members}
-                          bridge={bridge}
-                          run={act}
-                          reload={reload}
-                          busy={locked}
-                        />
-                      </ConfirmationDisclosure>
-                      <ConfirmationDisclosure>
-                        <ConfirmationSummary>添加远端成员</ConfirmationSummary>
-                        <GroupRemoteMember
-                          key={group.id}
-                          groupId={group.id}
-                          bridge={bridge}
-                          devices={devices}
-                          value={remoteDrafts[group.id] ?? stableRemote.current[group.id]}
-                          onChange={(value) =>
-                            setRemoteDrafts((existing) => ({
-                              ...existing,
-                              [group.id]: value,
-                            }))
-                          }
-                          run={act}
-                          onDone={reload}
-                          busy={locked}
-                          onDevices={(hostId) => onDevices(hostId)}
-                        />
-                      </ConfirmationDisclosure>
+                              </>
+                            )}
+                          </section>
+                        );
+                      })}
                     </div>
                   ),
                   collaboration: (
@@ -1514,7 +1644,20 @@ function GroupsPageView({
                   ),
                   settings: (
                     <div className="grid min-w-0 gap-3">
-                      {" "}
+                      {sidebarEntry && (
+                        <GroupProfileEditor
+                          key={JSON.stringify([instanceId, group.id])}
+                          profile={{
+                            name: sidebarEntry.group.name,
+                            revision: sidebarEntry.group.revision,
+                            avatar: sidebarEntry.avatar ?? null,
+                          }}
+                          disabled={locked}
+                          preview={(name, avatar) => groupAvatar(name, avatar, true)}
+                          save={(input) => saveProfile(group.id, input)}
+                          read={() => readProfile(group.id)}
+                        />
+                      )}
                       <form
                         className="grid min-w-0 gap-2"
                         aria-label="群回复模式"
@@ -1707,9 +1850,7 @@ function GroupsPageView({
             </div>
           </ManagementContent>
         ) : (
-          <EmptyState title={<h2>选择群聊或新建</h2>}>
-            群由本机服务协调，每个成员保留独立上下文，和私聊共用原Agent队列。
-          </EmptyState>
+          <EmptyState title={<h2>选择群聊或新建</h2>}>从列表选择一个群聊，也可以新建群聊。</EmptyState>
         )}
       </ManagementLayout>
     </section>

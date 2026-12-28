@@ -1,3 +1,5 @@
+import { isAgentAvatar } from "./agent-profile.js";
+
 /** Local coordinator ledger; explicit mentions may target local or registered remote members. */
 export interface GroupRounds {
   readonly epochId: string;
@@ -14,6 +16,37 @@ export interface Group {
   readonly assistantMemberId?: string;
   readonly rounds?: GroupRounds;
 }
+export interface GroupProfile {
+  readonly name: string;
+  readonly revision: number;
+  readonly avatar: string | null;
+  readonly lastRequestId?: string;
+}
+export interface GroupProfileUpdate {
+  readonly requestId: string;
+  readonly expectedRevision: number;
+  readonly name: string;
+  readonly avatar: string | null;
+}
+export function isGroupProfileUpdate(value: unknown): value is GroupProfileUpdate {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  return (
+    Object.keys(input).sort().join(",") === "avatar,expectedRevision,name,requestId" &&
+    typeof input.requestId === "string" &&
+    /^[A-Za-z0-9_-]{1,100}$/.test(input.requestId) &&
+    typeof input.expectedRevision === "number" &&
+    Number.isSafeInteger(input.expectedRevision) &&
+    input.expectedRevision >= 1 &&
+    typeof input.name === "string" &&
+    input.name.trim() === input.name &&
+    input.name.length > 0 &&
+    input.name.length <= 200 &&
+    !/[\u0000-\u001f\u007f]/u.test(input.name) &&
+    (input.avatar === null || (isAgentAvatar(input.avatar) && input.avatar.startsWith("data:image/png;base64,")))
+  );
+}
+
 export interface GroupSidebarPreferences {
   readonly readThrough: number;
   readonly pinned: boolean;
@@ -31,6 +64,7 @@ export interface GroupSidebarMember {
 
 export interface GroupSidebarEntry {
   readonly group: Group;
+  readonly avatar?: string;
   readonly preferences: GroupSidebarPreferences;
   readonly latest?: Pick<GroupMessage, "sequence" | "author" | "authorName" | "text" | "createdAt">;
   readonly unread: number;
@@ -242,6 +276,7 @@ export interface GroupSteering extends GroupSteeringInput {
 }
 export interface GroupSnapshot {
   readonly error?: string;
+  readonly creationName?: string;
   readonly group: Group;
   readonly members: readonly GroupMember[];
   readonly formerMembers?: readonly GroupMember[];

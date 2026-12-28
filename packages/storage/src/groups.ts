@@ -5,6 +5,8 @@ import type {
   Group,
   GroupMember,
   GroupMessage,
+  GroupProfile,
+  GroupProfileUpdate,
   GroupSidebarEntry,
   GroupSidebarMember,
   GroupSidebarPreferencesPatch,
@@ -29,6 +31,7 @@ export class GroupLedger {
     this.migrateMembers();
     db.exec(`
       CREATE TABLE IF NOT EXISTS runtime_groups(id TEXT PRIMARY KEY,payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS runtime_group_profiles(group_id TEXT PRIMARY KEY REFERENCES runtime_groups(id),initial_name TEXT NOT NULL,avatar TEXT,last_request_id TEXT NOT NULL,expected_revision INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS runtime_group_sidebar(group_id TEXT PRIMARY KEY REFERENCES runtime_groups(id),read_through INTEGER NOT NULL DEFAULT 0,pinned INTEGER NOT NULL DEFAULT 0,muted INTEGER NOT NULL DEFAULT 0,archived INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS runtime_group_members(id TEXT PRIMARY KEY,group_id TEXT NOT NULL REFERENCES runtime_groups(id),agent_id TEXT REFERENCES runtime_agents(id),agent_key TEXT NOT NULL,device_key TEXT NOT NULL,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,UNIQUE(group_id,device_key,agent_key),UNIQUE(device_key,conversation_id));
       CREATE TABLE IF NOT EXISTS runtime_group_old_bindings(member_id TEXT NOT NULL REFERENCES runtime_group_members(id),conversation_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(member_id,conversation_id));
@@ -153,7 +156,7 @@ export class GroupLedger {
     const rows = this.db
       .prepare(
         `
-      SELECT g.payload AS groupPayload,
+      SELECT g.payload AS groupPayload, profile.avatar,
         COALESCE(p.read_through,0) AS readThrough, COALESCE(p.pinned,0) AS pinned,
         COALESCE(p.muted,0) AS muted, COALESCE(p.archived,0) AS archived,
         latest.sequence, json_extract(latest.payload,'$.author') AS author,
@@ -182,6 +185,7 @@ export class GroupLedger {
                OR json_extract(d.payload,'$.requests.pendingApproval')=1))) AS pending
       FROM runtime_groups g
       LEFT JOIN runtime_group_sidebar p ON p.group_id=g.id
+      LEFT JOIN runtime_group_profiles profile ON profile.group_id=g.id
       LEFT JOIN runtime_group_messages latest ON latest.sequence=(
         SELECT sequence FROM runtime_group_messages WHERE group_id=g.id ORDER BY sequence DESC LIMIT 1
       )
@@ -190,6 +194,7 @@ export class GroupLedger {
       )
       .all() as {
       groupPayload: string;
+      avatar: string | null;
       readThrough: number;
       pinned: number;
       muted: number;
@@ -231,6 +236,7 @@ export class GroupLedger {
       const group = JSON.parse(row.groupPayload) as Group;
       return {
         group,
+        ...(row.avatar ? { avatar: row.avatar } : {}),
         preferences: {
           readThrough: row.readThrough,
           pinned: !!row.pinned,
@@ -253,6 +259,58 @@ export class GroupLedger {
         running: !!row.running,
         pending: !!row.pending,
       };
+    });
+  }
+  private profileRecord(id: string) {
+    return this.db
+      .prepare(
+        "SELECT initial_name AS initialName, avatar, last_request_id AS lastRequestId, expected_revision AS expectedRevision FROM runtime_group_profiles WHERE group_id=?",
+      )
+      .get(id) as
+      { initialName: string; avatar: string | null; lastRequestId: string; expectedRevision: number } | undefined;
+  }
+  creationName(id: string): string | undefined {
+    return this.profileRecord(id)?.initialName;
+  }
+  profile(id: string): GroupProfile | undefined {
+    const group = this.group(id);
+    if (!group) return;
+    const saved = this.profileRecord(id);
+    return {
+      name: group.name,
+      revision: group.revision,
+      avatar: saved?.avatar ?? null,
+      ...(saved ? { lastRequestId: saved.lastRequestId } : {}),
+    };
+  }
+  updateProfile(id: string, input: GroupProfileUpdate): GroupProfile | undefined {
+    return this.atomic(() => {
+      const group = this.group(id);
+      if (!group) return;
+      const saved = this.profileRecord(id);
+      if (saved?.lastRequestId === input.requestId) {
+        if (
+          saved.expectedRevision === input.expectedRevision &&
+          group.name === input.name &&
+          saved.avatar === input.avatar
+        )
+          return this.profile(id);
+        return;
+      }
+      if (group.revision !== input.expectedRevision) return;
+      const revision = group.revision + 1;
+      this.saveGroup({ ...group, revision, name: input.name });
+      this.db
+        .prepare(
+          `
+        INSERT INTO runtime_group_profiles(group_id,initial_name,avatar,last_request_id,expected_revision)
+        VALUES (?,?,?,?,?)
+        ON CONFLICT(group_id) DO UPDATE SET avatar=excluded.avatar,last_request_id=excluded.last_request_id,
+          expected_revision=excluded.expected_revision
+      `,
+        )
+        .run(id, group.name, input.avatar, input.requestId, input.expectedRevision);
+      return { name: input.name, revision, avatar: input.avatar, lastRequestId: input.requestId };
     });
   }
   updateSidebar(id: string, patch: GroupSidebarPreferencesPatch): boolean {

@@ -192,6 +192,8 @@ export const workbenchOperations = {
   groupSidebar: "group-sidebar",
   updateGroupSidebar: "update-group-sidebar",
   groupSnapshot: "group-snapshot",
+  groupProfile: "group-profile",
+  updateGroupProfile: "update-group-profile",
   groupSearchPaths: "group-search-paths",
   groupPathTargets: "group-path-targets",
   steerGroupDelivery: "steer-group-delivery",

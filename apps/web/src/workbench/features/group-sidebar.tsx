@@ -33,15 +33,18 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 type Profile = Parameters<typeof AgentAvatar>[0]["agent"];
 export function GroupSidebarAvatar({
   name,
+  avatar,
   members,
   profile,
   large = false,
 }: {
   name: string;
+  avatar?: string | null;
   members: readonly GroupSidebarMember[];
   profile(member: GroupSidebarMember): Profile;
   large?: boolean;
 }) {
+  if (avatar) return <AgentAvatar agent={{ name, avatar }} size={large ? "large" : "default"} />;
   if (!members.length) return <AgentAvatar agent={{ name, avatar: "🐼" }} size={large ? "large" : "default"} />;
   if (members.length === 1) return <AgentAvatar agent={profile(members[0])} size={large ? "large" : "default"} />;
   return (
@@ -234,7 +237,7 @@ function GroupSidebarRow({
               );
             }}
           >
-            <GroupSidebarAvatar name={group.name} members={row.members} profile={profile} />
+            <GroupSidebarAvatar name={group.name} avatar={row.avatar} members={row.members} profile={profile} />
             <ItemContent>
               <div className="flex min-w-0 items-center gap-1">
                 <ItemTitle title={group.name} className="min-w-0 flex-1">

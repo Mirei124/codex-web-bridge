@@ -23,6 +23,7 @@ import { workspaceInput } from "./workspace-policy.js";
 import {
   groupId,
   groupSidebarInput,
+  groupProfileInput,
   groupDeliveryInput,
   groupPathSearchInput,
   groupPathTargetsInput,
@@ -371,6 +372,8 @@ export function createWorkbenchBroker(options: {
   handle("workbench:group-sidebar", () => host.groupSidebar());
   handle("workbench:update-group-sidebar", (value) => host.updateGroupSidebar(groupSidebarInput(value)));
   handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
+  handle("workbench:group-profile", (value) => host.groupProfile(groupId(value)));
+  handle("workbench:update-group-profile", (value) => host.updateGroupProfile(groupProfileInput(value)));
   handle("workbench:group-search-paths", (value) => host.groupSearchPaths(groupPathSearchInput(value)));
   handle("workbench:group-path-targets", (value) => host.groupPathTargets(groupPathTargetsInput(value)));
   handle("workbench:steer-group-delivery", (value) => host.steerGroupDelivery(groupSteeringInput(value)));

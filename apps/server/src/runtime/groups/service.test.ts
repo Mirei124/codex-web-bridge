@@ -2178,3 +2178,61 @@ it("projects public sidebar data and persists independent, monotonic preferences
     reopened.close();
   }
 });
+
+it("saves group name and image atomically, checks conflicts, and projects the image only to the workbench profile and sidebar", async () => {
+  const f = await setup();
+  expect((await f.create()).statusCode).toBe(201);
+  const initial = f.service.groups.snapshot("g");
+  const groupRoute = "/groups/g/profile";
+  const headers = { authorization: `Bearer ${f.token}` };
+  const read = (url = groupRoute) => f.app.inject({ url, headers });
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=";
+  const request = { requestId: "profile-1", expectedRevision: initial.group.revision, name: "新的群名称", avatar: png };
+  expect((await f.post(groupRoute, { ...request, paused: true })).statusCode).toBe(400);
+  expect(
+    (await f.post(groupRoute, { ...request, expectedRevision: String(request.expectedRevision) })).statusCode,
+  ).toBe(400);
+  expect((await f.post(groupRoute, { ...request, avatar: "🐼" })).statusCode).toBe(400);
+  expect((await f.post(groupRoute, { ...request, name: " " })).statusCode).toBe(400);
+
+  const accepted = await f.post(groupRoute, request);
+  expect(accepted.statusCode).toBe(200);
+  expect(accepted.json()).toEqual({
+    name: request.name,
+    avatar: png,
+    lastRequestId: request.requestId,
+    revision: request.expectedRevision + 1,
+  });
+  expect((await f.post(groupRoute, request)).json()).toEqual(accepted.json());
+  expect((await f.post(groupRoute, { ...request, name: "another rename" })).statusCode).toBe(409);
+  expect((await f.post(groupRoute, { ...request, requestId: "stale" })).statusCode).toBe(409);
+  expect((await read()).json()).toEqual(accepted.json());
+
+  const current = f.service.groups.snapshot("g");
+  expect(current.group).toEqual({ ...initial.group, name: request.name, revision: initial.group.revision + 1 });
+  expect(current.messages).toEqual(initial.messages);
+  expect(current.members).toEqual(initial.members);
+  expect(JSON.stringify(current)).not.toContain(png);
+  expect((await read("/groups/sidebar")).json()[0]).toMatchObject({
+    group: { id: "g", name: request.name },
+    avatar: png,
+  });
+  expect((await f.create()).statusCode).toBe(201);
+
+  const reopened = new RuntimeStorage(join(f.dir, "runtime.sqlite"));
+  try {
+    expect(reopened.groups.profile("g")).toEqual(accepted.json());
+  } finally {
+    reopened.close();
+  }
+  const restored = await f.post(groupRoute, {
+    ...request,
+    requestId: "profile-2",
+    expectedRevision: current.group.revision,
+    avatar: null,
+  });
+  expect(restored.statusCode).toBe(200);
+  expect(restored.json().avatar).toBeNull();
+  expect((await read("/groups/sidebar")).json()[0]).not.toHaveProperty("avatar");
+});

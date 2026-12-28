@@ -3,7 +3,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { ConfirmationDisclosure, ConfirmationSummary, Confirmation } from "../components/ui/confirmation";
 import { FieldDescription } from "../components/ui/field-description";
 import { NativeSelect } from "../components/ui/native-select";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   Agent,
   Group,
@@ -162,11 +162,32 @@ export function ManageGroupMember({
   deliveries: readonly GroupDelivery[];
 }) {
   const id = useId();
-  const [alias, setAlias] = useState(member.alias ?? displayName);
-  const [duty, setDuty] = useState(member.duty ?? "");
-  const [paused, setPaused] = useState(!!member.paused);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const restoreSubmit = useRef(false);
+  useEffect(() => {
+    if (busy || !restoreSubmit.current) return;
+    restoreSubmit.current = false;
+    const button = submitButton.current;
+    if (
+      button &&
+      button.ownerDocument.activeElement === button.ownerDocument.body &&
+      !button.disabled &&
+      button.getClientRects().length
+    )
+      button.focus({ preventScroll: true });
+  }, [busy]);
+  const profile = { alias: member.alias ?? displayName, duty: member.duty ?? "", paused: !!member.paused };
+  const [draft, setDraft] = useState<typeof profile & { revision: number }>();
+  const { alias, duty, paused, revision: baseline } = draft ?? { ...profile, revision: group.revision };
+  const updateDraft = (patch: Partial<typeof profile>) => {
+    setDraft((previous) => {
+      const next = { ...(previous ?? { ...profile, revision: group.revision }), ...patch };
+      return next.alias === profile.alias && next.duty === profile.duty && next.paused === profile.paused
+        ? undefined
+        : next;
+    });
+  };
   const [confirm, setConfirm] = useState<"move" | "remove">();
-  const [baseline, setBaseline] = useState(group.revision);
   const [confirmationRevision, setConfirmationRevision] = useState(group.revision);
   const [plans, setPlans] = useState<string[]>();
   const [picker, setPicker] = useState(false);
@@ -178,7 +199,8 @@ export function ManageGroupMember({
     void run(async () => {
       try {
         const result = await bridge.manageGroupMember({ ...input, groupId: group.id });
-        setBaseline(result.group.revision);
+        if (input.action === "edit")
+          setDraft((previous) => previous && { ...previous, revision: result.group.revision });
       } catch (error) {
         if (!knownRejection(error)) setUnknown(true);
         throw error;
@@ -187,6 +209,7 @@ export function ManageGroupMember({
       setCwd("");
       setSelection(undefined);
       await reload();
+      if (input.action === "edit") setDraft(undefined);
     });
   const locked = busy || unknown || !!member.pendingMove;
   const unfinished = deliveries.filter(
@@ -219,7 +242,10 @@ export function ManageGroupMember({
           aria-label="群成员资料"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!locked) send({ action: "edit", ...base, expectedRevision: baseline, alias, duty, paused });
+            if (!locked) {
+              restoreSubmit.current = event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
+              send({ action: "edit", ...base, expectedRevision: baseline, alias, duty, paused });
+            }
           }}
         >
           <Field>
@@ -230,7 +256,7 @@ export function ManageGroupMember({
               maxLength={100}
               value={alias}
               disabled={locked}
-              onChange={(event) => setAlias(event.target.value)}
+              onChange={(event) => updateDraft({ alias: event.target.value })}
             />
           </Field>
           <Field>
@@ -240,7 +266,7 @@ export function ManageGroupMember({
               maxLength={400}
               value={duty}
               disabled={locked}
-              onChange={(event) => setDuty(event.target.value)}
+              onChange={(event) => updateDraft({ duty: event.target.value })}
             />
           </Field>
           <div className="relative flex items-center gap-2">
@@ -248,11 +274,11 @@ export function ManageGroupMember({
               id={`${id}-paused`}
               checked={paused}
               disabled={locked}
-              onCheckedChange={(checked) => setPaused(checked === true)}
+              onCheckedChange={(checked) => updateDraft({ paused: checked === true })}
             />
             <Label htmlFor={`${id}-paused`}>暂停成员接收本群分派</Label>
           </div>
-          <Button type="submit" size="sm" disabled={locked}>
+          <Button ref={submitButton} type="submit" size="sm" disabled={locked}>
             保存成员资料
           </Button>
           {baseline !== group.revision && (
@@ -263,7 +289,7 @@ export function ManageGroupMember({
                 variant="ghost"
 
                 disabled={locked}
-                onClick={() => setBaseline(group.revision)}
+                onClick={() => setDraft((previous) => previous && { ...previous, revision: group.revision })}
               >
                 已核对，保留我的编辑
               </Button>

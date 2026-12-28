@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-28
 >
-> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
+> 对应代码：`apps/web/src/workbench/features/groups-page.tsx`, `apps/web/src/workbench/features/group-sidebar.tsx`, `apps/web/src/workbench/features/group-detail-tabs.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-profile.tsx`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/group-path-picker.tsx`, `apps/web/src/workbench/workbench-content.tsx`, `apps/server/src/runtime/groups/service.ts`, `apps/server/src/runtime/groups/api.ts`, `packages/storage/src/groups.ts`, `packages/runtime-core/src/group-contracts.ts`, `apps/web/src/workbench/features/groups-page-model.ts`, `apps/web/src/workbench/features/groups-client.ts`, `apps/web/src/workbench/features/group-member-management.tsx`, `apps/web/src/workbench/features/group-member-details.tsx`, `apps/web/src/workbench/features/group-remote-member.tsx`, `apps/web/src/workbench/features/group-delivery-details.tsx`
 >
 > 历史记录：[group-chat.md](../archive/implementation/group-chat.md)
 
@@ -35,6 +35,27 @@
 输入 `@` 时，[群聊选择器](../../../apps/web/src/workbench/features/group-path-picker.tsx)在文本框上方显示成员和工作目录，沿用[会话浮层](conversations.md)。选择目录只限定路径搜索，点选成员才会加入明确收件人。
 
 未指定成员时，输入区按群模式区分仅保存和交给助理。真人显式选择多个成员时，每个目标收到消息的全部路径。仅 @ 模式按选择投递；助理模式可回答或显式分派。普通成员回复不自动唤醒助理。暂停阻止后续分派，已入队继续；自动回复达 50 轮暂停。公开历史、成员私有执行和工具回执有各自可见范围。「协作」里的「协作额度与暂停」用 [Progress](../../../apps/web/src/workbench/components/ui/progress.tsx) 显示已用自动回合，读屏值和文字均以 50 为上限。
+
+## 成员列表与详情
+
+成员列表和详情共用「成员」标签。按成员行进入[详情](../../../apps/web/src/workbench/features/group-member-details.tsx)。筛选与编辑保留在当前群，详情以主服务实例、群和成员身份定位。重加入产生新成员，不能凭相同昵称或 Agent 标识把上一份编辑交给新人。返回列表时优先将焦点交还原成员行。
+
+成员操作使用[成员管理](../../../apps/web/src/workbench/features/group-member-management.tsx)。暂停成员接单、暂停全群派发和暂停整个 Agent 各有独立范围。展示远端成员时核实设备与实例，不能从本机同名 Agent 补齐模型、工作目录或设置入口。
+
+详情中的「默认模型」反映后续新执行采用的设置，依次读取群专属会话、Agent、绑定配置。已开始的执行和它的重试仍按自己的[冻结设置](engines.md)运行。打开成员详情时，若已连接 Worker 的概览没有可靠的模型信息，客户端按需读取该设备的绑定与配置摘要。只对当前成员、当前设备实例显示结果，读取详情不发起连接或模型调用。
+
+## 群资料与创建回执
+
+[群资料编辑器](../../../apps/web/src/workbench/features/group-profile.tsx)使用[共用头像上传](../../../apps/web/src/workbench/features/agent-profile.tsx)。没有自定义图片时，从当前在群成员中最多取四人拼图，空群使用内置熊猫头像。恢复自动头像后，成员变化会反映到拼图里。
+
+群名和自定义头像属于主服务上的群。群的标识、成员绑定、群内专属会话、系统事件和历史署名不随改名变化。列表的置顶、已读、免打扰与归档单独保存。
+
+- `GET /groups/:id/profile` 读取 [GroupProfile](../../../packages/runtime-core/src/group-contracts.ts)，包括 `name`、当前群配置版本 `revision`、`avatar` 及可选的最近保存标识 `lastRequestId`。没有独立资料记录的旧群沿用原名称，头像为 `null`。
+- `POST /groups/:id/profile` 只接受 `GroupProfileUpdate` 的四个字段。客户端传入本次保存的 `requestId`、开始编辑时的 `expectedRevision`、去掉首尾空白的非空 `name`（最长 200 个 UTF-16 代码单元，排除控制字符）和 `avatar`。头像为 `null` 表示恢复自动拼图，或传入经[头像校验](../../../packages/runtime-core/src/agent-profile.ts)的内嵌 PNG。无效参数返回 400，版本冲突返回 409。
+- [群存储](../../../packages/storage/src/groups.ts)在同一事务更新名称、递增群配置版本并写入 `runtime_group_profiles`。最近一次请求的标识、原版本和资料均相同才允许读回同一结果，不重复递增版本。图片只随资料和侧栏返回，不写入公开历史或普通群快照。
+- 首次保存时记住建群名。改名后 `GroupSnapshot.creationName` 供创建回执核对，避免把已有群误判为另一个请求。未改名时沿用 `group.name`。核对仍要求原群、成员、会话与目录匹配。
+
+保存回执未知时只读核对，最近提交标识和资料内容都匹配才确认成功。若另一端已更改，显示服务端名称和头像供比较。「保留我的修改」只保留与编辑起点不同的字段，未改动字段采用服务当前值。用户仍需手动保存。
 
 ## 群列表与已读位置
 

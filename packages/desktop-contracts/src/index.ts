@@ -159,6 +159,11 @@ export interface DesktopBridge
     patch: import("@cwb/runtime-core").GroupSidebarPreferencesPatch;
   }): Promise<{ saved: true }>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
+  groupProfile(id: string): Promise<import("@cwb/runtime-core").GroupProfile>;
+  updateGroupProfile(input: {
+    groupId: string;
+    profile: import("@cwb/runtime-core").GroupProfileUpdate;
+  }): Promise<import("@cwb/runtime-core").GroupProfile>;
   groupSearchPaths(
     input: import("@cwb/runtime-core").GroupPathSearchInput,
   ): Promise<import("@cwb/runtime-core").WorkspacePathSearch>;

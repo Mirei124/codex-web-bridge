@@ -24,6 +24,7 @@ const sourceReadOperations = new Set<string>([
   workbenchOperations.workbenchPreferences,
   workbenchOperations.remoteWorkbenchPreferences,
   workbenchOperations.groupSidebar,
+  workbenchOperations.groupProfile,
   workbenchOperations.projects,
   workbenchOperations.project,
   workbenchOperations.projectOperation,

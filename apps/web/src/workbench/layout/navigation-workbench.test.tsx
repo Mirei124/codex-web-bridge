@@ -357,3 +357,34 @@ it("opens Settings across real group dock tabs and focuses the exact global appr
   expect(card?.closest("details")).toHaveAttribute("open");
   expect(bridge.respond).not.toHaveBeenCalled();
 });
+
+it("renames the real group dock tab and header with the confirmed profile update", async () => {
+  window.history.replaceState(null, "", "#/welcome");
+  const { bridge } = makeBridge();
+  let group = { id: "rename-target", name: "原群名", revision: 1, paused: false, mode: "mentions" as const };
+  bridge.groups.mockImplementation(async () => [group]);
+  bridge.groupSnapshot.mockImplementation(async () => ({
+    group,
+    members: [],
+    messages: [],
+    deliveries: [],
+    capabilities: { localMentions: true, crossDevice: true, automaticRouting: true, memberTools: true },
+  }));
+  bridge.updateGroupProfile.mockImplementation(async ({ profile }) => {
+    group = { ...group, name: profile.name, revision: profile.expectedRevision + 1 };
+    return { name: group.name, avatar: profile.avatar, revision: group.revision, lastRequestId: profile.requestId };
+  });
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  fireEvent.click(await screen.findByRole("button", { name: "群聊" }));
+  fireEvent.click(await screen.findByRole("button", { name: "原群名" }));
+  expect(await screen.findByRole("tab", { name: "原群名" })).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "群成员与设置" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "设置" }), { button: 0 });
+  const profile = within(screen.getByRole("form", { name: "群资料" }));
+  fireEvent.change(profile.getByRole("textbox", { name: "群名称" }), { target: { value: "确认后的群名" } });
+  fireEvent.click(profile.getByRole("button", { name: "保存群资料" }));
+  expect(await screen.findByRole("tab", { name: "确认后的群名" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "确认后的群名" })).toBeVisible();
+  expect(screen.queryByRole("tab", { name: "原群名" })).not.toBeInTheDocument();
+  expect(bridge.updateGroupProfile).toHaveBeenCalledOnce();
+});

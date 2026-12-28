@@ -459,8 +459,8 @@ export function WorkbenchContent({
               remoteInstanceId,
             });
           }}
-          onConfigureAgent={(agentId, hostId) => {
-            if (hostId) navigate({ kind: "devices", hostId, remoteAgentId: agentId });
+          onConfigureAgent={(agentId, hostId, remoteInstanceId) => {
+            if (hostId) navigate({ kind: "devices", hostId, remoteInstanceId, remoteAgentId: agentId });
             else navigate({ kind: "agent-configuration", agentId });
           }}
           instanceId={desktop.instanceId}

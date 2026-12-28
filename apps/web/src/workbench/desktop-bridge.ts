@@ -101,6 +101,8 @@ export function connectDesktopBridge(
     groupSidebar: (...args) => unwrap(wire.groupSidebar(...args)),
     updateGroupSidebar: (...args) => unwrap(wire.updateGroupSidebar(...args)),
     groupSnapshot: (...args) => unwrap(wire.groupSnapshot(...args)),
+    groupProfile: (...args) => unwrap(wire.groupProfile(...args)),
+    updateGroupProfile: (...args) => unwrap(wire.updateGroupProfile(...args)),
     groupSearchPaths: (...args) => unwrap(wire.groupSearchPaths(...args)),
     groupPathTargets: (...args) => unwrap(wire.groupPathTargets(...args)),
     steerGroupDelivery: (...args) => unwrap(wire.steerGroupDelivery(...args)),

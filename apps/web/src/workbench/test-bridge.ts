@@ -241,6 +241,12 @@ export function makeBridge(snapshot = emptySnapshot()) {
       })),
     ),
     updateGroupSidebar: vi.fn<DesktopBridge["updateGroupSidebar"]>(async () => ({ saved: true })),
+    groupProfile: vi.fn<DesktopBridge["groupProfile"]>(async () => {
+      throw Error("not mocked");
+    }),
+    updateGroupProfile: vi.fn<DesktopBridge["updateGroupProfile"]>(async () => {
+      throw Error("not mocked");
+    }),
     groupSnapshot: vi.fn(
       async (..._args: Parameters<DesktopBridge["groupSnapshot"]>): ReturnType<DesktopBridge["groupSnapshot"]> => {
         throw new Error("not configured");

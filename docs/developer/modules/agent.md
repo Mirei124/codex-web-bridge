@@ -1,6 +1,6 @@
 # Agent 配置与记忆
 
-> 状态：现行 | 最后核对：2026-12-27
+> 状态：现行 | 最后核对：2026-12-28
 >
 > 对应代码：`apps/web/src/workbench/features/agent-configuration.tsx`, `apps/web/src/workbench/features/agent-documents`, `apps/web/src/workbench/features/agent-profile.tsx`, `apps/web/src/workbench/features/agent-resources.tsx`, `apps/web/src/workbench/features/create-forms.tsx`, `packages/runtime-core/src/execution-preferences.ts`, `apps/server/src/runtime/execution-preferences/service.ts`, `packages/runtime-core/src/agent-profile.ts`, `apps/server/src/runtime/api.ts`, `apps/server/src/runtime/agent-files.ts`, `apps/server/src/runtime/agent-memory.ts`, `apps/server/src/runtime/agent-document-service.ts`, `packages/storage/src/runtime.ts`
 >
@@ -8,7 +8,7 @@
 
 ## 职责与行为
 
-内置头像沿用 `agentAvatarAnimals` 中的字符作为存储和传输标识。工作台按标识显示随应用打包的 [OpenMoji](https://openmoji.org/) SVG（[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)），无须迁移已有资料。自定义图片仍走原有 PNG 校验，内置图标不开放用户 SVG 上传。
+内置头像沿用 `agentAvatarAnimals` 中的字符作为存储和传输标识。工作台按标识显示随应用打包的 [OpenMoji](https://openmoji.org/) SVG（[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)），无须迁移已有资料。自定义图片仍走原有 PNG 校验，内置图标不开放用户 SVG 上传。[头像上传](../../../apps/web/src/workbench/features/agent-profile.tsx)也供[群资料](group.md#群资料与创建回执)复用。选择本地 PNG、JPEG 或 WebP 图片后，在控件所属窗口中居中裁剪为 64×64 的 PNG。两个入口各自处理恢复默认值的含义。
 
 新建和详情共用 [AgentAvatarPicker](../../../apps/web/src/workbench/features/agent-profile.tsx)。上方预览当前选择，下方首项按名称生成首字头像，其后是八张动物图。Electron 与 Dashboard 都在[默认设置的「关于」](../../../apps/web/src/workbench/features/preferences/page.tsx)展示来源和许可链接。首字随名称变化，无需保存图片。在[创建表单](../../../apps/web/src/workbench/features/create-forms.tsx)中选择首字会清除可选的 `AgentSetupInput.avatar`，在详情保存时则用 `avatar: null` 清除原头像。主服务与 Worker 采用同一套 `isAgentAvatar` 校验。
 

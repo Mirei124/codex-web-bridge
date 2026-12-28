@@ -3,6 +3,7 @@ import type {
   CreateGroupInput,
   Group,
   GroupSnapshot,
+  GroupProfile,
   Conversation,
   GroupPathReference,
   GroupSidebarEntry,
@@ -32,7 +33,7 @@ export function creationProof(
 ): boolean {
   if (
     snapshot.group.id !== intent.id ||
-    snapshot.group.name !== intent.name ||
+    (snapshot.creationName ?? snapshot.group.name) !== intent.name ||
     snapshot.members.filter((member) => !member.remote).length !== intent.members.length ||
     intent.members.some(
       (member) =>
@@ -152,6 +153,32 @@ export class GroupsClient {
       if (ticket === this.ticket) this.update({ error: errorMessage(failure, fallback) });
       throw failure;
     }
+  }
+  acceptProfile(instanceId: string | undefined, id: string, profile: GroupProfile, previousRevision?: number) {
+    if (!instanceId || this.state.instanceId !== instanceId) return;
+    const known = this.state.sidebar.find(({ group }) => group.id === id);
+    if (known && known.group.revision > profile.revision) return;
+    const renamed = (group: Group): Group => {
+      if (group.id !== id || group.revision > profile.revision) return group;
+      return {
+        ...group,
+        name: profile.name,
+        revision: group.revision === previousRevision ? profile.revision : group.revision,
+      };
+    };
+    const current = this.state.snapshots[id];
+    ++this.ticket;
+    this.update({
+      groups: this.state.groups.map(renamed),
+      sidebar: this.state.sidebar.map((row) => {
+        if (row.group.id !== id) return row;
+        const { avatar: _priorAvatar, ...entry } = row;
+        return { ...entry, group: renamed(row.group), ...(profile.avatar ? { avatar: profile.avatar } : {}) };
+      }),
+      ...(current
+        ? { snapshots: { ...this.state.snapshots, [id]: { ...current, group: renamed(current.group) } } }
+        : {}),
+    });
   }
   requestDetail(instanceId: string, groupId: string, tab: GroupDetailTab) {
     const intent = { instanceId, groupId, tab };

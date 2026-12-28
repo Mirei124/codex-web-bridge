@@ -54,7 +54,7 @@ export function useGroupsModel({
   ) => void;
   instanceId?: string;
   onBrowser?: (agentId: string) => void;
-  onConfigureAgent?: (agentId: string, hostId?: string) => void;
+  onConfigureAgent?: (agentId: string, hostId?: string, instanceId?: string) => void;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     deviceState = useSyncExternalStore(devices.subscribe, devices.getSnapshot),
