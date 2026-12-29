@@ -1,6 +1,6 @@
 # 引擎配置与原生执行
 
-> 状态：现行 | 最后核对：2026-12-27
+> 状态：现行 | 最后核对：2026-12-29
 >
 > 对应代码：`apps/server/src/runtime/engine-configuration/store.ts`, `apps/server/src/runtime/service.ts`, `apps/server/src/runtime/execution-preferences/effective.ts`, `apps/desktop/src/launch-path.ts`, `apps/server/src/runtime/engine-configuration/diagnostics.ts`, `apps/web/src/workbench/features/engine-configurations.tsx`, `apps/web/src/workbench/features/engine-configurations/client.ts`, `apps/web/src/workbench/features/engine-configurations/diagnostics.tsx`, `apps/server/src/runtime/engine-configuration/service.ts`, `apps/server/src/runtime/engine-configuration/api.ts`
 >
@@ -49,6 +49,12 @@ Codex 和 Claude 使用各自的原生适配器。配置在执行设备上预览
 Codex 目录外模型需要用户明确选择，阻塞时通过原执行继续，不重新发送消息。
 
 排队固定用户消息，实际启动前解析有效配置和模型。区分未确定的设置与已冻结的执行参数；重试应核对原执行身份。公开状态与凭据分开，避免在渲染器或诊断中回显认证文件。
+
+## 原生会话互操作验证
+
+[设计与工单](../requirements/native-sessions.md)记录产品目标。以下测试直接连接安装在执行设备上的 CLI，使用隔离配置、临时历史及本地合成模型。它们验证底层协议，不能据此判断工作台已有导入入口。
+
+- [Codex 验证](../../../packages/codex-runtime/test/native-sessions.test.ts)在独立进程模式下使用 `codex exec`、[stdio 传输](../../../packages/codex-runtime/src/stdio-transport.ts)、`thread/resume` 和 `codex exec resume`。启动命令见 [NS01](../requirements/NS01.md)。0.180.0 的默认列表会漏掉 `exec` 来源。读取成功不代表已取得写入权。另一进程持有同一线程时，独立服务会返回 `-32600` 及 `already has an active writer`。同一服务上的 `idle` 不能证明其他终端已经关闭。
 
 ## 接口与验证
 

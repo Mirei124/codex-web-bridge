@@ -2,6 +2,8 @@
 
 先按行为找到模块，再从代码进入正常调用路径，最后用同行的回归检查边界。窗口权限与启动顺序见[架构](architecture.md)。
 
+排查 [CLI 原生会话恢复](modules/engines.md#原生会话互操作验证)时，先区分引擎级[互操作测试](requirements/native-sessions.md)和[托管执行链路](../../apps/server/src/runtime/execution-runner.ts)。Codex 用例见 [native-sessions.test.ts](../../packages/codex-runtime/test/native-sessions.test.ts)。
+
 共享界面从[基础组件](../../apps/web/src/workbench/components/ui)、[主题](../../apps/web/src/workbench/tokens.css)和[布局](../../apps/web/src/workbench/layout)进入。分栏恢复检查见[布局回归](../../apps/web/src/workbench/layout/persisted-conversation-dock.test.ts)，登录检查见[Dashboard 回归](../../apps/web/src/dashboard/app.test.tsx)。
 
 排查样式先查[两个客户端共用的入口](../../apps/web/tailwind.css)和[组件默认值](../../DESIGN.md)。运行 `pnpm design:check --all` 扫描全部生产页面，检查[规则](../../scripts/design-rules.mjs)、[例外](../../scripts/design-exceptions.mjs)和[检查器测试](../../scripts/ci/check-design.test.mjs)。[迁移复验](requirements/UI23.md)列出非页面来源及验证入口。
