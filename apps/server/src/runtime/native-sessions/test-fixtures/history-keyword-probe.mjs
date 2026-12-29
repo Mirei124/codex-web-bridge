@@ -1,29 +1,33 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function verifyClaudeHistoryKeywords(runtime, cwd, other) {
   const api = runtime.nativeHistory;
-  const folder = join(process.env.CLAUDE_CONFIG_DIR, "projects", "keyword-fixture");
+  const folder = join(process.env.CLAUDE_CONFIG_DIR, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
   await mkdir(folder);
   const image = (size) => ({
     type: "image",
     source: { type: "base64", media_type: "image/png", data: "A".repeat(size) },
   });
   const text = (text) => ({ type: "text", text });
-  async function fixture(content, { cwd: directory = cwd, title, extra, prefix, size, sequence = 0 } = {}) {
+  async function fixture(
+    content,
+    { cwd: directory = cwd, title, extra, prefix, size, lateCwd = false, sequence = 0 } = {},
+  ) {
     const id = randomUUID();
     const item = (content, fields = {}) => ({
       type: "user",
       uuid: randomUUID(),
       parentUuid: null,
       sessionId: id,
-      cwd: directory,
+      ...(!lateCwd ? { cwd: directory } : {}),
       timestamp: "2026-12-29T00:00:00.000Z",
       version: "2.1.358",
       isSidechain: false,
       message: { role: "user", content },
+      ...(lateCwd ? { cwd: directory } : {}),
       ...fields,
     });
     const rows = [
@@ -68,6 +72,7 @@ export async function verifyClaudeHistoryKeywords(runtime, cwd, other) {
     budgetRecords.unshift(
       await fixture([text(sequence === 1 ? "NS26_BUDGET NS26_PAGE_TAIL" : "NS26_BUDGET"), image(7 * 1024 * 1024)], {
         sequence,
+        lateCwd: true,
       }),
     );
   // Put four of the large records at the end of the first SDK page to exercise a boundary pause.
@@ -83,4 +88,76 @@ export async function verifyClaudeHistoryKeywords(runtime, cwd, other) {
     page2.entries.map(({ nativeId }) => nativeId),
     budgetRecords.slice(4),
   );
+
+  const ordinaryPage = await api.list({ engine: "claude", cwd, limit: 40 });
+  assert.deepEqual(
+    ordinaryPage.entries.filter(({ nativeId }) => budgetRecords.includes(nativeId)).map(({ nativeId }) => nativeId),
+    budgetRecords.slice(0, 4),
+  );
+  assert(ordinaryPage.nextCursor);
+  const ordinaryContinuation = await api.list({ engine: "claude", cwd, limit: 40, cursor: ordinaryPage.nextCursor });
+  const ordinaryHits = ordinaryContinuation.entries.filter(({ nativeId }) => budgetRecords.includes(nativeId));
+  assert.deepEqual(
+    ordinaryHits.map(({ nativeId }) => nativeId),
+    budgetRecords.slice(4),
+  );
+  assert.equal(ordinaryHits[0].firstPrompt, "");
+
+  const noCwdInHead = await fixture([image(96 * 1024), text("NS27_CHECKED_ORIGINAL")], {
+    lateCwd: true,
+    title: "Original session",
+    sequence: 100,
+  });
+  const ordinary = await find("");
+  const restored = ordinary.entries.find(({ nativeId }) => nativeId === noCwdInHead);
+  assert.equal(restored?.cwd, cwd);
+  assert.equal(restored?.firstPrompt, "");
+  assert.equal(restored?.title, "Original session");
+  const worker = { engine: "claude", cwd: other, query: "NS27_CHECKED_ORIGINAL" };
+  assert(!(await api.list(worker)).entries.some(({ nativeId }) => nativeId === noCwdInHead));
+  const result = (await find("NS27_CHECKED_ORIGINAL")).entries.find(({ nativeId }) => nativeId === noCwdInHead);
+  assert.equal(result?.firstPrompt, "NS27_CHECKED_ORIGINAL");
+  const target = { source: ordinary.source, nativeId: noCwdInHead, cwd };
+  assert(
+    (await api.preview(target)).turns.some(({ items }) =>
+      items.some((item) => item.kind === "user" && item.text === "NS27_CHECKED_ORIGINAL"),
+    ),
+  );
+  await assert.rejects(api.preview({ ...target, cwd: other }), { statusCode: 404 });
+  const linked = await api.associate({ ...target, projectId: null, requestId: randomUUID() });
+  const reader = { source: target.source, associationId: linked.associationId };
+  await api.manage(reader, { type: "rename", title: "Renamed verified session" }, async () => {});
+  assert.equal((await api.readAssociated(reader)).session.title, "Renamed verified session");
+  const rawPath = join(folder, noCwdInHead + ".jsonl");
+  const stabilizeOrder = () => utimes(rawPath, 1_800_000_100, 1_800_000_100);
+  await appendFile(
+    rawPath,
+    [
+      { type: "attachment", data: "z".repeat(8 * 1024 * 1024) },
+      { type: "custom-title", customTitle: "Renamed verified session", sessionId: noCwdInHead },
+    ]
+      .map((row) => JSON.stringify(row))
+      .join("\n") + "\n",
+  );
+  await stabilizeOrder();
+  assert((await find("")).entries.some(({ nativeId }) => nativeId === noCwdInHead));
+  assert((await find("NS27_CHECKED_ORIGINAL")).entries.some(({ nativeId }) => nativeId === noCwdInHead));
+  assert((await api.readAssociated(reader)).turns.length > 0);
+  await appendFile(
+    rawPath,
+    JSON.stringify({
+      type: "user",
+      sessionId: noCwdInHead,
+      uuid: randomUUID(),
+      parentUuid: null,
+      cwd: other,
+      message: { role: "user", content: "NS27_WRONG_LATER" },
+    }) + "\n",
+  );
+  await stabilizeOrder();
+  assert((await find("")).entries.some(({ nativeId }) => nativeId === noCwdInHead));
+  assert((await find("NS27_CHECKED_ORIGINAL")).entries.some(({ nativeId }) => nativeId === noCwdInHead));
+  await assert.rejects(api.preview(target));
+  await assert.rejects(api.readAssociated(reader));
+  await assert.rejects(api.manage(reader, { type: "rename", title: "Must not be written" }, async () => {}));
 }

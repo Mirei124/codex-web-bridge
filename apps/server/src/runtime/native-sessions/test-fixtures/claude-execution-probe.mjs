@@ -1,5 +1,6 @@
 import { branchPrompt, branchProvider, verifyClaudeBranches } from "./claude-branch-rounds.mjs";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
 import { inspectDamagedAttachmentRounds, verifyAttachmentRounds } from "./attachment-rounds.mjs";
@@ -129,6 +130,7 @@ try {
   if (process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE === "1") {
     process.env.ANTHROPIC_API_KEY = key;
     await inspectDamagedAttachmentRounds(runtime, cwd, "claude", requests);
+    await verifyTerminalDirectory();
   } else if (process.env.CWB_CLAUDE_BRANCH_PROBE === "1") await verifyCompetingSessions();
   else await verifyNativeExecution(origin);
 } finally {
@@ -137,6 +139,42 @@ try {
   await runtime.stopOwnedExecutions();
   store.close();
   await new Promise((resolve) => server.close(resolve));
+}
+
+async function verifyTerminalDirectory() {
+  const nativeId = randomUUID();
+  const marker = "NS27_REAL_ORIGINAL_DIRECTORY";
+  // CLI stores cwd after the large user content. No hook supplies an earlier cwd.
+  const cli = promisify(execFile)(
+    executable,
+    ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--session-id", nativeId],
+    { cwd, timeout: 10000 },
+  );
+  cli.child.stdin.end(
+    JSON.stringify({
+      type: "user",
+      session_id: nativeId,
+      message: { role: "user", content: [{ type: "text", text: marker + " " + "x".repeat(96 * 1024) }] },
+      parent_tool_use_id: null,
+    }) + "\n",
+  );
+  const { stdout } = await cli;
+  const result = stdout
+    .split("\n")
+    .filter(Boolean)
+    .map(JSON.parse)
+    .find(({ type }) => type === "result");
+  assert(result && !result.is_error && result.session_id === nativeId);
+  const before = requests.length;
+  const ordinary = await runtime.nativeHistory.list({ engine: "claude" });
+  const original = ordinary.entries.find((entry) => entry.nativeId === nativeId);
+  assert.equal(original?.cwd, cwd);
+  assert.equal(original.firstPrompt, "");
+  const match = await runtime.nativeHistory.list({ engine: "claude", query: marker, cwd });
+  assert.equal(match.entries.find((entry) => entry.nativeId === nativeId)?.firstPrompt?.startsWith(marker), true);
+  const preview = await runtime.nativeHistory.preview({ source: ordinary.source, nativeId, cwd });
+  assert(preview.turns[0].items[0].text.startsWith(marker));
+  assert.equal(requests.length, before);
 }
 
 async function verifyNativeExecution(origin) {

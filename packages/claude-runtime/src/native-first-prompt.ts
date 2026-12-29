@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import { nativeHistoryLabel } from "@cwb/runtime-core";
 import { claudeBranchNode } from "./native-branches.js";
 
@@ -9,17 +10,14 @@ const blockBytes = 64 * 1024;
 type Row = Record<string, unknown>;
 const record = (value: unknown): value is Row => value !== null && typeof value === "object" && !Array.isArray(value);
 
-function prompt(line: string, nativeId: string, cwd: string): { text?: string } | undefined {
-  let entry: unknown;
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    // A damaged earlier record could be the first prompt. Do not use a later one in its place.
-    return {};
-  }
+export const isClaudeHistoryCwd = (value: unknown): value is string =>
+  typeof value === "string" && isAbsolute(value) && value.length <= 4096 && !/[\0\r\n]/.test(value);
+
+type FirstUser = { cwd?: string; text?: string };
+
+/** Identifies native top-level user input, including image-only turns, and ignores auxiliary records. */
+export function claudeHistoryUser(entry: unknown, nativeId: string, includeText = false): FirstUser | undefined {
   if (!record(entry) || entry.type !== "user") return;
-  if (entry.sessionId !== nativeId) return {};
-  const node = claudeBranchNode(entry, nativeId)?.node;
   if (
     entry.isSidechain === true ||
     entry.parent_tool_use_id ||
@@ -29,32 +27,31 @@ function prompt(line: string, nativeId: string, cwd: string): { text?: string } 
     entry.isMeta ||
     entry.isVisibleInTranscriptOnly ||
     entry.isCompactSummary ||
-    entry.subtype === "compact_boundary"
+    entry.subtype === "compact_boundary" ||
+    entry.interruptedByCancel
   )
     return;
-  if (entry.cwd !== cwd || !record(entry.message) || entry.message.role !== "user" || entry.interruptedByCancel)
-    return {};
+  if (entry.sessionId !== nativeId || !record(entry.message) || entry.message.role !== "user") return {};
   const content = entry.message.content;
-  if (Array.isArray(content) && content.some((part) => record(part) && part.type === "tool_result")) return;
-  if (node?.role !== "user") return {};
-  const text = nativeHistoryLabel(
+  const parts = Array.isArray(content) ? content.filter(record) : [];
+  if (parts.some(({ type }) => type === "tool_result")) return;
+  if (claudeBranchNode(entry, nativeId)?.node.role !== "user") return {};
+  const textParts =
     typeof content === "string"
-      ? content
-      : Array.isArray(content)
-        ? content
-            .filter(record)
-            .flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
-            .join("\n")
-        : undefined,
-  );
-  if (/^<(?:local-command|command-|system-reminder)/i.test(text)) return {};
-  return { text };
+      ? [content]
+      : parts.flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []));
+  if (/^\s*<(?:local-command|command-|system-reminder)/i.test(textParts[0] ?? "")) return;
+  if (!isClaudeHistoryCwd(entry.cwd)) return {};
+  return {
+    cwd: entry.cwd,
+    ...(includeText ? { text: nativeHistoryLabel(textParts.join("\n")) } : {}),
+  };
 }
 
 /** Reads only a verified transcript prefix and never follows a recorded attachment path. */
-export async function readClaudeFirstPrompt(path: string, nativeId: string, cwd: string, buffer: Buffer) {
+export async function readClaudeFirstUser(path: string, nativeId: string, buffer: Buffer, includeText: boolean) {
   let bytes = 0;
-  const result = (text?: string) => ({ bytes, text });
+  const result = (user?: FirstUser) => ({ bytes, user });
   try {
     if ((await realpath(path)) !== path) return result();
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -79,7 +76,14 @@ export async function readClaudeFirstPrompt(path: string, nativeId: string, cwd:
           const line = buffer.toString("utf8", lineStart, lineEnd);
           lineStart = lineEnd + 1;
           if (!line.trim()) continue;
-          const found = prompt(line, nativeId, cwd);
+          let entry: unknown;
+          try {
+            entry = JSON.parse(line);
+          } catch {
+            // A damaged earlier record could be the original prompt.
+            return result();
+          }
+          const found = claudeHistoryUser(entry, nativeId, includeText);
           if (found) {
             const confirmed = await file.stat();
             const named = await lstat(path);
@@ -88,7 +92,7 @@ export async function readClaudeFirstPrompt(path: string, nativeId: string, cwd:
                 opened.dev === named.dev &&
                 opened.mtimeMs === confirmed.mtimeMs &&
                 opened.size === confirmed.size
-                ? found.text
+                ? found
                 : undefined,
             );
           }

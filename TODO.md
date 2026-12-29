@@ -168,7 +168,7 @@
 | [NS24 原生会话导航名称同步](docs/developer/requirements/NS24.md)            | 已关闭 | 已核实的改名同步到列表和快搜，断连与手动恢复通过           |
 | [NS25 PNG 内部压缩流损坏](docs/developer/requirements/NS25.md)              | 已取消 | 用户取消内部压缩流检测，保留 NS21 的外层校验               |
 | [NS26 Claude 大记录的导入搜索](docs/developer/requirements/NS26.md)         | 已关闭 | 仅关键词查询时补读缺失首句，两端实窗、分页及读取上限通过   |
-| [NS27 Claude 记录缺少可核实的工作目录](docs/developer/requirements/NS27.md) | 待核对 | SDK 未返回目录时整条记录不可见，保持原目录核验规则         |
+| [NS27 Claude 记录缺少可核实的工作目录](docs/developer/requirements/NS27.md) | 已关闭 | 补查缺失目录，双端三轮往返及跨目录冲突拦截通过             |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

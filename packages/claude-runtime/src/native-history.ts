@@ -1,5 +1,10 @@
 import { claudeBranchEvidence, claudeBranchNode } from "./native-branches.js";
-import { claudePromptBytes, readClaudeFirstPrompt } from "./native-first-prompt.js";
+import {
+  claudeHistoryUser,
+  claudePromptBytes,
+  isClaudeHistoryCwd,
+  readClaudeFirstUser,
+} from "./native-first-prompt.js";
 import { createHash } from "node:crypto";
 import {
   getSessionInfo,
@@ -14,7 +19,7 @@ import { access, lstat, open, readdir, realpath } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import {
   nativeHistoryId,
   nativeHistoryLabel,
@@ -75,19 +80,14 @@ const row = (value: unknown): value is Row => !!value && typeof value === "objec
 const restricted = () => Object.assign(Error("Claude history layout is not a regular local store"), { code: "EACCES" });
 const permittedTool = (value: unknown) => nativeHistoryLabel(value, 100);
 
-function summary(value: SDKSessionInfo): NativeHistorySummary | undefined {
-  if (
-    !nativeHistoryId(value.sessionId) ||
-    typeof value.cwd !== "string" ||
-    !isAbsolute(value.cwd) ||
-    value.cwd.length > 4096 ||
-    /[\0\r\n]/.test(value.cwd)
-  )
-    return;
+const needsCwd = (value: SDKSessionInfo) => value.cwd === undefined || value.cwd === "";
+
+function summary(value: SDKSessionInfo, originalCwd = value.cwd): NativeHistorySummary | undefined {
+  if (!nativeHistoryId(value.sessionId) || !isClaudeHistoryCwd(originalCwd)) return;
   const firstPrompt = nativeHistoryLabel(value.firstPrompt);
   return {
     nativeId: value.sessionId,
-    cwd: value.cwd,
+    cwd: originalCwd,
     firstPrompt,
     title: nativeHistoryLabel(value.customTitle) || firstPrompt || "未命名会话",
     archived: false,
@@ -107,7 +107,12 @@ function hasMarker(message: unknown, text: string, model?: string) {
   );
 }
 
-async function transcriptErrors(path: string, nativeId: string, read: () => Promise<SessionMessage[]>) {
+async function transcriptErrors(
+  path: string,
+  nativeId: string,
+  read: () => Promise<SessionMessage[]>,
+  verifyOriginalCwd = false,
+) {
   // The SDK's public history projection drops the transcript-level API error flag.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
@@ -119,9 +124,12 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
     const times = new Map<string, string>();
     const graph = new Map<string, NonNullable<ReturnType<typeof claudeBranchNode>>["node"]>();
     const settings = new Map<string, NativeModelPreferences>();
+    let originalCwd: string | undefined;
+    let missingRecordedCwd = false;
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
       if (
+        !verifyOriginalCwd &&
         !line.includes('"isApiErrorMessage"') &&
         !line.includes('"error"') &&
         !line.includes('"interruptedByCancel"') &&
@@ -136,7 +144,17 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
       try {
         entry = JSON.parse(line);
       } catch {
+        if (verifyOriginalCwd && line.trim()) throw Error("Claude transcript directory cannot be verified");
         continue;
+      }
+      if (verifyOriginalCwd) {
+        const user = claudeHistoryUser(entry, nativeId);
+        if (user) {
+          if (!user.cwd) missingRecordedCwd = true;
+          else if (originalCwd && user.cwd !== originalCwd)
+            throw Error("Claude transcript has conflicting working directories");
+          else originalCwd = user.cwd;
+        }
       }
       if (row(entry)) {
         const branch = claudeBranchNode(entry, nativeId);
@@ -191,7 +209,13 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
         effort: actual.effort ?? (model === previous?.model ? previous?.effort : undefined),
       };
     }
-    return { visible, nativePreferences, times, branchEvidence: claudeBranchEvidence(graph, errors) };
+    return {
+      visible,
+      nativePreferences,
+      times,
+      originalCwd: missingRecordedCwd ? undefined : originalCwd,
+      branchEvidence: claudeBranchEvidence(graph, errors),
+    };
   } finally {
     await file.close();
   }
@@ -329,7 +353,7 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     return path;
   }
 
-  private async listPage({ cwd, limit, cursor }: Parameters<NativeHistoryReader["list"]>[0]) {
+  private async listPage({ limit, cursor }: Parameters<NativeHistoryReader["list"]>[0]) {
     const offset = cursor === undefined ? 0 : Number(cursor);
     if (!Number.isSafeInteger(offset) || offset < 0) throw Error("Invalid Claude history pagination cursor");
     const sessions = await listSessions({
@@ -341,26 +365,18 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     return { offset, sessions };
   }
 
-  async list(input: Parameters<NativeHistoryReader["list"]>[0]) {
-    if (input.archived || !(await this.assertLocalStore())) return { entries: [] };
-    const { offset, sessions } = await this.listPage(input);
-    return {
-      entries: sessions.slice(0, input.limit).flatMap((value) => {
-        const entry = summary(value);
-        return entry && (!input.cwd || entry.cwd === input.cwd) ? [entry] : [];
-      }),
-      ...(sessions.length > input.limit ? { nextCursor: String(offset + input.limit) } : {}),
-    };
+  list(input: Parameters<NativeHistoryReader["list"]>[0]) {
+    return this.discoveryPages("", () => true)(input);
   }
 
-  private async verifyKeywordSource() {
+  private async verifyDiscoverySource() {
     const root = await realpath(claudeNativeHistoryHome());
     if (root !== this.home) throw restricted();
     const info = await lstat(root, { bigint: true });
     if (!info.isDirectory() || (this.homeInode && String(info.ino) !== this.homeInode)) throw restricted();
   }
 
-  keywordPages(needle: string, eligible: (entry: NativeHistorySummary) => boolean) {
+  discoveryPages(needle: string, eligible: (nativeId: string) => boolean, maySupplement = eligible) {
     let remaining = 4 * claudePromptBytes;
     let paths: Awaited<ReturnType<ClaudeNativeHistory["localTranscripts"]>> | undefined;
     let buffer: Buffer | undefined;
@@ -369,35 +385,45 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       input: Parameters<NativeHistoryReader["list"]>[0],
     ): Promise<NativeHistoryPage & { budgetReached?: true }> => {
       if (input.archived) return { entries: [] };
-      await this.verifyKeywordSource();
+      await this.verifyDiscoverySource();
       paths ??= await this.localTranscripts();
       if (!paths) return { entries: [] };
       const { offset, sessions } = await this.listPage(input);
       const entries: NativeHistorySummary[] = [];
       for (const [position, value] of sessions.slice(0, input.limit).entries()) {
-        const entry = summary(value);
-        if (!entry || (input.cwd && input.cwd !== entry.cwd) || !eligible(entry)) continue;
-        if ([entry.title, entry.firstPrompt, entry.cwd].some((text) => text.toLowerCase().includes(needle))) {
-          entries.push(entry);
-          continue;
+        if (!nativeHistoryId(value.sessionId) || !eligible(value.sessionId)) continue;
+        let entry = summary(value);
+        if (!entry && !needsCwd(value)) continue;
+        if (entry && input.cwd && input.cwd !== entry.cwd) continue;
+        const matches = (candidate: NativeHistorySummary) =>
+          !needle ||
+          [candidate.title, candidate.firstPrompt, candidate.cwd].some((text) => text.toLowerCase().includes(needle));
+        const needsPrompt = !!needle && !value.firstPrompt && (!entry || !matches(entry));
+        if ((!entry || needsPrompt) && maySupplement(value.sessionId)) {
+          const path = paths.get(value.sessionId);
+          if (!path || checked.has(value.sessionId)) {
+            if (entry && matches(entry)) entries.push(entry);
+            continue;
+          }
+          if (remaining < claudePromptBytes) {
+            return { entries, nextCursor: String(offset + position), budgetReached: true };
+          }
+          checked.add(value.sessionId);
+          buffer ??= Buffer.allocUnsafe(claudePromptBytes);
+          const first = await readClaudeFirstUser(path, value.sessionId, buffer, needsPrompt);
+          remaining -= first.bytes;
+          await this.verifyDiscoverySource();
+          const recovered = first.user?.cwd;
+          entry ??= recovered ? summary(value, recovered) : undefined;
+          if (entry && recovered === entry.cwd && !matches(entry) && first.user?.text?.toLowerCase().includes(needle)) {
+            entry = {
+              ...entry,
+              firstPrompt: first.user.text,
+              title: nativeHistoryLabel(value.customTitle) || first.user.text,
+            };
+          }
         }
-        const path = !entry.firstPrompt && paths.get(entry.nativeId);
-        if (!path || checked.has(entry.nativeId)) continue;
-        if (remaining < claudePromptBytes) {
-          return { entries, nextCursor: String(offset + position), budgetReached: true };
-        }
-        checked.add(entry.nativeId);
-        buffer ??= Buffer.allocUnsafe(claudePromptBytes);
-        const first = await readClaudeFirstPrompt(path, entry.nativeId, entry.cwd, buffer);
-        remaining -= first.bytes;
-        await this.verifyKeywordSource();
-        if (first.text?.toLowerCase().includes(needle)) {
-          entries.push({
-            ...entry,
-            firstPrompt: first.text,
-            title: nativeHistoryLabel(value.customTitle) || first.text,
-          });
-        }
+        if (entry && (!input.cwd || input.cwd === entry.cwd) && matches(entry)) entries.push(entry);
       }
       return {
         entries,
@@ -406,13 +432,26 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     };
   }
 
+  private async verifyFirstDirectory(path: string, nativeId: string, cwd: string) {
+    await this.verifyDiscoverySource();
+    const first = await readClaudeFirstUser(path, nativeId, Buffer.allocUnsafe(claudePromptBytes), false);
+    await this.verifyDiscoverySource();
+    return first.user?.cwd === cwd;
+  }
+
   async rename(nativeId: string, cwd: string, title: string, verify: () => Promise<void>) {
-    if (!nativeHistoryId(nativeId) || typeof (await this.assertLocalStore(nativeId)) !== "string")
-      throw Error("Claude transcript identity is unavailable");
-    const info = await getSessionInfo(nativeId, { dir: cwd });
-    const original = info && summary(info);
-    if (!original || original.nativeId !== nativeId || original.cwd !== cwd)
-      throw Error("Claude transcript identity changed");
+    if (!nativeHistoryId(nativeId)) throw Error("Claude transcript identity is unavailable");
+    const path = await this.assertLocalStore(nativeId);
+    if (typeof path !== "string") throw Error("Claude transcript identity is unavailable");
+    const info = await getSessionInfo(nativeId);
+    if (!info || info.sessionId !== nativeId) throw Error("Claude transcript identity changed");
+    let recordedCwd = info.cwd;
+    if (needsCwd(info)) {
+      if (!(await this.verifyFirstDirectory(path, nativeId, cwd))) throw Error("Claude transcript identity changed");
+      ({ originalCwd: recordedCwd } = await transcriptErrors(path, nativeId, async () => [], true));
+      await this.verifyDiscoverySource();
+    }
+    if (recordedCwd !== cwd || !summary(info, recordedCwd)) throw Error("Claude transcript identity changed");
     await verify();
     await renameSession(nativeId, title, { dir: cwd });
   }
@@ -422,18 +461,23 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     const watchPath = await this.assertLocalStore(nativeId);
     if (typeof watchPath !== "string") return;
     const info = await getSessionInfo(nativeId);
-    const session = info && summary(info);
-    if (!session) {
+    if (!info || info.sessionId !== nativeId || (!needsCwd(info) && !summary(info))) {
       if (strict) throw Error("Existing Claude transcript metadata could not be verified");
       return;
     }
-    if (cwd !== session.cwd || nativeId !== session.nativeId) return;
+    const fallback = needsCwd(info);
+    if (!fallback && cwd !== info.cwd) return;
+    if (fallback && !(await this.verifyFirstDirectory(watchPath, nativeId, cwd))) return;
     const {
       visible: messages,
       nativePreferences,
       times,
       branchEvidence,
-    } = await transcriptErrors(watchPath, nativeId, () => getSessionMessages(nativeId));
+      originalCwd,
+    } = await transcriptErrors(watchPath, nativeId, () => getSessionMessages(nativeId), fallback);
+    if (fallback) await this.verifyDiscoverySource();
+    const session = summary(info, fallback ? originalCwd : info.cwd);
+    if (!session || session.cwd !== cwd) return;
     if (!messages.length) {
       if (strict && (await lstat(watchPath)).size > 0)
         throw Error("Existing Claude transcript content could not be verified");

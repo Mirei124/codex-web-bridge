@@ -305,16 +305,16 @@ export class NativeHistoryService {
     const pending = current ? [...current.pending] : [];
     const associations = new Map(this.options.links.list(source).map(({ nativeId, id }) => [nativeId, id]));
     const managed = this.options.managedNativeIds(engine);
-    const keywordPages =
-      reader instanceof ClaudeNativeHistory && needle
-        ? reader.keywordPages(needle, ({ nativeId }) => {
-            const associationId = associations.get(nativeId);
-            return (
-              !managed.has(nativeId) &&
-              !seen.has(nativeId) &&
-              (!associationId || !this.options.links.isArchived(associationId))
-            );
-          })
+    const claudePages =
+      reader instanceof ClaudeNativeHistory
+        ? (() => {
+            const canRead = (nativeId: string) => !managed.has(nativeId) && !seen.has(nativeId);
+            const visible = (nativeId: string) => {
+              const associationId = associations.get(nativeId);
+              return canRead(nativeId) && (!associationId || !this.options.links.isArchived(associationId));
+            };
+            return reader.discoveryPages(needle, needle ? visible : canRead, visible);
+          })()
         : undefined;
     let next = current ? current.next : undefined;
     let more = !current || !!next;
@@ -322,7 +322,7 @@ export class NativeHistoryService {
       const previous = next;
       const page = await this.io(() => {
         const input = { cwd, archived, cursor: next, limit: 40 };
-        return keywordPages ? keywordPages(input) : reader.list(input);
+        return claudePages ? claudePages(input) : reader.list(input);
       });
       next = page.nextCursor;
       more = !!next;
