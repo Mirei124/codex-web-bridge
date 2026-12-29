@@ -1,3 +1,5 @@
+import { NativeNavigationRow } from "../native-sessions/navigation";
+import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import { NativeSelect } from "../../components/ui/native-select";
 import { AgentAvatar } from "../agent-profile";
 import { NavigationRow } from "../../navigation/row";
@@ -265,6 +267,8 @@ export function ProjectPage({
   client,
   project,
   conversations,
+  nativeConversations = [],
+  onNativeConversation,
   pending = [],
   executions = [],
   agents,
@@ -281,6 +285,8 @@ export function ProjectPage({
   client: ProjectClient;
   project: Project;
   conversations: readonly Conversation[];
+  nativeConversations?: readonly NativeSessionDirectoryEntry[];
+  onNativeConversation?(entry: NativeSessionDirectoryEntry): void;
   pending?: readonly StoredPendingRequest[];
   executions?: readonly StoredExecution[];
   agents: readonly Agent[];
@@ -336,7 +342,11 @@ export function ProjectPage({
         <FieldDescription>新会话默认使用此目录，已有会话保持各自的工作目录。</FieldDescription>
         <div className="flex flex-wrap items-center gap-2">
           {(!project.archived || canResumeDraft) && (
-            <Button type="button" disabled={!ready || !agents.length} onClick={onNewConversation}>
+            <Button
+              type="button"
+              disabled={!ready || (!agents.length && !onNativeConversation)}
+              onClick={onNewConversation}
+            >
               {project.archived ? "继续已有草稿" : "项目中新建会话"}
             </Button>
           )}
@@ -367,8 +377,14 @@ export function ProjectPage({
           <PanelHeader>
             <h2>项目会话</h2>
           </PanelHeader>
-          {conversations.length ? (
+          {conversations.length || nativeConversations.length ? (
             <ul className="min-w-0 space-y-1">
+              {onNativeConversation &&
+                nativeConversations.map((entry) => (
+                  <li key={entry.id}>
+                    <NativeNavigationRow entry={entry} onOpen={onNativeConversation} />
+                  </li>
+                ))}
               {recentConversations(conversations).map((conversation) => {
                 const agent = agentsById.get(conversation.agentId);
                 return (

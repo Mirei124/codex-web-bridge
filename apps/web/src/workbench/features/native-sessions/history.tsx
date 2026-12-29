@@ -1,6 +1,6 @@
 import { PanelHeader } from "../../components/ui/panel";
 import { useNativeHistoryAnchor } from "./scroll-anchor";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref, type ReactNode } from "react";
 import type { NativeHistoryTurn, NativeSessionCacheTarget, NativeSessionCacheView } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import { Bubble, BubbleContent, Message, MessageContent } from "../../components/ui/message";
@@ -53,10 +53,16 @@ export function OpenNativeHistory({
   client,
   target,
   onBack,
+  active = true,
+  backLabel = "返回原生会话列表",
+  actions,
 }: {
   client: NativeSessionsClient;
   target: NativeSessionCacheTarget;
   onBack(): void;
+  active?: boolean;
+  backLabel?: string;
+  actions?: ReactNode;
 }) {
   const [view, setView] = useState<NativeSessionCacheView>();
   const [limit, setLimit] = useState(10);
@@ -69,6 +75,7 @@ export function OpenNativeHistory({
     header.current?.focus();
   }, []);
   useEffect(() => {
+    if (!active) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let watchId: string | undefined;
@@ -113,12 +120,12 @@ export function OpenNativeHistory({
       clearTimeout(timer);
       if (watchId) void nativeOutput(client, { ...target, watchId }, "close").catch(() => undefined);
     };
-  }, [client, target, reload]);
+  }, [active, client, target, reload]);
   const all = view?.cache?.turns ?? [];
   return (
     <section className="flex flex-auto flex-col gap-2 overflow-auto px-2 py-2" aria-label="已关联原生会话">
       <PanelHeader
-        back={{ label: "返回原生会话列表", onBack }}
+        back={{ label: backLabel, onBack }}
         actions={
           all.length > limit && (
             <Button
@@ -142,6 +149,7 @@ export function OpenNativeHistory({
         </h2>
         {view?.cache && <FieldDescription>{view.cache.session.cwd}</FieldDescription>}
       </PanelHeader>
+      {actions && <div className="px-2">{actions}</div>}
       {failure ? (
         <>
           <FormError>{failure}</FormError>

@@ -512,10 +512,13 @@ export function ConnectedQuickConversation(
   props: Omit<import("react").ComponentProps<typeof QuickConversation>, "client">,
 ) {
   const { quickClient, devicesClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
+  const projectId = quickClient.getState().drafts.get(props.draftKey)?.projectId;
+  const initialProject = props.snapshot?.projects?.find((project) => project.id === projectId);
   return (
     <NewConversationMode
       key={JSON.stringify([quickClient.instanceId, props.draftKey])}
       devices={devicesClient}
+      initialProject={initialProject}
       bridge={devicesClient.bridge}
       active={props.active}
     >

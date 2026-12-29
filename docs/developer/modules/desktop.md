@@ -34,7 +34,7 @@
 
 [通知投递](../../../apps/web/src/workbench/features/notifications/use-notifications.ts)同时服务 Electron 和 Dashboard。执行完成提醒先看本客户端的开关，再对群专用会话核对[主服务的免打扰偏好](group.md#群列表与已读位置)。审批、提问和浏览器接管沿用各自的待办与通知规则。群归档只影响常用列表。
 
-新会话页和首次使用页可进入[原生 CLI 会话导入](native-sessions.md#在工作台导入和查看)。独立于 Agent 的引擎配置导入。预览和关联使用执行设备上的原生历史。
+新会话页和首次使用页可进入[原生 CLI 会话导入](native-sessions.md#在工作台导入和查看)和[原生会话首发](native-sessions.md#新建与导航)。预览、关联和新建都使用执行设备的原生环境。已关联条目进入项目、对话与 Agent 三视图，虚拟引擎分组不创建 Agent。
 
 ### 选择执行设备上的来源
 

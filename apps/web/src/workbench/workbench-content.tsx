@@ -1,3 +1,5 @@
+import { NativeWorkspace } from "./features/native-sessions/workspace";
+import { useNativeDirectory } from "./features/native-sessions/directory";
 import { NewConversationMode } from "./features/native-sessions/mode";
 import { agentSettingsKey } from "./features/agent-profile-drafts";
 import { presentationClasses } from "./components/ui/color-classes";
@@ -229,6 +231,7 @@ export function WorkbenchContent({
       />
     );
   }
+  const nativeEntries = useNativeDirectory(bridge, ready && mode === "project", desktop.instanceId);
   function renderProject(target: NonNullable<typeof project>, active = true) {
     return (
       <ProjectPage
@@ -238,6 +241,15 @@ export function WorkbenchContent({
         executions={snapshot?.executions}
         takeovers={snapshot?.browserTakeoverRequests}
         canResumeDraft={canResumeProjectDraft && project?.id === target.id}
+        nativeConversations={nativeEntries.filter((entry) => entry.projectId === target.id)}
+        onNativeConversation={(entry) =>
+          navigate({
+            kind: "native-conversation",
+            associationId: entry.id,
+            nativeDeviceId: entry.deviceId,
+            projectId: target.id,
+          })
+        }
         conversations={snapshot?.conversations.filter((value) => !value.purpose && value.projectId === target.id) ?? []}
         agents={snapshot?.agents ?? []}
         ready={ready}
@@ -628,6 +640,31 @@ export function WorkbenchContent({
         !desktop.instanceId ? (
           renderBrowser(desktop.browserControl === "native")
         ) : null
+      ) : route.kind === "native-conversation" ? (
+        <NativeWorkspace
+          key={JSON.stringify([desktop.instanceId, route.hostId, route.associationId, route.nativeDeviceId])}
+          bridge={bridge}
+          instanceId={route.hostId ? route.remoteInstanceId : desktop.instanceId}
+          hostId={route.hostId}
+          projectCatalog={
+            route.hostId
+              ? devicesState.workspaces[route.hostId]?.target.instanceId === route.remoteInstanceId
+                ? devicesState.workspaces[route.hostId]?.snapshot.projects
+                : undefined
+              : snapshot?.projects
+          }
+          deviceId={route.nativeDeviceId}
+          associationId={route.associationId}
+          onBack={() =>
+            navigate(
+              route.hostId
+                ? { kind: "devices", hostId: route.hostId, remoteView: "conversation" }
+                : route.projectId
+                  ? { kind: "project", projectId: route.projectId }
+                  : { kind: "welcome" },
+            )
+          }
+        />
       ) : mode === "project-editor" && projectDraftKey ? (
         <ProjectEditor
           draftKey={projectDraftKey}

@@ -1,3 +1,5 @@
+import { NativeStart, type NativeStartIntent } from "./start";
+import { nativeDirectoryChanged } from "./directory";
 import { DirectoryPicker } from "../devices/directory-picker";
 import type { DevicesClient } from "../devices/client";
 import { PrimarySourceChooserContext } from "../primary-sources";
@@ -22,7 +24,7 @@ import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../../compo
 import { ConnectionNotice, EmptyState, FormError, ListStatus } from "../../components/ui/status";
 import { FieldDescription } from "../../components/ui/field-description";
 import { NativeSessionsClient } from "../../native-sessions-client";
-import { nativeOutput } from "./protocol";
+import { matchingNativeProject, nativeOutput } from "./protocol";
 import { NativeHistoryMessages, OpenNativeHistory } from "./history";
 
 type Page = NativeSessionOutputs["discover"];
@@ -36,23 +38,25 @@ type ImportIntent = {
   nativeId: string;
   cwd: string;
 };
+const firstByBridge = new WeakMap<DesktopBridge, Map<string, NativeStartIntent>>();
 const uncertainByBridge = new WeakMap<DesktopBridge, Map<string, ImportIntent>>();
 const sameSource = (left: NativeSessionSource, right: NativeSessionSource) =>
   left.deviceId === right.deviceId && left.engine === right.engine && left.environmentId === right.environmentId;
 const message = (error: unknown) => (error instanceof Error ? error.message : "无法读取原生会话，请重试。");
 
-export function matchingNativeProject(projects: readonly Project[], cwd: string) {
-  const matches = projects.filter((project) => !project.archived && project.cwd === cwd);
-  return matches.length === 1 ? matches[0]!.id : "";
-}
+export { matchingNativeProject } from "./protocol";
 
 export function NativeImport({
   bridge,
   initialHost,
   devices,
+  initialProject,
+  active = true,
 }: {
   bridge: DesktopBridge;
+  active?: boolean;
   initialHost?: string;
+  initialProject?: Project;
   devices?: DevicesClient;
 }) {
   const prefix = useId();
@@ -61,6 +65,16 @@ export function NativeImport({
   const [engine, setEngine] = useState<NativeSessionEngine>("codex");
   const [hostError, setHostError] = useState("");
   const [hostRead, setHostRead] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, { cwd: string; text: string }>>({});
+  const scopeKey = JSON.stringify([host, engine]);
+  const contextualProject = host === (initialHost ?? "") && !initialProject?.archived ? initialProject : undefined;
+  const draft = drafts[scopeKey] ?? { cwd: contextualProject?.cwd ?? "", text: "" };
+  const updateDraft = (part: Partial<typeof draft>) =>
+    setDrafts((current) => ({
+      ...current,
+      [scopeKey]: { ...(current[scopeKey] ?? draft), ...part },
+    }));
   useEffect(() => {
     let live = true;
     setHostError("");
@@ -78,13 +92,27 @@ export function NativeImport({
   }, [bridge, hostRead]);
   return (
     <section className="flex flex-auto flex-col gap-2 overflow-auto px-3 py-2" aria-label="导入原生会话">
-      <PanelHeader>
-        <h1>导入原生会话</h1>
-      </PanelHeader>
+      {!starting && (
+        <PanelHeader
+          actions={
+            <Button type="button" size="sm" variant="outline" onClick={() => setStarting(true)}>
+              新建原生会话
+            </Button>
+          }
+        >
+          <h1>导入原生会话</h1>
+        </PanelHeader>
+      )}
       <SourceBrowser
         key={JSON.stringify([host, engine])}
         bridge={bridge}
         devices={devices}
+        active={active}
+        starting={starting}
+        draft={draft}
+        initialProjectId={contextualProject?.id}
+        updateDraft={updateDraft}
+        onImport={() => setStarting(false)}
         host={host || undefined}
         engine={engine}
         filters={
@@ -134,12 +162,24 @@ function SourceBrowser({
   engine,
   filters,
   devices,
+  active,
+  starting,
+  draft,
+  initialProjectId,
+  updateDraft,
+  onImport,
 }: {
   bridge: DesktopBridge;
   host?: string;
   engine: NativeSessionEngine;
   filters: ReactNode;
   devices?: DevicesClient;
+  active: boolean;
+  starting: boolean;
+  draft: { cwd: string; text: string };
+  initialProjectId?: string;
+  updateDraft(part: Partial<{ cwd: string; text: string }>): void;
+  onImport(): void;
 }) {
   const prefix = useId();
   const detail = useDetailNavigation();
@@ -154,6 +194,9 @@ function SourceBrowser({
     [],
   );
   const [client, setClient] = useState<NativeSessionsClient>();
+  const firstScope = JSON.stringify([host, engine, client?.identity()?.deviceId]);
+  const firsts = firstByBridge.get(bridge) ?? new Map<string, NativeStartIntent>();
+  if (!firstByBridge.has(bridge)) firstByBridge.set(bridge, firsts);
   const [connectError, setConnectError] = useState("");
   const [connectionRead, setConnectionRead] = useState(0);
   const [projects, setProjects] = useState<readonly Project[]>();
@@ -304,7 +347,10 @@ function SourceBrowser({
         setPicker(invoker);
       } else {
         const path = await primaryChooser?.chooseDirectoryFrom(invoker);
-        if (path && ticket === pickerEpoch.current) setCwd(path);
+        if (path && ticket === pickerEpoch.current) {
+          if (starting) updateDraft({ cwd: path });
+          else setCwd(path);
+        }
       }
     } catch (error) {
       if (ticket === pickerEpoch.current) setPickerError(message(error));
@@ -336,9 +382,95 @@ function SourceBrowser({
         target={opened}
         onBack={() => {
           restoreFocus.current = true;
+          if (starting) onImport();
           setOpened(undefined);
         }}
       />
+    );
+  const pickerDialog = picker && host && devices && client?.identity() && (
+    <DirectoryPicker
+      client={devices}
+      target={{ hostId: host, instanceId: client.identity()!.instanceId }}
+      sourceInvoker={picker}
+      onClose={() => setPicker(undefined)}
+      onSelect={(choice) => {
+        if (choice.hostId === host && choice.instanceId === client.identity()?.instanceId) {
+          if (starting) updateDraft({ cwd: choice.path });
+          else setCwd(choice.path);
+        }
+        setPicker(undefined);
+      }}
+    />
+  );
+  if (starting)
+    return (
+      <>
+        {client ? (
+          <NativeStart
+            client={client}
+            saved={firsts.get(firstScope)}
+            save={(intent) => {
+              if (intent) firsts.set(firstScope, intent);
+              else firsts.delete(firstScope);
+            }}
+            engine={engine}
+            cwd={draft.cwd}
+            projects={projects}
+            initialProjectId={initialProjectId}
+            text={draft.text}
+            setText={(text) => updateDraft({ text })}
+            active={active}
+            filters={filters}
+            onBack={onImport}
+            onOpen={(target) => {
+              nativeDirectoryChanged(bridge);
+              updateDraft({ text: "" });
+              setSelection(undefined);
+              setOpened(target);
+            }}
+            directory={
+              <>
+                <Label htmlFor={prefix + "-start-cwd"}>原生工作目录</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-40 flex-1">
+                    <Input
+                      id={prefix + "-start-cwd"}
+                      value={draft.cwd}
+                      onChange={(event) => updateDraft({ cwd: event.currentTarget.value })}
+                    />
+                  </div>
+                  {((host && devices) || (!host && primaryChooser)) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(event) => void chooseDirectory(event.currentTarget)}
+                    >
+                      选择目录
+                    </Button>
+                  )}
+                </div>
+                {pickerDialog}
+                {pickerError && <FormError>{pickerError}</FormError>}
+                {projectError && <FormError>{projectError}</FormError>}
+              </>
+            }
+          />
+        ) : (
+          <div className="px-3">
+            {filters}
+            <ConnectionNotice>{connectError || "正在读取执行设备…"}</ConnectionNotice>
+            <Button type="button" size="sm" variant="outline" onClick={onImport}>
+              返回导入原生会话
+            </Button>
+            {connectError && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setConnectionRead((value) => value + 1)}>
+                重新读取设备会话
+              </Button>
+            )}
+          </div>
+        )}
+      </>
     );
   return (
     <DetailSplit workspace>
@@ -388,18 +520,7 @@ function SourceBrowser({
           </div>
         </form>
         {pickerError && <FormError>{pickerError}</FormError>}
-        {picker && host && devices && client?.identity() && (
-          <DirectoryPicker
-            client={devices}
-            target={{ hostId: host, instanceId: client.identity()!.instanceId }}
-            sourceInvoker={picker}
-            onClose={() => setPicker(undefined)}
-            onSelect={(choice) => {
-              if (choice.hostId === host && choice.instanceId === client.identity()?.instanceId) setCwd(choice.path);
-              setPicker(undefined);
-            }}
-          />
-        )}
+        {pickerDialog}
         {connectError ? (
           <>
             <ConnectionNotice>{connectError}</ConnectionNotice>
@@ -478,7 +599,10 @@ function SourceBrowser({
             source={list.source}
             projects={projects}
             projectError={projectError}
-            onOpened={open}
+            onOpened={(target) => {
+              nativeDirectoryChanged(bridge);
+              open(target);
+            }}
             onBack={() => {
               setSelection(undefined);
               detail.close(listHeading.current);

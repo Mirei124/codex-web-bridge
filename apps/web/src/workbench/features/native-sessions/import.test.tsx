@@ -1,3 +1,4 @@
+import { replaceComposerText } from "../../test-composer";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { deferred, emptySnapshot, makeBridge } from "../../test-bridge";
@@ -162,4 +163,112 @@ it("opens Worker drafts against the originating device without querying the prim
   expect(await screen.findByRole("button", { name: /已有历史/ })).toBeVisible();
   expect(bridge.projects).not.toHaveBeenCalled();
   expect(bridge.remoteProjects).toHaveBeenCalledWith({ hostId, instanceId });
+});
+
+it("does not create a new native session by entering or typing in the native composer", async () => {
+  const { bridge } = makeBridge();
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    if (input.request.operation === "discover")
+      return { identity, operation: "discover", value: { source, entries: [] } };
+    throw Error("unexpected action " + input.request.operation);
+  });
+  render(<NativeImport bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: "新建原生会话" }));
+  expect(await screen.findByLabelText("第一条原生消息")).toBeVisible();
+  expect(bridge.startConversation).not.toHaveBeenCalled();
+  expect(
+    bridge.nativeSession.mock.calls.flatMap(([input]) => ("request" in input ? [input.request.operation] : [])),
+  ).not.toContain("start");
+});
+
+it("preserves an unknown first send across dismissal, rejects slash controls, and opens its confirmed history", async () => {
+  const { bridge } = makeBridge();
+  let original = "";
+  const entry = { ...source, id: "linked", nativeId: summary.nativeId, cwd: summary.cwd, revision: 0, projectId: null };
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    const { request } = input;
+    switch (request.operation) {
+      case "discover":
+        return { identity, operation: "discover", value: { source, entries: [] } };
+      case "selectDirectory":
+        return { identity, operation: "selectDirectory", value: { directoryId: "directory", cwd: summary.cwd } };
+      case "start":
+        original = request.input.requestId;
+        expect(request.input.input).toBe(" /model plain");
+        return { state: "unknown", message: "首发回执未确认" };
+      case "executionReceipt":
+        expect(request.input.requestId).toBe(original);
+        return {
+          identity,
+          operation: "executionReceipt",
+          value: { requestId: original, state: "completed", associationId: entry.id },
+        };
+      case "associations":
+        return { identity, operation: "associations", value: { entries: [entry] } };
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: {
+            watchId: "watch",
+            leaseMs: 90000,
+            state: {
+              revision: 0,
+              history: about,
+              queue: [],
+              pending: [],
+            },
+          },
+        };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected " + request.operation);
+    }
+  });
+  render(<NativeImport bridge={bridge} />);
+  fireEvent.click(screen.getByRole("button", { name: "新建原生会话" }));
+  const editor = await screen.findByLabelText("第一条原生消息");
+  fireEvent.change(screen.getByLabelText("原生工作目录"), { target: { value: summary.cwd } });
+  replaceComposerText(editor, "/model");
+  const send = screen.getByRole("button", { name: "发送并开始原生会话" });
+  expect(send).toBeDisabled();
+  replaceComposerText(editor, " /model plain");
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  fireEvent.click(send);
+  await screen.findByRole("button", { name: "只读核对首轮" });
+  fireEvent.click(screen.getByRole("button", { name: "返回导入原生会话" }));
+  fireEvent.click(screen.getByRole("button", { name: "新建原生会话" }));
+  expect(screen.queryByRole("button", { name: "发送并开始原生会话" })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "只读核对首轮" }));
+  expect(await screen.findByText("第一轮")).toBeVisible();
+  expect(
+    bridge.nativeSession.mock.calls.filter(([input]) => "request" in input && input.request.operation === "start"),
+  ).toHaveLength(1);
+});
+
+it("reaches native first-send from a real project with no configured Agent", async () => {
+  const snapshot = emptySnapshot();
+  snapshot.projects = [project, { ...project, id: "same-path", name: "同目录另一项目" }];
+  const { bridge } = makeBridge(snapshot);
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    if (input.request.operation === "discover")
+      return { identity, operation: "discover", value: { source, entries: [] } };
+    throw Error("unexpected operation " + input.request.operation);
+  });
+  render(<Workbench bridge={bridge} />);
+  fireEvent.click(await screen.findByRole("button", { name: project.name }));
+  const start = await screen.findByRole("button", { name: "项目中新建会话" });
+  expect(start).toBeEnabled();
+  fireEvent.click(start);
+  fireEvent.keyDown(await screen.findByRole("tab", { name: "原生会话" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("button", { name: "新建原生会话" }));
+  expect(await screen.findByLabelText("第一条原生消息")).toBeVisible();
+  expect(screen.getByLabelText("原生工作目录")).toHaveValue(project.cwd);
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "项目归属" })).toHaveValue(project.id));
+  expect(bridge.startConversation).not.toHaveBeenCalled();
 });

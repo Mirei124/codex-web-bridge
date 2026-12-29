@@ -302,8 +302,9 @@ export class NativeSessionCacheService {
           const version = createHash("sha256")
             .update(JSON.stringify([stableSession, body.turns]))
             .digest("hex");
-          if (
-            previous.cache?.version !== version &&
+          if (previous.cache?.version === version)
+            this.options.write(() => this.options.ledger.reconcileDirectoryTitle(associationId, body.session));
+          else if (
             !this.options.write(() =>
               this.options.ledger.saveCache(associationId, { ...body, version, confirmedAt: Date.now() }),
             )

@@ -41,6 +41,7 @@ export type NativeSessionInputs = {
   discover: Engine & { directoryId?: string; query?: string; archived?: boolean; limit?: number; cursor?: string };
   preview: Discovery & { before?: string };
   associations: { source?: NativeSessionSource };
+  directory: { source?: NativeSessionSource };
   offlineAssociations: { source?: NativeSessionSource };
   associate: Discovery & Identifier & { projectId: string | null };
   move: NativeSessionMutation & { projectId: string | null };
@@ -172,6 +173,8 @@ export type NativeCommandWireResult = {
   nativeTurnId?: string;
   receipt?: NativeWireReceipt;
 };
+export type NativeSessionDirectoryEntry = NativeSessionAssociation & { title?: string; titleFromPrompt?: true };
+
 export type NativeSessionOutputs = {
   selectDirectory: { directoryId: string; cwd: string };
   discover: {
@@ -186,7 +189,8 @@ export type NativeSessionOutputs = {
     before?: string;
   };
   associations: { entries: readonly NativeSessionAssociation[] };
-  offlineAssociations: { entries: readonly NativeSessionAssociation[] };
+  directory: { entries: readonly NativeSessionDirectoryEntry[] };
+  offlineAssociations: { entries: readonly NativeSessionDirectoryEntry[] };
   associate: NativeSessionReceipt;
   move: NativeSessionReceipt;
   remove: NativeSessionReceipt;
@@ -323,6 +327,7 @@ const checks: Record<NativeSessionOperation, Check> = {
   ),
   preview: shape({ discoveryId: nativeHistoryId }, { before: match(/^\d{1,8}\.[a-f0-9]{64}$/) }),
   associations: shape({}, { source }),
+  directory: shape({}, { source }),
   offlineAssociations: shape({}, { source }),
   associate: shape({ discoveryId: nativeHistoryId, requestId: id, projectId: nullableId }),
   move: shape({ ...mutation, projectId: nullableId }),
@@ -392,6 +397,7 @@ export function nativeSessionReadOnly(request: NativeSessionRequest) {
   switch (request.operation) {
     case "discover":
     case "preview":
+    case "directory":
     case "associations":
     case "offlineAssociations":
     case "associationReceipt":
@@ -429,16 +435,19 @@ export const isNativeBridgeFailure = (value: unknown): value is NativeBridgeFail
   })(value);
 export const isNativeBridgeCapability = (value: unknown): value is NativeBridgeCapability =>
   shape({ version, instanceId: nativeHistoryId, deviceId: nativeHistoryId }, { connectionId: nativeHistoryId })(value);
-const directoryEntry = shape({
-  deviceId: nativeHistoryId,
-  engine,
-  environmentId: hash,
-  id: nativeHistoryId,
-  nativeId: nativeHistoryId,
-  cwd: text(4096),
-  projectId: nullableId,
-  revision: count,
-});
+const directoryEntry = shape(
+  {
+    deviceId: nativeHistoryId,
+    engine,
+    environmentId: hash,
+    id: nativeHistoryId,
+    nativeId: nativeHistoryId,
+    cwd: text(4096),
+    projectId: nullableId,
+    revision: count,
+  },
+  { title: text(300), titleFromPrompt: yes },
+);
 const oneOf =
   (...values: string[]): Check =>
   (value) =>
@@ -629,6 +638,7 @@ const outputChecks: Record<NativeSessionOperation, Check> = {
   ),
   preview: shape({ source, session: historySummary, turns }, { before: text(8192) }),
   associations: shape({ entries: array(directoryEntry) }),
+  directory: shape({ entries: array(directoryEntry) }),
   offlineAssociations: shape({ entries: array(directoryEntry) }),
   associate: associationReceipt,
   move: associationReceipt,
@@ -680,6 +690,7 @@ export function isNativeSessionResponse(value: unknown, request: NativeSessionRe
   const response = value as NativeSessionResponse;
   const { input } = request;
   switch (response.operation) {
+    case "directory":
     case "associations":
     case "offlineAssociations":
       return response.value.entries.every(

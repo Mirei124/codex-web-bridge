@@ -204,3 +204,61 @@ it("only offers engine-supported decisions with a complete one-time approval sco
     }),
   ).toMatchObject({ title: "原生工具需要批准", approval: { decisions: ["decline", "cancel"] } });
 });
+
+it("lists lightweight titles only through the new operation and drops first prompts from an offline directory", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "cwb-ns13-")));
+  const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const service = new RuntimeService({ store, agentDataDirectory: join(root, "owned") });
+  try {
+    const target = service.nativeTransport.identity();
+    const source = { engine: "codex", deviceId: target.deviceId, environmentId: "a".repeat(64) } as const;
+    const entry = {
+      ...source,
+      id: "00000000-0000-4000-8000-000000000010",
+      nativeId: "native-1",
+      cwd: root,
+      projectId: null,
+      revision: 0,
+    };
+    const named = { ...entry, id: "00000000-0000-4000-8000-000000000011", nativeId: "native-2" };
+    store.nativeSessions.insert(entry);
+    store.nativeSessions.insert(named);
+    const cache = (nativeId: string, title: string) => ({
+      version: "a".repeat(64),
+      confirmedAt: 1,
+      session: { nativeId, cwd: root, firstPrompt: "私人首句", title, archived: false },
+      turns: [{ items: [{ kind: "assistant" as const, text: "私人回复" }] }],
+    });
+    store.nativeSessions.saveCache(entry.id, cache(entry.nativeId, "私人首句"));
+    store.nativeSessions.saveCache(named.id, cache(named.nativeId, "原生标题"));
+    const legacy = await service.nativeTransport.execute({ operation: "associations", target, input: {} });
+    expect(legacy.value).toEqual({ entries: [entry, named] });
+    const result = await service.nativeTransport.execute({ operation: "directory", target, input: { source } });
+    expect(result.value).toEqual({
+      entries: [
+        { ...entry, title: "私人首句", titleFromPrompt: true },
+        { ...named, title: "原生标题" },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain("私人回复");
+    if (result.operation !== "directory") throw Error("wrong operation");
+    store.nativeSessions.saveRemoteNativeDirectory("host", target.deviceId, target.instanceId, result.value.entries);
+    expect(store.nativeSessions.remoteNativeDirectory("host", target.deviceId, target.instanceId)).toEqual([
+      entry,
+      { ...named, title: "原生标题" },
+    ]);
+    await expect(
+      service.nativeTransport.execute({
+        operation: "directory",
+        target,
+        input: {
+          source: { ...source, deviceId: "not-our-device" },
+        },
+      }),
+    ).rejects.toThrow();
+  } finally {
+    await service.stopOwnedExecutions();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

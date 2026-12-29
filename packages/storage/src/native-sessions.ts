@@ -1,3 +1,4 @@
+import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import type {
   NativeSessionAssociation,
   NativeSessionReceipt,
@@ -60,6 +61,10 @@ export class NativeSessionLedger {
       CREATE TABLE IF NOT EXISTS runtime_native_session_history(
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         payload TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS runtime_native_session_titles(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        title TEXT NOT NULL, from_prompt INTEGER NOT NULL CHECK(from_prompt IN (0, 1))
       );
       CREATE TABLE IF NOT EXISTS runtime_native_session_mutations(
         request_id TEXT PRIMARY KEY,
@@ -132,6 +137,30 @@ export class NativeSessionLedger {
       .prepare(`SELECT ${associationFields} FROM runtime_native_sessions WHERE device_id=? ORDER BY rowid`)
       .all(deviceId) as NativeSessionAssociation[];
   }
+  directory(entries: readonly NativeSessionAssociation[]): NativeSessionDirectoryEntry[] {
+    const read = this.db.prepare(
+      "SELECT title, from_prompt AS fromPrompt FROM runtime_native_session_titles WHERE association_id=?",
+    );
+    return entries.map((entry) => {
+      const row = read.get(entry.id) as { title: string; fromPrompt: number } | undefined;
+      return row ? { ...entry, title: row.title, ...(row.fromPrompt ? { titleFromPrompt: true } : {}) } : entry;
+    });
+  }
+  reconcileDirectoryTitle(associationId: string, session: NativeSessionHistoryCache["session"]) {
+    const fromPrompt = !!session.firstPrompt && session.title === session.firstPrompt;
+    const title = session.title.slice(0, fromPrompt ? 80 : 300).replace(/\0/g, "");
+    if (!title) return;
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_native_session_titles(association_id,title,from_prompt)
+      SELECT id,?,? FROM runtime_native_sessions WHERE id=?
+      ON CONFLICT(association_id) DO UPDATE SET title=excluded.title,from_prompt=excluded.from_prompt
+      WHERE title<>excluded.title OR from_prompt<>excluded.from_prompt
+    `,
+      )
+      .run(title, Number(fromPrompt), associationId);
+  }
   get(source: NativeSessionSource, id: string): NativeSessionAssociation | undefined {
     return this.db
       .prepare(`SELECT ${associationFields} FROM runtime_native_sessions WHERE ${sourceFields} AND id=?`)
@@ -179,7 +208,7 @@ export class NativeSessionLedger {
     return row ? JSON.parse(row.payload) : undefined;
   }
   saveCache(associationId: string, history: NativeSessionHistoryCache): boolean {
-    return (
+    const saved =
       this.db
         .prepare(
           `
@@ -188,8 +217,9 @@ export class NativeSessionLedger {
       ON CONFLICT(association_id) DO UPDATE SET payload=excluded.payload
     `,
         )
-        .run(JSON.stringify(history), associationId).changes === 1
-    );
+        .run(JSON.stringify(history), associationId).changes === 1;
+    if (saved) this.reconcileDirectoryTitle(associationId, history.session);
+    return saved;
   }
   preferences(associationId: string): NativeSessionPreferenceSnapshot | undefined {
     const row = this.db
@@ -232,7 +262,7 @@ export class NativeSessionLedger {
     hostId: string,
     deviceId: string,
     instanceId: string,
-    entries: readonly NativeSessionAssociation[],
+    entries: readonly NativeSessionDirectoryEntry[],
   ) {
     this.db
       .prepare(
@@ -241,7 +271,16 @@ export class NativeSessionLedger {
       ON CONFLICT(host_id,device_id) DO UPDATE SET instance_id=excluded.instance_id,payload=excluded.payload
     `,
       )
-      .run(hostId, deviceId, instanceId, JSON.stringify(entries));
+      .run(
+        hostId,
+        deviceId,
+        instanceId,
+        JSON.stringify(
+          entries.map(({ title, titleFromPrompt, ...entry }) =>
+            title && !titleFromPrompt ? { ...entry, title } : entry,
+          ),
+        ),
+      );
   }
   remoteNativeDirectoryIdentity(hostId: string, instanceId?: string) {
     const rows = this.db
@@ -251,7 +290,7 @@ export class NativeSessionLedger {
       .all(hostId, instanceId ?? null, instanceId ?? null) as { deviceId: string; instanceId: string }[];
     return rows.length === 1 ? rows[0] : undefined;
   }
-  remoteNativeDirectory(hostId: string, deviceId: string, instanceId: string): NativeSessionAssociation[] {
+  remoteNativeDirectory(hostId: string, deviceId: string, instanceId: string): NativeSessionDirectoryEntry[] {
     const row = this.db
       .prepare(
         `

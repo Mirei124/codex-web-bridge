@@ -1,3 +1,5 @@
+import { filterNativeEntries, NativeNavigationRow } from "../native-sessions/navigation";
+import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import { Folder } from "lucide-react";
 import { AgentAvatar } from "../agent-profile";
 import { NavigationRow } from "../../navigation/row";
@@ -35,6 +37,8 @@ export interface ProjectRequest {
   nonce: number;
 }
 export function RemoteProjects({
+  nativeConversations = [],
+  onNativeConversation,
   devices,
   workspace,
   connected,
@@ -55,6 +59,8 @@ export function RemoteProjects({
   preparePresentation,
 }: {
   preparePresentation?: () => Promise<() => void>;
+  nativeConversations?: readonly NativeSessionDirectoryEntry[];
+  onNativeConversation?(entry: NativeSessionDirectoryEntry): void;
   canResumeDraft?: (projectId: string) => boolean;
   onOpenKnowledge?(id: string): void;
   onStartUnassignedConversation?: () => void;
@@ -87,6 +93,7 @@ export function RemoteProjects({
   const [picker, setPicker] = useState<Picker>();
   const navigationScope = JSON.stringify([workspace.target.hostId, workspace.target.instanceId, generation]);
   const navigation = useNavigationFilters(navigationScope);
+  const nativeRows = filterNativeEntries(nativeConversations, navigation.filters);
   const [catalogRead, setCatalogRead] = useState<string>();
   const readScope = useRef<string | undefined>(navigationScope);
   readScope.current = navigationScope;
@@ -309,7 +316,15 @@ export function RemoteProjects({
                       />
                     ))}
                   </div>
-                  {!unassigned.length && <FieldDescription>还没有未指定项目的会话</FieldDescription>}
+                  {onNativeConversation &&
+                    nativeRows
+                      .filter((entry) => !entry.projectId)
+                      .map((entry) => (
+                        <NativeNavigationRow key={entry.id} entry={entry} onOpen={onNativeConversation} />
+                      ))}
+                  {!unassigned.length && !nativeRows.some((entry) => !entry.projectId) && (
+                    <FieldDescription>还没有未指定项目的会话</FieldDescription>
+                  )}
                 </div>
               </ConfirmationDisclosure>
             </div>
@@ -345,6 +360,8 @@ export function RemoteProjects({
             />
           ) : mode === "page" && project ? (
             <ProjectPage
+              nativeConversations={nativeRows.filter((entry) => entry.projectId === project.id)}
+              onNativeConversation={onNativeConversation}
               client={client}
               project={project}
               agents={workspace.snapshot.agents}

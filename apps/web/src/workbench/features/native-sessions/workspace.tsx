@@ -1,0 +1,267 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type { DesktopBridge } from "@cwb/desktop-contracts";
+import type { NativeSessionDirectoryEntry, NativeSessionSource, Project } from "@cwb/runtime-core";
+import { NativeSessionsClient } from "../../native-sessions-client";
+import { randomId } from "../../random-id";
+import { Button } from "../../components/ui/button";
+import { ConnectionNotice, FormError } from "../../components/ui/status";
+import { NativeSelect } from "../../components/ui/native-select";
+import { Label } from "../../components/ui/label";
+import { OpenNativeHistory } from "./history";
+import { nativeOutput } from "./protocol";
+import { nativeDirectoryChanged } from "./directory";
+import { nativeTitle } from "./navigation";
+
+const message = (error: unknown) => (error instanceof Error ? error.message : "无法核对原生会话。");
+
+export function NativeWorkspace({
+  bridge,
+  instanceId,
+  deviceId,
+  associationId,
+  hostId,
+  projectCatalog,
+  active = true,
+  onBack,
+}: {
+  bridge: DesktopBridge;
+  instanceId?: string;
+  deviceId: string;
+  associationId: string;
+  hostId?: string;
+  projectCatalog?: readonly Project[];
+  active?: boolean;
+  onBack(): void;
+}) {
+  const [client, setClient] = useState<NativeSessionsClient>();
+  const [entry, setEntry] = useState<NativeSessionDirectoryEntry>();
+  const [projects, setProjects] = useState<readonly Project[]>();
+  const [projectError, setProjectError] = useState("");
+  const [projectRead, setProjectRead] = useState(0);
+  const [problem, setProblem] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const next = new NativeSessionsClient(bridge, hostId);
+    setProblem("");
+    void (async () => {
+      const result = await next.connect(instanceId);
+      const identity = next.identity();
+      if (!identity) {
+        if (hostId) {
+          const offline = await next.directory(instanceId);
+          if (live && "operation" in offline && offline.operation === "offlineAssociations") {
+            const saved = offline.value.entries.find((row) => row.id === associationId && row.deviceId === deviceId);
+            if (saved) setEntry(saved);
+          }
+        }
+        throw Error("message" in result ? result.message : "执行设备未连接。");
+      }
+      if (identity.deviceId !== deviceId) throw Error("执行设备身份已变化。");
+      const data = await nativeOutput(next, {}, "directory").catch(() => nativeOutput(next, {}, "associations"));
+      const row = data.entries.find((candidate) => candidate.id === associationId && candidate.deviceId === deviceId);
+      if (!row) throw Error("原生会话关联已不存在。");
+      if (!live) return;
+      setEntry(row);
+      setClient(next);
+    })().catch((error) => {
+      if (live) setProblem(message(error));
+    });
+    return () => {
+      live = false;
+      next.dispose();
+    };
+  }, [associationId, bridge, deviceId, hostId, instanceId, retry]);
+  useEffect(() => {
+    if (!client || projectCatalog) return;
+    const identity = client.identity();
+    if (!identity) return;
+    let current = true;
+    setProjectError("");
+    const available = hostId ? bridge.remoteProjects({ hostId, instanceId: identity.instanceId }) : bridge.projects();
+    void available.then(
+      (values) => {
+        if (current) setProjects(values);
+      },
+      () => {
+        if (current) setProjectError("无法读取此设备的项目，请重试。");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [bridge, client, hostId, projectCatalog, projectRead]);
+  if (!client || !entry)
+    return (
+      <section className="grid content-start gap-2 px-3 py-2" aria-label="原生会话">
+        <Button type="button" size="sm" variant="outline" onClick={onBack}>
+          返回原位置
+        </Button>
+        {entry && <h1>{nativeTitle(entry)}</h1>}
+        {problem ? (
+          <>
+            <ConnectionNotice>{problem}</ConnectionNotice>
+            <Button type="button" size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>
+              重新读取原生会话
+            </Button>
+          </>
+        ) : (
+          <p role="status">正在读取原生会话…</p>
+        )}
+      </section>
+    );
+  return (
+    <NativeWorkspaceContent
+      client={client}
+      entry={entry}
+      active={active}
+      projects={projectCatalog ?? projects}
+      projectError={projectError}
+      retryProjects={() => setProjectRead((value) => value + 1)}
+      bridge={bridge}
+      onBack={onBack}
+      onChanged={setEntry}
+    />
+  );
+}
+
+function NativeWorkspaceContent({
+  client,
+  entry,
+  active,
+  projects,
+  projectError,
+  retryProjects,
+  bridge,
+  onBack,
+  onChanged,
+}: {
+  client: NativeSessionsClient;
+  entry: NativeSessionDirectoryEntry;
+  active: boolean;
+  projects?: readonly Project[];
+  projectError: string;
+  retryProjects(): void;
+  bridge: DesktopBridge;
+  onBack(): void;
+  onChanged(entry: NativeSessionDirectoryEntry): void;
+}) {
+  const label = useId();
+  const [project, setProject] = useState<string>();
+  const [pending, setPending] = useState<{ requestId: string; expectedRevision: number; projectId: string | null }>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  const source = useRef<NativeSessionSource>({
+    deviceId: entry.deviceId,
+    engine: entry.engine,
+    environmentId: entry.environmentId,
+  }).current;
+  const target = useRef({ source, associationId: entry.id }).current;
+  async function move(check: boolean) {
+    if (locked.current) return;
+    const ticket = pending ?? { requestId: randomId(), expectedRevision: entry.revision, projectId: project || null };
+    locked.current = true;
+    setBusy(true);
+    setError("");
+    let dispatched = false;
+    try {
+      if (check) {
+        const connection = await client.connect();
+        if (client.identity()?.deviceId !== entry.deviceId)
+          throw Error("message" in connection ? connection.message : "设备身份已变化。");
+      } else {
+        await nativeOutput(client, target, "state");
+        dispatched = true;
+      }
+      const receipt = check
+        ? await nativeOutput(client, { source, requestId: ticket.requestId }, "associationReceipt")
+        : await nativeOutput(client, { ...target, ...ticket }, "move");
+      if (
+        !receipt ||
+        receipt.kind !== "move" ||
+        receipt.associationId !== entry.id ||
+        receipt.requestId !== ticket.requestId
+      ) {
+        setPending(ticket);
+        setError("原项目移动尚未确认，请再次核对。");
+        return;
+      }
+      const { entries } = await nativeOutput(client, { source }, "associations");
+      const current = entries.find((row) => row.id === entry.id);
+      if (!current || current.revision < receipt.revision) throw Error("项目移动已获回执，正在等待最新关联。");
+      onChanged({ ...entry, ...current });
+      setProject(undefined);
+      setPending(undefined);
+      nativeDirectoryChanged(bridge);
+    } catch (error) {
+      const status = error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined;
+      if (dispatched && !(typeof status === "number" && status >= 400 && status < 500)) setPending(ticket);
+      if (status === 409) {
+        const latest = await nativeOutput(client, { source }, "associations").catch(() => undefined);
+        const current = latest?.entries.find((row) => row.id === entry.id);
+        if (current) onChanged({ ...entry, ...current });
+        nativeDirectoryChanged(bridge);
+      }
+      setError(message(error));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <OpenNativeHistory
+        client={client}
+        target={target}
+        active={active}
+        onBack={onBack}
+        backLabel="返回原位置"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor={label}>项目归属</Label>
+            <NativeSelect
+              id={label}
+              value={project ?? entry.projectId ?? ""}
+              disabled={busy || !!pending || !projects}
+              onChange={(event) => setProject(event.currentTarget.value)}
+            >
+              <option value="">不指定项目</option>
+              {entry.projectId && !projects?.some((item) => item.id === entry.projectId) && (
+                <option value={entry.projectId} disabled>
+                  当前项目
+                </option>
+              )}
+              {projects
+                ?.filter((item) => !item.archived || item.id === entry.projectId)
+                .map((item) => (
+                  <option key={item.id} value={item.id} disabled={item.archived}>
+                    {item.name}
+                  </option>
+                ))}
+            </NativeSelect>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || (!pending && (project === undefined || (project || null) === entry.projectId))}
+              onClick={() => void move(!!pending)}
+            >
+              {pending ? "核对项目归属" : "保存项目归属"}
+            </Button>
+            {projectError && (
+              <>
+                <FormError>{projectError}</FormError>
+                <Button type="button" variant="outline" size="sm" onClick={retryProjects}>
+                  重新读取项目
+                </Button>
+              </>
+            )}
+            {!projects && !projectError && <span role="status">正在读取项目…</span>}
+            {error && <FormError>{error}</FormError>}
+          </div>
+        }
+      />
+    </>
+  );
+}

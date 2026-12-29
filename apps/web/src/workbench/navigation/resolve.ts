@@ -12,6 +12,7 @@ export async function resolveRoute(
 ): Promise<WorkbenchRoute | undefined> {
   const { bridge, snapshot, clientKind } = input;
   if (route.kind === "directory-conversation") return input.hasDirectoryDraft?.(route.draftId) ? route : undefined;
+  if (route.kind === "native-conversation") return route; // The native view resolves the association on its original device.
   if (route.kind === "local-server" && clientKind === "dashboard") return undefined;
   if (!snapshot) {
     if (Object.keys(route).some((key) => key !== "kind")) throw Error("Workspace not loaded");

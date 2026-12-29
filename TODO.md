@@ -153,7 +153,7 @@
 | [NS10 斜杠命令](docs/developer/requirements/NS10.md)                       | 开发中 | 服务、解析和协议已接线，待正式输入框联调          |
 | [NS11 Worker 与客户端协议](docs/developer/requirements/NS11.md)            | 已关闭 | 双端协议、断线只读、目录恢复和回执核对通过        |
 | [NS12 导入与历史预览](docs/developer/requirements/NS12.md)                 | 已关闭 | 双端支持手动导入、项目匹配和只读打开，续聊见 NS14 |
-| [NS13 新建、导航和项目关联](docs/developer/requirements/NS13.md)           | 待开发 | 创建和分类                                        |
+| [NS13 新建、导航和项目关联](docs/developer/requirements/NS13.md)           | 已关闭 | 双端首发、三视图导航及项目移动已验收，续聊见 NS14 |
 | [NS14 会话界面、工作区与轨迹](docs/developer/requirements/NS14.md)         | 待开发 | 复用聊天及工作区                                  |
 | [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 待开发 | 管理与返回终端                                    |
 | [NS16 跨端集成验收](docs/developer/requirements/NS16.md)                   | 待开发 | 全链路复核                                        |

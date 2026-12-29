@@ -1,3 +1,4 @@
+import type { Project } from "@cwb/runtime-core";
 import type { DevicesClient } from "../devices/client";
 import { useState, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
@@ -10,18 +11,24 @@ export function NewConversationMode({
   active = true,
   initialHost,
   devices,
+  initialProject,
 }: {
   bridge: DesktopBridge;
   children(active: boolean): ReactNode;
   active?: boolean;
   initialHost?: string;
   devices?: DevicesClient;
+  initialProject?: Project;
 }) {
   const [mode, setMode] = useState("agent");
+  const [visited, setVisited] = useState(false);
   return (
     <Tabs
       value={mode}
-      onValueChange={setMode}
+      onValueChange={(value) => {
+        if (value === "native") setVisited(true);
+        setMode(value);
+      }}
       activationMode="manual"
       className="flex min-w-0 flex-auto flex-col overflow-hidden"
     >
@@ -40,8 +47,22 @@ export function NewConversationMode({
       >
         {children(active && mode === "agent")}
       </TabsContent>
-      <TabsContent value="native" className="flex flex-auto flex-col overflow-hidden" tabIndex={-1}>
-        {active && <NativeImport bridge={bridge} initialHost={initialHost} devices={devices} />}
+      <TabsContent
+        value="native"
+        forceMount
+        hidden={mode !== "native"}
+        className="flex flex-auto flex-col overflow-hidden hidden:hidden"
+        tabIndex={-1}
+      >
+        {visited && (
+          <NativeImport
+            bridge={bridge}
+            initialHost={initialHost}
+            devices={devices}
+            initialProject={initialProject}
+            active={active && mode === "native"}
+          />
+        )}
       </TabsContent>
     </Tabs>
   );

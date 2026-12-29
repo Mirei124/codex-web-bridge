@@ -1,3 +1,7 @@
+import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
+import { NativeSessionsClient } from "../native-sessions-client";
+import { nativeOutput } from "../features/native-sessions/protocol";
+import { nativeTitle } from "../features/native-sessions/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -229,6 +233,38 @@ export function QuickNavigation({
       device.target ? [device.target, devices.connections[device.target.hostId] ?? 0] : [shell.desktop.instanceId],
     ),
   ]);
+  const directoryKey = visible && !isCommand && input ? sourceKey : "";
+  const [nativeResults, setNativeResults] = useState<{
+    key: string;
+    rows: { device: SearchDevice; entries: readonly NativeSessionDirectoryEntry[] }[];
+  }>();
+  useEffect(() => {
+    if (!directoryKey) return;
+    let current = true;
+    const sources = liveSources.map((device: SearchDevice) => ({
+      device,
+      client: new NativeSessionsClient(bridge, device.target?.hostId),
+    }));
+    void Promise.all(
+      sources.map(async ({ device, client }) => {
+        try {
+          await client.connect(device.target?.instanceId ?? shell.desktop.instanceId);
+          const result = await nativeOutput(client, {}, "directory").catch(() =>
+            nativeOutput(client, {}, "associations"),
+          );
+          return { device, entries: result.entries };
+        } catch {
+          return { device, entries: [] };
+        }
+      }),
+    ).then((rows) => {
+      if (current) setNativeResults({ key: directoryKey, rows });
+    });
+    return () => {
+      current = false;
+      sources.forEach(({ client }) => client.dispose());
+    };
+  }, [bridge, directoryKey, shell.desktop.instanceId]);
   const searchKey = visible && !isCommand && input && liveSources.length ? JSON.stringify([input, sourceKey]) : "";
   const [knowledge, setKnowledge] = useState<{
     key: string;
@@ -333,7 +369,32 @@ export function QuickNavigation({
       };
     }),
   );
-  const results = isCommand ? pages : [...entities, ...documents, ...pages];
+  const native =
+    directoryKey && nativeResults?.key === directoryKey
+      ? nativeResults.rows.flatMap(({ device, entries }) =>
+          entries
+            .filter((entry) =>
+              [nativeTitle(entry), entry.cwd, entry.engine].some((text) => text.toLowerCase().includes(filter)),
+            )
+            .map((entry) => {
+              const route: WorkbenchRoute = {
+                kind: "native-conversation",
+                associationId: entry.id,
+                nativeDeviceId: entry.deviceId,
+                ...(device.target ? { hostId: device.target.hostId, remoteInstanceId: device.target.instanceId } : {}),
+                ...(!device.target && entry.projectId ? { projectId: entry.projectId } : {}),
+              };
+              return {
+                key: routeToHash(route),
+                title: nativeTitle(entry),
+                group: "会话",
+                detail: `原生会话 · ${device.label}`,
+                run: () => shell.navigate(route),
+              };
+            }),
+        )
+      : [];
+  const results = isCommand ? pages : [...entities, ...native, ...documents, ...pages];
   const matches = [...new Map(results.map((result) => [result.key, result])).values()];
   const groups = ["项目", "会话", "Agent", "知识库文档", "功能页面", "操作"]
     .map((group) => ({ group, entries: matches.filter((result) => result.group === group) }))

@@ -1,3 +1,7 @@
+import { useNativeDirectory } from "../native-sessions/directory";
+import { filterNativeEntries, NativeNavigationGroups, NativeNavigationRow } from "../native-sessions/navigation";
+import { NativeWorkspace } from "../native-sessions/workspace";
+import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import { NewConversationMode } from "../native-sessions/mode";
 import { WorkerSidebarRegistration, type PageSidebar } from "../../components/ui/page-sidebar";
 import { remoteSourceKey } from "./source-scope";
@@ -197,6 +201,14 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
   const management = ["agent-settings", "agent", "new-agent", "engine-configurations"].includes(panel);
   const host = client.getSnapshot().hosts.find((value) => value.id === target.hostId);
   const managementLabel = host ? agentSettingsDeviceLabel(host) : deviceLabel;
+  const [nativeOpen, setNativeOpen] = useState<NativeSessionDirectoryEntry>();
+  const nativeEntries = useNativeDirectory(client.bridge, visible, target.instanceId, target.hostId);
+  const visibleNative = filterNativeEntries(nativeEntries, navigation.filters);
+  const openNative = (entry: NativeSessionDirectoryEntry) => {
+    if (panel === "projects" && entry.projectId)
+      setProjectRequest({ projectId: entry.projectId, nonce: ++projectNonce.current });
+    setNativeOpen(entry);
+  };
   const selectedHidden = !!conversation && !navigationLists.conversations.some((value) => value.id === conversation.id);
   const pendingIds = pendingConversationIds(snapshot.pending, snapshot.executions);
   const conversationLabel = (value: (typeof navigationLists.conversations)[number]) => {
@@ -378,6 +390,19 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
       />
     );
   }
+  if (nativeOpen)
+    return (
+      <NativeWorkspace
+        bridge={client.bridge}
+        instanceId={target.instanceId}
+        hostId={target.hostId}
+        active={visible}
+        projectCatalog={snapshot.projects}
+        deviceId={nativeOpen.deviceId}
+        associationId={nativeOpen.id}
+        onBack={() => setNativeOpen(undefined)}
+      />
+    );
   return (
     <div className="remote-workspace flex min-h-[var(--remote-workspace-min-height)] min-w-0 flex-1 flex-col">
       {management && !connected && (
@@ -426,10 +451,20 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
           scopeLabel={deviceLabel}
         />
         {selectedHidden && <p role="status">当前会话被筛选隐藏，页面与任务保持不变。</p>}
-        {navigationLists.conversations.length === 0 && (
+        {!visibleNative.length && navigationLists.conversations.length === 0 && (
           <p>{connected ? "没有符合筛选的普通会话" : "设备未连接，无法确认最新会话"}</p>
         )}
       </form>
+      {panel === "conversation" && visibleNative.length > 0 && (
+        <section className="grid gap-1" aria-label="远端原生会话">
+          {visibleNative.map((entry) => (
+            <NativeNavigationRow key={entry.id} entry={entry} onOpen={openNative} />
+          ))}
+        </section>
+      )}
+      {agentDirectory && visibleNative.length > 0 && (
+        <NativeNavigationGroups entries={visibleNative} onOpen={openNative} />
+      )}
       <div className="flex min-w-0 flex-wrap items-end gap-3 pb-3 hidden:hidden" hidden={management}>
         <div className="grid min-w-40 flex-1 gap-2">
           <Label htmlFor={`${workspaceId}-remote-agent`}>远端 Agent</Label>
@@ -598,6 +633,8 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
         />
       </CronSourceNavigation.Provider>
       <RemoteProjects
+        nativeConversations={nativeEntries}
+        onNativeConversation={openNative}
         preparePresentation={preparePresentation}
         devices={client}
         workspace={workspace}
@@ -810,7 +847,15 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               </Button>
             </div>
           )}
-          <NewConversationMode devices={client} bridge={client.bridge} initialHost={origin.hostId} active={visible}>
+          <NewConversationMode
+            devices={client}
+            bridge={client.bridge}
+            initialHost={origin.hostId}
+            active={visible}
+            initialProject={snapshot.projects?.find(
+              (project) => project.id === quickState.drafts.get(quickDraftKey)?.projectId,
+            )}
+          >
             {(agentModeActive) => (
               <QuickConversation
                 client={quickAdapter.quick}

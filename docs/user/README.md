@@ -6,7 +6,7 @@
 
 - [组织项目和检查文件变更](features/projects.md)
 - [发送消息、查看进度和回答请求](features/chat.md)
-- [导入和查看终端里的 Codex 或 Claude 对话](features/chat.md#导入终端里的对话)
+- [导入终端里的 Codex 或 Claude 对话](features/chat.md#导入终端里的对话)或[新建原生会话](features/chat.md#新建原生会话)
 - [管理 Agent、模型和长期偏好](features/agents.md)
 - [保存、查找和引用文档](features/knowledge.md)
 - [让多个 Agent 在群里协作](features/groups.md)

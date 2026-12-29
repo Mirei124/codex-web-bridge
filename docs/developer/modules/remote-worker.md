@@ -54,7 +54,7 @@ Worker 记下的[全员提及](group.md#全员提及)需要主服务确认。主
 
 [远端服务](../../../apps/server/src/runtime/remotes/service.ts)不把旧 Worker 的能力缺失解释为空列表。设备不支持、离线、实例变化、写入结果未知分别处理。不从主服务查找同名原生 ID。出现失联或迟到回执，先查[原请求的结果](native-sessions.md#原生会话协议)。
 
-主服务的[离线目录](../../../packages/storage/src/native-sessions.ts)只保留已关联的条目，正文由执行设备保存。冷启动读取 `GET /remote-hosts/:id/runtime/native-sessions/directory`，可带 `instanceId`。打开过的正文只留在当前窗口内存，重启后须重新连接执行设备才能读取。
+主服务的[离线目录](../../../packages/storage/src/native-sessions.ts)只保留已关联的条目，可含原生标题。由首句生成的显示标题在保存前去除，正文由执行设备保存。[在线列表与项目移动](native-sessions.md#新建与导航)使用所选 Worker 的目录和项目。冷启动读取 `GET /remote-hosts/:id/runtime/native-sessions/directory`，可带 `instanceId`。打开过的正文只留在当前窗口内存，重启后须重新连接执行设备才能读取。
 
 ## 远端 Agent 管理
 

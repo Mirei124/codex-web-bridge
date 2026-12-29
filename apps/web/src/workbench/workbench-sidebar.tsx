@@ -1,3 +1,10 @@
+import { useNativeDirectory } from "./features/native-sessions/directory";
+import {
+  filterNativeEntries,
+  NativeNavigationGroups,
+  NativeNavigationRow,
+} from "./features/native-sessions/navigation";
+import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import { workbenchName } from "@cwb/desktop-contracts";
 import { presentationClasses } from "./components/ui/color-classes";
 import { FieldDescription } from "./components/ui/field-description";
@@ -66,6 +73,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const { projectClient, browserClient, devicesClient } = useWorkbenchClients();
   const { hosts } = useSyncExternalStore(devicesClient.subscribe, devicesClient.getSnapshot);
   const prefix = useId();
+  const nativeEntries = useNativeDirectory(devicesClient.bridge, ready, desktop.instanceId);
   const [view, setView] = useState<"projects" | "conversations" | "agents">();
   const section = view ?? (snapshot?.conversations.some((item) => !item.purpose) ? "conversations" : "projects");
   const projectFilters = useNavigationFilters(JSON.stringify([desktop.instanceId, "projects"]));
@@ -73,6 +81,23 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const agentFilters = useNavigationFilters(JSON.stringify([desktop.instanceId, "agents"]));
   const { filters, updateFilters, resetFilters } =
     section === "projects" ? projectFilters : section === "agents" ? agentFilters : conversationFilters;
+  const nativeRows = filterNativeEntries(nativeEntries, filters);
+  const isCurrentNative = (entry: NativeSessionDirectoryEntry) =>
+    route.kind === "native-conversation" &&
+    !route.hostId &&
+    route.associationId === entry.id &&
+    route.nativeDeviceId === entry.deviceId;
+  const openNative = (entry: NativeSessionDirectoryEntry) =>
+    navigate({
+      kind: "native-conversation",
+      associationId: entry.id,
+      nativeDeviceId: entry.deviceId,
+      ...(entry.projectId ? { projectId: entry.projectId } : {}),
+    });
+  const nativeForProject = (projectId: string | null) => nativeRows.filter((entry) => entry.projectId === projectId);
+  const nativeRow = (entry: NativeSessionDirectoryEntry) => (
+    <NativeNavigationRow key={entry.id} entry={entry} onOpen={openNative} selected={isCurrentNative(entry)} />
+  );
   const {
     search,
     projects: navigationProjects,
@@ -213,6 +238,9 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
+                    {rowsVisible && nativeForProject(value.id).length > 0 && (
+                      <div className="col-span-full pl-2">{nativeForProject(value.id).map(nativeRow)}</div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -234,15 +262,18 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           <details open>
             <summary className={`cursor-pointer pr-10 py-2 ${presentationClasses.sectionLabel}`}>未指定项目</summary>
             {rowsVisible && unassigned.map((value) => conversationRow(value, "unassigned"))}
-            {!unassigned.length && <FieldDescription className="mx-3 my-2">还没有未指定项目的会话</FieldDescription>}
+            {rowsVisible && nativeForProject(null).map(nativeRow)}
+            {!unassigned.length && !nativeForProject(null).length && (
+              <FieldDescription className="mx-3 my-2">还没有未指定项目的会话</FieldDescription>
+            )}
           </details>
           <div className="absolute right-0 top-0">
             <IconButton
               label="新建普通会话"
               tooltip
               icon={<Plus aria-hidden />}
-              disabled={!ready || !agent}
-              onClick={() => beginConversation(false)}
+              disabled={!ready}
+              onClick={() => (agent ? beginConversation(false) : navigate({ kind: "welcome" }))}
             />
           </div>
         </div>
@@ -252,6 +283,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   function renderAgents() {
     return (
       <>
+        {rowsVisible && <NativeNavigationGroups entries={nativeRows} onOpen={openNative} selected={isCurrentNative} />}
         {orderedAgents.length ? (
           <div className="flex flex-col gap-3">
             {orderedAgents.map((value) => (
@@ -291,11 +323,11 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
               </section>
             ))}
           </div>
-        ) : (
+        ) : !nativeRows.length ? (
           <FieldDescription className="mx-3 my-2">
             {snapshot ? (conversationFiltered ? "没有匹配的 Agent" : "还没有 Agent") : "尚未读取 Agent"}
           </FieldDescription>
-        )}
+        ) : null}
       </>
     );
   }
@@ -312,7 +344,8 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
           </FieldDescription>
         )}
         {rowsVisible && section === "conversations" && conversations.map((value) => conversationRow(value, "recent"))}
-        {!conversations.length && navigationAvailability === "ready" && (
+        {rowsVisible && section === "conversations" && nativeRows.map(nativeRow)}
+        {!conversations.length && !nativeRows.length && navigationAvailability === "ready" && (
           <FieldDescription className="mx-3 my-2">
             {conversationFiltered ? "没有匹配的会话" : "还没有普通会话"}
           </FieldDescription>
@@ -329,7 +362,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
   const count = {
     projects: navigationProjects.length,
     agents: orderedAgents.length,
-    conversations: conversations.length,
+    conversations: conversations.length + nativeRows.length,
   }[section];
   const createLabel = { projects: "新建项目", agents: "新建 Agent", conversations: "新建会话" }[section];
   function create() {
@@ -337,6 +370,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
       setProjectDraftKey(projectClient.createDraft());
       navigate({ kind: "project-editor", agentId: selectedAgent });
     } else if (section === "agents") shell.beginAgentSetup();
+    else if (!agent && !project) navigate({ kind: "welcome" });
     else beginConversation(!!project);
   }
   const scopeLabel = desktop.ownership === "attached" ? "主 Server" : "本机";
@@ -440,7 +474,7 @@ export function WorkbenchSidebar({ shell }: { shell: WorkbenchShell }) {
                               label={createLabel}
                               tooltip
                               icon={<Plus aria-hidden />}
-                              disabled={!ready || (section === "conversations" && !agent)}
+                              disabled={!ready}
                               onClick={create}
                             />
                           </div>

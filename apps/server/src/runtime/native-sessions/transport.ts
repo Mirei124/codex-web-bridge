@@ -136,6 +136,8 @@ export class NativeSessionTransport {
       }
       case "associations":
         return { entries: runtime.nativeSessions.list(request.input.source) };
+      case "directory":
+        return { entries: runtime.store.nativeSessions.directory(runtime.nativeSessions.list(request.input.source)) };
       case "offlineAssociations":
         throw missing("只可通过已登记设备读取离线目录。");
       case "associate": {

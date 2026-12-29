@@ -7,7 +7,7 @@ import {
   type NativeBridgeFailure,
   type NativeSessionRequest,
   type NativeSessionResponse,
-  type NativeSessionAssociation,
+  type NativeSessionDirectoryEntry,
 } from "@cwb/runtime-core";
 import { validFirstConversationPathSearch } from "@cwb/runtime-core";
 import { validAttachmentFrame, type AttachmentFrame } from "../groups/attachment-files.js";
@@ -152,7 +152,7 @@ interface RemoteOptions {
     hostId: string,
     deviceId: string,
     instanceId: string,
-    entries: readonly NativeSessionAssociation[],
+    entries: readonly NativeSessionDirectoryEntry[],
   ) => void;
 }
 /** Server-side only: public state never includes SSH credentials, bearer tokens. */
@@ -1308,7 +1308,9 @@ export class RemoteHostService {
         ? { state: "offline", message: "远端读取未确认，请重新连接核对。" }
         : { state: "unknown", message: "远端操作结果未知，请只读核对原请求。" };
     const directoryRead =
-      request.operation === "associations" && !request.input.source ? ++native.directoryRead : undefined;
+      (request.operation === "associations" || request.operation === "directory") && !request.input.source
+        ? ++native.directoryRead
+        : undefined;
     const result = await this.requestRemote(
       session,
       request.target.instanceId,
@@ -1354,7 +1356,11 @@ export class RemoteHostService {
     if ((safe.operation === "start" || safe.operation === "executionReceipt") && safe.value)
       native.executions.add(safe.value.requestId);
     if (safe.operation === "remove" && key) native.reconciled.delete(key);
-    if (safe.operation === "associations" && directoryRead && directoryRead > native.directorySaved) {
+    if (
+      (safe.operation === "associations" || safe.operation === "directory") &&
+      directoryRead &&
+      directoryRead > native.directorySaved
+    ) {
       this.options.saveNativeDirectory?.(hostId, safe.identity.deviceId, safe.identity.instanceId, safe.value.entries);
       native.directorySaved = directoryRead;
     }
