@@ -2,7 +2,7 @@
 
 先按行为找到模块，再从代码进入正常调用路径，最后用同行的回归检查边界。窗口权限与启动顺序见[架构](architecture.md)。
 
-排查 [CLI 原生会话恢复](modules/engines.md#原生会话互操作验证)时，先区分引擎级[互操作测试](requirements/native-sessions.md)和[托管执行链路](../../apps/server/src/runtime/execution-runner.ts)。Codex 用例见 [native-sessions.test.ts](../../packages/codex-runtime/test/native-sessions.test.ts)。
+排查 [CLI 原生会话恢复](modules/engines.md#原生会话互操作验证)时，先区分引擎级[互操作测试](requirements/native-sessions.md)和[托管执行链路](../../apps/server/src/runtime/execution-runner.ts)。分别查看 [Codex 互操作](../../packages/codex-runtime/test/native-sessions.test.ts)和 [Claude 互操作](../../packages/claude-runtime/test/native-sessions.test.ts)。
 
 共享界面从[基础组件](../../apps/web/src/workbench/components/ui)、[主题](../../apps/web/src/workbench/tokens.css)和[布局](../../apps/web/src/workbench/layout)进入。分栏恢复检查见[布局回归](../../apps/web/src/workbench/layout/persisted-conversation-dock.test.ts)，登录检查见[Dashboard 回归](../../apps/web/src/dashboard/app.test.tsx)。
 

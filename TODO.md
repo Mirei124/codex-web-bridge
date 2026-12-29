@@ -139,24 +139,24 @@
 
 按[已确认设计](docs/developer/requirements/native-sessions.md)推进。先验证真实 CLI 和原生协议能否双向恢复。技术验证单不代表应用已提供相应入口。
 
-| 工单                                                                       | 状态   | 结果或下一步                         |
-| -------------------------------------------------------------------------- | ------ | ------------------------------------ |
-| [NS01 Codex 双向恢复验证](docs/developer/requirements/NS01.md)             | 已关闭 | 独立进程三轮通过，后台持锁只读       |
-| [NS02 Claude 双向恢复验证](docs/developer/requirements/NS02.md)            | 开发中 | 验证原生 CLI 与 SDK 恢复、权限及历史 |
-| [NS03 关联模型与运行时隔离](docs/developer/requirements/NS03.md)           | 待开发 | 独立关联和去重                       |
-| [NS04 原生历史发现与读取](docs/developer/requirements/NS04.md)             | 待开发 | 只读发现和预览                       |
-| [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 待开发 | 原生历史优先                         |
-| [NS06 Codex 原生执行](docs/developer/requirements/NS06.md)                 | 待开发 | 原生 Codex 执行                      |
-| [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 待开发 | 原生 Claude 执行                     |
-| [NS08 占用检测与执行控制](docs/developer/requirements/NS08.md)             | 待开发 | 并发、排队和中断                     |
-| [NS09 模型、配置与权限](docs/developer/requirements/NS09.md)               | 待开发 | 默认冻结和会话同步                   |
-| [NS10 斜杠命令](docs/developer/requirements/NS10.md)                       | 待开发 | 按引擎能力执行                       |
-| [NS11 Worker 与客户端协议](docs/developer/requirements/NS11.md)            | 待开发 | 跨设备和断线                         |
-| [NS12 导入与历史预览](docs/developer/requirements/NS12.md)                 | 待开发 | 手动导入和项目匹配                   |
-| [NS13 新建、导航和项目关联](docs/developer/requirements/NS13.md)           | 待开发 | 创建和分类                           |
-| [NS14 会话界面、工作区与轨迹](docs/developer/requirements/NS14.md)         | 待开发 | 复用聊天及工作区                     |
-| [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 待开发 | 管理与返回终端                       |
-| [NS16 跨端集成验收](docs/developer/requirements/NS16.md)                   | 待开发 | 全链路复核                           |
+| 工单                                                                       | 状态   | 结果或下一步                       |
+| -------------------------------------------------------------------------- | ------ | ---------------------------------- |
+| [NS01 Codex 双向恢复验证](docs/developer/requirements/NS01.md)             | 已关闭 | 独立进程三轮通过，后台持锁只读     |
+| [NS02 Claude 双向恢复验证](docs/developer/requirements/NS02.md)            | 已关闭 | 真实终端三轮通过，临时权限不跨进程 |
+| [NS03 关联模型与运行时隔离](docs/developer/requirements/NS03.md)           | 开发中 | 设备内关联、去重、重启与解除       |
+| [NS04 原生历史发现与读取](docs/developer/requirements/NS04.md)             | 待开发 | 只读发现和预览                     |
+| [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 待开发 | 原生历史优先                       |
+| [NS06 Codex 原生执行](docs/developer/requirements/NS06.md)                 | 待开发 | 原生 Codex 执行                    |
+| [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 待开发 | 原生 Claude 执行                   |
+| [NS08 占用检测与执行控制](docs/developer/requirements/NS08.md)             | 待开发 | 并发、排队和中断                   |
+| [NS09 模型、配置与权限](docs/developer/requirements/NS09.md)               | 待开发 | 默认冻结和会话同步                 |
+| [NS10 斜杠命令](docs/developer/requirements/NS10.md)                       | 待开发 | 按引擎能力执行                     |
+| [NS11 Worker 与客户端协议](docs/developer/requirements/NS11.md)            | 待开发 | 跨设备和断线                       |
+| [NS12 导入与历史预览](docs/developer/requirements/NS12.md)                 | 待开发 | 手动导入和项目匹配                 |
+| [NS13 新建、导航和项目关联](docs/developer/requirements/NS13.md)           | 待开发 | 创建和分类                         |
+| [NS14 会话界面、工作区与轨迹](docs/developer/requirements/NS14.md)         | 待开发 | 复用聊天及工作区                   |
+| [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 待开发 | 管理与返回终端                     |
+| [NS16 跨端集成验收](docs/developer/requirements/NS16.md)                   | 待开发 | 全链路复核                         |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

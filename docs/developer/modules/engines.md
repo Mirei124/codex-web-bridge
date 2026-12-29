@@ -56,6 +56,8 @@ Codex 目录外模型需要用户明确选择，阻塞时通过原执行继续�
 
 - [Codex 验证](../../../packages/codex-runtime/test/native-sessions.test.ts)在独立进程模式下使用 `codex exec`、[stdio 传输](../../../packages/codex-runtime/src/stdio-transport.ts)、`thread/resume` 和 `codex exec resume`。启动命令见 [NS01](../requirements/NS01.md)。0.180.0 的默认列表会漏掉 `exec` 来源。读取成功不代表已取得写入权。另一进程持有同一线程时，独立服务会返回 `-32600` 及 `already has an active writer`。同一服务上的 `idle` 不能证明其他终端已经关闭。
 
+- [Claude 验证](../../../packages/claude-runtime/test/native-sessions.test.ts)用[独立 SDK 进程](../../../packages/claude-runtime/test/fixtures/native-session-worker.mjs)隔离会话发现、消息读取和执行。复现命令见 [NS02](../requirements/NS02.md)。Claude Code 2.1.358 配合 SDK 0.3.321 能在同一目录按原 ID 往返续聊。读取本地历史无需模型凭据。SDK 初始化成功无法证明独占。通过 `setPermissionMode` 临时切换到 `plan` 后，后续独立 CLI 进程实测恢复了原生默认权限。不可把前一进程的控制成功当作跨进程生效证据。
+
 ## 接口与验证
 
 主要实现及注册入口按调用职责分别见[service.ts](../../../apps/server/src/runtime/engine-configuration/service.ts)、[api.ts](../../../apps/server/src/runtime/engine-configuration/api.ts)。路由包括 `/engine-configurations`、`/agents/:id/engine-configuration`、`/engine-configurations/codex/:id/auth-import-preview`。桌面调用的通道、类型和处理位置见 [IPC 清单](ipc.md)。
