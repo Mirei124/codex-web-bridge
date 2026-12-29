@@ -1,3 +1,10 @@
+import {
+  nativeAssociationAttachmentKey,
+  nativeAttachmentScope,
+  nativeReferenceText,
+  type NativeAttachments,
+} from "./attachments.js";
+import type { ConversationImageData, NativePathReferences } from "@cwb/runtime-core";
 import { createHash, randomUUID } from "node:crypto";
 import type { NativeSessionLedger, NativeExecutionRequest, NativeQueuePause } from "@cwb/storage/runtime";
 import {
@@ -33,12 +40,19 @@ import type {
 type Send = {
   requestId: string;
   input: string;
+  paths?: NativePathReferences;
+  imageIds?: string[];
   preferences?: NativeModelPreferences;
   permissionMode?: NativeClaudePermission;
   confirmDangerous?: true;
 };
 type Queued = Send & NativeSessionCacheTarget & { acknowledgeRisk?: boolean; skillId?: string };
-type New = Send & { engine: NativeSessionEngine; cwd: string; projectId: string | null };
+type New = Send & {
+  engine: NativeSessionEngine;
+  cwd: string;
+  projectId: string | null;
+  images?: ConversationImageData[];
+};
 type Address = NativeSessionCacheTarget & { requestId: string };
 type TurnAddress = Address & { nativeTurnId: string };
 type HeldRequest = Extract<NativeExecutionNotice, { type: "request" }>["request"];
@@ -112,6 +126,7 @@ export class NativeExecutionControl {
 
   constructor(
     private readonly options: {
+      attachments?: NativeAttachments;
       drivers: Record<NativeSessionEngine, NativeSessionExecutionService>;
       links: NativeSessionService;
       cache: NativeSessionCacheService;
@@ -135,7 +150,16 @@ export class NativeExecutionControl {
       throw bad("原生新会话参数无效。");
     const preferences = this.choice(engine, input.preferences);
     const permissionMode = this.permission(engine, input.permissionMode, input.confirmDangerous);
-    const fingerprint = digest(["start", engine, cwd, projectId, input.input, preferences, permissionMode]);
+    const fingerprint = digest([
+      "start",
+      engine,
+      cwd,
+      projectId,
+      input.input,
+      preferences,
+      permissionMode,
+      ...(input.imageIds?.length ? [input.imageIds] : []),
+    ]);
     const previous = this.prior(requestId, fingerprint);
     if (previous) return previous;
     this.assertWritable();
@@ -150,6 +174,7 @@ export class NativeExecutionControl {
           cwd,
           projectId,
           input: input.input,
+          ...(input.images?.length ? { images: input.images } : {}),
           ...(preferences ? { preferences } : {}),
           ...(permissionMode
             ? { permissionMode, ...(permissionMode === "bypassPermissions" ? { confirmDangerous: true as const } : {}) }
@@ -186,11 +211,25 @@ export class NativeExecutionControl {
     return this.prior(input.requestId, this.queuedIntent(input).fingerprint);
   }
 
+  async enqueueWithPaths(input: Queued) {
+    if (!input.paths) return this.enqueue(input);
+    const { link, fingerprint } = this.queuedIntent(input);
+    const previous = this.prior(input.requestId, fingerprint);
+    if (previous) return previous;
+    const scope = nativeAttachmentScope(link.cwd, nativeAssociationAttachmentKey(fixedTarget(link)));
+    await nativeReferenceText(scope, input.paths, input.input);
+    return this.enqueue(input);
+  }
+
   enqueue(input: Queued): ControlReceipt {
     const { link, preferences, permissionMode, fingerprint } = this.queuedIntent(input);
     const previous = this.prior(input.requestId, fingerprint);
     if (previous) return previous;
     this.assertWritable();
+    if (input.imageIds?.length) {
+      const scope = nativeAttachmentScope(link.cwd, nativeAssociationAttachmentKey(fixedTarget(link)));
+      this.options.attachments?.read(scope.scopeId, input.requestId, input.imageIds);
+    }
     this.options.write(() =>
       this.options.ledger.atomic(() => {
         if (
@@ -206,11 +245,13 @@ export class NativeExecutionControl {
           fingerprint,
           state: "queued",
         });
-        if (preferences || permissionMode || input.skillId)
+        if (preferences || permissionMode || input.skillId || input.imageIds?.length || input.paths)
           this.options.ledger.saveExecutionChoice(input.requestId, {
             ...preferences,
             ...(permissionMode ? { needsPermission: true } : {}),
             ...(input.skillId ? { skillId: input.skillId } : {}),
+            ...(input.imageIds?.length ? { imageIds: input.imageIds } : {}),
+            ...(input.paths ? { paths: input.paths } : {}),
           });
       }),
     );
@@ -349,6 +390,7 @@ export class NativeExecutionControl {
           ledger.saveExecutionCheckpoint(input.associationId, { baseline: null, pause: null });
       }),
     );
+    this.options.attachments?.release(row.requestId);
     void this.live
       .get(row.requestId)
       ?.handle?.cancel()
@@ -526,8 +568,13 @@ export class NativeExecutionControl {
     this.options.assertWritable();
   }
 
-  private validate({ requestId, input }: Send, skill = false) {
-    if (!id(requestId) || typeof input !== "string" || (!skill && !input.trim()) || input.length > 1_000_000)
+  private validate({ requestId, input, imageIds, paths }: Send, skill = false) {
+    if (
+      !id(requestId) ||
+      typeof input !== "string" ||
+      (!skill && !input.trim() && !imageIds?.length && !paths) ||
+      input.length > 1_000_000
+    )
       throw bad("原生会话请求参数无效。");
     if (!skill && parseNativeCommand(input).kind !== "message") throw bad("原生控制命令需通过命令入口处理。");
   }
@@ -562,6 +609,7 @@ export class NativeExecutionControl {
   private queuedIntent(input: Queued) {
     if (input.skillId !== undefined && (typeof input.skillId !== "string" || !/^[a-f0-9]{64}$/.test(input.skillId)))
       throw bad("原生 Skill 标识无效。");
+    if (input.skillId && (input.imageIds?.length || input.paths)) throw bad("原生 Skill 不能携带此消息的附件。");
     this.validate(input, input.skillId !== undefined);
     if (input.acknowledgeRisk !== undefined && typeof input.acknowledgeRisk !== "boolean")
       throw bad("原生会话风险确认参数无效。");
@@ -577,6 +625,7 @@ export class NativeExecutionControl {
       preferences,
       permissionMode,
       input.skillId,
+      ...(input.imageIds?.length || input.paths ? [input.imageIds, input.paths] : []),
     ]);
     return { link, preferences, permissionMode, fingerprint };
   }
@@ -663,6 +712,7 @@ export class NativeExecutionControl {
           : {}),
       }),
     );
+    this.options.attachments?.release(requestId);
   }
 
   private async execute(requestId: string, live: Live, start: () => NativeExecutionHandle) {
@@ -747,13 +797,34 @@ export class NativeExecutionControl {
       const permissionMode = this.oneTimeModes.get(row.requestId)?.mode;
       if (choice?.needsPermission && !permissionMode) return this.pause(associationId, "permission", baseline);
       const preferences = choice?.model || choice?.effort ? { model: choice.model, effort: choice.effort } : undefined;
+      let body = row.input!;
+      let images: ConversationImageData[] | undefined;
+      if (choice?.paths || choice?.imageIds?.length) {
+        try {
+          const scope = nativeAttachmentScope(link.cwd, nativeAssociationAttachmentKey(target));
+          if (choice.paths) body = await nativeReferenceText(scope, choice.paths, body);
+          if (choice.imageIds?.length)
+            images = this.options.attachments?.read(scope.scopeId, row.requestId, choice.imageIds);
+        } catch {
+          if (this.sealed || ledger.executionRequest(row.requestId)?.state !== "queued") continue;
+          this.approvedRisk.delete(row.requestId);
+          this.oneTimeModes.delete(row.requestId);
+          this.options.write(() =>
+            ledger.rejectQueuedExecution(row.requestId, "无法读取此条原生消息的附件，请重新选择。"),
+          );
+          this.options.attachments?.release(row.requestId);
+          continue;
+        }
+      }
+      if (this.sealed || ledger.executionRequest(row.requestId)?.state !== "queued") continue;
       const live = this.createLive(row.requestId, row.engine, associationId);
       const result = await this.execute(row.requestId, live, () =>
         this.options.drivers[row.engine].continue(
           {
             ...target,
             requestId: live.driverId,
-            input: row.input!,
+            input: body,
+            ...(images?.length ? { images } : {}),
             ...(choice?.skillId ? { skillId: choice.skillId } : {}),
             ...(preferences ? { preferences } : {}),
             ...(permissionMode

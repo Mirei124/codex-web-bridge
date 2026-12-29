@@ -123,6 +123,7 @@ export interface CodexNativeTurnInput {
   readonly existing?: { nativeId: string; provider: string };
   readonly preferences?: NativeModelPreferences;
   readonly skill?: CodexSkillCandidate;
+  readonly images?: ConversationImageData[];
 }
 
 export interface CodexNativeThread {
@@ -248,7 +249,8 @@ export class LocalCodexAdapter implements EngineAdapter {
       existingNative: request.existing,
       nativePreferences: request.preferences,
       nativeSkill: request.skill,
-      imageCount: 0,
+      imageCount: request.images?.length ?? 0,
+      prepareImages: async () => request.images,
       emitOutput,
     });
   }

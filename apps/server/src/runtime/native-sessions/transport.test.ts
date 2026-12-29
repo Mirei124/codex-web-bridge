@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -326,4 +326,75 @@ it("only accepts a watch activity projection for the requested association and a
       request,
     ),
   ).toBe(false);
+});
+
+it("refreshes a directory proof while retaining precisely scoped first-send attachments", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "cwb-native-start-attachments-")));
+  const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const service = new RuntimeService({ store, agentDataDirectory: join(root, "managed") });
+  const token = "synthetic-native-runtime-token-for-attachment-tests";
+  const app = buildRuntimeApi({ service, token });
+  try {
+    const target = service.nativeTransport.identity();
+    const call = (operation: string, input: object) =>
+      app.inject({
+        method: "POST",
+        url: "/native-sessions",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { operation, target, input },
+      });
+    const cwd = join(root, "actual");
+    const outside = join(root, "outside");
+    await mkdir(cwd);
+    await mkdir(outside);
+    await writeFile(join(cwd, "report.md"), "synthesized fixture");
+    await writeFile(join(outside, "report.md"), "different fixture");
+    const engine = { engine: "codex" };
+    const first = (await call("selectDirectory", { path: cwd })).json().value.directoryId;
+    const search = (await call("searchPaths", { ...engine, directoryId: first, query: "report" })).json().value;
+    const { scopeId } = search;
+    expect(search.entries).toEqual([{ kind: "file", path: "report.md" }]);
+    const proof = (await call("selectDirectory", { path: cwd })).json().value.directoryId;
+    const other = (await call("selectDirectory", { path: outside })).json().value.directoryId;
+    const requestId = "bound-first";
+    const imageId = "00000000-0000-4000-8000-000000000008";
+    const data =
+      "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGPUilrLgA0wYRUdtBIA8msBQRkkCsEAAAAASUVORK5CYII=";
+    const upload = await call("uploadImage", {
+      ...engine,
+      directoryId: proof,
+      requestId,
+      imageId,
+      data,
+      offset: 0,
+      total: Buffer.from(data, "base64").length,
+    });
+    expect(upload.statusCode).toBe(200);
+    const start = vi.spyOn(service.nativeExecution, "start").mockReturnValue({ requestId, state: "active" });
+    const intent = {
+      ...engine,
+      requestId,
+      projectId: null,
+      input: "看 report.md 今晚",
+      imageIds: [imageId],
+      paths: { scopeId, entries: [{ path: "report.md", kind: "file", start: 2, end: 11 }] },
+    };
+    expect((await call("start", { ...intent, directoryId: other })).statusCode).toBe(409);
+    expect(start).not.toHaveBeenCalled();
+    const receipt = await call("start", { ...intent, directoryId: proof });
+    expect(receipt.statusCode).toBe(200);
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        cwd,
+        input: `看 ${join(cwd, "report.md")} 今晚`,
+        images: [{ mimeType: "image/png", data }],
+      }),
+      expect.any(Function),
+    );
+  } finally {
+    await app.close();
+    await service.stopOwnedExecutions();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

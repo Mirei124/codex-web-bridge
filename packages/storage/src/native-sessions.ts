@@ -1,3 +1,4 @@
+import type { NativePathReferences } from "@cwb/runtime-core";
 import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import type {
   NativeSessionAssociation,
@@ -28,6 +29,8 @@ export interface NativeExecutionRequest {
 export type NativeExecutionChoice = NativeModelPreferences & {
   readonly needsPermission?: true;
   readonly skillId?: string;
+  readonly imageIds?: string[];
+  readonly paths?: NativePathReferences;
 };
 export interface NativeQueueCheckpoint {
   baseline: string | null;

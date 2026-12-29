@@ -1,3 +1,4 @@
+import { uploadNativePictures, type NativeDraftAttachments } from "./attachments";
 import { useEffect, useRef, useState } from "react";
 import {
   parseNativeCommand,
@@ -17,6 +18,7 @@ type Uncertain = {
   operation: "enqueue" | "steer" | "cancel" | "stop" | "approval" | "answer" | "confirm" | "refresh" | "command";
   pendingRequestId?: string | number;
   text?: string;
+  acceptAttachments?(): void;
 };
 export type NativeNextTurn = {
   preferences?: NativeModelPreferences;
@@ -231,8 +233,18 @@ export function useNativeThread(client: NativeSessionsClient, target: NativeSess
   const online = active && connected && activitySupported;
   const canSend = online && !uncertain && !busy && history?.state === "ready" && !activity?.pause;
 
-  function submit(steer = false, next?: NativeNextTurn) {
-    if (!canSend || !draft.trim() || buttonLock.current) return false;
+  function submit(
+    steer = false,
+    next?: NativeNextTurn,
+    attachments?: NativeDraftAttachments,
+    acceptAttachments?: () => void,
+  ) {
+    if (!canSend || (!draft.trim() && !attachments?.images.length && !attachments?.paths) || buttonLock.current)
+      return false;
+    if (steer && (attachments?.images.length || attachments?.paths)) {
+      setIssue("插话不能携带图片或路径引用。请移除附件，或排队发送。");
+      return false;
+    }
     const text = draft;
     if (parseNativeCommand(text).kind !== "message") {
       setIssue("此输入是原生控制命令，未作为消息发送。");
@@ -242,10 +254,20 @@ export function useNativeThread(client: NativeSessionsClient, target: NativeSess
     const turnId = running?.nativeTurnId;
     if (steer && (target.source.engine !== "codex" || !turnId || !running || !!activity?.pending.length)) return false;
     const epoch = visibility.current;
-    const attempted = { requestId, operation: steer ? "steer" : "enqueue", text } as const;
+    const attempted = { requestId, operation: steer ? "steer" : "enqueue", text, acceptAttachments } as const;
     // Freeze the identity before dispatch. Leaving the view cannot make the same draft dispatchable again.
-    setUncertain(attempted);
     void apply(async () => {
+      const imageIds = attachments?.images.length
+        ? await uploadNativePictures(
+            client,
+            target,
+            requestId,
+            attachments.images,
+            () => activeRef.current && visibility.current === epoch,
+          )
+        : undefined;
+      if (!activeRef.current || visibility.current !== epoch) return;
+      setUncertain(attempted);
       try {
         const receipt =
           steer && running && turnId
@@ -254,10 +276,22 @@ export function useNativeThread(client: NativeSessionsClient, target: NativeSess
                 { ...target, requestId: running.requestId, nativeTurnId: turnId, operationId: requestId, input: text },
                 "steer",
               )
-            : await nativeOutput(client, { ...target, requestId, input: text, ...next }, "enqueue");
+            : await nativeOutput(
+                client,
+                {
+                  ...target,
+                  requestId,
+                  input: attachments?.input ?? text,
+                  ...next,
+                  ...(imageIds ? { imageIds } : {}),
+                  ...(attachments?.paths ? { paths: attachments.paths } : {}),
+                },
+                "enqueue",
+              );
         if (receipt.state === "unknown") return;
         if (receipt.state === "queued" || receipt.state === "active" || receipt.state === "completed") {
           if (draftRef.current === text) setDraft("");
+          acceptAttachments?.();
           if (visibility.current === epoch && !steer) {
             setOwnTurn({ requestId, text, version: history?.cache?.version });
             if (receipt.state === "queued" || receipt.state === "active")
@@ -278,7 +312,7 @@ export function useNativeThread(client: NativeSessionsClient, target: NativeSess
           setUncertain(undefined);
         throw error;
       }
-    }, attempted);
+    });
     return true;
   }
 
@@ -336,6 +370,7 @@ export function useNativeThread(client: NativeSessionsClient, target: NativeSess
         ["queued", "active", "completed", "unknown"].includes(found.state)
       ) {
         if (draftRef.current === uncertain.text) setDraft("");
+        uncertain.acceptAttachments?.();
       } else if (found.message) setIssue(found.message);
       setUncertain(undefined);
     });

@@ -429,3 +429,115 @@ it.each([true, false])(
     }
   },
 );
+
+it("stages only-image continuation and removes only the accepted picture after an unknown reply", async () => {
+  const { bridge } = makeBridge();
+  let original = "";
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    const { request } = input;
+    switch (request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: { watchId: "viewer", leaseMs: 90_000, state: { revision: 0, history, queue: [], pending: [] } },
+        };
+      case "state":
+        return { identity, operation: "state", value: { revision: 0, history, queue: [], pending: [] } };
+      case "uploadImage":
+        return { identity, operation: "uploadImage", value: { accepted: true } };
+      case "enqueue":
+        original = request.input.requestId;
+        return { state: "unknown", message: "丢回执" };
+      case "executionReceipt":
+        return {
+          identity,
+          operation: "executionReceipt",
+          value: { requestId: original, state: "completed", associationId: target.associationId },
+        };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected " + request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  const box = await screen.findByLabelText("原生消息");
+  const form = screen.getByRole("form", { name: "继续原生会话" });
+  const file = (name: string) => new File(["synthetic"], name, { type: "image/png" });
+  fireEvent.drop(form, { dataTransfer: { files: [file("one.png")] } });
+  expect(screen.getByText("one.png")).toBeVisible();
+  fireEvent.submit(form);
+  const check = await screen.findByRole("button", { name: "只读核对原请求" });
+  replaceComposerText(box, "新的正文");
+  fireEvent.drop(form, { dataTransfer: { files: [file("two.png")] } });
+  fireEvent.click(check);
+  await waitFor(() => expect(screen.queryByText("one.png")).not.toBeInTheDocument());
+  expect(screen.getByText("two.png")).toBeVisible();
+  expect(composerText(box)).toBe("新的正文");
+  const requests = bridge.nativeSession.mock.calls.flatMap(([value]) => ("request" in value ? [value.request] : []));
+  const upload = requests.find((request) => request.operation === "uploadImage");
+  expect(upload?.input).toMatchObject({ ...target, requestId: original, offset: 0, total: 9 });
+  expect(requests.filter((request) => request.operation === "enqueue")).toEqual([
+    {
+      operation: "enqueue",
+      target: identity,
+      input: { ...target, requestId: original, input: "", imageIds: [upload?.input.imageId] },
+    },
+  ]);
+});
+
+it("inserts a native path at the editor selection without replacing the surrounding text", async () => {
+  const { bridge } = makeBridge();
+  const scopeId = "c".repeat(64);
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    const { request } = input;
+    switch (request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: { watchId: "viewer", leaseMs: 90_000, state: { revision: 0, history, queue: [], pending: [] } },
+        };
+      case "searchPaths":
+        expect(request.input).toMatchObject(target);
+        return {
+          identity,
+          operation: "searchPaths",
+          value: { scopeId, entries: [{ path: "文件 one.md", kind: "file" }], partial: false },
+        };
+      case "enqueue":
+        return {
+          identity,
+          operation: "enqueue",
+          value: { requestId: request.input.requestId, state: "queued", associationId: target.associationId },
+        };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected " + request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  const editor = await screen.findByLabelText("原生消息");
+  replaceComposerText(editor, "🙂 看 @文件");
+  fireEvent.click(await screen.findByRole("button", { name: /文件 one\.md/ }));
+  expect(await screen.findByRole("button", { name: "移除路径引用 文件 one.md" })).toBeVisible();
+  fireEvent.paste(editor, { clipboardData: { files: [], getData: () => "之后继续" } });
+  fireEvent.submit(screen.getByRole("form", { name: "继续原生会话" }));
+  const messages = () =>
+    bridge.nativeSession.mock.calls.flatMap(([value]) =>
+      "request" in value && value.request.operation === "enqueue" ? [value.request.input] : [],
+    );
+  await waitFor(() => expect(messages()).toHaveLength(1));
+  expect(messages()[0]).toMatchObject({
+    input: "🙂 看 文件 one.md 之后继续",
+    paths: { scopeId, entries: [{ path: "文件 one.md", kind: "file", start: 5, end: 14 }] },
+  });
+});

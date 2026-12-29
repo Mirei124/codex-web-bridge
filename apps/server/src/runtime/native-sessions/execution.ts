@@ -1,3 +1,4 @@
+import type { ConversationImageData } from "@cwb/runtime-core";
 import { createHash } from "node:crypto";
 import { LocalCodexAdapter, CodexNativeWriterBusy, type CodexPendingRequest } from "@cwb/codex-runtime";
 import {
@@ -36,6 +37,7 @@ interface UserTurn {
   readonly permissionMode?: NativeClaudePermission;
   readonly confirmDangerous?: true;
   readonly skillId?: string;
+  readonly images?: ConversationImageData[];
 }
 type NewTurn = UserTurn & { readonly cwd: string; readonly projectId: string | null };
 type AssociatedTurn = UserTurn & NativeSessionCacheTarget;
@@ -127,13 +129,23 @@ export class NativeSessionExecutionService {
       "preferences",
       "permissionMode",
       "confirmDangerous",
+      "images",
     ]);
     if (typeof input.cwd !== "string" || (input.projectId !== null && !id(input.projectId)))
       throw bad("原生会话的工作目录或项目无效。");
-    const frozen = { ...input };
+    const frozen = { ...input, images: input.images?.map((image) => ({ ...image })) };
     return this.begin(
       frozen,
-      ["start", frozen.cwd, frozen.projectId, frozen.input, frozen.preferences, frozen.permissionMode, frozen.skillId],
+      [
+        "start",
+        frozen.cwd,
+        frozen.projectId,
+        frozen.input,
+        frozen.preferences,
+        frozen.permissionMode,
+        frozen.skillId,
+        frozen.images,
+      ],
       listener,
     );
   }
@@ -152,10 +164,11 @@ export class NativeSessionExecutionService {
       "permissionMode",
       "confirmDangerous",
       "skillId",
+      "images",
     ]);
     if (!id(input.associationId) || !input.source || input.source.engine !== this.engine)
       throw bad("继续会话要求同一原生引擎的原关联。");
-    const frozen = { ...input, source: { ...input.source } };
+    const frozen = { ...input, source: { ...input.source }, images: input.images?.map((image) => ({ ...image })) };
     return this.begin(
       frozen,
       [
@@ -166,6 +179,7 @@ export class NativeSessionExecutionService {
         frozen.preferences,
         frozen.permissionMode,
         frozen.skillId,
+        frozen.images,
       ],
       listener,
       admission,
@@ -282,7 +296,7 @@ export class NativeSessionExecutionService {
       Object.keys(input).some((key) => !allowed.includes(key)) ||
       !id(input.requestId) ||
       typeof input.input !== "string" ||
-      (!input.input.trim() && !input.skillId) ||
+      (!input.input.trim() && !input.skillId && !input.images?.length) ||
       (!input.skillId && parseNativeCommand(input.input).kind !== "message") ||
       input.input.length > 1_000_000
     )
@@ -503,7 +517,13 @@ export class NativeSessionExecutionService {
             nativeTurnId: target.nativeTurnId,
           }),
       };
-      const turn = { requestId: input.requestId, cwd: directory.path, text: input.input, preferences };
+      const turn = {
+        requestId: input.requestId,
+        cwd: directory.path,
+        text: input.images?.length && !input.input.trim() ? "" : input.input,
+        preferences,
+        images: input.images,
+      };
       const onOutput = (delta: string) => this.notify(entry, { type: "output", delta });
       if (this.engine === "codex") {
         const adapter = new LocalCodexAdapter(lifecycle);

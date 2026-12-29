@@ -1,3 +1,4 @@
+import type { NativeDraftAttachments } from "./attachments";
 import { Input } from "../../components/ui/input";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
@@ -150,12 +151,16 @@ export function useNativeSlash({
   thread,
   editor,
   active,
+  attachments,
+  onAcceptAttachments,
 }: {
   client: NativeSessionsClient;
   target: NativeSessionCacheTarget;
   thread: NativeThread;
   editor: RefObject<ComposerEditorHandle | null>;
   active: boolean;
+  attachments?: NativeDraftAttachments;
+  onAcceptAttachments?(): void;
 }) {
   const [catalog, setCatalog] = useState<NativeSessionOutputs["describe"]>();
   const [choice, setChoice] = useState<Choice>();
@@ -244,6 +249,10 @@ export function useNativeSlash({
     if (text !== undefined && latest.current.draft === text) latest.current.setDraft("");
   }
   function execute(command: NativeSlashCommand, text?: string, authorized = false) {
+    if (text !== undefined && (attachments?.images.length || attachments?.paths)) {
+      thread.setIssue("请先移除附件，再执行原生命令或 Skill。");
+      return;
+    }
     if (!online || revision === undefined || thread.busy || thread.uncertain) return;
     if (dangerous(command) && !authorized) {
       setChoice(undefined);
@@ -307,7 +316,7 @@ export function useNativeSlash({
 
   function ordinary(steer = false) {
     const next = steer ? undefined : nextChoice();
-    if (thread.submit(steer, next) && next) save();
+    if (thread.submit(steer, next, attachments, onAcceptAttachments) && next) save();
   }
 
   function bucket(text: string, parsed: Awaited<ReturnType<typeof nativeOutput<"resolveInput">>>, observed = catalog) {
@@ -347,7 +356,14 @@ export function useNativeSlash({
   const suggestions = choice?.text === thread.draft ? choice.entries : commandChoices(catalog, thread.draft);
   const visible = online && !thread.uncertain && dismissed !== thread.draft && suggestions.length > 0;
   function submit(steer = false) {
-    if (!online || thread.busy || thread.uncertain || resolving.current || !thread.draft.trim()) return;
+    if (
+      !online ||
+      thread.busy ||
+      thread.uncertain ||
+      resolving.current ||
+      (!thread.draft.trim() && !attachments?.images.length && !attachments?.paths)
+    )
+      return;
     const text = thread.draft;
     if (choice?.text === text) {
       setDismissed(undefined);

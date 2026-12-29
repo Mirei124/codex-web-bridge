@@ -11,7 +11,8 @@ import {
 import { Button } from "../../components/ui/button";
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../../components/message-composer";
-import { TextComposerEditor } from "../../components/text-composer-editor";
+import { ComposerEditor, type ComposerEditorHandle } from "../../components/composer-editor";
+import { uploadNativePictures, useNativeAttachments, type NativeDraftAttachments } from "./attachments";
 import { FormError, InlineStatus } from "../../components/ui/status";
 import { PanelHeader } from "../../components/ui/panel";
 import { Label } from "../../components/ui/label";
@@ -21,7 +22,12 @@ import type { NativeSessionsClient } from "../../native-sessions-client";
 import { randomId } from "../../random-id";
 import { matchingNativeProject, nativeOutput } from "./protocol";
 
-export type NativeStartIntent = { requestId: string; deviceId: string; text: string };
+export type NativeStartIntent = {
+  requestId: string;
+  deviceId: string;
+  text: string;
+  attachments?: NativeDraftAttachments;
+};
 type Intent = NativeStartIntent;
 const message = (value: unknown) => (value instanceof Error ? value.message : "无法核对首轮原生执行。");
 
@@ -81,6 +87,28 @@ export function NativeStart({
   const running = receipt?.state === "active" || receipt?.state === "queued";
   const needCheck = unknown || receipt?.state === "unknown";
 
+  const editor = useRef<ComposerEditorHandle>(null);
+  const identity = client.identity();
+  const directoryKey = JSON.stringify([identity?.deviceId, identity?.instanceId, engine, cwd]);
+  const directoryRef = useRef(directoryKey);
+  directoryRef.current = directoryKey;
+  async function selectedDirectory() {
+    const snapshot = directoryRef.current;
+    const selection = await nativeOutput(client, { path: cwd.trim() }, "selectDirectory");
+    if (directoryRef.current !== snapshot) throw Error("执行目录已变化，请重新查找路径。");
+    return selection;
+  }
+  const attachments = useNativeAttachments({
+    client,
+    draftKey: "start:" + directoryKey,
+    enabled: active && !!cwd.trim() && !intent,
+    locked: busy,
+    directory: async () => ({ engine, directoryId: (await selectedDirectory()).directoryId }),
+    editor,
+    text,
+    onText: setText,
+  });
+
   useEffect(() => {
     live.current = true;
     return () => {
@@ -136,6 +164,7 @@ export function NativeStart({
           );
         if (batch.gap) setOutput("");
         const latest = await nativeOutput(client, { engine, requestId: intent.requestId }, "executionReceipt");
+        if (intent.attachments && latest?.state === "completed") attachments.clear(intent.attachments);
         if (!current || !latest) return;
         if (!target && latest.associationId) {
           const directory = await nativeOutput(client, {}, "associations");
@@ -185,16 +214,30 @@ export function NativeStart({
   }, [active, client, engine, intent, linked, needCheck, running]);
 
   async function submit() {
-    if (lock.current || intent || !cwd.trim() || !text.trim() || control) return;
+    if (lock.current || intent || !cwd.trim() || (!text.trim() && !attachments.present) || control) return;
     const identity = client.identity();
     if (!identity) return;
     lock.current = true;
     setBusy(true);
     setError("");
-    const first = { requestId: randomId(), deviceId: identity.deviceId, text };
+    const first = {
+      requestId: randomId(),
+      deviceId: identity.deviceId,
+      text,
+      ...(attachments.present ? { attachments: attachments.value } : {}),
+    };
     let dispatched = false;
     try {
-      const selected = await nativeOutput(client, { path: cwd.trim() }, "selectDirectory");
+      const selected = await selectedDirectory();
+      const directory = directoryRef.current;
+      const imageIds = await uploadNativePictures(
+        client,
+        { engine, directoryId: selected.directoryId },
+        first.requestId,
+        attachments.value.images,
+        () => live.current && activeRef.current && directoryRef.current === directory,
+      );
+
       if (!live.current || !activeRef.current) return;
       dispatched = true;
       save(first);
@@ -205,12 +248,15 @@ export function NativeStart({
           engine,
           directoryId: selected.directoryId,
           requestId: first.requestId,
-          input: first.text,
+          input: first.attachments?.input ?? first.text,
+          ...(imageIds ? { imageIds } : {}),
+          ...(attachments.value.paths ? { paths: attachments.value.paths } : {}),
           projectId: (project ?? defaultProject ?? matchingNativeProject(projects ?? [], selected.cwd)) || null,
         },
         "start",
       );
       if (live.current) setReceipt(response);
+      if (response.state === "completed") attachments.clear(attachments.value);
     } catch (failure) {
       const status = failure && typeof failure === "object" && "statusCode" in failure ? failure.statusCode : undefined;
       const outcome =
@@ -260,6 +306,7 @@ export function NativeStart({
           setLinked(target);
           if (latest.state === "completed" && activeRef.current) {
             save();
+            if (intent.attachments) attachments.clear(intent.attachments);
             openedRef.current(target);
             return;
           }
@@ -428,28 +475,32 @@ export function NativeStart({
       {!intent && (
         <MessageComposer
           aria-label="发送原生首消息"
+          {...attachments.handlers}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <TextComposerEditor
+          <ComposerEditor
+            {...attachments.editorInput}
             label="第一条原生消息"
-            text={text}
-            onText={setText}
+            onSuggestionKey={attachments.prioritize}
             placeholder="输入第一条消息…"
             describedBy={prefix + "-shortcut"}
           />
           {control && <FormError>请先输入普通消息。原生控制命令不能作为第一条消息发送。</FormError>}
+          {attachments.attachments}
           <InputGroupAddon align="block-end" className="justify-end">
+            {attachments.button}
             <ComposerShortcutHint id={prefix + "-shortcut"} />
             <ComposerSendButton
               label="发送并开始原生会话"
-              disabled={busy || !projects || !cwd.trim() || !text.trim() || !!control}
+              disabled={busy || !projects || !cwd.trim() || (!text.trim() && !attachments.present) || !!control}
             />
           </InputGroupAddon>
         </MessageComposer>
       )}
+      {attachments.overlay}
     </section>
   );
 }

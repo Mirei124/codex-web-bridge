@@ -1,3 +1,9 @@
+import {
+  nativeAssociationAttachmentKey,
+  nativeAttachmentScope,
+  nativePathSearch,
+  nativeReferenceText,
+} from "./attachments.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   nativeSessionProtocol,
@@ -199,6 +205,23 @@ export class NativeSessionTransport {
         this.removeLease(request.input.watchId);
         return { accepted: true };
       }
+      case "searchPaths":
+      case "uploadImage": {
+        const { input } = request;
+        const directory =
+          "directoryId" in input
+            ? { cwd: this.directory(input.directoryId), key: JSON.stringify([input.engine, this.identity().deviceId]) }
+            : {
+                cwd: runtime.nativeSessions.read(input.source, input.associationId).cwd,
+                key: nativeAssociationAttachmentKey(input),
+              };
+        if (request.operation === "searchPaths")
+          return nativePathSearch(directory.cwd, directory.key, request.input.query);
+        return runtime.nativeAttachments.upload(
+          nativeAttachmentScope(directory.cwd, directory.key).scopeId,
+          request.input,
+        );
+      }
       case "start": {
         const { directoryId, ...intent } = request.input;
         const previous = runtime.nativeExecution.lookup(intent.engine, intent.requestId);
@@ -207,13 +230,23 @@ export class NativeSessionTransport {
         const stored = this.checkReceipt(intent.requestId, fingerprint, "start");
         if (stored && previous) return previous;
         const cwd = this.directory(directoryId);
+        const directory =
+          intent.paths || intent.imageIds?.length
+            ? nativeAttachmentScope(cwd, JSON.stringify([intent.engine, this.identity().deviceId]))
+            : undefined;
+        const input =
+          directory && intent.paths ? await nativeReferenceText(directory, intent.paths, intent.input) : intent.input;
+        const images =
+          directory && intent.imageIds?.length
+            ? runtime.nativeAttachments.read(directory.scopeId, intent.requestId, intent.imageIds)
+            : undefined;
         this.reserve(intent.requestId, key, fingerprint, "start");
         const log = this.firstEvents.get(intent.requestId)?.journal ?? journal();
         this.firstEvents.set(intent.requestId, { engine: intent.engine, journal: log, expires: Date.now() + 600_000 });
         while (this.firstEvents.size > 64) this.firstEvents.delete(this.firstEvents.keys().next().value!);
         this.sweepSoon();
         try {
-          return runtime.nativeExecution.start({ ...intent, cwd }, (notice) =>
+          return runtime.nativeExecution.start({ ...intent, cwd, input, images }, (notice) =>
             append(log, nativeWireEvent(notice), intent.requestId),
           );
         } catch (error) {
@@ -230,7 +263,7 @@ export class NativeSessionTransport {
         return batch(entry.journal, after);
       }
       case "enqueue":
-        return runtime.nativeExecution.enqueue(request.input);
+        return runtime.nativeExecution.enqueueWithPaths(request.input);
       case "state":
         return this.state(request.input);
       case "executionReceipt": {

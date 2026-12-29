@@ -1,3 +1,5 @@
+import { conversationImageCountLimit, isImageUploadId } from "./conversation-images.js";
+import type { WorkspacePathSearch } from "./workspace-contracts.js";
 import type { NativeApprovalDecision, NativeUserAnswers } from "./native-contracts.js";
 import type { NativeSlashCommand, NativeSkillChoice, NativeCommandParseResult } from "./native-commands.js";
 import {
@@ -20,6 +22,7 @@ import {
 } from "./native-sessions.js";
 
 export const nativeSessionProtocol = 1;
+export const nativeImageChunkBytes = 192 * 1024;
 export interface NativeSessionIdentity {
   version: typeof nativeSessionProtocol;
   deviceId: string;
@@ -35,6 +38,10 @@ type Ephemeral = {
   permissionMode?: NativeClaudePermission;
   confirmDangerous?: true;
 };
+type DirectoryTarget = (Engine & { directoryId: string }) | Association;
+export type NativePathReference = WorkspacePathSearch["entries"][number] & { start: number; end: number };
+export type NativePathReferences = { scopeId: string; entries: NativePathReference[] };
+type NativeAttachments = { imageIds?: string[]; paths?: NativePathReferences };
 type Turn = Association & Identifier & { nativeTurnId: string };
 export type NativeSessionInputs = {
   selectDirectory: { path: string };
@@ -52,8 +59,13 @@ export type NativeSessionInputs = {
   open: Association;
   watch: Association & { watchId: string; after: number; includeActivity?: true };
   close: Association & { watchId: string };
-  start: Engine & Identifier & Ephemeral & { directoryId: string; projectId: string | null; input: string };
-  enqueue: Association & Identifier & Ephemeral & { input: string; acknowledgeRisk?: boolean };
+  searchPaths: DirectoryTarget & { query: string };
+  uploadImage: DirectoryTarget & Identifier & { imageId: string; offset: number; total: number; data: string };
+  start: Engine &
+    Identifier &
+    Ephemeral &
+    NativeAttachments & { directoryId: string; projectId: string | null; input: string };
+  enqueue: Association & Identifier & Ephemeral & NativeAttachments & { input: string; acknowledgeRisk?: boolean };
   state: Association;
   executionReceipt: Engine & Identifier & { association?: Association };
   commandReceipt: Association & Identifier;
@@ -203,6 +215,8 @@ export type NativeSessionOutputs = {
   open: { watchId: string; leaseMs: number; state: NativeWireState };
   watch: NativeWireBatch;
   close: { accepted: true };
+  searchPaths: Pick<WorkspacePathSearch, "entries" | "partial"> & { scopeId: string };
+  uploadImage: { accepted: true };
   start: NativeWireReceipt;
   enqueue: NativeWireReceipt;
   state: NativeWireState;
@@ -314,6 +328,41 @@ const answers: Check = (value) =>
   Object.entries(value).every(
     ([key, entries]) => id(key) && Array.isArray(entries) && entries.length <= 32 && entries.every(text(16_384, true)),
   );
+const attachments = {
+  imageIds: (value: unknown) =>
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= conversationImageCountLimit &&
+    value.every(isImageUploadId) &&
+    new Set(value).size === value.length,
+  paths: shape({
+    scopeId: match(/^[a-f0-9]{64}$/),
+    entries: (value) =>
+      Array.isArray(value) &&
+      value.length > 0 &&
+      value.length <= 40 &&
+      value.every(
+        shape({
+          path: (path) =>
+            text(4096)(path) &&
+            (path as string)
+              .split("/")
+              .every((part) => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git"),
+          kind: (kind) => kind === "file" || kind === "directory",
+          start: count,
+          end: count,
+        }),
+      ),
+  }),
+};
+const directoryTarget = { engine, directoryId: nativeHistoryId };
+const uploadChunk = {
+  requestId: id,
+  imageId: isImageUploadId,
+  offset: count,
+  total: count,
+  data: text(Math.ceil(nativeImageChunkBytes / 3) * 4),
+};
 const checks: Record<NativeSessionOperation, Check> = {
   selectDirectory: shape({
     path: (value) => text(4096)(value) && (value as string).startsWith("/") && !/[\r\n]/.test(value as string),
@@ -341,11 +390,19 @@ const checks: Record<NativeSessionOperation, Check> = {
   open: shape(association),
   watch: shape({ ...association, watchId: nativeHistoryId, after: count }, { includeActivity: yes }),
   close: shape({ ...association, watchId: nativeHistoryId }),
+  searchPaths: (value) =>
+    shape({ ...directoryTarget, query: text(256, true) })(value) ||
+    shape({ ...association, query: text(256, true) })(value),
+  uploadImage: (value) =>
+    shape({ ...directoryTarget, ...uploadChunk })(value) || shape({ ...association, ...uploadChunk })(value),
   start: shape(
-    { engine, requestId: id, directoryId: nativeHistoryId, projectId: nullableId, input: text(1_000_000) },
-    ephemeral,
+    { engine, requestId: id, directoryId: nativeHistoryId, projectId: nullableId, input: text(1_000_000, true) },
+    { ...ephemeral, ...attachments },
   ),
-  enqueue: shape({ ...association, requestId: id, input: text(1_000_000) }, { ...ephemeral, acknowledgeRisk: bool }),
+  enqueue: shape(
+    { ...association, requestId: id, input: text(1_000_000, true) },
+    { ...ephemeral, ...attachments, acknowledgeRisk: bool },
+  ),
   state: shape(association),
   executionReceipt: shape({ engine, requestId: id }, { association: shape(association) }),
   commandReceipt: shape({ ...association, requestId: id }),
@@ -398,6 +455,7 @@ export function isNativeSessionBridgeInput(value: unknown): value is NativeSessi
 }
 export function nativeSessionReadOnly(request: NativeSessionRequest) {
   switch (request.operation) {
+    case "searchPaths":
     case "discover":
     case "preview":
     case "directory":
@@ -654,6 +712,20 @@ const outputChecks: Record<NativeSessionOperation, Check> = {
   open: shape({ watchId: nativeHistoryId, leaseMs: count, state: stateView }),
   watch: batch,
   close: accepted,
+  searchPaths: shape({
+    scopeId: match(/^[a-f0-9]{64}$/),
+    partial: bool,
+    entries: (value) =>
+      Array.isArray(value) &&
+      value.length <= 40 &&
+      value.every(
+        shape({
+          path: text(4096),
+          kind: (kind) => kind === "file" || kind === "directory",
+        }),
+      ),
+  }),
+  uploadImage: accepted,
   start: receipt,
   enqueue: receipt,
   state: stateView,

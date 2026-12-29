@@ -1,3 +1,4 @@
+import { NativeAttachments } from "./native-sessions/attachments.js";
 import { GroupAttachmentAccessService, groupAttachmentDenied } from "./groups/attachment-access.js";
 import { streamWorkspaceAttachment, type AttachmentFrame } from "./groups/attachment-files.js";
 import { validKnowledgeReferences, type ConversationMessageInput } from "@cwb/runtime-core";
@@ -137,6 +138,7 @@ export class RuntimeService {
   readonly nativePreferences: NativeSessionPreferences;
   readonly nativeCommands: NativeCommands;
   readonly nativeTransport: NativeSessionTransport;
+  readonly nativeAttachments: NativeAttachments;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -283,7 +285,13 @@ export class RuntimeService {
     });
     this.nativeCodex = nativeExecution.codex;
     this.nativeClaude = nativeExecution.claude;
+    this.nativeAttachments = new NativeAttachments(
+      resolve(options.agentDataDirectory, "../native-attachments"),
+      (requestId) => this.store.nativeSessions.executionRequest(requestId)?.state,
+      () => this.assertWritable(),
+    );
     this.nativeExecution = new NativeExecutionControl({
+      attachments: this.nativeAttachments,
       drivers: nativeExecution,
       links: this.nativeSessions,
       cache: this.nativeSessionCache,

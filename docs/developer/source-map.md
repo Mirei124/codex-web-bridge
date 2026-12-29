@@ -4,6 +4,8 @@
 
 原生斜杠命令从[命令候选、选择与确认](../../apps/web/src/workbench/features/native-sessions/slash.tsx)进入[意图解析](../../packages/runtime-core/src/native-commands.ts)和[服务处理](../../apps/server/src/runtime/native-sessions/commands.ts)。检查[控制命令回归](../../apps/server/src/runtime/native-sessions/commands.test.ts)和[界面验收边界](requirements/NS10.md)。
 
+原生会话的[图片与路径](modules/native-sessions.md#图片与路径)从[草稿和分片上传](../../apps/web/src/workbench/features/native-sessions/attachments.tsx)进入[执行设备的校验与暂存](../../apps/server/src/runtime/native-sessions/attachments.ts)，首发看[请求处理](../../apps/server/src/runtime/native-sessions/transport.ts)，续聊和队列看[派发控制](../../apps/server/src/runtime/native-sessions/control.ts)。
+
 已有原生会话续聊从[关联历史与输入框](../../apps/web/src/workbench/features/native-sessions/history.tsx)、[窗口状态与回执](../../apps/web/src/workbench/features/native-sessions/thread.ts)、[执行栏](../../apps/web/src/workbench/features/native-sessions/activity.tsx)和[原生审批与提问](../../apps/web/src/workbench/features/native-sessions/pending.tsx)进入。对照[原生续聊](modules/native-sessions.md#原生续聊)、[输入回归](../../apps/web/src/workbench/features/native-sessions/history.test.tsx)与[执行控制回归](../../apps/server/src/runtime/native-sessions/control.test.ts)。
 
 原生会话的[新建与导航](modules/native-sessions.md#新建与导航)由[首轮发送与请求处理](../../apps/web/src/workbench/features/native-sessions/start.tsx)、[已关联目录](../../apps/web/src/workbench/features/native-sessions/directory.ts)、[三视图列表](../../apps/web/src/workbench/features/native-sessions/navigation.tsx)和[项目移动](../../apps/web/src/workbench/features/native-sessions/workspace.tsx)组成。筛选、路由与远端移动见[导航回归](../../apps/web/src/workbench/features/native-sessions/navigation.test.tsx)。目录持久化与远端边界见[协议回归](../../apps/server/src/runtime/native-sessions/transport.test.ts)。

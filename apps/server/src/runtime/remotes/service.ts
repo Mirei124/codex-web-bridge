@@ -1295,12 +1295,17 @@ export class RemoteHostService {
         ? JSON.stringify([input.associationId, input.source.deviceId, input.source.engine, input.source.environmentId])
         : undefined;
     const read = nativeSessionReadOnly(request);
+    const directoryOperation =
+      request.operation === "start" || request.operation === "uploadImage" || request.operation === "searchPaths";
     if (
-      !read &&
-      ((key !== undefined && !native.reconciled.has(key)) ||
-        (request.operation === "start" && !native.directories.has(request.input.directoryId)) ||
-        (request.operation === "associate" && !native.discoveries.has(request.input.discoveryId)) ||
-        (request.operation === "stopNew" && !native.executions.has(request.input.requestId)))
+      ((!read || directoryOperation) && key !== undefined && !native.reconciled.has(key)) ||
+      (directoryOperation &&
+        "directoryId" in input &&
+        !!input.directoryId &&
+        !native.directories.has(input.directoryId)) ||
+      (!read &&
+        ((request.operation === "associate" && !native.discoveries.has(request.input.discoveryId)) ||
+          (request.operation === "stopNew" && !native.executions.has(request.input.requestId))))
     )
       throw new RemoteError("请在当前连接重新核对原生会话或目录。", 409);
     const uncertain = (): NativeBridgeFailure =>

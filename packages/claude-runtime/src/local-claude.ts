@@ -98,6 +98,7 @@ interface ClaudeAttempt {
   explicitlySelected?: boolean;
   permissionMode?: NativeClaudePermission;
   skill?: ClaudeSkillCandidate;
+  images?: ConversationImageData[];
 }
 interface Pending {
   request: ClaudePendingRequest;
@@ -292,6 +293,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       explicitlySelected?: boolean;
       permissionMode?: NativeClaudePermission;
       skill?: ClaudeSkillCandidate;
+      images?: ConversationImageData[];
     },
     emitOutput: (delta: string) => void,
   ) {
@@ -450,8 +452,10 @@ export class LocalClaudeAdapter implements NativeAdapter {
       try {
         if (managed && request.managed) launch = await managed.prepareLaunch(request.managed);
         if (cancelled || closed) return;
-        const expectedImages = request.managed?.execution.images?.length ?? 0;
-        const images = expectedImages && request.managed ? await managed?.prepareImages?.(request.managed) : undefined;
+        const expectedImages = request.images?.length ?? request.managed?.execution.images?.length ?? 0;
+        const images =
+          request.images ??
+          (expectedImages && request.managed ? await managed?.prepareImages?.(request.managed) : undefined);
         if (expectedImages && images?.length !== expectedImages)
           throw new EngineFailure("图片未能完整准备，尚未发送模型请求。");
         if (cancelled || closed) return;

@@ -28,7 +28,8 @@ import { ConnectionNotice, FormError, ListStatus } from "../../components/ui/sta
 import type { NativeSessionsClient } from "../../native-sessions-client";
 import { useNativeThread } from "./thread";
 import { NativeActivity, NativeRunButtons } from "./activity";
-import { TextComposerEditor } from "../../components/text-composer-editor";
+import { ComposerEditor } from "../../components/composer-editor";
+import { useNativeAttachments } from "./attachments";
 import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../../components/message-composer";
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { ToolDisclosure } from "../../components/ui/tool-disclosure";
@@ -90,7 +91,25 @@ export function OpenNativeHistory({
   const prefix = useId();
   const editor = useRef<ComposerEditorHandle>(null);
   const cancelRisk = useRef<HTMLButtonElement>(null);
-  const slash = useNativeSlash({ client, target, thread, editor, active });
+  const attachments = useNativeAttachments({
+    client,
+    draftKey: JSON.stringify(target),
+    enabled: thread.online,
+    locked: thread.busy,
+    editor,
+    directory: async () => target,
+    text: thread.draft,
+    onText: thread.setDraft,
+  });
+  const slash = useNativeSlash({
+    client,
+    target,
+    thread,
+    editor,
+    active,
+    attachments: attachments.value,
+    onAcceptAttachments: () => attachments.clear(attachments.value),
+  });
   const [limit, setLimit] = useState(10);
   const header = useRef<HTMLHeadingElement>(null);
   const history = useRef<HTMLDivElement>(null);
@@ -201,6 +220,7 @@ export function OpenNativeHistory({
       </MessagePanel>
       <MessageComposer
         aria-label="继续原生会话"
+        {...attachments.handlers}
         activity={
           showActivity || slash.result || slash.prepared ? (
             <>
@@ -223,24 +243,27 @@ export function OpenNativeHistory({
           slash.submit();
         }}
       >
-        <TextComposerEditor
+        <ComposerEditor
+          {...attachments.editorInput}
           label="原生消息"
-          editorRef={editor}
-          onSuggestionKey={slash.prioritize}
-          text={thread.draft}
-          onText={thread.setDraft}
+          onSuggestionKey={(event) => attachments.prioritize(event) || slash.prioritize(event)}
           placeholder="继续这段原生会话…"
           describedBy={prefix + "-shortcut"}
         />
+        {attachments.attachments}
         <InputGroupAddon align="block-end" className="justify-end">
+          {attachments.button}
           <ComposerShortcutHint id={prefix + "-shortcut"} />
           <NativeRunButtons thread={thread} client={client} target={target} onSteer={() => slash.submit(true)} />
           <ComposerSendButton
             label={thread.running ? "排队发送原生消息" : "发送原生消息"}
-            disabled={!thread.online || thread.busy || !!thread.uncertain || !thread.draft.trim()}
+            disabled={
+              !thread.online || thread.busy || !!thread.uncertain || (!thread.draft.trim() && !attachments.present)
+            }
           />
         </InputGroupAddon>
       </MessageComposer>
+      {attachments.overlay}
       {slash.render}
       <Dialog
         open={!!slash.risk}

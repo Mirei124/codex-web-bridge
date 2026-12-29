@@ -20,7 +20,7 @@
 
 ## 新建与导航
 
-[首发页](../../../apps/web/src/workbench/features/native-sessions/start.tsx)复用导入页的设备和引擎选择。从未归档项目进入时，只在所属设备预填该项目和默认目录。同目录多项目沿用点入的项目。导入旧会话仍独立匹配原始目录。首次发送普通文字才开始原生执行。此时尚无原生 ID，不能预先建托管会话。发起请求后跟踪原请求 ID，关联建立前用 `stopNew`，建立后用目标关联停止。离线或结果未知时只查回执，不能构造第二次发送。执行中出现的审批和提问走原生响应。首轮结束后可读同一原生历史。首发不处理已知的控制命令。
+[首发页](../../../apps/web/src/workbench/features/native-sessions/start.tsx)复用导入页的设备和引擎选择。从未归档项目进入时，只在所属设备预填该项目和默认目录。同目录多项目沿用点入的项目。导入旧会话仍独立匹配原始目录。首次发送文字、图片或工作目录引用才开始原生执行。此时尚无原生 ID，不能预先建托管会话。发起请求后跟踪原请求 ID，关联建立前用 `stopNew`，建立后用目标关联停止。离线或结果未知时只查回执，不能构造第二次发送。执行中出现的审批和提问走原生响应。首轮结束后可读同一原生历史。首发不处理已知的控制命令。
 
 [列表](../../../apps/web/src/workbench/features/native-sessions/directory.ts)通过 `directory` 读取已关联条目。它沿用 `associations` 的来源校验，附加可选标题。执行设备在同步历史缓存时维护 `runtime_native_session_titles`，列表读取不重新发现 CLI 历史或加载所有正文。旧关联在同步前可能只有引擎与 ID。标题来自原生记录，若采用首句则标记 `titleFromPrompt`，不额外调用模型。
 
@@ -35,6 +35,14 @@
 [执行栏](../../../apps/web/src/workbench/features/native-sessions/activity.tsx)根据执行设备返回的队列、暂停原因与待处理请求展示可用操作。[原生请求](../../../apps/web/src/workbench/features/native-sessions/pending.tsx)由首发和续聊共用。排队是下一轮，Codex 插话针对当前回合。失联后保留当前窗口已读内容，重新连接并核对前不能发送。执行完成后按原生历史显示，不把输出流写回日志。
 
 确认历史、确认接口来源、接受占用不确定的风险和授权工具彼此独立。实际确认外部占用时不能绕过。服务重启后，未发项原来的临时权限已经丢弃。确认发现该项需要重新选择时，服务将暂停原因标为 `permission`，界面只能对当前待发项重新授权或取消。选择跳过权限仍需另行确认。队列暂停后先重新读取历史，用户确认对应版本才能继续。取消最后一条未发消息时，若同一关联没有执行中、排队或结果未知的记录，则同时清除已失效的暂停。下次派发仍检查写入占用和来源。
+
+## 图片与路径
+
+[附件输入](../../../apps/web/src/workbench/features/native-sessions/attachments.tsx)共用已有图片选择、编辑和工作路径候选。首发和排队续聊共用 [原生协议](../../../packages/runtime-core/src/native-session-wire.ts) 的两种目标。首发提供引擎及执行设备签发的目录选择，续聊提供完整来源及关联 ID。Worker 重连后先重新核对目标。
+
+- `searchPaths` 仅在目标工作目录查询。`paths` 保存目录范围、相对路径、类型和每次选取在正文中的 UTF-16 起止位置。执行前按范围、文件类型与文字片段校验，选定的文件或目录在原位替换为执行设备上的完整路径。手输内容照常保留，不读取或拼接文件正文。
+- `uploadImage` 按发送请求、目录范围和图片 ID 接收有序分片，每片原始数据最多 192 KiB。完整后复用[图片校验](../../../apps/server/src/runtime/conversation-images/bytes.ts)。`start` 和 `enqueue` 接受有序的 `imageIds`，单条最多 8 张、每张不超过 2 MiB。仅含图片时允许空文字。工作台不为图片追加说明或工具。
+- [图片暂存](../../../apps/server/src/runtime/native-sessions/attachments.ts)位于执行设备。排队消息可跨重启保留，依旧需要人工核对后继续。执行终结或取消后清理暂存。上传中断的残留在后续上传时按修改时间回收，超过 24 小时且未排队、未运行的目录可清除。这个时间不限制 CLI 自己保存的原生历史。原请求结果通过回执核对，不能重传原图来试探是否已发送。
 
 ## 身份与目录
 
@@ -96,8 +104,8 @@
 
 [原生执行服务](../../../apps/server/src/runtime/native-sessions/execution.ts) 通过 `RuntimeService.nativeCodex` 提供进程内操作。调用方为每轮生成请求 ID。普通 Agent 和原生会话复用 [LocalCodexAdapter](../../../packages/codex-runtime/src/local-codex.ts) 的传输、通知、原生审批和提问处理，分开处理启动参数。
 
-- `start` 接受工作目录、可空的项目 ID 和本轮文字。独立进程以 `thread/start` 创建非临时线程，核对返回的原生身份、目录和 Provider。收到 `turn/start` 的回合身份后建立关联。不能从单独的建线程响应推断首发已成功。
-- `continue` 接受来源、关联 ID 和本轮文字。发送前显式刷新历史，拒绝未核实、已归档或缺少 Provider 的记录。通过 `thread/read` 核实状态，`thread/resume` 只指定原 ID。实际恢复的身份、目录或 Provider 不符时不发起模型回合。遇到写锁返回 `read-only`，等原持有者释放后才能用新请求继续。
+- `start` 接受工作目录、可空的项目 ID 和本轮消息。独立进程以 `thread/start` 创建非临时线程，核对返回的原生身份、目录和 Provider。收到 `turn/start` 的回合身份后建立关联。不能从单独的建线程响应推断首发已成功。
+- `continue` 接受来源、关联 ID 和本轮消息。发送前显式刷新历史，拒绝未核实、已归档或缺少 Provider 的记录。通过 `thread/read` 核实状态，`thread/resume` 只指定原 ID。实际恢复的身份、目录或 Provider 不符时不发起模型回合。遇到写锁返回 `read-only`，等原持有者释放后才能用新请求继续。
 - 原生执行使用独立的 stdio app-server。应用不提供托管 Provider、Agent 提示词、记忆、工具、权限策略或缓存内容。用户的原生配置、工作目录内的指令和原生工具仍然有效。结束时释放自有进程并核对原生历史。不会停止用户的 CLI 或共享后台服务。
 - 通过事件观察关联、回合启动、增量输出、交互请求与解答。用 `respondApproval` 或 `respondUserInput` 回答时必须对应当前请求与原生回合。通过句柄的 `cancel` 或服务的 `stop` 停止，不能把收到中断请求的回执当成执行已经结束。
 
@@ -119,7 +127,7 @@
 
 ### 回合事件与错误
 
-两引擎在同一个服务实例中共享请求 ID 检查。相同请求原样重放复用原句柄，跨引擎使用同一请求 ID 会在提交前拒绝。不能从另一引擎回应或停止原请求。当前内部接口接收文字，图片与路径在[界面与工作区工单](../requirements/NS14.md)接入。
+两引擎在同一个服务实例中共享请求 ID 检查。相同请求原样重放复用原句柄，跨引擎使用同一请求 ID 会在提交前拒绝。不能从另一引擎回应或停止原请求。引擎接收替换路径后的文字和原生图片内容块。详见[图片与路径](#图片与路径)。
 
 Claude 的 `system/init` 须与 SDK 指定的会话 ID 及工作目录相符，权限通过 `permission` 事件传出。普通回答通过 `output` 分段到达。明确的认证失败提示到原执行设备处理。错误正文不能作为回答或诊断原文传递，部分供应商会在错误里回显请求头。
 
@@ -205,6 +213,7 @@ Claude 空闲时未发出的权限或模型选择只存在当前窗口内，按�
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 选择目录、查找与预览 | `selectDirectory` 返回短期 `directoryId`。`discover` 的每条结果带 `discoveryId`，`preview` 和 `associate` 使用该标识。过期后重新选择或查询。                                                                          |
 | 已关联会话           | `associations`、`move`、`remove` 读取列表、修改归属、解除关联。写入失联后用原请求 ID 和来源查询 `associationReceipt`。                                                                                                |
+| 图片与路径           | `searchPaths`、`uploadImage` 使用[原生附件范围](#图片与路径)。只发文字无需这两步。                                                                                                                                    |
 | 首发与续聊           | `start`、`startEvents` 在建立关联前以引擎和请求 ID 跟踪首轮。已有会话用 `enqueue`，用 `executionReceipt` 核对执行。`state` 返回当前历史、队列与待处理项，`confirm` 需要本次核对的版本凭据。                           |
 | 交互                 | 未启动的消息用 `cancel`，正在运行的用 `stop` 或 `stopNew`。`steer`、`approval`、`answer` 针对具体回合。审批和提问只返回[供界面展示的字段](../../../apps/server/src/runtime/native-sessions/transport-projection.ts)。 |
 | 原生命令             | `describe`、`resolveInput`、`command` 分别列出候选、解析输入和执行明确选择的命令。`commandReceipt` 只核对原关联的压缩任务或 Codex 设置写入结果，不在设备连接上等待模型完成。                                          |

@@ -1,3 +1,4 @@
+import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -273,6 +274,7 @@ stream_max_retries = 0
     ["ordinary"],
   );
   assert.equal(store.executions().length, 0);
+  await verifyAttachmentRounds(runtime, cwd, "codex", requests);
 } finally {
   held?.destroy();
   await transport?.stop();
