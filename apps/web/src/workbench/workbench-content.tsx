@@ -448,6 +448,18 @@ export function WorkbenchContent({
   ) {
     if (surface.kind === "native-conversation" && surface.nativeRoute) {
       const route = surface.nativeRoute;
+      const remote = route.hostId ? devicesState.states[route.hostId] : undefined;
+      const instance = surface.restoredNative
+        ? route.hostId
+          ? remote?.phase === "connected"
+            ? remote.runtime?.instanceId
+            : undefined
+          : ready
+            ? desktop.instanceId
+            : undefined
+        : route.hostId
+          ? route.remoteInstanceId
+          : desktop.instanceId;
       return (
         <NativeWorkspace
           key={JSON.stringify([desktop.instanceId, route.hostId, route.associationId, route.nativeDeviceId])}
@@ -465,11 +477,14 @@ export function WorkbenchContent({
             );
           }}
           deviceLabel={route.hostId ? devicesState.hosts.find((host) => host.id === route.hostId)?.name : "主 Server"}
-          instanceId={route.hostId ? route.remoteInstanceId : desktop.instanceId}
+          instanceId={instance}
+          restored={surface.restoredNative}
+          devices={ready ? devicesClient : undefined}
           hostId={route.hostId}
           projectCatalog={
             route.hostId
-              ? devicesState.workspaces[route.hostId]?.target.instanceId === route.remoteInstanceId
+              ? !surface.restoredNative &&
+                devicesState.workspaces[route.hostId]?.target.instanceId === route.remoteInstanceId
                 ? devicesState.workspaces[route.hostId]?.snapshot.projects
                 : undefined
               : snapshot?.projects

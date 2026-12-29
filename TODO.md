@@ -63,6 +63,7 @@
 | [R48 独立窗恢复后的标题](docs/developer/requirements/R48.md)          | 已关闭 | 独立窗标题随选中标签更新，Linux 和 Mac 已验    |
 | [R49 独立窗恢复后的工作区入口](docs/developer/requirements/R49.md)    | 已关闭 | 两平台恢复后四项工具入口可用                   |
 | [R50 栖台 Qitai 品牌和安装包图标](docs/developer/requirements/R50.md) | 已关闭 | 双平台安装包、窗口和 Dashboard 图标已核对      |
+| [R51 群图片投递回执测试时序](docs/developer/requirements/R51.md)      | 已关闭 | 延迟解锁复现，等待可用后核对，Web 全套通过     |
 | [UI01 对话主题试点](docs/developer/requirements/UI01.md)              | 已关闭 | 双端复核通过，用户确认提升为全局默认           |
 | [UI09A 全局配色](docs/developer/requirements/UI09A.md)                | 已关闭 | 双端配色已复核，组件迁移从 UI02 继续           |
 | [UI02 消息输入框](docs/developer/requirements/UI02.md)                | 已关闭 | Linux 双端复核通过，用户确认继续               |
@@ -162,7 +163,7 @@
 | [NS19 macOS Claude 外部占用验证](docs/developer/requirements/NS19.md)      | 延期   | 用户暂缓 Mac 验收，保留占用不确定提示及验证条件            |
 | [NS20 Claude 并发写入后的历史分支](docs/developer/requirements/NS20.md)    | 已关闭 | 并发分支使旧确认失效，双端可核对，继续时由 Claude 选择分支 |
 | [NS21 损坏的图片与原生执行](docs/developer/requirements/NS21.md)           | 已关闭 | 截断及关键块 CRC 损坏时整条拒绝并保留草稿，压缩流另见 NS25 |
-| [NS22 原生会话标签的布局恢复](docs/developer/requirements/NS22.md)         | 待核对 | 重启后从目录重新打开，核对只凭身份恢复窗口的范围           |
+| [NS22 原生会话标签的布局恢复](docs/developer/requirements/NS22.md)         | 已关闭 | 同库重启恢复标签，离线保留位置，重连核对设备与原关联       |
 | [NS23 原生历史图片回看](docs/developer/requirements/NS23.md)               | 待决策 | 现有历史仅标记图片，待定原生内嵌图片和本地路径的读取范围   |
 | [NS24 原生会话导航名称同步](docs/developer/requirements/NS24.md)           | 待开发 | 已复现打开的标题已更新，左侧目录仍显示旧名称               |
 | [NS25 PNG 内部压缩流损坏](docs/developer/requirements/NS25.md)             | 待核对 | 块长度和 CRC 已重算仍可能漏图，评估有界解码方案            |

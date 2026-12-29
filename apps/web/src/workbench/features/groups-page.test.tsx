@@ -2292,6 +2292,7 @@ it("keeps image-only drafts, retries only unconfirmed uploads and verifies a los
       ],
     };
     f.bridge.groupMessageProof.mockResolvedValueOnce({ accepted: true });
+    await waitFor(() => expect(check).toBeEnabled());
     fireEvent.click(check);
     expect(await screen.findByText("已找到原消息，没有重新发送。")).toBeVisible();
     expect(f.bridge.groupMessageProof).toHaveBeenCalledExactlyOnceWith(intent);

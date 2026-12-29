@@ -36,6 +36,7 @@ export function restrictedSurface(kind: WorkbenchSurface["kind"]) {
 export type WorkbenchSurface = {
   kind: "groups" | "knowledge" | "browser" | "project" | "native-conversation" | keyof typeof singletonSurfaceTitles;
   nativeRoute?: NativeConversationRoute;
+  restoredNative?: true;
   entity?: string;
   native?: boolean;
   title: string;
@@ -99,12 +100,22 @@ export class ConversationDockModel {
     );
   }
   showSurface(surface: WorkbenchSurface) {
-    const previous = [...this.surfaces.entries()].find(
-      ([, entry]) => entry.kind === surface.kind && entry.entity === surface.entity,
-    );
+    const entries = [...this.surfaces.entries()];
+    const previous =
+      entries.find(([, entry]) => entry.kind === surface.kind && entry.entity === surface.entity) ??
+      (surface.nativeRoute &&
+        entries.find(
+          ([, entry]) =>
+            entry.restoredNative &&
+            entry.nativeRoute?.hostId === surface.nativeRoute?.hostId &&
+            entry.nativeRoute?.nativeDeviceId === surface.nativeRoute?.nativeDeviceId &&
+            entry.nativeRoute?.associationId === surface.nativeRoute?.associationId,
+        ));
     const id = previous?.[0] ?? "surface-" + randomId();
     const node = this.model.getNodeById(id);
     if (node instanceof TabNode) {
+      if (previous?.[1].restoredNative && previous[1].entity !== surface.entity)
+        this.surfaces.set(id, { ...previous[1], entity: surface.entity, nativeRoute: surface.nativeRoute });
       if (surface.kind === "browser") {
         this.surfaces.set(id, surface);
         this.model.doAction(
@@ -118,7 +129,8 @@ export class ConversationDockModel {
         const target = this.model.getActiveTabset() ?? this.model.getRootRow();
         if (target) this.model.doAction(Actions.moveNode(id, target.getId(), DockLocation.CENTER, -1, true));
       }
-      if (node.getName() !== surface.title && surface.entity) this.model.doAction(Actions.renameTab(id, surface.title));
+      if (surface.kind !== "native-conversation" && node.getName() !== surface.title && surface.entity)
+        this.model.doAction(Actions.renameTab(id, surface.title));
       this.model.doAction(Actions.selectTab(id));
       if (node.getLayoutId() !== Model.MAIN_LAYOUT_ID) window.cwbDockWindows?.focus(node.getLayoutId());
       return;

@@ -8,7 +8,8 @@ import {
   type IJsonRect,
   type IJsonRowNode,
 } from "flexlayout-react";
-import { isKnowledgeDocumentId, type Conversation } from "@cwb/runtime-core";
+import { isKnowledgeDocumentId, nativeHistoryId, type Conversation } from "@cwb/runtime-core";
+import { nativeConversationKey, type NativeConversationRoute } from "../features/native-sessions/dock-navigation";
 import { randomId } from "../random-id";
 import { dockGroups } from "./dock-model";
 import {
@@ -21,7 +22,18 @@ import {
   restrictedSurface,
 } from "./conversation-dock";
 
-type SavedSurface = { surface: WorkbenchSurface["kind"]; entity?: string };
+type NativeIdentity = Pick<NativeConversationRoute, "associationId" | "nativeDeviceId" | "hostId" | "remoteInstanceId">;
+type SavedSurface =
+  { surface: WorkbenchSurface["kind"]; entity?: string } | { surface: "native-conversation"; native: NativeIdentity };
+function nativeIdentity(value: unknown): NativeIdentity | undefined {
+  if (!record(value)) return;
+  const { associationId, nativeDeviceId, hostId, remoteInstanceId } = value;
+  if (!nativeHistoryId(associationId) || !nativeHistoryId(nativeDeviceId)) return;
+  if (hostId === undefined && remoteInstanceId === undefined) return { associationId, nativeDeviceId };
+  if (!nativeHistoryId(hostId) || !nativeHistoryId(remoteInstanceId)) return;
+  return { associationId, nativeDeviceId, hostId, remoteInstanceId };
+}
+
 type SavedPanel =
   (Pick<DockPanel, "kind" | "conversationId" | "filePath" | "automatic"> & { agentId: string }) | SavedSurface;
 const surfaceTitles = {
@@ -33,6 +45,20 @@ const surfaceTitles = {
 };
 function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefined {
   const { surface: kind, entity } = value;
+  if (kind === "native-conversation") {
+    if (
+      Object.keys(value).some((key) => key !== "surface" && key !== "native") ||
+      !record(value.native) ||
+      Object.keys(value.native).some(
+        (key) => !["associationId", "nativeDeviceId", "hostId", "remoteInstanceId"].includes(key),
+      )
+    )
+      return;
+    const identity = nativeIdentity(value.native);
+    if (!identity) return;
+    const nativeRoute = { kind: "native-conversation" as const, ...identity };
+    return { kind, nativeRoute, entity: nativeConversationKey(nativeRoute), restoredNative: true, title: "原生会话" };
+  }
   if (typeof kind !== "string" || !Object.hasOwn(surfaceTitles, kind)) return;
   const surface = kind as keyof typeof surfaceTitles;
   if (
@@ -155,10 +181,13 @@ export function saveConversationDock(
       groups: groups.map((group) => {
         const saved = group.getTabNodes().flatMap<{ nodeId: string; value: SavedPanel }>((node) => {
           const surface = dock.surfaces.get(node.getId());
-          if (surface)
-            return surface.kind === "native-conversation"
-              ? []
-              : [{ nodeId: node.getId(), value: { surface: surface.kind, entity: surface.entity } }];
+          if (surface) {
+            if (surface.kind === "native-conversation") {
+              const native = nativeIdentity(surface.nativeRoute);
+              return native ? [{ nodeId: node.getId(), value: { surface: surface.kind, native } }] : [];
+            }
+            return [{ nodeId: node.getId(), value: { surface: surface.kind, entity: surface.entity } }];
+          }
           const panel = dock.panels.get(node.getId());
           if (!panel) return [];
           const { kind, conversationId, filePath, automatic } = panel;
@@ -235,7 +264,14 @@ export function restoreConversationDock(
         if (value.surface !== undefined) {
           const surface = readSurface(value);
           if (!surface) return [];
-          const identity = JSON.stringify([surface.kind, surface.entity]);
+          const identity = surface.nativeRoute
+            ? JSON.stringify([
+                surface.kind,
+                surface.nativeRoute.hostId,
+                surface.nativeRoute.nativeDeviceId,
+                surface.nativeRoute.associationId,
+              ])
+            : JSON.stringify([surface.kind, surface.entity]);
           if (seen.has(identity)) return [];
           seen.add(identity);
           count++;

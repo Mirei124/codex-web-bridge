@@ -210,3 +210,79 @@ it("keeps the selected ordinary tab when an intervening native tab is omitted fr
   });
   expect(restored.surfaces.size).toBe(0);
 });
+
+it("restores an identity-only native tab in its saved position without persisting its display data", () => {
+  const dock = new ConversationDockModel();
+  const nativeRoute = {
+    kind: "native-conversation" as const,
+    nativeDeviceId: "00000000-0000-4000-8000-000000000001",
+    associationId: "00000000-0000-4000-8000-000000000002",
+    hostId: "00000000-0000-4000-8000-000000000004",
+    remoteInstanceId: "00000000-0000-4000-8000-000000000003",
+    projectId: "private-project",
+  };
+  dock.open("a", "conversation", "A");
+  dock.showSurface({ kind: "native-conversation", entity: "derived-private-key", nativeRoute, title: "private-title" });
+  saveConversationDock("native-layout", dock, conversations);
+  const raw = localStorage.getItem("cwb-formal-dock-v1:native-layout")!;
+  expect(raw).not.toMatch(/private-|firstPrompt|cwd|draft|permission/);
+  expect(JSON.parse(raw)[0].groups[0].panels).toEqual([
+    expect.objectContaining({ conversationId: "a" }),
+    {
+      surface: "native-conversation",
+      native: {
+        nativeDeviceId: nativeRoute.nativeDeviceId,
+        associationId: nativeRoute.associationId,
+        hostId: nativeRoute.hostId,
+        remoteInstanceId: nativeRoute.remoteInstanceId,
+      },
+    },
+  ]);
+  const restored = new ConversationDockModel();
+  const selected = restoreConversationDock("native-layout", restored, conversations);
+  expect(selected).toMatchObject({
+    kind: "native-conversation",
+    title: "原生会话",
+    restoredNative: true,
+  });
+  expect(selected && "nativeRoute" in selected && selected.nativeRoute).not.toHaveProperty("projectId");
+  const [group] = dockGroups(restored.model);
+  expect(group?.getTabNodes().map((tab) => tab.getName())).toEqual(["A", "原生会话"]);
+  expect(group?.getSelectedNode()?.getName()).toBe("原生会话");
+  restored.showSurface({
+    kind: "native-conversation",
+    entity: "verified-current-key",
+    nativeRoute: { ...nativeRoute, remoteInstanceId: "00000000-0000-4000-8000-000000000005" },
+    title: "已核对会话",
+  });
+  expect(group?.getTabNodes()).toHaveLength(2);
+  const native = group!.getSelectedNode()!;
+  expect(restored.surfaces.get(native.getId())?.entity).toBe("verified-current-key");
+  restored.model.doAction(Actions.deleteTab(native.getId()));
+  saveConversationDock("native-layout", restored, conversations);
+  const reopened = new ConversationDockModel();
+  restoreConversationDock("native-layout", reopened, conversations);
+  expect(reopened.surfaces.size).toBe(0);
+});
+
+it("discards malformed native layout identities and private fields", () => {
+  const ids = {
+    associationId: "00000000-0000-4000-8000-000000000001",
+    nativeDeviceId: "00000000-0000-4000-8000-000000000002",
+  };
+  const hostId = "00000000-0000-4000-8000-000000000003";
+  const remoteInstanceId = "00000000-0000-4000-8000-000000000004";
+  const panels = [
+    { ...ids, hostId: "not-a-host-id", remoteInstanceId },
+    { ...ids, hostId },
+    { ...ids, remoteInstanceId },
+    { ...ids, hostId, remoteInstanceId, cwd: "/private" },
+  ].map((native) => ({ surface: "native-conversation", native }));
+  localStorage.setItem(
+    "cwb-formal-dock-v1:malformed",
+    JSON.stringify([{ groups: [{ weight: 50, selected: 0, panels }] }]),
+  );
+  const dock = new ConversationDockModel();
+  expect(restoreConversationDock("malformed", dock, conversations)).toBeUndefined();
+  expect(dock.surfaces.size).toBe(0);
+});

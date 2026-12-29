@@ -59,7 +59,9 @@
 
 ## 会话标签与轨迹
 
-确认导入、完成首轮、从导航进入时，都通过[原生路由](../../../apps/web/src/workbench/features/native-sessions/dock-navigation.ts)打开对应标签。按主服务、Worker 实例、设备及原生关联区分，不按名称或 CLI 会话 ID 合并。标题从已核实目录或当前历史读取。右侧共用工作区图标栏按当前窗口和标签选取目标，宽窗同时显示对话，窄窗可关闭工作区回到对话。原生标签不随桌面布局恢复，见[独立窗口规则](desktop.md)。
+确认导入、完成首轮、从导航进入时，都通过[原生路由](../../../apps/web/src/workbench/features/native-sessions/dock-navigation.ts)打开对应标签。按主服务、Worker 实例、设备及原生关联区分，不按名称或 CLI 会话 ID 合并。标题从已核实目录或当前历史读取。右侧共用工作区图标栏按当前窗口和标签选取目标，宽窗同时显示对话，窄窗可关闭工作区回到对话。重启后的标签定位见[桌面布局](desktop.md#原生会话标签恢复)。
+
+从桌面布局恢复时，[工作台](../../../apps/web/src/workbench/workbench-content.tsx)只使用当前主服务或原登记连接上已连通的 Worker 实例。[原生会话页](../../../apps/web/src/workbench/features/native-sessions/workspace.tsx)重新获取连接凭据，核对持久设备 ID 后，才从当前设备的关联列表及归档列表查找原关联。即使 CLI 会话 ID 相同，解除后重建的关联也不能代替原关联。核对失败不打开历史。离线时保留标签占位，不发起设备连接。恢复后已打开的正文仍遵守原有断线可读规则，不能用恢复布局继续暂停的队列或恢复临时权限。
 
 [对话与轨迹](../../../apps/web/src/workbench/features/native-sessions/history.tsx)共享已读取的历史，按用户输入分轮。原生记录能识别的消息、图片标记和工具按原顺序展示。Claude 用同轮调用 ID 对应返回，标明失败或已返回结果。后者仅代表存在匹配结果，不证明操作成功。未配对的调用不补状态。Codex 展示可核实的工具类别和状态。工具参数、原始输出和内部 ID 不进入常规历史。切到轨迹不向模型发消息。
 

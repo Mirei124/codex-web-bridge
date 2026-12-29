@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { makeBridge } from "../../test-bridge";
 import { projectFilterKey, initialNavigationFilters } from "../../navigation/filters";
 import { routeFromHash, routeToHash } from "../../navigation/routes";
@@ -115,3 +115,51 @@ it("moves a Worker association with the same-instance project catalog and shows 
     bridge.nativeSession.mock.calls.filter(([input]) => "request" in input && input.request.operation === "move"),
   ).toHaveLength(1);
 });
+
+it.each([true, false])(
+  "only opens a restored Worker tab after checking the live device and association (%s)",
+  async (sameDevice) => {
+    const { bridge } = makeBridge();
+    const hostId = "00000000-0000-4000-8000-000000000007";
+    const restoredEntry = { ...entry, id: "00000000-0000-4000-8000-000000000008" };
+    const connected = {
+      ...target,
+      deviceId: sameDevice ? target.deviceId : "00000000-0000-4000-8000-000000000009",
+      connectionId: "00000000-0000-4000-8000-000000000010",
+    };
+    bridge.nativeSession.mockImplementation(async (input) => {
+      if (!("request" in input)) {
+        expect(input).toMatchObject({ hostId, instanceId: target.instanceId, capability: true });
+        return connected;
+      }
+      expect(input.request.target).toMatchObject(target);
+      switch (input.request.operation) {
+        case "directory":
+          return { identity: connected, operation: "directory", value: { entries: [restoredEntry] } };
+        default:
+          throw Error("unexpected " + input.request.operation);
+      }
+    });
+    const props = {
+      restored: true,
+      hostId,
+      deviceId: target.deviceId,
+      associationId: restoredEntry.id,
+      bridge,
+      onTitle: vi.fn(),
+      onBack: () => {},
+      projectCatalog: [],
+      active: false,
+    };
+    const view = render(<NativeWorkspace {...props} />);
+    expect(screen.getByText(/原设备连接后会重新核对/)).toBeInTheDocument();
+    expect(bridge.nativeSession).not.toHaveBeenCalled();
+    view.rerender(<NativeWorkspace {...props} instanceId={target.instanceId} />);
+    if (sameDevice) {
+      expect(await screen.findByRole("heading", { name: "原生计划" })).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText("执行设备身份已变化。")).toBeInTheDocument();
+      expect(bridge.nativeSession).toHaveBeenCalledTimes(1);
+    }
+  },
+);

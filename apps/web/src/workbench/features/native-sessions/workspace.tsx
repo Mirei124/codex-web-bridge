@@ -11,12 +11,15 @@ import { OpenNativeHistory } from "./history";
 import { nativeOutput } from "./protocol";
 import { nativeDirectoryChanged } from "./directory";
 import { nativeTitle } from "./navigation";
+import type { DevicesClient } from "../devices/client";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : "无法核对原生会话。");
 
 export function NativeWorkspace({
   bridge,
   instanceId,
+  restored = false,
+  devices,
   deviceId,
   associationId,
   hostId,
@@ -30,6 +33,8 @@ export function NativeWorkspace({
 }: {
   bridge: DesktopBridge;
   instanceId?: string;
+  restored?: boolean;
+  devices?: DevicesClient;
   deviceId: string;
   associationId: string;
   hostId?: string;
@@ -42,6 +47,8 @@ export function NativeWorkspace({
   onBack(): void;
 }) {
   const [client, setClient] = useState<NativeSessionsClient>();
+  const [restoredInstance, setRestoredInstance] = useState<string>();
+  const expectedInstance = restored ? (restoredInstance ?? instanceId) : instanceId;
   const [entry, setEntry] = useState<NativeSessionDirectoryEntry>();
   const [archived, setArchived] = useState(false);
   const [projects, setProjects] = useState<readonly Project[]>();
@@ -50,18 +57,23 @@ export function NativeWorkspace({
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (restored && hostId && devices && !expectedInstance)
+      void devices.inspect(hostId, { stateOnly: true }).catch(() => {});
+  }, [devices, expectedInstance, hostId, restored]);
+  useEffect(() => {
     if (entry && !client) onTitle?.(nativeTitle(entry));
   }, [client, entry, onTitle]);
   useEffect(() => {
+    if (restored && !expectedInstance) return;
     let live = true;
     const next = new NativeSessionsClient(bridge, hostId);
     setProblem("");
     void (async () => {
-      const result = await next.connect(instanceId);
+      const result = await next.connect(expectedInstance);
       const identity = next.identity();
       if (!identity) {
-        if (hostId) {
-          const offline = await next.directory(instanceId);
+        if (hostId && !restored) {
+          const offline = await next.directory(expectedInstance);
           if (live && "operation" in offline && offline.operation === "offlineAssociations") {
             const saved = offline.value.entries.find((row) => row.id === associationId && row.deviceId === deviceId);
             if (saved) setEntry(saved);
@@ -70,6 +82,7 @@ export function NativeWorkspace({
         throw Error("message" in result ? result.message : "执行设备未连接。");
       }
       if (identity.deviceId !== deviceId) throw Error("执行设备身份已变化。");
+      if (restored && identity.instanceId !== expectedInstance) throw Error("执行设备实例已变化。");
       const data = await nativeOutput(next, {}, "directory").catch(() => nativeOutput(next, {}, "associations"));
       const same = (candidate: NativeSessionDirectoryEntry) =>
         candidate.id === associationId && candidate.deviceId === deviceId;
@@ -80,6 +93,7 @@ export function NativeWorkspace({
       if (live) setArchived(!!hidden?.entries.some(same));
       if (!row) throw Error("原生会话关联已不存在。");
       if (!live) return;
+      if (restored) setRestoredInstance(identity.instanceId);
       setEntry(row);
       setClient(next);
     })().catch((error) => {
@@ -89,7 +103,7 @@ export function NativeWorkspace({
       live = false;
       next.dispose();
     };
-  }, [associationId, bridge, deviceId, hostId, instanceId, retry]);
+  }, [associationId, bridge, deviceId, hostId, expectedInstance, restored, retry]);
   useEffect(() => {
     if (!client || projectCatalog) return;
     const identity = client.identity();
@@ -116,7 +130,9 @@ export function NativeWorkspace({
           返回原位置
         </Button>
         {entry && <h1>{nativeTitle(entry)}</h1>}
-        {problem ? (
+        {restored && !expectedInstance ? (
+          <ConnectionNotice>原生会话尚未连接。原设备连接后会重新核对。</ConnectionNotice>
+        ) : problem ? (
           <>
             <ConnectionNotice>{problem}</ConnectionNotice>
             <Button type="button" size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>
