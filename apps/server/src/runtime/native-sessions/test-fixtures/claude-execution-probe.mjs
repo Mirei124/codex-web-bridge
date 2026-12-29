@@ -10,6 +10,8 @@ import { RuntimeService } from "../../service.ts";
 const [root, executable] = process.argv.slice(2);
 const cwd = join(root, "project");
 const key = "ns07-isolated-key";
+const rotatedKey = "ns09-rotated-isolated-key";
+const acceptedKeys = [];
 const model = "claude-sonnet-4-6";
 const settingsKey = "ns07-key-only-in-native-settings";
 const settings = JSON.stringify({ model, permissions: { defaultMode: "acceptEdits" } });
@@ -30,7 +32,11 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end("{}");
     return;
   }
-  if (request.headers["x-api-key"] !== key && request.headers.authorization !== `Bearer ${settingsKey}`) {
+  if (
+    request.headers["x-api-key"] !== key &&
+    request.headers["x-api-key"] !== rotatedKey &&
+    request.headers.authorization !== `Bearer ${settingsKey}`
+  ) {
     response
       .writeHead(401, { "content-type": "application/json" })
       .end(
@@ -57,6 +63,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   requests.push(input);
+  acceptedKeys.push(request.headers["x-api-key"]);
   if (latest.includes("NS07_HOLD")) {
     notifyHolding();
     return;
@@ -133,8 +140,19 @@ try {
   );
   const { deviceId, environmentId, engine, id: associationId, nativeId } = first.association;
   const target = { source: { deviceId, engine, environmentId }, associationId };
-  const second = await runtime.nativeClaude.continue({ ...target, requestId: "continue", input: "NS07_CONTINUE" })
-    .completion;
+  const continuedEvents = [];
+  process.env.ANTHROPIC_API_KEY = rotatedKey;
+  const second = await runtime.nativeClaude.continue(
+    {
+      ...target,
+      requestId: "continue",
+      input: "NS07_CONTINUE",
+      permissionMode: "plan",
+      preferences: { effort: "high" },
+    },
+    (event) => continuedEvents.push(event),
+  ).completion;
+  assert(continuedEvents.some(({ type, mode }) => type === "permission" && mode === "plan"));
   assert.equal(second.state, "completed", JSON.stringify(second));
   assert.equal(second.native.nativeId, nativeId);
   const cli = await promisify(execFile)(
@@ -143,6 +161,34 @@ try {
     { cwd, env: process.env, timeout: 10000 },
   );
   assert(cli.stdout.includes(nativeId) && cli.stdout.includes("ns07-answer-3"));
+  const cliInit = cli.stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .find((event) => event.type === "system" && event.subtype === "init");
+  assert.equal(cliInit.permissionMode, "acceptEdits");
+  assert.equal(requests[1].output_config?.effort, "high");
+  assert.equal(acceptedKeys[1], rotatedKey);
+  const viewSettings = await runtime.nativePreferences.refresh(target);
+  assert.equal(viewSettings.defaults.model, model);
+  assert.equal(viewSettings.session.model, model);
+  process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9";
+  const configChanged = await runtime.nativeClaude.continue({
+    ...target,
+    requestId: "source-change",
+    input: "NS07_HOLD",
+  }).completion;
+  assert.equal(configChanged.reason, "configuration", JSON.stringify(configChanged));
+  assert.equal(requests.length, 3);
+  await runtime.nativePreferences.refresh(target);
+  process.env.ANTHROPIC_BASE_URL = origin;
+  const staleRefresh = await runtime.nativeClaude.continue({
+    ...target,
+    requestId: "changed-again",
+    input: "NS07_HOLD",
+  }).completion;
+  assert.equal(staleRefresh.reason, "configuration");
+  await runtime.nativePreferences.refresh(target);
   const view = await runtime.nativeSessionCache.refresh(target);
   assert.equal(view.state, "ready");
   assert.match(JSON.stringify(view.cache), /NS07_CLI/);

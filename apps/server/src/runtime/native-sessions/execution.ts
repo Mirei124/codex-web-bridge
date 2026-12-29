@@ -1,10 +1,18 @@
 import { createHash } from "node:crypto";
 import { LocalCodexAdapter, CodexNativeWriterBusy, type CodexPendingRequest } from "@cwb/codex-runtime";
-import { ClaudeNativeAuthenticationError, LocalClaudeAdapter, type ClaudePendingRequest } from "@cwb/claude-runtime";
+import {
+  ClaudeNativeAuthenticationError,
+  ClaudeNativePreferencesRejected,
+  LocalClaudeAdapter,
+  type ClaudePendingRequest,
+} from "@cwb/claude-runtime";
 import {
   EngineOutcomeUnknown,
   type EngineExecution,
   type NativeApprovalDecision,
+  type NativeClaudePermission,
+  type NativeCodexSettings,
+  type NativeModelPreferences,
   type NativeSessionAssociation,
   type NativeSessionEngine,
   type NativeSessionCacheTarget,
@@ -16,11 +24,15 @@ import { selectRuntimeDirectory } from "../directories.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import type { NativeSessionCacheService } from "./cache.js";
 import type { NativeHistoryService } from "./history.js";
+import { NativeEndpointChanged, selectNativePreferences, type NativeSessionPreferences } from "./preferences.js";
 import type { NativeSessionService } from "./service.js";
 
 interface UserTurn {
   readonly requestId: string;
   readonly input: string;
+  readonly preferences?: NativeModelPreferences;
+  readonly permissionMode?: NativeClaudePermission;
+  readonly confirmDangerous?: true;
 }
 type NewTurn = UserTurn & { readonly cwd: string; readonly projectId: string | null };
 type AssociatedTurn = UserTurn & NativeSessionCacheTarget;
@@ -35,12 +47,14 @@ export type NativeTurnResult = {
   };
   readonly nativeTurnId?: string;
   readonly message?: string;
+  readonly reason?: "configuration";
 };
 export type NativeExecutionNotice =
   | { type: "linked"; association: NativeSessionAssociation }
   | { type: "started"; nativeId: string; nativeTurnId: string }
   | { type: "output"; delta: string }
-  | { type: "permission"; mode: string }
+  | { type: "permission"; mode: NativeClaudePermission }
+  | { type: "settings"; actual: NativeCodexSettings }
   | { type: "request"; request: CodexPendingRequest | ClaudePendingRequest }
   | { type: "request-resolved"; requestId: string | number; nativeTurnId: string };
 type Listener = (notice: NativeExecutionNotice) => void;
@@ -70,6 +84,7 @@ const conflict = (message: string) => new RuntimeServiceError(message, 409);
 interface ExecutionOptions {
   links: NativeSessionService;
   history: NativeHistoryService;
+  preferences(): NativeSessionPreferences;
   cache: NativeSessionCacheService;
   instanceId: string;
   project(id: string): Project;
@@ -101,11 +116,23 @@ export class NativeSessionExecutionService {
   }
 
   start(input: NewTurn, listener?: Listener): NativeExecutionHandle {
-    this.validate(input, ["requestId", "input", "cwd", "projectId"]);
+    this.validate(input, [
+      "requestId",
+      "input",
+      "cwd",
+      "projectId",
+      "preferences",
+      "permissionMode",
+      "confirmDangerous",
+    ]);
     if (typeof input.cwd !== "string" || (input.projectId !== null && !id(input.projectId)))
       throw bad("原生会话的工作目录或项目无效。");
     const frozen = { ...input };
-    return this.begin(frozen, ["start", frozen.cwd, frozen.projectId, frozen.input], listener);
+    return this.begin(
+      frozen,
+      ["start", frozen.cwd, frozen.projectId, frozen.input, frozen.preferences, frozen.permissionMode],
+      listener,
+    );
   }
 
   continue(
@@ -113,13 +140,28 @@ export class NativeSessionExecutionService {
     listener?: Listener,
     admission?: { verify(ownedPid?: number): Promise<void>; commit(): void },
   ): NativeExecutionHandle {
-    this.validate(input, ["requestId", "input", "associationId", "source"]);
+    this.validate(input, [
+      "requestId",
+      "input",
+      "associationId",
+      "source",
+      "preferences",
+      "permissionMode",
+      "confirmDangerous",
+    ]);
     if (!id(input.associationId) || !input.source || input.source.engine !== this.engine)
       throw bad("继续会话要求同一原生引擎的原关联。");
     const frozen = { ...input, source: { ...input.source } };
     return this.begin(
       frozen,
-      ["continue", sourceKey(frozen.source), frozen.associationId, frozen.input],
+      [
+        "continue",
+        sourceKey(frozen.source),
+        frozen.associationId,
+        frozen.input,
+        frozen.preferences,
+        frozen.permissionMode,
+      ],
       listener,
       admission,
     );
@@ -161,6 +203,12 @@ export class NativeSessionExecutionService {
     const adapter = this.owned(requestId, { requestId, nativeTurnId });
     if (!(adapter instanceof LocalCodexAdapter)) throw bad("当前原生引擎不支持插话。");
     return adapter.steerExecution(requestId, 1, nativeTurnId, input);
+  }
+
+  setClaudePermission(requestId: string, nativeTurnId: string, mode: NativeClaudePermission) {
+    const adapter = this.owned(requestId, { requestId, nativeTurnId });
+    if (!(adapter instanceof LocalClaudeAdapter)) throw bad("当前引擎不支持此 Claude 权限操作。");
+    return adapter.setNativePermission(requestId, nativeTurnId, mode);
   }
 
   holds(associationId: string) {
@@ -208,6 +256,8 @@ export class NativeSessionExecutionService {
   }
 
   private validate(input: UserTurn, allowed: string[]) {
+    if (input?.permissionMode === "bypassPermissions" && input.confirmDangerous !== true)
+      throw bad("启用 Claude 跳过权限检查需要为本次发送单独确认。");
     if (
       !input ||
       typeof input !== "object" ||
@@ -292,6 +342,7 @@ export class NativeSessionExecutionService {
   private async execute(input: NewTurn | AssociatedTurn, entry: Entry): Promise<NativeTurnResult> {
     let state: NativeTurnResult["state"] = "failed";
     let message: string | undefined;
+    let reason: NativeTurnResult["reason"];
     const linked = entry.association;
     try {
       const cwd = linked?.cwd ?? (input as NewTurn).cwd;
@@ -300,13 +351,32 @@ export class NativeSessionExecutionService {
       if ("cwd" in input) this.validateProject(input.projectId);
       const environment = await this.options.history.executionEnvironment(this.engine, !linked);
       let provider: string | undefined;
+      let actualSettings: NativeCodexSettings | undefined;
+      let configuration = linked
+        ? undefined
+        : await this.options.history.readDefaults(environment.source, directory.path).catch(() => undefined);
+      let preferences = selectNativePreferences(configuration, undefined, input.preferences);
       if (linked && "source" in input) {
-        const view = await this.options.cache.refresh({ source: input.source, associationId: input.associationId });
-        if (view.state !== "ready" || !view.cache || view.cache.session.archived)
-          throw conflict("无法确认可继续的原生会话，请先重新核对。");
-        provider = view.cache.session.provider;
+        const target = { source: input.source, associationId: input.associationId };
+        let session: NativeCodexSettings | undefined;
+        const view = await this.options.cache.refresh(target, (records) => {
+          session = records.nativePreferences;
+        });
+        let summary = view.state === "ready" ? view.cache?.session : undefined;
+        if (view.state === "unverified") {
+          // An overlapping status read must not invalidate independent source verification.
+          const verified = await this.options.history.readAssociated(target);
+          session = verified.nativePreferences;
+          summary = verified.session;
+        }
+        if (!summary || summary.archived) throw conflict("无法确认可继续的原生会话，请先重新核对。");
+        provider = summary.provider;
         if (this.engine === "codex" && !provider) throw conflict("无法确认原生 Codex 会话的 Provider，请先重新核对。");
         if (linked.environmentId !== environment.source.environmentId) throw conflict("原生会话来源已改变。");
+        configuration = await this.options.history
+          .readDefaults(environment.source, directory.path, provider)
+          .catch(() => undefined);
+        preferences = this.options.preferences().select(target, session, configuration, input.preferences);
       }
       if (entry.stopping || this.closed) return { state: "cancelled", ...(linked ? { association: linked } : {}) };
 
@@ -314,6 +384,13 @@ export class NativeSessionExecutionService {
         purpose: "native" as const,
         executable: environment.executable,
         environment: environment.env,
+        onNativeSettings: (actual: NativeCodexSettings) => {
+          actualSettings = {
+            ...actualSettings,
+            ...Object.fromEntries(Object.entries(actual).filter(([, value]) => value !== undefined)),
+          };
+          this.notify(entry, { type: "settings", actual: actualSettings });
+        },
         onThreadReady: async (thread: { nativeId: string; cwd: string; provider?: string }, ownedPid?: number) => {
           if (!linked && !entry.lock) {
             const lock = nativeKey(environment.source, thread.nativeId);
@@ -334,6 +411,17 @@ export class NativeSessionExecutionService {
             (await selectRuntimeDirectory(directory.path)).path !== directory.path
           )
             throw conflict("原生会话来源或工作目录在发送前已改变。");
+          const refreshed = await this.options.history
+            .readDefaults(environment.source, directory.path, thread.provider)
+            .catch(() => undefined);
+          try {
+            this.options
+              .preferences()
+              .assertEndpoint(configuration?.endpointFingerprint, refreshed?.endpointFingerprint);
+          } catch (error) {
+            if (error instanceof NativeEndpointChanged) reason = "configuration";
+            throw error;
+          }
           if (linked && "source" in input) {
             this.options.links.read(input.source, linked.id);
             await entry.admission?.verify(ownedPid);
@@ -354,12 +442,26 @@ export class NativeSessionExecutionService {
               cwd: directory.path,
               kind: "top-level",
             });
-            const receipt = this.options.links.associate({
-              requestId: input.requestId,
-              source: environment.source,
-              projectId: input.projectId,
-              proof,
-            });
+            const receipt = this.options.links.associate(
+              {
+                requestId: input.requestId,
+                source: environment.source,
+                projectId: input.projectId,
+                proof,
+              },
+              {
+                defaults:
+                  configuration || actualSettings?.provider
+                    ? {
+                        model: configuration?.model,
+                        effort: configuration?.effort,
+                        provider: configuration?.provider ?? actualSettings?.provider,
+                      }
+                    : undefined,
+                session: actualSettings,
+                endpointFingerprint: configuration?.endpointFingerprint,
+              },
+            );
             entry.association = this.options.links.read(environment.source, receipt.associationId);
             this.notify(entry, { type: "linked", association: entry.association });
           }
@@ -374,7 +476,7 @@ export class NativeSessionExecutionService {
             nativeTurnId: target.nativeTurnId,
           }),
       };
-      const turn = { requestId: input.requestId, cwd: directory.path, text: input.input };
+      const turn = { requestId: input.requestId, cwd: directory.path, text: input.input, preferences };
       const onOutput = (delta: string) => this.notify(entry, { type: "output", delta });
       if (this.engine === "codex") {
         const adapter = new LocalCodexAdapter(lifecycle);
@@ -386,18 +488,29 @@ export class NativeSessionExecutionService {
       } else {
         const adapter = new LocalClaudeAdapter({
           ...lifecycle,
-          onPermission: (mode: string) => this.notify(entry, { type: "permission", mode }),
+          onPermission: (mode: NativeClaudePermission) => this.notify(entry, { type: "permission", mode }),
         });
         entry.adapter = adapter;
-        entry.execution = adapter.startNative({ ...turn, ...(linked ? { existing: linked.nativeId } : {}) }, onOutput);
+        entry.execution = adapter.startNative(
+          {
+            ...turn,
+            explicitlySelected: !!input.preferences,
+            permissionMode: input.permissionMode,
+            ...(linked ? { existing: linked.nativeId } : {}),
+          },
+          onOutput,
+        );
       }
       const result = await entry.execution.completion;
       state = result.cancelled ? "cancelled" : "completed";
     } catch (error) {
-      if (error instanceof CodexNativeWriterBusy) {
+      if (error instanceof NativeEndpointChanged || reason === "configuration") {
+        reason = "configuration";
+        message = new NativeEndpointChanged().message;
+      } else if (error instanceof CodexNativeWriterBusy) {
         state = "read-only";
         message = error.message;
-      } else if (error instanceof ClaudeNativeAuthenticationError) {
+      } else if (error instanceof ClaudeNativeAuthenticationError || error instanceof ClaudeNativePreferencesRejected) {
         message = error.message;
       } else if (error instanceof EngineOutcomeUnknown) {
         state = "unknown";
@@ -410,13 +523,19 @@ export class NativeSessionExecutionService {
     }
     if (!this.closed && entry.association) {
       const { deviceId, environmentId, engine, id: associationId } = entry.association;
+      const target = { source: { deviceId, environmentId, engine }, associationId };
       await Promise.resolve()
-        .then(() => this.options.cache.refresh({ source: { deviceId, environmentId, engine }, associationId }))
+        .then(() =>
+          this.options.cache.refresh(target, (records) =>
+            this.options.preferences().observe(target, records.nativePreferences),
+          ),
+        )
         .catch(() => {});
     }
     return {
       state,
       ...(message ? { message } : {}),
+      ...(reason ? { reason } : {}),
       ...(entry.association ? { association: entry.association } : {}),
       ...(entry.native ? { native: entry.native } : {}),
       ...(entry.nativeTurnId ? { nativeTurnId: entry.nativeTurnId } : {}),

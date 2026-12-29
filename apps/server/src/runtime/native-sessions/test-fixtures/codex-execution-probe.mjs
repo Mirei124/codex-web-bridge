@@ -125,7 +125,11 @@ stream_max_retries = 0
   assert.equal(first.state, "completed", JSON.stringify(first));
   assert(first.association);
   assert((await readdir(index)).some((name) => /^state_\d+\.sqlite$/.test(name)));
-  assert.deepEqual(notices.map(({ type }) => type).slice(0, 2), ["linked", "started"]);
+  assert.deepEqual(
+    notices.filter(({ type }) => type === "linked" || type === "started").map(({ type }) => type),
+    ["linked", "started"],
+  );
+  assert(notices.some(({ type, actual }) => type === "settings" && actual.model === "native-fixture"));
   assert(notices.some(({ type, delta }) => type === "output" && delta.includes("Reply")));
   const association = first.association;
   const source = {
@@ -188,6 +192,37 @@ stream_max_retries = 0
   await holding.cancel();
   assert.equal((await holding.completion).state, "cancelled");
   assert.equal(requests.length, 3);
+  const settingsReceipt = await runtime.nativePreferences.updateCodex({
+    ...target,
+    revision: 0,
+    requestId: "change-native-settings",
+    change: { approvalPolicy: "on-request", sandbox: "readOnly", effort: "low" },
+  });
+  assert.equal(settingsReceipt.state, "confirmed", JSON.stringify(settingsReceipt));
+  assert.equal(settingsReceipt.actual.effort, "low");
+  assert.equal(settingsReceipt.actual.approvalPolicy, "on-request");
+  assert.equal(settingsReceipt.actual.sandbox, "readOnly");
+  const defaults = await runtime.nativePreferences.refresh(target);
+  assert.equal(defaults.session.effort, "low");
+  assert.equal(defaults.session.approvalPolicy, "on-request");
+  assert.equal(defaults.session.sandbox, "readOnly");
+  assert.throws(
+    () =>
+      runtime.nativePreferences.updateCodex({
+        ...target,
+        revision: 0,
+        requestId: "rejected-dangerous",
+        change: { sandbox: "dangerFullAccess" },
+      }),
+    /单独确认/,
+  );
+  assert.equal(defaults.defaults.provider, "fixture");
+  await writeFile(configPath, configuration.replace(/http:\/\/127\.0\.0\.1:\d+\/v1/, "http://127.0.0.1:9/v1"));
+  const configChanged = await runtime.nativeCodex.continue({ ...target, requestId: randomUUID(), input: "NS06_HOLD" })
+    .completion;
+  assert.equal(configChanged.reason, "configuration", JSON.stringify(configChanged));
+  assert.equal(requests.length, 3);
+  await writeFile(configPath, configuration);
   const removed = runtime.nativeSessions.remove(removeDuring);
   assert.deepEqual(runtime.nativeSessions.remove(removeDuring), removed);
   assert(requests[1].markers.includes("NS06_WORKBENCH"));

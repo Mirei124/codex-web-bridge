@@ -3,11 +3,14 @@ import type {
   NativeSessionReceipt,
   NativeSessionSource,
   NativeSessionHistoryCache,
+  NativeModelPreferences,
+  NativeSessionPreferenceSnapshot,
 } from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 
 export type NativeExecutionState = "queued" | "active" | "completed" | "cancelled" | "failed" | "read-only" | "unknown";
-export type NativeQueuePause = "restart" | "history" | "unknown" | "occupied" | "risk" | "unavailable";
+export type NativeQueuePause =
+  "restart" | "history" | "unknown" | "occupied" | "risk" | "unavailable" | "configuration" | "permission";
 export interface NativeExecutionRequest {
   requestId: string;
   fingerprint: string;
@@ -21,6 +24,7 @@ export interface NativeExecutionRequest {
   deviceId?: string | null;
   message?: string | null;
 }
+export type NativeExecutionChoice = NativeModelPreferences & { readonly needsPermission?: true };
 export interface NativeQueueCheckpoint {
   baseline: string | null;
   pause: NativeQueuePause | null;
@@ -82,6 +86,29 @@ export class NativeSessionLedger {
         SET input=NULL, message=NULL, native_turn_id=NULL, native_id=NULL, environment_id=NULL, device_id=NULL,
             state=CASE state WHEN 'queued' THEN 'cancelled' WHEN 'active' THEN 'unknown' ELSE state END
         WHERE association_id=OLD.id;
+      END;
+      CREATE TABLE IF NOT EXISTS runtime_native_session_preferences(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        payload TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS runtime_native_settings_requests(
+        request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
+        association_id TEXT REFERENCES runtime_native_sessions(id) ON DELETE SET NULL,
+        result TEXT
+      );
+      CREATE TRIGGER IF NOT EXISTS runtime_native_association_clear_settings
+      BEFORE DELETE ON runtime_native_sessions
+      BEGIN
+        UPDATE runtime_native_settings_requests SET result=NULL WHERE association_id=OLD.id;
+      END;
+      CREATE TABLE IF NOT EXISTS runtime_native_execution_choices(
+        request_id TEXT PRIMARY KEY REFERENCES runtime_native_execution_requests(request_id) ON DELETE CASCADE,
+        payload TEXT NOT NULL
+      );
+      CREATE TRIGGER IF NOT EXISTS runtime_native_execution_clear_choice
+      AFTER UPDATE OF state ON runtime_native_execution_requests WHEN NEW.state <> 'queued'
+      BEGIN
+        DELETE FROM runtime_native_execution_choices WHERE request_id=NEW.request_id;
       END;
     `);
   }
@@ -153,6 +180,52 @@ export class NativeSessionLedger {
         .run(JSON.stringify(history), associationId).changes === 1
     );
   }
+  preferences(associationId: string): NativeSessionPreferenceSnapshot | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_native_session_preferences WHERE association_id=?")
+      .get(associationId) as { payload: string } | undefined;
+    return row ? JSON.parse(row.payload) : undefined;
+  }
+  savePreferences(associationId: string, snapshot: NativeSessionPreferenceSnapshot) {
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_native_session_preferences(association_id,payload)
+      SELECT id,? FROM runtime_native_sessions WHERE id=?
+      ON CONFLICT(association_id) DO UPDATE SET payload=excluded.payload
+    `,
+      )
+      .run(JSON.stringify(snapshot), associationId);
+  }
+  settingsReceipt(requestId: string) {
+    return this.db
+      .prepare("SELECT fingerprint,result FROM runtime_native_settings_requests WHERE request_id=?")
+      .get(requestId) as { fingerprint: string; result: string | null } | undefined;
+  }
+  reserveSettings(requestId: string, associationId: string, fingerprint: string) {
+    this.db
+      .prepare("INSERT INTO runtime_native_settings_requests(request_id,association_id,fingerprint) VALUES(?,?,?)")
+      .run(requestId, associationId, fingerprint);
+  }
+  settleSettings(requestId: string, result: string) {
+    this.db
+      .prepare("UPDATE runtime_native_settings_requests SET result=? WHERE request_id=? AND association_id IS NOT NULL")
+      .run(result, requestId);
+  }
+  saveExecutionChoice(requestId: string, choice: NativeExecutionChoice) {
+    this.db
+      .prepare("INSERT INTO runtime_native_execution_choices(request_id,payload) VALUES(?,?)")
+      .run(requestId, JSON.stringify(choice));
+  }
+  executionChoice(requestId: string): NativeExecutionChoice | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_native_execution_choices WHERE request_id=?")
+      .get(requestId) as { payload: string } | undefined;
+    return row ? JSON.parse(row.payload) : undefined;
+  }
+  clearExecutionChoice(requestId: string) {
+    this.db.prepare("DELETE FROM runtime_native_execution_choices WHERE request_id=?").run(requestId);
+  }
   executionRequest(requestId: string): NativeExecutionRequest | undefined {
     return this.db
       .prepare(`SELECT ${executionFields} FROM runtime_native_execution_requests WHERE request_id=?`)
@@ -191,11 +264,16 @@ export class NativeSessionLedger {
       this.db
         .prepare(
           `
-      UPDATE runtime_native_execution_requests SET state='active', input=NULL WHERE request_id=? AND state='queued'
+      UPDATE runtime_native_execution_requests SET state='active', input=NULL, message=NULL WHERE request_id=? AND state='queued'
     `,
         )
         .run(requestId).changes === 1
     );
+  }
+  recordQueuedExecutionMessage(requestId: string, message: string | undefined) {
+    this.db
+      .prepare("UPDATE runtime_native_execution_requests SET message=? WHERE request_id=? AND state='queued'")
+      .run(message ?? null, requestId);
   }
   settleExecutionRequest(
     requestId: string,

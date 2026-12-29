@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { NativeSessionLedger, NativeExecutionRequest, NativeQueuePause } from "@cwb/storage/runtime";
+import {
+  nativeClaudePermission,
+  nativePreferenceName,
+  nativeReasoningEffort,
+  type NativeClaudePermission,
+  type NativeModelPreferences,
+} from "@cwb/runtime-core";
 import type {
   NativeApprovalDecision,
   NativeHistoryRecords,
@@ -22,7 +29,13 @@ import type {
   NativeTurnResult,
 } from "./execution.js";
 
-type Send = { requestId: string; input: string };
+type Send = {
+  requestId: string;
+  input: string;
+  preferences?: NativeModelPreferences;
+  permissionMode?: NativeClaudePermission;
+  confirmDangerous?: true;
+};
 type Queued = Send & NativeSessionCacheTarget & { acknowledgeRisk?: boolean };
 type New = Send & { engine: NativeSessionEngine; cwd: string; projectId: string | null };
 type Address = NativeSessionCacheTarget & { requestId: string };
@@ -36,6 +49,7 @@ type Live = {
   associationId?: string;
   handle?: NativeExecutionHandle;
   nativeTurnId?: string;
+  permission?: NativeClaudePermission;
 };
 type Evidence = NonNullable<NativeHistoryRecords["controlTurns"]>;
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -54,6 +68,7 @@ interface ControlView {
   revision: number;
   history: NativeSessionCacheView;
   historyVersion: string | undefined;
+  actualPermission?: NativeClaudePermission;
   pause?: NativeQueuePause;
   queue: (ControlReceipt & { input?: string })[];
   pending: { executionRequestId: string; request: HeldRequest }[];
@@ -84,6 +99,9 @@ function fixedTarget({ id, engine, environmentId, deviceId }: NativeSessionAssoc
 
 export class NativeExecutionControl {
   private sealed = false;
+  private readonly oneTimeModes = new Map<string, { associationId: string; mode: NativeClaudePermission }>();
+  private readonly pendingReads = new Map<string, ReturnType<NativeExecutionControl["refreshHistory"]>>();
+  private readonly exclusive = new Map<string, Promise<unknown>>();
   private readonly starting = new Set<Promise<void>>();
   private readonly repump = new Set<string>();
   private readonly pumping = new Map<string, Promise<void>>();
@@ -114,7 +132,9 @@ export class NativeExecutionControl {
       !(projectId === null || id(projectId))
     )
       throw bad("原生新会话参数无效。");
-    const fingerprint = digest(["start", engine, cwd, projectId, input.input]);
+    const preferences = this.choice(engine, input.preferences);
+    const permissionMode = this.permission(engine, input.permissionMode, input.confirmDangerous);
+    const fingerprint = digest(["start", engine, cwd, projectId, input.input, preferences, permissionMode]);
     const previous = this.prior(requestId, fingerprint);
     if (previous) return previous;
     this.assertWritable();
@@ -123,8 +143,18 @@ export class NativeExecutionControl {
     );
     const live = this.createLive(requestId, engine);
     const task = this.execute(requestId, live, () =>
-      this.options.drivers[engine].start({ requestId: live.driverId, cwd, projectId, input: input.input }, (notice) =>
-        this.notice(requestId, live, notice, onNotice),
+      this.options.drivers[engine].start(
+        {
+          requestId: live.driverId,
+          cwd,
+          projectId,
+          input: input.input,
+          ...(preferences ? { preferences } : {}),
+          ...(permissionMode
+            ? { permissionMode, ...(permissionMode === "bypassPermissions" ? { confirmDangerous: true as const } : {}) }
+            : {}),
+        },
+        (notice) => this.notice(requestId, live, notice, onNotice),
       ),
     )
       .then(async (result) => {
@@ -156,20 +186,38 @@ export class NativeExecutionControl {
     if (input.acknowledgeRisk !== undefined && typeof input.acknowledgeRisk !== "boolean")
       throw bad("原生会话风险确认参数无效。");
     const link = this.options.links.read(input.source, input.associationId);
-    const fingerprint = digest(["continue", fixedTarget(link), input.input, input.acknowledgeRisk === true]);
+    const preferences = this.choice(link.engine, input.preferences);
+    if (link.engine === "codex" && preferences) throw bad("请先更新当前 Codex 原生会话的模型与推理档位。");
+    const permissionMode = this.permission(link.engine, input.permissionMode, input.confirmDangerous);
+    const fingerprint = digest([
+      "continue",
+      fixedTarget(link),
+      input.input,
+      input.acknowledgeRisk === true,
+      preferences,
+      permissionMode,
+    ]);
     const previous = this.prior(input.requestId, fingerprint);
     if (previous) return previous;
     this.assertWritable();
     this.options.write(() =>
-      this.options.ledger.addExecutionRequest({
-        requestId: input.requestId,
-        engine: link.engine,
-        associationId: link.id,
-        input: input.input,
-        fingerprint,
-        state: "queued",
+      this.options.ledger.atomic(() => {
+        this.options.ledger.addExecutionRequest({
+          requestId: input.requestId,
+          engine: link.engine,
+          associationId: link.id,
+          input: input.input,
+          fingerprint,
+          state: "queued",
+        });
+        if (preferences || permissionMode)
+          this.options.ledger.saveExecutionChoice(input.requestId, {
+            ...preferences,
+            ...(permissionMode ? { needsPermission: true } : {}),
+          });
       }),
     );
+    if (permissionMode) this.oneTimeModes.set(input.requestId, { associationId: link.id, mode: permissionMode });
     if (input.acknowledgeRisk) this.approvedRisk.set(input.requestId, link.id);
     this.pump(fixedTarget(link));
     return receipt(this.options.ledger.executionRequest(input.requestId)!);
@@ -211,6 +259,7 @@ export class NativeExecutionControl {
       revision: current.revision,
       history: latest.history,
       historyVersion: latest.version,
+      actualPermission: requests.map(({ requestId }) => this.live.get(requestId)?.permission).find(Boolean),
       ...(checkpoint?.pause ? { pause: checkpoint.pause } : {}),
       queue: requests.map((row) => ({
         ...receipt(row),
@@ -223,7 +272,15 @@ export class NativeExecutionControl {
     };
   }
 
-  async confirm(input: Address & { revision: number; historyVersion: string; acknowledgeRisk?: boolean }) {
+  async confirm(
+    input: Address & {
+      revision: number;
+      historyVersion: string;
+      acknowledgeRisk?: boolean;
+      permissionMode?: NativeClaudePermission;
+      confirmDangerous?: true;
+    },
+  ) {
     this.assertWritable();
     const link = this.options.links.read(input.source, input.associationId);
     const target = fixedTarget(link);
@@ -256,6 +313,15 @@ export class NativeExecutionControl {
     const next = outstanding().find((item) => item.state === "queued");
     if (next && occupancy === "uncertain" && input.acknowledgeRisk !== true)
       throw conflict("无法确认原生会话没有其他写入者；请确认本次继续的风险。");
+    const needsPermission = next && this.options.ledger.executionChoice(next.requestId)?.needsPermission;
+    if (input.permissionMode !== undefined) {
+      if (!next || !needsPermission || next.requestId !== input.requestId)
+        throw conflict("此确认不属于需要重新选择权限的原发送请求。");
+      const mode = this.permission(link.engine, input.permissionMode, input.confirmDangerous)!;
+      this.oneTimeModes.set(next.requestId, { associationId: link.id, mode });
+    }
+    if (needsPermission && next.requestId === input.requestId && !this.oneTimeModes.has(next.requestId))
+      throw conflict("原请求的临时权限已失效，请重新选择，或取消未发项。");
     if (next && input.acknowledgeRisk === true) this.approvedRisk.set(next.requestId, link.id);
     this.options.write(() =>
       this.options.ledger.atomic(() => {
@@ -273,6 +339,7 @@ export class NativeExecutionControl {
     if (row.state === "cancelled") return receipt(row);
     if (row.state !== "queued") throw conflict("只能取消尚未发送的原生队列项。");
     this.approvedRisk.delete(row.requestId);
+    this.oneTimeModes.delete(row.requestId);
     this.options.write(() => this.options.ledger.settleExecutionRequest(row.requestId, { state: "cancelled" }));
     void this.live
       .get(row.requestId)
@@ -355,10 +422,45 @@ export class NativeExecutionControl {
     return receipt(this.options.ledger.executionRequest(input.operationId)!);
   }
 
+  hasExclusive(associationId: string) {
+    return this.exclusive.has(associationId);
+  }
+
+  exclusiveIdle<T>(target: NativeSessionCacheTarget, operation: () => Promise<T>): Promise<T> {
+    this.assertWritable();
+    const link = this.options.links.read(target.source, target.associationId);
+    if (
+      this.exclusive.has(link.id) ||
+      this.pumping.has(link.id) ||
+      this.options.drivers[link.engine].holds(link.id) ||
+      this.options.ledger.executionQueue(link.id).length
+    )
+      throw conflict("原生会话仍有运行或排队事项，请先处理后再变更会话设置。");
+    const pending = Promise.resolve()
+      .then(operation)
+      .finally(() => {
+        this.exclusive.delete(link.id);
+        this.pump(fixedTarget(link));
+      });
+    this.exclusive.set(link.id, pending);
+    return pending;
+  }
+
+  setClaudePermission(input: TurnAddress & { mode: NativeClaudePermission; confirmDangerous?: true }) {
+    this.assertWritable();
+    const mode = this.permission("claude", input.mode, input.confirmDangerous);
+    if (!mode) throw bad("原生 Claude 权限模式无效。");
+    const live = this.active(input);
+    if (live.engine !== "claude") throw bad("当前回合不是原生 Claude。");
+    return this.options.drivers.claude.setClaudePermission(live.driverId, input.nativeTurnId, mode);
+  }
+
   releaseAssociation(association: NativeSessionAssociation) {
     this.listeners.delete(association.id);
     for (const [requestId, associationId] of this.approvedRisk)
       if (associationId === association.id) this.approvedRisk.delete(requestId);
+    for (const [requestId, { associationId }] of this.oneTimeModes)
+      if (associationId === association.id) this.oneTimeModes.delete(requestId);
     this.options.drivers[association.engine].releaseAssociation(association);
   }
 
@@ -366,10 +468,11 @@ export class NativeExecutionControl {
     this.sealed = true;
     this.listeners.clear();
     this.approvedRisk.clear();
+    this.oneTimeModes.clear();
   }
 
   async drained() {
-    await Promise.all([...this.starting, ...this.pumping.values()]);
+    await Promise.allSettled([...this.starting, ...this.pumping.values(), ...this.exclusive.values()]);
   }
 
   private assertWritable() {
@@ -380,6 +483,33 @@ export class NativeExecutionControl {
   private validate({ requestId, input }: Send) {
     if (!id(requestId) || typeof input !== "string" || !input.trim() || input.length > 1_000_000)
       throw bad("原生会话请求参数无效。");
+  }
+
+  private permission(engine: NativeSessionEngine, value: unknown, confirmDangerous?: true) {
+    if (value === undefined) return;
+    const mode = nativeClaudePermission(value);
+    if (engine !== "claude" || !mode || (mode === "bypassPermissions" && confirmDangerous !== true))
+      throw bad("不支持此原生 Claude 临时权限。");
+    return mode;
+  }
+
+  private choice(
+    engine: NativeSessionEngine,
+    input: NativeModelPreferences | undefined,
+  ): NativeModelPreferences | undefined {
+    if (input === undefined) return;
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => key !== "model" && key !== "effort") ||
+      (input.model !== undefined && !nativePreferenceName(input.model)) ||
+      (input.effort !== undefined && !nativeReasoningEffort(engine, input.effort))
+    )
+      throw bad("原生模型或推理档位无效。");
+    const { model, effort } = input;
+    if (model === undefined && effort === undefined) return;
+    return { model, effort };
   }
 
   private prior(requestId: string, fingerprint: string) {
@@ -427,6 +557,8 @@ export class NativeExecutionControl {
       live.nativeTurnId = nativeTurnId;
       if (associationId)
         this.options.write(() => this.options.ledger.recordExecutionStart(requestId, associationId, nativeTurnId));
+    } else if (event.type === "permission") {
+      live.permission = event.mode;
     } else if (event.type === "request") {
       const request = { ...event.request, executionId: requestId, conversationId: live.associationId ?? requestId };
       live.requests.set(request.requestId, request);
@@ -471,7 +603,15 @@ export class NativeExecutionControl {
     }
   }
 
-  private async latest(target: NativeSessionCacheTarget) {
+  private latest(target: NativeSessionCacheTarget) {
+    const current = this.pendingReads.get(target.associationId);
+    if (current) return current;
+    const fresh = this.refreshHistory(target).finally(() => this.pendingReads.delete(target.associationId));
+    this.pendingReads.set(target.associationId, fresh);
+    return fresh;
+  }
+
+  private async refreshHistory(target: NativeSessionCacheTarget) {
     const refresh = async () => {
       let evidence: Evidence | undefined;
       const history = await this.options.cache.refresh(target, (records) => {
@@ -490,7 +630,7 @@ export class NativeExecutionControl {
   }
 
   private pump(target: NativeSessionCacheTarget) {
-    if (this.sealed) return;
+    if (this.sealed || this.exclusive.has(target.associationId)) return;
     if (this.pumping.has(target.associationId)) {
       this.repump.add(target.associationId);
       return;
@@ -530,10 +670,25 @@ export class NativeExecutionControl {
       if (occupancy === "uncertain" && !this.approvedRisk.has(row.requestId))
         return this.pause(associationId, "risk", baseline);
       let pause: NativeQueuePause | undefined;
+      const choice = ledger.executionChoice(row.requestId);
+      const permissionMode = this.oneTimeModes.get(row.requestId)?.mode;
+      if (choice?.needsPermission && !permissionMode) return this.pause(associationId, "permission", baseline);
+      const preferences = choice?.model || choice?.effort ? { model: choice.model, effort: choice.effort } : undefined;
       const live = this.createLive(row.requestId, row.engine, associationId);
       const result = await this.execute(row.requestId, live, () =>
         this.options.drivers[row.engine].continue(
-          { ...target, requestId: live.driverId, input: row.input! },
+          {
+            ...target,
+            requestId: live.driverId,
+            input: row.input!,
+            ...(preferences ? { preferences } : {}),
+            ...(permissionMode
+              ? {
+                  permissionMode,
+                  ...(permissionMode === "bypassPermissions" ? { confirmDangerous: true as const } : {}),
+                }
+              : {}),
+          },
           (event) => this.notice(row.requestId, live, event),
           {
             verify: async (ownedPid) => {
@@ -547,6 +702,7 @@ export class NativeExecutionControl {
             commit: () => {
               this.assertWritable();
               this.approvedRisk.delete(row.requestId);
+              this.oneTimeModes.delete(row.requestId);
               if (!this.options.write(() => ledger.beginExecutionRequest(row.requestId)))
                 throw conflict("原生队列项已取消。");
             },
@@ -559,9 +715,10 @@ export class NativeExecutionControl {
       if (!submitted) {
         if (ledger.executionRequest(row.requestId)?.state === "cancelled") continue;
         this.approvedRisk.delete(row.requestId);
+        this.options.write(() => ledger.recordQueuedExecutionMessage(row.requestId, result.message));
         return this.pause(
           associationId,
-          pause ?? (result.state === "read-only" ? "occupied" : "unavailable"),
+          pause ?? result.reason ?? (result.state === "read-only" ? "occupied" : "unavailable"),
           baseline,
         );
       }

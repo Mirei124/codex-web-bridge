@@ -3,6 +3,7 @@ import {
   getSessionInfo,
   getSessionMessages,
   listSessions,
+  resolveSettings,
   type SDKSessionInfo,
   type SessionMessage,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -15,12 +16,50 @@ import {
   nativeHistoryId,
   nativeHistoryLabel,
   nativeHistoryText,
+  nativePreferenceName,
+  nativeReasoningEffort,
+  type NativeModelPreferences,
   type NativeHistoryItem,
   type NativeHistoryReader,
   type NativeHistorySummary,
 } from "@cwb/runtime-core";
 
 export const claudeNativeHistoryHome = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+export async function readClaudeNativeDefaults(cwd: string) {
+  const { effective } = await resolveSettings({ cwd, settingSources: ["user", "project", "local"] });
+  const env = (key: string) => effective.env?.[key] ?? process.env[key];
+  const gateway =
+    env("CLAUDE_CODE_USE_BEDROCK") === "1"
+      ? "bedrock"
+      : env("CLAUDE_CODE_USE_VERTEX") === "1"
+        ? "vertex"
+        : env("CLAUDE_CODE_USE_FOUNDRY") === "1"
+          ? "foundry"
+          : "firstParty";
+  return {
+    model: nativePreferenceName(env("ANTHROPIC_MODEL") ?? effective.model),
+    effort: nativeReasoningEffort("claude", env("CLAUDE_CODE_EFFORT_LEVEL") ?? effective.effortLevel),
+    provider: gateway,
+    endpoint: {
+      selected: gateway,
+      address:
+        gateway === "bedrock"
+          ? env("ANTHROPIC_BEDROCK_BASE_URL")
+          : gateway === "vertex"
+            ? env("ANTHROPIC_VERTEX_BASE_URL")
+            : gateway === "foundry"
+              ? env("ANTHROPIC_FOUNDRY_BASE_URL")
+              : (env("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"),
+      region:
+        gateway === "bedrock"
+          ? (env("AWS_REGION") ?? env("AWS_DEFAULT_REGION"))
+          : gateway === "vertex"
+            ? env("CLOUD_ML_REGION")
+            : undefined,
+    },
+  };
+}
+
 type Row = Record<string, unknown>;
 const row = (value: unknown): value is Row => !!value && typeof value === "object" && !Array.isArray(value);
 const restricted = () => Object.assign(Error("Claude history layout is not a regular local store"), { code: "EACCES" });
@@ -66,13 +105,16 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
     if (!initial.isFile()) throw restricted();
     const messages = await read();
     const errors = new Set<string>();
+    const settings = new Map<string, NativeModelPreferences>();
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
       if (
         !line.includes('"isApiErrorMessage"') &&
         !line.includes('"error"') &&
         !line.includes('"interruptedByCancel"') &&
-        !line.includes('"<synthetic>"')
+        !line.includes('"<synthetic>"') &&
+        !line.includes('"requestedModel"') &&
+        !line.includes('"effort"')
       )
         continue;
       let entry: unknown;
@@ -93,6 +135,11 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
             hasMarker(entry.message, "[Request interrupted by user]")))
       )
         errors.add(entry.uuid);
+      else if (row(entry) && entry.type === "assistant" && typeof entry.uuid === "string" && row(entry.message)) {
+        const model = nativePreferenceName(entry.requestedModel ?? entry.message.model);
+        const effort = nativeReasoningEffort("claude", entry.effort);
+        if (model || effort) settings.set(entry.uuid, { model, effort });
+      }
     }
     const latest = await lstat(path, { bigint: true });
     if (
@@ -103,7 +150,19 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
       initial.size !== latest.size
     )
       throw Error("Claude transcript changed during safe projection");
-    return messages.filter(({ uuid }) => !errors.has(uuid));
+    const visible = messages.filter(({ uuid }) => !errors.has(uuid));
+    let nativePreferences: NativeModelPreferences | undefined;
+    for (const { uuid, parent_tool_use_id, parent_agent_id } of visible) {
+      const actual = settings.get(uuid);
+      if (!actual || parent_tool_use_id || parent_agent_id) continue;
+      const previous: NativeModelPreferences | undefined = nativePreferences;
+      const model = actual.model ?? previous?.model;
+      nativePreferences = {
+        model,
+        effort: actual.effort ?? (model === previous?.model ? previous?.effort : undefined),
+      };
+    }
+    return { visible, nativePreferences };
   } finally {
     await file.close();
   }
@@ -214,12 +273,14 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       return;
     }
     if (cwd !== session.cwd || nativeId !== session.nativeId) return;
-    const messages = await transcriptErrors(watchPath, () => getSessionMessages(nativeId));
+    const { visible: messages, nativePreferences } = await transcriptErrors(watchPath, () =>
+      getSessionMessages(nativeId),
+    );
     if (!messages.length) {
       if (strict && (await lstat(watchPath)).size > 0)
         throw Error("Existing Claude transcript content could not be verified");
       return;
     }
-    return { session, ...projectTurns(messages, nativeId), watchPath };
+    return { session, ...projectTurns(messages, nativeId), watchPath, nativePreferences };
   }
 }

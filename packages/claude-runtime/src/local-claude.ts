@@ -1,9 +1,20 @@
 import { ClaudeTraceCollector, claudeToolResultOutcome } from "./traces.js";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { query, type Query, type PermissionResult, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  query,
+  type Query,
+  type PermissionResult,
+  type SDKUserMessage,
+  type EffortLevel,
+} from "@anthropic-ai/claude-agent-sdk";
 import {
   EngineFailure,
+  nativeClaudePermission,
+  nativePreferenceName,
+  nativeProviderName,
+  type NativeClaudePermission,
+  type NativeModelPreferences,
   NativeActionRejected,
   EngineOutcomeUnknown,
   type NativeAdapter,
@@ -56,6 +67,9 @@ export interface LocalClaudeOptions {
   processFactory?: () => OwnedClaudeProcess;
 }
 export class ClaudeNativeAuthenticationError extends EngineFailure {}
+export class ClaudeNativePreferencesRejected extends EngineFailure {}
+export type ClaudePermissionResult =
+  { state: "confirmed" | "restricted"; actual: NativeClaudePermission } | { state: "rejected" | "unconfirmed" };
 
 export interface ClaudeNativeOptions extends Omit<
   LocalClaudeOptions,
@@ -64,7 +78,8 @@ export interface ClaudeNativeOptions extends Omit<
   readonly purpose: "native";
   readonly environment: NodeJS.ProcessEnv;
   onThreadReady(thread: { nativeId: string; cwd: string }, ownedPid?: number): Promise<void>;
-  onPermission?(mode: string): void;
+  onPermission?(mode: NativeClaudePermission): void;
+  onNativeSettings?(settings: NativeModelPreferences): void;
 }
 
 interface ClaudeAttempt {
@@ -76,6 +91,9 @@ interface ClaudeAttempt {
   emitOutput(delta: string): void;
   managed?: EngineStartRequest;
   existing?: string;
+  preferences?: NativeModelPreferences;
+  explicitlySelected?: boolean;
+  permissionMode?: NativeClaudePermission;
 }
 interface Pending {
   request: ClaudePendingRequest;
@@ -88,6 +106,7 @@ interface Active {
   target: ClaudeRequestTarget;
   pending: Map<string, Pending>;
   finishing: boolean;
+  setPermission?(mode: NativeClaudePermission): Promise<ClaudePermissionResult>;
   cancel(): Promise<void>;
 }
 function deferred<T>() {
@@ -228,6 +247,17 @@ export class LocalClaudeAdapter implements NativeAdapter {
     pending.submitted = true;
     pending.resolve({ behavior: "allow", updatedInput: { ...pending.input, answers: native } });
   }
+  setNativePermission(
+    executionId: string,
+    nativeTurnId: string,
+    mode: NativeClaudePermission,
+  ): Promise<ClaudePermissionResult> {
+    const active = this.active.get(executionId);
+    if (this.options.purpose !== "native" || active?.target.nativeTurnId !== nativeTurnId || !active.setPermission)
+      throw new NativeActionRejected("原生权限操作不再属于当前 Claude 回合。");
+    return active.setPermission(mode);
+  }
+
   start(request: EngineStartRequest): EngineExecution {
     if (this.options.purpose === "native") throw new EngineFailure("Managed Claude execution is unavailable");
     return this.run({
@@ -242,7 +272,15 @@ export class LocalClaudeAdapter implements NativeAdapter {
   }
 
   startNative(
-    input: { requestId: string; cwd: string; text: string; existing?: string },
+    input: {
+      requestId: string;
+      cwd: string;
+      text: string;
+      existing?: string;
+      preferences?: NativeModelPreferences;
+      explicitlySelected?: boolean;
+      permissionMode?: NativeClaudePermission;
+    },
     emitOutput: (delta: string) => void,
   ) {
     if (this.options.purpose !== "native") throw new EngineFailure("Native Claude execution is unavailable");
@@ -266,6 +304,15 @@ export class LocalClaudeAdapter implements NativeAdapter {
       cancel: () => cancelNative(),
     };
     this.active.set(id, active);
+    let nativePermission: NativeClaudePermission | undefined;
+    let permissionReport: ((mode?: NativeClaudePermission) => void) | undefined;
+    const observePermission = (mode: unknown) => {
+      const actual = nativeClaudePermission(mode);
+      if (!actual || cancelled || closed || active.finishing) return;
+      nativePermission = actual;
+      native?.onPermission?.(actual);
+      permissionReport?.(actual);
+    };
     let handle: Query | undefined,
       launch: ClaudeLaunchOptions | undefined,
       cancelled = false,
@@ -329,7 +376,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
       }
     };
     const safeFailure = (failure: unknown) => {
-      if (failure instanceof ClaudeNativeAuthenticationError) return failure;
+      if (failure instanceof ClaudeNativeAuthenticationError || failure instanceof ClaudeNativePreferencesRejected)
+        return failure;
       const message = native
         ? "原生 Claude 未完成本轮，请核对原始会话与原生配置。"
         : launch
@@ -351,6 +399,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       outcome ??= { result, error };
       if (finishPromise) return finishPromise;
       active.finishing = true;
+      permissionReport?.();
       releasePrompt();
       finishPromise = (async () => {
         try {
@@ -437,6 +486,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
             ...(native
               ? {
                   env: native.environment,
+                  ...(request.permissionMode === "bypassPermissions" ? { allowDangerouslySkipPermissions: true } : {}),
+                  ...(request.preferences?.model ? { model: request.preferences.model } : {}),
                   systemPrompt: { type: "preset" as const, preset: "claude_code" as const },
                   settingSources: ["user" as const, "project" as const, "local" as const],
                   includePartialMessages: true,
@@ -542,7 +593,31 @@ export class LocalClaudeAdapter implements NativeAdapter {
           this.options.beforeTurn?.(id);
         }
         if (native) {
-          await handle.initializationResult();
+          const resolved = await handle.initializationResult();
+          const provider = nativeProviderName(resolved.account?.apiProvider);
+          native.onNativeSettings?.({ provider });
+          if (cancelled || closed || active.finishing) return;
+          const chosenEffort = request.preferences?.effort as EffortLevel | undefined;
+          if (chosenEffort) {
+            const known = resolved.models.find(({ value }) => value === request.preferences?.model);
+            if (known?.supportsEffort === false && request.explicitlySelected)
+              throw new ClaudeNativePreferencesRejected("此原生 Claude 模型不支持所选推理档位。");
+            if (known?.supportsEffort !== false) {
+              try {
+                await handle.applyFlagSettings({ effortLevel: chosenEffort });
+              } catch {
+                throw new ClaudeNativePreferencesRejected("原生 Claude 拒绝了所选推理档位，尚未提交回合。");
+              }
+            }
+          }
+          if (cancelled || closed || active.finishing) return;
+          if (request.permissionMode) {
+            try {
+              await handle.setPermissionMode(request.permissionMode);
+            } catch {
+              throw new ClaudeNativePreferencesRejected("原生 Claude 拒绝了所选权限，尚未提交回合。");
+            }
+          }
           if (cancelled || closed || active.finishing) return;
           await native.onThreadReady({ nativeId: sessionId, cwd: request.cwd }, owner.pid);
           this.options.beforeTurn?.(id);
@@ -558,9 +633,36 @@ export class LocalClaudeAdapter implements NativeAdapter {
               if (!nativeInitialized) {
                 nativeInitialized = true;
                 await native.onTurnStarted(id, sessionId, nativeTurnId);
-                if (message.permissionMode) native.onPermission?.(message.permissionMode);
+                native.onNativeSettings?.({ model: nativePreferenceName(message.model) });
+                observePermission(message.permissionMode);
+                active.setPermission = async (mode) => {
+                  if (active.finishing || cancelled || closed || permissionReport) return { state: "rejected" };
+                  if (nativePermission === mode) return { state: "confirmed", actual: mode };
+                  const report = deferred<NativeClaudePermission | undefined>();
+                  permissionReport = (actual) => report.resolve(actual);
+                  let timer: ReturnType<typeof setTimeout> | undefined;
+                  try {
+                    await handle!.setPermissionMode(mode);
+                    timer = setTimeout(() => report.resolve(undefined), 1200);
+                    const actual = await report.promise;
+                    return actual
+                      ? { state: actual === mode ? "confirmed" : "restricted", actual }
+                      : { state: "unconfirmed" };
+                  } catch (error) {
+                    return {
+                      state:
+                        error instanceof Error && /not allowed|unsupported|cannot set|requires/i.test(error.message)
+                          ? "rejected"
+                          : "unconfirmed",
+                    };
+                  } finally {
+                    clearTimeout(timer);
+                    permissionReport = undefined;
+                  }
+                };
               }
             }
+            if (message.type === "system" && message.subtype === "status") observePermission(message.permissionMode);
             if (
               nativeInitialized &&
               !cancelled &&
@@ -577,6 +679,8 @@ export class LocalClaudeAdapter implements NativeAdapter {
               terminal = true;
               if (message.error === "authentication_failed" || message.error === "cloud_credential_error")
                 throw new ClaudeNativeAuthenticationError("原生 Claude 认证不可用，请在原执行设备登录或检查认证配置。");
+              if (message.error === "model_not_found")
+                throw new ClaudeNativePreferencesRejected("原生 Claude 无法使用所选模型，请核对原配置。");
               // An upstream error body can echo credentials from native settings outside this process.
               throw new EngineFailure("Claude reported a failed execution");
             }

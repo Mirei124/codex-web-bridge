@@ -147,13 +147,51 @@ it("keeps an ambiguous steer bound to its owning turn and never sends it twice",
   }
 });
 
+it("preserves an unstarted permission-bound request without replaying its mode after restart", async () => {
+  const harness = await setup("claude");
+  const { control, target, called, pending, modes, storage } = harness;
+  let reopened: NativeExecutionControl | undefined;
+  try {
+    const queued = { ...target, requestId: "requires-explicit-mode", input: "first" };
+    expect(() => control.enqueue({ ...queued, permissionMode: "bypassPermissions" })).toThrow();
+    expect(storage.nativeSessions.executionRequest(queued.requestId)).toBeUndefined();
+    harness.occupancy.mockResolvedValue("uncertain");
+    control.enqueue({ ...queued, permissionMode: "plan" });
+    await control.drained();
+    expect(storage.nativeSessions.executionChoice(queued.requestId)).toEqual({ needsPermission: true });
+    expect(called).toEqual([]);
+    control.seal();
+    harness.occupancy.mockResolvedValue("available");
+    reopened = harness.makeControl();
+    const state = await reopened.read(target);
+    expect(state.pause).toBe("restart");
+    const ack = {
+      ...target,
+      requestId: queued.requestId,
+      revision: state.revision,
+      historyVersion: state.historyVersion!,
+    };
+    await expect(reopened.confirm(ack)).rejects.toThrow(/临时权限已失效/);
+    expect(called).toEqual([]);
+    await reopened.confirm({ ...ack, permissionMode: "plan" });
+    await eventually(() => expect(modes).toEqual(["plan"]));
+    expect(storage.nativeSessions.executionChoice(queued.requestId)).toBeUndefined();
+    pending.shift()!({ state: "cancelled", nativeTurnId: "own-identity" });
+  } finally {
+    reopened?.seal();
+    for (const resolve of pending) resolve({ state: "cancelled" });
+    await reopened?.drained();
+    await harness.close();
+  }
+});
+
 const eventually = (check: () => unknown) => vi.waitFor(check, { interval: 5 });
 
-async function setup() {
+async function setup(engine: "codex" | "claude" = "codex") {
   const root = await mkdtemp(join(tmpdir(), "cwb-ns08-"));
   const storage = new RuntimeStorage(join(root, "runtime.sqlite"));
   const runtime = new RuntimeService({ store: storage, agentDataDirectory: join(root, "managed") });
-  const source = { engine: "codex" as const, deviceId: runtime.nativeSessions.deviceId, environmentId: "a".repeat(64) };
+  const source = { engine, deviceId: runtime.nativeSessions.deviceId, environmentId: "a".repeat(64) };
   const proof = await runtime.nativeSessions.confirmDiscovered({
     ...source,
     instanceId: runtime.instanceId,
@@ -165,12 +203,13 @@ async function setup() {
   const target = { source, associationId };
   const turns = [{ id: "original", digest: "external baseline" }];
   const called: string[] = [];
+  const modes: (string | undefined)[] = [];
   const pending: ((result: NativeTurnResult) => void)[] = [];
   const steer = vi.fn().mockRejectedValue(new Error("ack lost"));
   const driver = {
     steer,
     continue(
-      input: { input: string },
+      input: { input: string; permissionMode?: string },
       notice: (event: NativeExecutionNotice) => void,
       admission: { verify(): Promise<void>; commit(): void },
     ) {
@@ -178,6 +217,7 @@ async function setup() {
         await admission.verify();
         admission.commit();
         called.push(input.input);
+        modes.push(input.permissionMode);
         notice({ type: "started", nativeId: "original", nativeTurnId: "own-identity" });
         return new Promise<NativeTurnResult>((resolve) => pending.push(resolve));
       })();
@@ -194,18 +234,23 @@ async function setup() {
     });
     return { associationId, state: "ready" };
   });
-  vi.spyOn(runtime.nativeHistory, "occupancy").mockResolvedValue("available");
-  const control = new NativeExecutionControl({
-    drivers: { codex: driver, claude: driver },
-    links: runtime.nativeSessions,
-    cache: runtime.nativeSessionCache,
-    history: runtime.nativeHistory,
-    ledger: storage.nativeSessions,
-    assertWritable: () => {},
-    write: (operation) => operation(),
-  });
+  const occupancy = vi.spyOn(runtime.nativeHistory, "occupancy").mockResolvedValue("available");
+  const makeControl = () =>
+    new NativeExecutionControl({
+      drivers: { codex: driver, claude: driver },
+      links: runtime.nativeSessions,
+      cache: runtime.nativeSessionCache,
+      history: runtime.nativeHistory,
+      ledger: storage.nativeSessions,
+      assertWritable: () => {},
+      write: (operation) => operation(),
+    });
+  const control = makeControl();
   return {
     control,
+    makeControl,
+    occupancy,
+    modes,
     target,
     turns,
     called,

@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeSessionPreferences } from "./native-sessions/preferences.js";
 import { NativeExecutionControl } from "./native-sessions/control.js";
 import { NativeSessionExecutionService } from "./native-sessions/execution.js";
 import { NativeSessionCacheService } from "./native-sessions/cache.js";
@@ -131,6 +132,7 @@ export class RuntimeService {
   readonly nativeCodex: NativeSessionExecutionService;
   readonly nativeClaude: NativeSessionExecutionService;
   readonly nativeExecution: NativeExecutionControl;
+  readonly nativePreferences: NativeSessionPreferences;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -237,7 +239,8 @@ export class RuntimeService {
       project: (id) => this.projects.read(id),
       beforeRemove: ({ id, engine }) => {
         const driver = engine === "codex" ? this.nativeCodex : this.nativeClaude;
-        if (driver.holds(id)) throw new RuntimeServiceError("原生会话仍有本机回合，请先停止或等待本轮结束。", 409);
+        if (driver.holds(id) || this.nativeExecution.hasExclusive(id))
+          throw new RuntimeServiceError("原生会话仍有本机回合，请先停止或等待本轮结束。", 409);
       },
       onRemove: (id, association) => {
         this.nativeSessionCache.releaseAssociation(id);
@@ -264,6 +267,7 @@ export class RuntimeService {
       links: this.nativeSessions,
       history: this.nativeHistory,
       cache: this.nativeSessionCache,
+      preferences: () => this.nativePreferences,
       instanceId: this.instanceId,
       project: (id: string) => this.projects.read(id),
       assertWritable: () => this.assertWritable(),
@@ -275,6 +279,14 @@ export class RuntimeService {
       links: this.nativeSessions,
       cache: this.nativeSessionCache,
       history: this.nativeHistory,
+      ledger: this.store.nativeSessions,
+      write: (operation) => this.write(operation),
+      assertWritable: () => this.assertWritable(),
+    });
+    this.nativePreferences = new NativeSessionPreferences({
+      links: this.nativeSessions,
+      history: this.nativeHistory,
+      control: this.nativeExecution,
       ledger: this.store.nativeSessions,
       write: (operation) => this.write(operation),
       assertWritable: () => this.assertWritable(),

@@ -5,6 +5,7 @@ import type {
   NativeSessionMutation,
   NativeSessionReceipt,
   NativeSessionSource,
+  NativeSessionPreferenceSnapshot,
   Project,
 } from "@cwb/runtime-core";
 import type { RuntimeStorage } from "@cwb/storage/runtime";
@@ -85,7 +86,10 @@ export class NativeSessionService {
     const { requestHash: _, ...receipt } = value;
     return receipt;
   }
-  associate({ requestId, source, projectId, proof }: AssociateInput): NativeSessionReceipt {
+  associate(
+    { requestId, source, projectId, proof }: AssociateInput,
+    preferences?: NativeSessionPreferenceSnapshot,
+  ): NativeSessionReceipt {
     this.validateSource(source);
     if (projectId !== null && !identifier(projectId)) throw invalid("原生关联的项目 ID 无效。");
     const descriptor = this.verified.get(proof);
@@ -109,7 +113,10 @@ export class NativeSessionService {
         projectId,
         revision: 0,
       };
-      this.options.write(() => this.options.ledger.insert(association));
+      this.options.write(() => {
+        this.options.ledger.insert(association);
+        if (preferences) this.options.ledger.savePreferences(association.id, preferences);
+      });
       return association;
     });
   }

@@ -1,3 +1,5 @@
+import type { NativeModelPreferences } from "@cwb/runtime-core";
+import { codexNativeSettings } from "./native-settings.js";
 import { BeforeStartConfigurationConflict, unsupportedConversationImagesMessage } from "@cwb/runtime-core";
 import { CodexTraceCollector } from "./traces.js";
 import { codexTitleArguments, isolatedTitleConfiguration, isolatedTitleThread } from "./title-policy.js";
@@ -118,6 +120,7 @@ export interface CodexNativeTurnInput {
   readonly cwd: string;
   readonly text: string;
   readonly existing?: { nativeId: string; provider: string };
+  readonly preferences?: NativeModelPreferences;
 }
 
 export interface CodexNativeThread {
@@ -135,6 +138,7 @@ export interface CodexNativeOptions extends Omit<
   readonly purpose: "native";
   readonly environment: NodeJS.ProcessEnv;
   onThreadReady(thread: CodexNativeThread): Promise<void>;
+  onNativeSettings?(settings: ReturnType<typeof codexNativeSettings>): void;
 }
 
 interface CodexAttempt {
@@ -148,6 +152,7 @@ interface CodexAttempt {
   readonly prepareImages?: () => Promise<ConversationImageData[] | undefined>;
   readonly emitOutput: (text: string) => void;
   readonly existingNative?: CodexNativeTurnInput["existing"];
+  readonly nativePreferences?: NativeModelPreferences;
 }
 
 const nativeArgs = [
@@ -238,6 +243,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       input: request.text,
       attempt: 1,
       existingNative: request.existing,
+      nativePreferences: request.preferences,
       imageCount: 0,
       emitOutput,
     });
@@ -259,6 +265,9 @@ export class LocalCodexAdapter implements EngineAdapter {
       ephemeral?: unknown;
     };
     const existing = request.existingNative;
+    const report = (reply: unknown) => {
+      if (this.options.purpose === "native") this.options.onNativeSettings?.(codexNativeSettings(reply));
+    };
     if (existing) {
       const { thread } = await client.request<{ thread: Thread }>("thread/read", {
         threadId: existing.nativeId,
@@ -305,6 +314,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       (existing && (thread.id !== existing.nativeId || resumed.modelProvider !== existing.provider))
     )
       throw Error("原生 Codex 返回的会话、工作目录或 Provider 无法核实。");
+    report(resumed);
     return { nativeId: thread.id, cwd: request.cwd, provider: resumed.modelProvider };
   }
 
@@ -806,7 +816,11 @@ export class LocalCodexAdapter implements EngineAdapter {
           request.input,
           native ? undefined : request.id,
           native ? undefined : request.cwd,
-          launch ? { model: launch.model, effort: effort! } : undefined,
+          launch
+            ? { model: launch.model, effort: effort! }
+            : native
+              ? { model: request.nativePreferences?.model, effort: request.nativePreferences?.effort }
+              : undefined,
           images?.map(({ mimeType, data }) => ({ type: "image", url: `data:${mimeType};base64,${data}` })),
         )
         .catch((error: unknown) => {

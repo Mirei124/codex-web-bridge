@@ -12,3 +12,5 @@ export type {
 } from "./local-codex.js";
 
 export { CodexNativeHistory } from "./native-history.js";
+
+export type { CodexNativeUpdate, CodexNativeUpdateResult } from "./native-settings.js";

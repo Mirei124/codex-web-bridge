@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import { CodexClient, CodexRpcError } from "@cwb/codex-client";
 import { constants } from "node:fs";
-import { access, lstat, realpath } from "node:fs/promises";
+import { access, lstat, open, realpath } from "node:fs/promises";
+import { createInterface } from "node:readline";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   nativeHistoryId,
   nativeHistoryLabel,
   nativeHistoryText,
+  nativeCodexApproval,
+  type NativeCodexSettings,
   type NativeHistoryItem,
   type NativeHistoryReader,
   type NativeHistorySummary,
@@ -16,6 +19,9 @@ import { StdioCodexTransport } from "./stdio-transport.js";
 
 import { codexTopLevelSources } from "./native-sources.js";
 type Row = Record<string, unknown>;
+import { CodexNativeWriterBusy } from "./local-codex.js";
+import { codexNativeSettings, updateCodexNativeSettings, type CodexNativeUpdate } from "./native-settings.js";
+
 const row = (value: unknown): value is Row => !!value && typeof value === "object" && !Array.isArray(value);
 const string = (value: unknown): value is string => typeof value === "string";
 const tools: Record<string, string> = {
@@ -62,6 +68,69 @@ function projectTurns(value: unknown): NativeHistoryTurn[] {
   return turns;
 }
 
+type Permissions = Pick<NativeCodexSettings, "approvalPolicy" | "sandbox">;
+
+function observedSandbox(value: unknown): Permissions["sandbox"] {
+  if (!row(value)) return;
+  if (value.type === "read-only") return "readOnly";
+  if (value.type === "workspace-write") return "workspaceWrite";
+  if (value.type === "danger-full-access" || value.type === "disabled") return "dangerFullAccess";
+  if (value.type === "external-sandbox" || value.type === "external") return "externalSandbox";
+  if (value.type !== "managed" || value.network !== "restricted" || !row(value.file_system)) return;
+  const entries = value.file_system.entries;
+  if (value.file_system.type !== "restricted" || !Array.isArray(entries)) return;
+  if (
+    !entries.every((entry) => row(entry) && row(entry.path) && entry.path.type === "special" && row(entry.path.value))
+  )
+    return;
+  const narrowed = entries as { access: string; path: { value: { kind: string } } }[];
+  if (!narrowed.some(({ access, path }) => access === "read" && path.value.kind === "root")) return;
+  if (narrowed.length === 1) return "readOnly";
+  if (
+    narrowed.every(
+      ({ access, path }) =>
+        access === "read" || (access === "write" && ["project_roots", "tmpdir", "slash_tmp"].includes(path.value.kind)),
+    ) &&
+    narrowed.some(({ access, path }) => access === "write" && path.value.kind === "project_roots")
+  )
+    return "workspaceWrite";
+}
+
+async function recordedPermissions(path: string): Promise<Permissions> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    if (!(await file.stat()).isFile()) return {};
+    let actual: Permissions = {};
+    const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
+    for await (const line of lines) {
+      if (!line.includes('"turn_context"') && !line.includes('"thread_settings_applied"')) continue;
+      let entry: unknown;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!row(entry) || !row(entry.payload)) continue;
+      const payload =
+        entry.type === "turn_context"
+          ? entry.payload
+          : entry.type === "event_msg" &&
+              entry.payload.type === "thread_settings_applied" &&
+              row(entry.payload.thread_settings)
+            ? entry.payload.thread_settings
+            : undefined;
+      if (payload)
+        actual = {
+          approvalPolicy: nativeCodexApproval(payload.approval_policy),
+          sandbox: observedSandbox(payload.sandbox_policy ?? payload.permission_profile),
+        };
+    }
+    return actual;
+  } finally {
+    await file.close();
+  }
+}
+
 export class CodexNativeHistory implements NativeHistoryReader {
   constructor(
     private readonly options: { executable: string; home: string; cwd: string; environment: NodeJS.ProcessEnv },
@@ -94,6 +163,55 @@ export class CodexNativeHistory implements NativeHistoryReader {
     } finally {
       await transport.stop();
     }
+  }
+
+  async readDefaults(cwd: string, boundProvider?: string) {
+    return this.rpc(async (client) => {
+      const response = await client.request<{ config?: unknown }>("config/read", { cwd });
+      const { model, provider, effort } = codexNativeSettings(response.config);
+      const selected = boundProvider ?? provider ?? "openai";
+      const config = row(response.config) ? response.config : {};
+      const providers = row(config.model_providers) ? config.model_providers : {};
+      const entry = row(providers[selected]) ? providers[selected] : undefined;
+      const address = entry?.base_url ?? (selected === "openai" ? config.openai_base_url : undefined);
+      return {
+        model,
+        provider,
+        effort,
+        endpoint: { selected, address, nativeDefault: selected === "openai" && address == null },
+      };
+    });
+  }
+
+  async updateSettings(
+    input: { nativeId: string; cwd: string; provider: string; change: CodexNativeUpdate },
+    verify: () => Promise<void>,
+  ) {
+    return this.rpc(async (client) => {
+      const checked = await client.request<{ thread: unknown }>("thread/read", { threadId: input.nativeId });
+      const matches = (thread: unknown) =>
+        row(thread) &&
+        thread.id === input.nativeId &&
+        thread.cwd === input.cwd &&
+        thread.modelProvider === input.provider &&
+        !thread.parentThreadId &&
+        thread.ephemeral !== true &&
+        codexTopLevelSources.includes(String(thread.source));
+      if (!matches(checked.thread)) throw Error("Native Codex settings target changed");
+      if (row(checked.thread) && row(checked.thread.status) && checked.thread.status.type === "active")
+        throw new CodexNativeWriterBusy("原生 Codex 会话正在其他进程中使用，请仅浏览。");
+      let resumed: { thread: unknown };
+      try {
+        resumed = await client.request("thread/resume", { threadId: input.nativeId });
+      } catch (error) {
+        if (error instanceof CodexRpcError && /active writer/i.test(error.message))
+          throw new CodexNativeWriterBusy("原生 Codex 会话由其他进程持有，请仅浏览。");
+        throw error;
+      }
+      if (!matches(resumed.thread)) throw Error("Native Codex settings resumed a different target");
+      await verify();
+      return updateCodexNativeSettings(client, input.nativeId, input.change);
+    });
   }
 
   private async assertHistoryDirectory(name: "sessions" | "archived_sessions") {
@@ -207,7 +325,19 @@ export class CodexNativeHistory implements NativeHistoryReader {
           ? [{ id: turn.id, digest: createHash("sha256").update(JSON.stringify(turn.items)).digest("hex") }]
           : [],
       );
-      return { session: checked, turns, watchPath, controlTurns };
+      const settings = codexNativeSettings(history.thread);
+      const recorded = watchPath ? await recordedPermissions(watchPath) : {};
+      return {
+        session: checked,
+        turns,
+        watchPath,
+        controlTurns,
+        nativePreferences: {
+          ...settings,
+          approvalPolicy: settings.approvalPolicy ?? recorded.approvalPolicy,
+          sandbox: settings.sandbox ?? recorded.sandbox,
+        },
+      };
     });
   }
 }

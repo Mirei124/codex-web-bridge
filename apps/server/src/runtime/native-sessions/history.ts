@@ -4,8 +4,8 @@ import { access, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { parse } from "smol-toml";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { ClaudeNativeHistory, claudeNativeHistoryHome } from "@cwb/claude-runtime";
-import { CodexNativeHistory } from "@cwb/codex-runtime";
+import { ClaudeNativeHistory, claudeNativeHistoryHome, readClaudeNativeDefaults } from "@cwb/claude-runtime";
+import { CodexNativeHistory, type CodexNativeUpdate } from "@cwb/codex-runtime";
 import {
   nativeHistoryId,
   type NativeHistoryReader,
@@ -13,6 +13,7 @@ import {
   type NativeSessionEngine,
   type NativeSessionSource,
   type NativeSessionCacheTarget,
+  type NativeModelPreferences,
 } from "@cwb/runtime-core";
 import { selectRuntimeDirectory } from "../directories.js";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -44,6 +45,32 @@ interface ListCursor {
 }
 const invalid = (message: string) => new RuntimeServiceError(message, 400);
 const changed = (message: string) => new RuntimeServiceError(message, 409);
+export interface NativeConfiguration extends NativeModelPreferences {
+  endpointFingerprint?: string;
+}
+
+function endpointFingerprint(
+  engine: NativeSessionEngine,
+  endpoint: { selected: string; address: unknown; region?: unknown; nativeDefault?: boolean },
+) {
+  let address: string | undefined;
+  if (endpoint.address != null) {
+    if (typeof endpoint.address !== "string") return;
+    try {
+      const parsed = new URL(endpoint.address);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+      // Authentication and request query values are independent from destination identity.
+      address = `${parsed.origin}${parsed.pathname.replace(/\/$/, "")}`;
+    } catch {
+      return;
+    }
+  } else if (engine === "codex" && !endpoint.nativeDefault) {
+    return;
+  }
+  const region = typeof endpoint.region === "string" ? endpoint.region : undefined;
+  return hash([engine, endpoint.selected, address ?? "native-default", region]);
+}
+
 const sourceKey = ({ deviceId, engine, environmentId }: NativeSessionSource) => [deviceId, engine, environmentId];
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const directoryPath = (value: unknown): value is string =>
@@ -166,6 +193,7 @@ export class NativeHistoryService {
     return {
       source: current.source,
       executable: current.executable,
+      root: current.root,
       env: {
         ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CWB_"))),
         HOME: homedir(),
@@ -273,6 +301,39 @@ export class NativeHistoryService {
     return this.verified({ source, nativeId, cwd }, true);
   }
 
+  async readDefaults(source: NativeSessionSource, cwd: string, provider?: string): Promise<NativeConfiguration> {
+    const current = await this.environment(source.engine);
+    if (hash(sourceKey(current.source)) !== hash(sourceKey(source))) throw changed("原生会话已不属于当前执行环境。");
+    const codex = current.reader instanceof CodexNativeHistory ? current.reader : undefined;
+    if (source.engine === "codex" && !codex) throw changed("原生 Codex 配置目录不可用。");
+    const { endpoint, ...defaults } = codex
+      ? await this.io(() => codex.readDefaults(cwd, provider))
+      : await this.io(() => readClaudeNativeDefaults(cwd));
+    return { ...defaults, endpointFingerprint: endpointFingerprint(source.engine, endpoint) };
+  }
+
+  async updateCodexSettings(target: NativeSessionCacheTarget, change: CodexNativeUpdate, verify: () => Promise<void>) {
+    const link = this.options.links.read(target.source, target.associationId);
+    const environment = await this.executionEnvironment("codex", false);
+    if (hash(sourceKey(environment.source)) !== hash(sourceKey(target.source)))
+      throw changed("原生会话已不属于当前执行环境。");
+    const records = await this.readAssociated(target);
+    if (!records.session.provider || records.session.archived) throw changed("不能确认原生会话当前 Provider 或状态。");
+    const reader = new CodexNativeHistory({
+      executable: environment.executable,
+      home: environment.root,
+      cwd: link.cwd,
+      environment: environment.env,
+    });
+    return reader.updateSettings(
+      { nativeId: link.nativeId, cwd: link.cwd, provider: records.session.provider, change },
+      async () => {
+        if ((await selectRuntimeDirectory(link.cwd)).path !== link.cwd) throw changed("原生工作目录已改变。");
+        await verify();
+      },
+    );
+  }
+
   async occupancy({ source, associationId }: NativeSessionCacheTarget, ownedPid?: number) {
     const association = this.options.links.read(source, associationId);
     if (source.engine === "codex") return "available" as const;
@@ -324,7 +385,11 @@ export class NativeHistoryService {
   async associate(input: Target & { requestId: string; projectId: string | null }) {
     if (!fields(input, ["source", "nativeId", "cwd", "requestId", "projectId"])) throw invalid("原生关联字段无效。");
     const { source, nativeId, cwd, requestId, projectId } = input;
-    const { session } = await this.verified({ source, nativeId, cwd });
+    const { session, nativePreferences } = await this.verified({ source, nativeId, cwd });
+    const alreadyLinked = this.options.links.list(source).some((entry) => entry.nativeId === nativeId);
+    const defaults = alreadyLinked
+      ? undefined
+      : await this.readDefaults(source, cwd, session.provider).catch(() => undefined);
     const proof = await this.options.links.confirmDiscovered({
       ...source,
       nativeId: session.nativeId,
@@ -332,6 +397,14 @@ export class NativeHistoryService {
       instanceId: this.options.instanceId,
       kind: "top-level",
     });
-    return this.options.links.associate({ source, requestId, projectId, proof });
+    const { endpointFingerprint, ...defaultPreferences } = defaults ?? {};
+    return this.options.links.associate(
+      { source, requestId, projectId, proof },
+      {
+        defaults: defaults ? defaultPreferences : undefined,
+        session: nativePreferences,
+        endpointFingerprint,
+      },
+    );
   }
 }

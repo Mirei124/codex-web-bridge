@@ -57,10 +57,67 @@ export interface NativeHistoryPage {
   readonly entries: readonly NativeHistorySummary[];
   readonly nextCursor?: string;
 }
+export interface NativeModelPreferences {
+  readonly model?: string;
+  readonly effort?: string;
+  readonly provider?: string;
+}
+
+export type NativeCodexApproval = "untrusted" | "on-failure" | "on-request" | "never";
+export type NativeCodexSandbox = "readOnly" | "workspaceWrite" | "dangerFullAccess" | "externalSandbox";
+export type NativeClaudePermission = "default" | "acceptEdits" | "bypassPermissions" | "plan" | "dontAsk" | "auto";
+
+export interface NativeCodexSettings extends NativeModelPreferences {
+  readonly approvalPolicy?: NativeCodexApproval;
+  readonly sandbox?: NativeCodexSandbox;
+}
+
+export interface NativeSessionPreferenceSnapshot {
+  readonly defaults?: NativeModelPreferences;
+  readonly session?: NativeCodexSettings;
+  readonly endpointFingerprint?: string;
+}
+
+export const nativePreferenceName = (value: unknown): string | undefined =>
+  typeof value === "string" &&
+  /^[A-Za-z0-9/][A-Za-z0-9._:/@\[\]-]{0,149}$/.test(value) &&
+  !value.includes("://") &&
+  !/:[^/]*@/.test(value)
+    ? value
+    : undefined;
+
+export const nativeProviderName = (value: unknown): string | undefined =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(value) ? value : undefined;
+
+export const nativeCodexApproval = (value: unknown): NativeCodexApproval | undefined =>
+  value === "untrusted" || value === "on-failure" || value === "on-request" || value === "never" ? value : undefined;
+export const nativeCodexSandbox = (value: unknown): NativeCodexSandbox | undefined =>
+  value === "readOnly" || value === "workspaceWrite" || value === "dangerFullAccess" || value === "externalSandbox"
+    ? value
+    : undefined;
+export const nativeClaudePermission = (value: unknown): NativeClaudePermission | undefined =>
+  value === "default" ||
+  value === "acceptEdits" ||
+  value === "bypassPermissions" ||
+  value === "plan" ||
+  value === "dontAsk" ||
+  value === "auto"
+    ? value
+    : undefined;
+
+export function nativeReasoningEffort(engine: NativeSessionEngine, value: unknown): string | undefined {
+  const levels =
+    engine === "codex"
+      ? ["none", "minimal", "low", "medium", "high", "xhigh"]
+      : ["low", "medium", "high", "xhigh", "max"];
+  return typeof value === "string" && levels.includes(value) ? value : undefined;
+}
+
 export interface NativeHistoryRecords {
   readonly session: NativeHistorySummary;
   readonly turns: readonly NativeHistoryTurn[];
   /** Private verification evidence. Excluded from history DTOs and display caches. */
+  readonly nativePreferences?: NativeCodexSettings;
   readonly controlTurns?: readonly { readonly id: string; readonly digest: string }[];
 }
 export interface NativeHistoryReader {
