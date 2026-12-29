@@ -1,4 +1,3 @@
-import { nativeDirectoryChanged } from "./directory";
 import type { NativeManagementState } from "@cwb/runtime-core";
 import { NativeManagementMenu } from "./management-menu";
 import { RecordedTime, traceDuration } from "../traces/details";
@@ -432,7 +431,6 @@ export function OpenNativeHistory({
                   }
                   void thread.apply(async () => {
                     await nativeOutput(client, target, "refreshHistory");
-                    nativeDirectoryChanged(workspace.bridge);
                     managed.onChanged(await nativeOutput(client, target, "managementState"));
                   });
                 }}

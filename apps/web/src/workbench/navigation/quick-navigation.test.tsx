@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Workbench } from "../Workbench";
 import { registerQuickNavigationDocument } from "./quick-navigation-shortcut";
 import { BrowserClient } from "../features/browser/client";
+import * as nativeDirectory from "../native-directory-events";
 import { deferred, emptySnapshot, makeBridge } from "../test-bridge";
 
 const primary = {
@@ -406,4 +407,65 @@ it("opens a single palette in the last focused detached document and releases it
     unregister();
     iframe.remove();
   }
+});
+
+it("updates an open native-session search after a confirmed title change without reading on keystrokes", async () => {
+  const subscriptions = vi.spyOn(nativeDirectory, "subscribeNativeDirectory");
+  const { bridge } = makeBridge(primary);
+  const identity = {
+    version: 1,
+    deviceId: "00000000-0000-4000-8000-000000000081",
+    instanceId: "00000000-0000-4000-8000-000000000082",
+  } as const;
+  const source = { engine: "codex", environmentId: "a".repeat(64), deviceId: identity.deviceId } as const;
+  const associationId = "00000000-0000-4000-8000-000000000083";
+  const reads = vi.fn();
+  let title = "可检索旧名";
+  bridge.state.mockResolvedValue({ status: "ready", instanceId: identity.instanceId });
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    if (input.request.operation !== "directory") throw Error("unexpected " + input.request.operation);
+    reads();
+    return {
+      identity,
+      operation: "directory",
+      value: {
+        entries: [
+          {
+            ...source,
+            id: associationId,
+            nativeId: "00000000-0000-4000-8000-000000000084",
+            title,
+            cwd: "/isolated",
+            revision: 0,
+            projectId: null,
+          },
+        ],
+      },
+    };
+  });
+  render(<Workbench bridge={bridge} clientKind="dashboard" />);
+  await screen.findByRole("button", { name: "主端会话" });
+  const dialog = await palette();
+  search(dialog, "可检索");
+  await dialog.findByRole("button", { name: /可检索旧名/ });
+  const before = reads.mock.calls.length;
+  search(dialog, "可检索旧");
+  expect(dialog.getByRole("button", { name: /可检索旧名/ })).toBeVisible();
+  search(dialog, "可检索");
+  expect(reads).toHaveBeenCalledTimes(before);
+  title = "可检索新名";
+  const activeBridge = subscriptions.mock.calls.at(-1)![0];
+  act(() =>
+    nativeDirectory.notifyNativeDirectory(activeBridge, {
+      ...identity,
+      source,
+      associationId,
+      title,
+      fromPrompt: false,
+    }),
+  );
+  await dialog.findByRole("button", { name: /可检索新名/ });
+  expect(dialog.queryByRole("button", { name: /可检索旧名/ })).toBeNull();
+  expect(reads).toHaveBeenCalledTimes(before + 1);
 });

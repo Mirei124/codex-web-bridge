@@ -1,6 +1,6 @@
 import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
-import { NativeSessionsClient } from "../native-sessions-client";
-import { nativeOutput } from "../features/native-sessions/protocol";
+import { readNativeDirectory } from "../features/native-sessions/directory";
+import { subscribeNativeDirectory } from "../native-directory-events";
 import { nativeTitle } from "../features/native-sessions/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
@@ -241,28 +241,47 @@ export function QuickNavigation({
   useEffect(() => {
     if (!directoryKey) return;
     let current = true;
-    const sources = liveSources.map((device: SearchDevice) => ({
+    const rows = liveSources.map((device: SearchDevice) => ({
       device,
-      client: new NativeSessionsClient(bridge, device.target?.hostId),
+      entries: undefined as readonly NativeSessionDirectoryEntry[] | undefined,
     }));
-    void Promise.all(
-      sources.map(async ({ device, client }) => {
-        try {
-          await client.connect(device.target?.instanceId ?? shell.desktop.instanceId);
-          const result = await nativeOutput(client, {}, "directory").catch(() =>
-            nativeOutput(client, {}, "associations"),
-          );
-          return { device, entries: result.entries };
-        } catch {
-          return { device, entries: [] };
-        }
-      }),
-    ).then((rows) => {
-      if (current) setNativeResults({ key: directoryKey, rows });
+    const unsubscribe = rows.map((row) => {
+      const { device } = row;
+      const scope = {
+        hostId: device.target?.hostId,
+        instanceId: device.target?.instanceId ?? shell.desktop.instanceId,
+      };
+      let revision = 0;
+      let reading = false;
+      const refresh = (change?: symbol) => {
+        reading = true;
+        const ticket = ++revision;
+        void readNativeDirectory(bridge, scope, change)
+          .then((entries) => {
+            if (!current || ticket !== revision) return;
+            row.entries = entries;
+            setNativeResults({ key: directoryKey, rows: rows.map((row) => ({ ...row, entries: row.entries ?? [] })) });
+          })
+          .catch(() => {
+            if (current && ticket === revision) row.entries = undefined;
+          })
+          .finally(() => {
+            if (ticket === revision) reading = false;
+          });
+      };
+      const dispose = subscribeNativeDirectory(
+        bridge,
+        scope,
+        () => row.entries,
+        refresh,
+        () => reading,
+      );
+      refresh();
+      return dispose;
     });
     return () => {
       current = false;
-      sources.forEach(({ client }) => client.dispose());
+      unsubscribe.forEach((dispose) => dispose());
     };
   }, [bridge, directoryKey, shell.desktop.instanceId]);
   const searchKey = visible && !isCommand && input && liveSources.length ? JSON.stringify([input, sourceKey]) : "";

@@ -38,6 +38,16 @@
 
 从列表进入[原生工作区](../../../apps/web/src/workbench/features/native-sessions/workspace.tsx)后可改同一设备上的项目归属。`move` 提交预期修订号和请求 ID，成功后重读关联并更新列表。结果不明通过 `associationReceipt` 核对，版本冲突要检查最新归属。移动不改变引擎、原生 ID 或目录。
 
+### 导航名称同步
+
+终端改名后，栖台先从已打开会话的历史监听中核对新名称。[窗口客户端](../../../apps/web/src/workbench/native-sessions-client.ts)只用已就绪且属于当前连接的历史判断目录是否需要更新。[导航订阅](../../../apps/web/src/workbench/native-directory-events.ts)按桥接对象、Worker 登记、实例和关联来源区分更新。[工作区搜索](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)打开期间也使用同一来源的更新。搜索词和输入框草稿不参与目录读取。
+
+目录标题由[执行设备](../../../packages/storage/src/native-sessions.ts)维护。普通标题最多 300 个 UTF-16 码元，来自首句的标题最多 80 个，主服务保存离线 Worker 目录时仍去掉首句标题。历史页上的短标题只供展示，列表重新读取对应设备的目录，避免把截断的标签名称或远端首句写回主服务。服务未提供名称时沿用引擎和原生 ID 提示。
+
+同一窗口、同一设备上同时需要目录的列表和搜索共用一次读取。读取期间再次改名会补读，避免迟到结果覆盖新名称。手动「刷新原生历史」也会比对目录，即使历史标题未变，也能修复落后的列表。
+
+[会话监听](../../../apps/web/src/workbench/features/native-sessions/thread.ts)只在当前会话页面活跃时运行。切去其他页后，后台标签可能保留上次核实的名称，切回时重新核对。各窗口独立更新。标题同步不增加 CLI 轮询，不重新打开会话，也不改变草稿或当前选中项。复核见 [NS24](../requirements/NS24.md)。
+
 ## 原生续聊
 
 [关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)由导入、首发成功及导航打开共用。[窗口状态](../../../apps/web/src/workbench/features/native-sessions/thread.ts)以设备、引擎、原生环境及关联区分输入。通过已有的原生会话客户端读取、排队和核对结果。输入框不连接托管 Agent 的消息服务，不提供知识库、浏览器或群聊操作。
@@ -163,7 +173,7 @@
 
 - Codex 读取也可能改写索引。[索引提示](../../../packages/codex-runtime/src/native-index.ts)按原生 ID 只读检查最高编号的 `state_N.sqlite` 中对应行的名称和归档值。无法读取时尝试 `session_index.jsonl` 末尾 256 KiB 中同一 ID 的最近名称。无法归属到当前会话的索引写入不触发引擎读取。换监听时延续本次打开的比较基准。读取或补读期间若又发生变更，合并到下一次核对。最终标题、历史和归档状态一律由原生读取确认。
 - 首次核对为 `missing` 或 `unavailable` 且没有已核实位置时，[查找原件](../../../apps/server/src/runtime/native-sessions/watch-recovery.ts)检查同一来源和 ID 的文件元数据。优先检查符合目录和文件名要求的 Codex 索引路径，再按原生目录结构查找。Codex 查 `sessions/年/月/日` 和 `archived_sessions`，Claude 查 `projects/项目目录`。同一来源可共用目录扫描结果。间隔从 1.5 秒逐步延长到 6 秒，等待期间不定时启动 CLI。发现候选文件或其变化才请求重新核对，读到可核实位置后恢复文件监听。最后一位观察者离开即停止检查。
-- 历史未就绪时，打开中的[会话页](../../../apps/web/src/workbench/features/native-sessions/history.tsx)保留已读内容和当前输入，禁用发消息。恢复就绪不会自动发送输入框中的文字。来源冲突仍需重新确认。索引格式无法识别、原记录放在非标准目录或文件系统丢失通知时，可手动「刷新原生历史」。左侧导航的目录名称可能晚于已打开的会话标题，手动刷新可更新目录。复核见 [NS17](../requirements/NS17.md) 与 [NS24](../requirements/NS24.md)。
+- 历史未就绪时，打开中的[会话页](../../../apps/web/src/workbench/features/native-sessions/history.tsx)保留已读内容和当前输入，禁用发消息。恢复就绪不会自动发送输入框中的文字。来源冲突仍需重新确认。索引格式无法识别、原记录放在非标准目录或文件系统丢失通知时，可手动「刷新原生历史」。已打开会话的目录名称更新见[导航名称同步](#导航名称同步)。复核见 [NS17](../requirements/NS17.md) 与 [NS24](../requirements/NS24.md)。
 
 ## Codex 原生执行
 

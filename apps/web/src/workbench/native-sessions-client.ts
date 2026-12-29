@@ -1,8 +1,10 @@
+import { notifyNativeDirectory } from "./native-directory-events";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import {
   isNativeBridgeCapability,
   nativeSessionReadOnly,
   sameNativeSessionIdentity,
+  isNativeSessionResponse,
   type NativeBridgeCapability,
   type NativeBridgeFailure,
   type NativeSessionBridgeResult,
@@ -175,12 +177,45 @@ export class NativeSessionsClient {
     ]);
   }
 
+  private rememberHistory(
+    request: NativeSessionRequest<"history" | "refreshHistory" | "state" | "open">,
+    response: NativeSessionResponse,
+    value: ReadableHistory,
+  ) {
+    const key = this.cacheKey(request);
+    const previous = this.histories.get(key);
+    this.histories.set(key, value);
+    const title = (view?: ReadableHistory) => {
+      const cache = view && ("history" in view ? view.history.cache : view.cache);
+      if (!cache) return;
+      const { session } = cache;
+      const fromPrompt = !!session.firstPrompt && session.title === session.firstPrompt;
+      return { text: session.title.slice(0, fromPrompt ? 80 : 300).replace(/\0/g, ""), fromPrompt };
+    };
+    const current = title(value);
+    const prior = title(previous);
+    if (
+      current?.text &&
+      (request.operation === "refreshHistory" ||
+        current.text !== prior?.text ||
+        current.fromPrompt !== prior?.fromPrompt) &&
+      isNativeSessionResponse(response, request)
+    )
+      notifyNativeDirectory(this.bridge, {
+        ...request.input,
+        hostId: this.hostId,
+        instanceId: request.target.instanceId,
+        title: current.text,
+        fromPrompt: current.fromPrompt,
+      });
+  }
+
   private remember(request: NativeSessionRequest, response: NativeSessionResponse, fresh: boolean) {
     if (request.operation === "open" && response.operation === "open") {
       const watchId = response.value.watchId;
       this.leases.set(watchId, { operation: "close", target: request.target, input: { ...request.input, watchId } });
       if (fresh && response.value.state.history.state === "ready")
-        this.histories.set(this.cacheKey(request), response.value.state);
+        this.rememberHistory(request, response, response.value.state);
     } else if (request.operation === "close" && response.operation === "close") {
       this.leases.delete(request.input.watchId);
     } else if (request.operation === "remove" && response.operation === "remove") {
@@ -193,14 +228,14 @@ export class NativeSessionsClient {
       response.operation === "state" &&
       response.value.history.state === "ready"
     ) {
-      this.histories.set(this.cacheKey(request), response.value);
+      this.rememberHistory(request, response, response.value);
     } else if (
       fresh &&
       (request.operation === "history" || request.operation === "refreshHistory") &&
       (response.operation === "history" || response.operation === "refreshHistory") &&
       response.value.state === "ready"
     ) {
-      this.histories.set(this.cacheKey(request), response.value);
+      this.rememberHistory(request, response, response.value);
     }
   }
 }
