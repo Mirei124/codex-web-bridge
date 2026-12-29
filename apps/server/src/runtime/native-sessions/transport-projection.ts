@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import {
   type NativeApprovalDecision,
   type NativeSessionCacheView,
+  type NativeWireActivity,
   type NativeWireEvent,
   type NativeWirePending,
   type NativeWireState,
@@ -146,17 +147,19 @@ export function displayNativeCache(view: NativeSessionCacheView): NativeSessionC
   };
 }
 
-export function displayNativeState(
-  state: Awaited<ReturnType<NativeExecutionControl["read"]>>,
-  confirmation?: string,
-): NativeWireState {
+export function displayNativeActivity(state: ReturnType<NativeExecutionControl["activity"]>): NativeWireActivity {
   return {
     revision: state.revision,
     actualPermission: state.actualPermission,
-    history: displayNativeCache(state.history),
-    historyVersion: confirmation,
     pause: state.pause,
     queue: state.queue,
     pending: state.pending.map(({ executionRequestId, request }) => nativePending(executionRequestId, request)),
   };
+}
+
+export function displayNativeState(
+  state: Awaited<ReturnType<NativeExecutionControl["read"]>>,
+  confirmation?: string,
+): NativeWireState {
+  return { ...displayNativeActivity(state), history: displayNativeCache(state.history), historyVersion: confirmation };
 }

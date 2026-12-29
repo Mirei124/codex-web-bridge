@@ -11,6 +11,7 @@ import {
   type NativeSessionResponse,
   type NativeWireState,
   type NativeSessionCacheView,
+  type NativeSessionCacheTarget,
 } from "@cwb/runtime-core";
 
 type ReadableHistory = NativeWireState | NativeSessionCacheView;
@@ -31,6 +32,13 @@ export class NativeSessionsClient {
     private readonly bridge: Pick<DesktopBridge, "nativeSession">,
     private readonly hostId?: string,
   ) {}
+
+  localScope({ source, associationId }: NativeSessionCacheTarget) {
+    return {
+      owner: this.bridge,
+      key: JSON.stringify([this.hostId, source.deviceId, source.engine, source.environmentId, associationId]),
+    };
+  }
 
   async connect(instanceId?: string): Promise<NativeSessionBridgeResult> {
     if (this.disposed) return offline();

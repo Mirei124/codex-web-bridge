@@ -193,6 +193,11 @@ export class NativeExecutionControl {
     this.assertWritable();
     this.options.write(() =>
       this.options.ledger.atomic(() => {
+        if (
+          this.options.ledger.executionCheckpoint(link.id)?.pause &&
+          !this.options.ledger.executionQueue(link.id).length
+        )
+          this.options.ledger.saveExecutionCheckpoint(link.id, { baseline: null, pause: null });
         this.options.ledger.addExecutionRequest({
           requestId: input.requestId,
           engine: link.engine,
@@ -244,15 +249,17 @@ export class NativeExecutionControl {
   async read(target: NativeSessionCacheTarget): Promise<ControlView> {
     const link = this.options.links.read(target.source, target.associationId);
     const latest = await this.latest(fixedTarget(link));
-    const current = this.options.links.read(target.source, target.associationId);
+    return { ...this.activity(target), history: latest.history, historyVersion: latest.version };
+  }
+
+  activity(target: NativeSessionCacheTarget): Omit<ControlView, "history" | "historyVersion"> {
+    const link = this.options.links.read(target.source, target.associationId);
     const requests = this.options.ledger.executionQueue(link.id);
     const checkpoint = this.options.ledger.executionCheckpoint(link.id);
     return {
-      revision: current.revision,
-      history: latest.history,
-      historyVersion: latest.version,
+      revision: link.revision,
       actualPermission: requests.map(({ requestId }) => this.live.get(requestId)?.permission).find(Boolean),
-      ...(checkpoint?.pause ? { pause: checkpoint.pause } : {}),
+      ...(checkpoint?.pause && requests.length ? { pause: checkpoint.pause } : {}),
       queue: requests.map((row) => ({
         ...receipt(row),
         ...(row.state === "queued" && row.input ? { input: row.input } : {}),
@@ -312,8 +319,10 @@ export class NativeExecutionControl {
       const mode = this.permission(link.engine, input.permissionMode, input.confirmDangerous)!;
       this.oneTimeModes.set(next.requestId, { associationId: link.id, mode });
     }
-    if (needsPermission && next.requestId === input.requestId && !this.oneTimeModes.has(next.requestId))
+    if (needsPermission && next.requestId === input.requestId && !this.oneTimeModes.has(next.requestId)) {
+      this.pause(link.id, "permission", paused.baseline ?? undefined);
       throw conflict("原请求的临时权限已失效，请重新选择，或取消未发项。");
+    }
     if (next && input.acknowledgeRisk === true) this.approvedRisk.set(next.requestId, link.id);
     this.options.write(() =>
       this.options.ledger.atomic(() => {
@@ -332,7 +341,14 @@ export class NativeExecutionControl {
     if (row.state !== "queued") throw conflict("只能取消尚未发送的原生队列项。");
     this.approvedRisk.delete(row.requestId);
     this.oneTimeModes.delete(row.requestId);
-    this.options.write(() => this.options.ledger.settleExecutionRequest(row.requestId, { state: "cancelled" }));
+    const ledger = this.options.ledger;
+    this.options.write(() =>
+      ledger.atomic(() => {
+        ledger.settleExecutionRequest(row.requestId, { state: "cancelled" });
+        if (!ledger.executionQueue(input.associationId).length)
+          ledger.saveExecutionCheckpoint(input.associationId, { baseline: null, pause: null });
+      }),
+    );
     void this.live
       .get(row.requestId)
       ?.handle?.cancel()

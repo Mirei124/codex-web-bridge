@@ -262,3 +262,68 @@ it("lists lightweight titles only through the new operation and drops first prom
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("only accepts a watch activity projection for the requested association and active native request", async () => {
+  const { isNativeSessionRequest, isNativeSessionResponse } = await import("@cwb/runtime-core");
+  const identity = {
+    version: 1,
+    deviceId: "00000000-0000-4000-8000-000000000001",
+    instanceId: "00000000-0000-4000-8000-000000000002",
+  } as const;
+  const nativeTurnId = "00000000-0000-4000-8000-000000000006";
+  const associationId = "00000000-0000-4000-8000-000000000003";
+  const input = {
+    associationId,
+    source: { engine: "codex", deviceId: identity.deviceId, environmentId: "a".repeat(64) },
+    watchId: "00000000-0000-4000-8000-000000000004",
+    after: 0,
+    includeActivity: true,
+  } as const;
+  const request = { operation: "watch", input, target: identity } as const;
+  const value = {
+    sequence: 0,
+    gap: false,
+    events: [],
+    activity: {
+      revision: 0,
+      queue: [{ associationId, requestId: "run", nativeTurnId, state: "active" }],
+      pending: [{ executionRequestId: "run", requestId: "tool", nativeTurnId, kind: "approval", title: "工具授权" }],
+    },
+  };
+  const response = { operation: "watch", identity, value };
+  expect(isNativeSessionRequest(request)).toBe(true);
+  expect(isNativeSessionResponse(response, request)).toBe(true);
+  expect(isNativeSessionResponse(response, { ...request, input: { ...input, includeActivity: undefined } })).toBe(
+    false,
+  );
+  expect(
+    isNativeSessionResponse(
+      {
+        ...response,
+        value: {
+          ...value,
+          activity: {
+            ...value.activity,
+            pending: [{ ...value.activity.pending[0], nativeTurnId: "00000000-0000-4000-8000-000000000007" }],
+          },
+        },
+      },
+      request,
+    ),
+  ).toBe(false);
+  expect(
+    isNativeSessionResponse(
+      {
+        ...response,
+        value: {
+          ...value,
+          activity: {
+            ...value.activity,
+            queue: [{ ...value.activity.queue[0], associationId: "00000000-0000-4000-8000-000000000005" }],
+          },
+        },
+      },
+      request,
+    ),
+  ).toBe(false);
+});

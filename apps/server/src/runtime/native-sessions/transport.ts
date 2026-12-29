@@ -15,7 +15,13 @@ import {
 import { selectRuntimeDirectory } from "../directories.js";
 import type { RuntimeService } from "../service.js";
 import { RuntimeServiceError } from "../service-errors.js";
-import { displayNativeCache, displayNativeState, nativePending, nativeWireEvent } from "./transport-projection.js";
+import {
+  displayNativeActivity,
+  displayNativeCache,
+  displayNativeState,
+  nativePending,
+  nativeWireEvent,
+} from "./transport-projection.js";
 
 const conflict = (message: string) => new RuntimeServiceError(message, 409);
 const missing = (message: string) => new RuntimeServiceError(message, 404);
@@ -182,7 +188,10 @@ export class NativeSessionTransport {
       case "watch": {
         const entry = this.lease(request.input);
         entry.expires = Date.now() + leaseMs;
-        return batch(entry.journal, request.input.after);
+        const events = batch(entry.journal, request.input.after);
+        return request.input.includeActivity
+          ? { ...events, activity: displayNativeActivity(runtime.nativeExecution.activity(request.input)) }
+          : events;
       }
       case "close": {
         const entry = this.leases.get(request.input.watchId);
@@ -236,8 +245,11 @@ export class NativeSessionTransport {
       case "commandReceipt": {
         runtime.nativeSessions.read(request.input.source, request.input.associationId);
         const entry = runtime.store.nativeSessions.transportReceipt(request.input.requestId);
-        if (!entry || entry.kind !== "compact" || entry.scope !== associationKey(request.input)) return null;
-        return this.commandResult(request.input.requestId, entry.response);
+        if (entry?.kind === "compact" && entry.scope === associationKey(request.input))
+          return this.commandResult(request.input.requestId, entry.response);
+        const settings = runtime.store.nativeSessions.settingsReceipt(request.input.requestId);
+        if (!settings || settings.associationId !== request.input.associationId) return null;
+        return settings.result ? JSON.parse(settings.result) : { state: "unconfirmed" };
       }
       case "confirm": {
         const proof = this.confirmations.get(request.input.historyVersion);

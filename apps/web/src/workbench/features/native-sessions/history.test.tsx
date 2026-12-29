@@ -1,0 +1,431 @@
+import { parseNativeCommand, type NativeSessionBridgeResult } from "@cwb/runtime-core";
+import { afterEach, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { deferred, makeBridge } from "../../test-bridge";
+import { composerText, replaceComposerText } from "../../test-composer";
+import { NativeSessionsClient } from "../../native-sessions-client";
+import { OpenNativeHistory } from "./history";
+
+afterEach(cleanup);
+const identity = {
+  version: 1,
+  deviceId: "00000000-0000-4000-8000-000000000001",
+  instanceId: "00000000-0000-4000-8000-000000000002",
+} as const;
+const target = {
+  source: { engine: "claude", deviceId: identity.deviceId, environmentId: "a".repeat(64) },
+  associationId: "assoc-a",
+} as const;
+const history = { associationId: target.associationId, state: "ready" as const };
+
+it("sends continuation to the original association and keeps control-looking messages out of the queue", async () => {
+  const { bridge } = makeBridge();
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    switch (input.request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: { watchId: "viewer", leaseMs: 90_000, state: { revision: 0, history, queue: [], pending: [] } },
+        };
+      case "resolveInput":
+        return { identity, operation: "resolveInput", value: parseNativeCommand(input.request.input.text) };
+      case "command":
+        return {
+          identity,
+          operation: "command",
+          value: {
+            state: "status",
+            execution: {
+              queued: 0,
+              active: 0,
+              pending: 0,
+              unknown: 0,
+              historyState: "ready",
+            },
+          },
+        };
+      case "enqueue":
+        return {
+          identity,
+          operation: "enqueue",
+          value: { requestId: input.request.input.requestId, state: "queued", associationId: target.associationId },
+        };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected operation " + input.request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  const entry = await screen.findByLabelText("原生消息");
+  const submit = () => fireEvent.submit(screen.getByRole("form", { name: "继续原生会话" }));
+  const queued = () =>
+    bridge.nativeSession.mock.calls.flatMap(([value]) =>
+      "request" in value && value.request.operation === "enqueue" ? [value.request] : [],
+    );
+  replaceComposerText(entry, "/status");
+  submit();
+  expect(await screen.findByText(/等待 0.*执行 0/)).toBeVisible();
+  expect(queued()).toHaveLength(0);
+  for (const [index, text] of ["/mod", "/model/notes", " /workspace/路径"].entries()) {
+    replaceComposerText(entry, text);
+    submit();
+    await waitFor(() => expect(queued()).toHaveLength(index + 1));
+    expect(queued()[index]).toMatchObject({
+      target: identity,
+      operation: "enqueue",
+      input: { ...target, input: text },
+    });
+    await waitFor(() => expect(composerText(entry)).toBe(""));
+  }
+});
+
+it("keeps a newer draft after a timed-out send while the tab is hidden and only reads the original receipt", async () => {
+  const { bridge } = makeBridge();
+  const pending = deferred<NativeSessionBridgeResult>();
+  let original = "";
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    switch (input.request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: { watchId: "viewer", leaseMs: 90_000, state: { revision: 0, history, queue: [], pending: [] } },
+        };
+      case "state":
+        return { identity, operation: "state", value: { revision: 0, history, queue: [], pending: [] } };
+      case "enqueue": {
+        original = input.request.input.requestId;
+        return pending.promise;
+      }
+      case "executionReceipt":
+        expect(input.request.input.requestId).toBe(original);
+        return {
+          identity,
+          operation: "executionReceipt",
+          value: { requestId: original, associationId: target.associationId, state: "completed" },
+        };
+      case "watch":
+        return {
+          identity,
+          operation: "watch",
+          value: { sequence: 0, gap: false, events: [], activity: { revision: 0, queue: [], pending: [] } },
+        };
+      case "describe":
+        return { identity, operation: "describe", value: { revision: 0, commands: [], skills: [] } };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected " + input.request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  const view = (active: boolean) => (
+    <OpenNativeHistory client={client} target={target} onBack={() => {}} active={active} />
+  );
+  const rendered = render(view(true));
+  const entry = await screen.findByLabelText("原生消息");
+  await waitFor(() =>
+    expect(bridge.nativeSession).toHaveBeenCalledWith(
+      expect.objectContaining({ request: expect.objectContaining({ operation: "open" }) }),
+    ),
+  );
+  replaceComposerText(entry, "原消息");
+  fireEvent.submit(screen.getByRole("form", { name: "继续原生会话" }));
+  await waitFor(() => expect(original).not.toBe(""));
+  replaceComposerText(entry, "后来输入");
+  rendered.rerender(view(false));
+  await act(async () => pending.resolve({ state: "unknown", message: "回执未到" }));
+  rendered.rerender(view(true));
+  const check = await screen.findByRole("button", { name: "只读核对原请求" });
+  await waitFor(() => expect(check).toBeEnabled());
+  fireEvent.click(check);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "只读核对原请求" })).not.toBeInTheDocument());
+  expect(composerText(screen.getByLabelText("原生消息"))).toBe("后来输入");
+  expect(
+    bridge.nativeSession.mock.calls.filter(([input]) => "request" in input && input.request.operation === "enqueue"),
+  ).toHaveLength(1);
+});
+
+it("requires explicit disambiguation and consumes Claude permissions only on the next manual send", async () => {
+  const { bridge } = makeBridge();
+  const skillId = "b".repeat(64);
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    const { request } = input;
+    switch (request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: { watchId: "viewer", leaseMs: 90_000, state: { revision: 0, history, queue: [], pending: [] } },
+        };
+      case "describe":
+        return {
+          identity,
+          operation: "describe",
+          value: {
+            revision: 0,
+            commands: [
+              { name: "compact", via: "cli" },
+              { name: "permission", via: "native" },
+            ],
+            skills: [{ id: skillId, name: "compact", scope: "项目", via: "native" }],
+          },
+        };
+      case "resolveInput":
+        return {
+          identity,
+          operation: "resolveInput",
+          value:
+            request.input.text === "/compact"
+              ? {
+                  kind: "choice",
+                  name: "compact",
+                  args: "",
+                  entries: [
+                    { type: "control", name: "compact" },
+                    { type: "skill", name: "compact", skillId },
+                  ],
+                }
+              : parseNativeCommand(request.input.text),
+        };
+      case "command":
+        return {
+          identity,
+          operation: "command",
+          value:
+            request.input.command.type === "permission"
+              ? { state: "prepare-next", target, revision: 0, permissionMode: "plan" }
+              : { state: "cli", reason: "请在原设备 Claude CLI 中执行 /compact。" },
+        };
+      case "enqueue":
+        return {
+          identity,
+          operation: "enqueue",
+          value: { requestId: request.input.requestId, associationId: target.associationId, state: "queued" },
+        };
+      case "watch":
+        return {
+          identity,
+          operation: "watch",
+          value: { sequence: 0, gap: false, events: [], activity: { revision: 0, queue: [], pending: [] } },
+        };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected " + request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  const editor = await screen.findByLabelText("原生消息");
+  const submit = () => fireEvent.submit(screen.getByRole("form", { name: "继续原生会话" }));
+  const calls = (operation: string) =>
+    bridge.nativeSession.mock.calls.flatMap(([value]) =>
+      "request" in value && value.request.operation === operation ? [value.request] : [],
+    );
+  await waitFor(() => expect(calls("describe")).toHaveLength(1));
+  replaceComposerText(editor, "/compact");
+  await screen.findByRole("button", { name: /compact.*原生 Skill/ });
+  expect(calls("resolveInput")).toHaveLength(0);
+  expect(calls("command")).toHaveLength(0);
+  fireEvent.keyDown(editor, { key: "Enter", isComposing: true, keyCode: 229 });
+  expect(calls("resolveInput")).toHaveLength(0);
+  fireEvent.keyDown(editor, { key: "Escape" });
+  expect(screen.queryByRole("group", { name: "原生命令候选" })).not.toBeInTheDocument();
+  expect(calls("command")).toHaveLength(0);
+  submit();
+  await waitFor(() => expect(calls("resolveInput")).toHaveLength(1));
+  expect(calls("command")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: /compact.*控制命令/ }));
+  expect(await screen.findByText(/请在原设备 Claude CLI/)).toBeVisible();
+  replaceComposerText(editor, "/permission plan");
+  submit();
+  expect(await screen.findByText(/下条手动消息.*plan/)).toBeVisible();
+  replaceComposerText(editor, "第一条");
+  submit();
+  await waitFor(() => expect(calls("enqueue")).toHaveLength(1));
+  expect(calls("enqueue")[0]).toMatchObject({ input: { input: "第一条", permissionMode: "plan" } });
+  await waitFor(() => expect(composerText(editor)).toBe(""));
+  replaceComposerText(editor, "第二条");
+  submit();
+  await waitFor(() => expect(calls("enqueue")).toHaveLength(2));
+  expect(calls("enqueue")[1]?.input).not.toHaveProperty("permissionMode");
+});
+
+it.each(["configuration", "permission"] as const)("requires an independent risk confirmation on %s", async (pause) => {
+  const { bridge } = makeBridge();
+  const activity = {
+    revision: 0,
+    pause,
+    queue: [{ requestId: "pending", associationId: target.associationId, state: "queued" as const, input: "queued" }],
+    pending: [],
+  };
+  const invocations: string[] = [];
+  const token = "00000000-0000-4000-8000-000000000009";
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    const { request } = input;
+    switch (request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: { watchId: "viewer", leaseMs: 90_000, state: { ...activity, history } },
+        };
+      case "watch":
+        return { identity, operation: "watch", value: { sequence: 0, gap: false, events: [], activity } };
+      case "state":
+        return { identity, operation: "state", value: { ...activity, history, historyVersion: token } };
+      case "describe":
+        return { identity, operation: "describe", value: { revision: 0, commands: [], skills: [] } };
+      case "command":
+        expect(request.input.command.type).toBe("refresh");
+        if (request.input.command.type !== "refresh") throw Error("unexpected command");
+        invocations.push(request.input.command.confirmation ?? "inspect");
+        return {
+          identity,
+          operation: "command",
+          value: request.input.command.confirmation
+            ? { state: "refreshed" }
+            : { state: "confirm-source", confirmation: token },
+        };
+      case "confirm":
+        expect(request.input.acknowledgeRisk).toBe(true);
+        if (pause === "permission")
+          expect(request.input).toMatchObject({ permissionMode: "bypassPermissions", confirmDangerous: true });
+        else expect(request.input).not.toHaveProperty("permissionMode");
+        invocations.push("confirm history");
+        return { identity, operation: "confirm", value: { accepted: true } };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected " + request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  if (pause === "configuration") {
+    fireEvent.click(await screen.findByRole("button", { name: "重新读取原生配置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消来源变更" }));
+    expect(invocations).toEqual(["inspect"]);
+    fireEvent.click(screen.getByRole("button", { name: "重新读取原生配置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "确认新的原生来源" }));
+    await waitFor(() => expect(invocations).toEqual(["inspect", "inspect", token]));
+    expect(screen.queryByRole("button", { name: "确认历史并继续队列" })).not.toBeInTheDocument();
+  }
+  await waitFor(() => expect(screen.getByRole("button", { name: "读取最新原生历史" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "读取最新原生历史" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /了解可能有其他进程写入/ }));
+  if (pause === "permission") {
+    fireEvent.change(screen.getByRole("combobox", { name: "该条消息的临时权限" }), {
+      target: { value: "bypassPermissions" },
+    });
+    expect(screen.getByRole("button", { name: "确认历史并继续队列" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "确认仅为该条消息跳过权限检查" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "确认历史并继续队列" }));
+  await waitFor(() => expect(invocations.at(-1)).toBe("confirm history"));
+});
+
+it.each([true, false])(
+  "identifies cold same-name Skills by verified source (enriched catalogue %s)",
+  async (enriched) => {
+    const { bridge } = makeBridge();
+    const codex = { ...target, source: { ...target.source, engine: "codex" as const } };
+    const projectId = "b".repeat(64);
+    const userId = "c".repeat(64);
+    let resolved = false;
+    let sentSkill: string | undefined;
+    bridge.nativeSession.mockImplementation(async (input) => {
+      if (!("request" in input)) return identity;
+      const { request } = input;
+      switch (request.operation) {
+        case "open":
+          return {
+            operation: "open",
+            identity,
+            value: { watchId: "viewer", leaseMs: 90000, state: { revision: 0, history, queue: [], pending: [] } },
+          };
+        case "describe":
+          return {
+            operation: "describe",
+            identity,
+            value: {
+              revision: 0,
+              commands: [{ name: "compact", via: "native" }],
+              skills:
+                resolved && enriched
+                  ? [
+                      { id: projectId, name: "compact", scope: "repo" },
+                      { id: userId, name: "compact", scope: "user" },
+                    ]
+                  : [],
+            },
+          };
+        case "resolveInput":
+          resolved = true;
+          return {
+            operation: "resolveInput",
+            identity,
+            value: {
+              kind: "choice",
+              name: "compact",
+              args: "some args",
+              entries: [
+                { type: "skill", name: "compact", skillId: userId },
+                { type: "control", name: "compact" },
+                { type: "skill", name: "compact", skillId: projectId },
+              ],
+            },
+          };
+        case "command":
+          if (request.input.command.type !== "skill") throw Error("wrong operation");
+          sentSkill = request.input.command.skillId;
+          expect(request.input.command.args).toBe("some args");
+          return { operation: "command", identity, value: { state: "queued" } };
+        case "watch":
+          return {
+            operation: "watch",
+            identity,
+            value: { sequence: 0, gap: false, events: [], activity: { revision: 0, queue: [], pending: [] } },
+          };
+        case "close":
+          return { operation: "close", identity, value: { accepted: true } };
+        default:
+          throw Error("unexpected operation " + request.operation);
+      }
+    });
+    const client = new NativeSessionsClient(bridge);
+    await client.connect();
+    render(<OpenNativeHistory client={client} target={codex} onBack={() => {}} />);
+    replaceComposerText(await screen.findByLabelText("原生消息"), "/compact some args");
+    const form = screen.getByRole("form", { name: "继续原生会话" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "发送原生消息" })).toBeEnabled());
+    fireEvent.submit(form);
+    if (enriched) {
+      expect(await screen.findByRole("button", { name: /compact.*原生 Skill.*用户级/ })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: /compact.*原生 Skill.*项目级/ }));
+      await waitFor(() => expect(sentSkill).toBe(projectId));
+    } else {
+      await screen.findByText(/无法区分同名 Skill/);
+      const entries = screen.getAllByRole("button", { name: /compact.*原生 Skill/ });
+      expect(entries).toHaveLength(2);
+      entries.forEach((entry) => {
+        expect(entry).toBeDisabled();
+        fireEvent.click(entry);
+      });
+      expect(screen.getByRole("button", { name: /compact.*控制命令/ })).toBeEnabled();
+      expect(sentSkill).toBeUndefined();
+    }
+  },
+);

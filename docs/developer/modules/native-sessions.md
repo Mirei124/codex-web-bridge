@@ -16,7 +16,7 @@
 
 [导入页](../../../apps/web/src/workbench/features/native-sessions/import.tsx)按所选设备和引擎读取顶层会话及当前设备的项目。切换来源时丢弃旧结果。搜索匹配标题、首条输入预览和目录。目录筛选在执行设备上确认，精确匹配工作目录。列表按游标继续，预览按 `before` 向前读。仅有一个未归档项目的目录与会话目录相等时自动选择，允许覆盖或不指定。
 
-确认导入时才写关联。失联后用[原请求回执](#原生会话协议)核对，已关联的条目直接打开。[关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)按打开、监听、关闭流程读取和更新。两处历史复用消息气泡和安全 Markdown，显示工具摘要与图片占位。已有关联的后续发送与工作区集成见[后续工单](../requirements/NS14.md)。
+确认导入时才写关联。失联后用[原请求回执](#原生会话协议)核对，已关联的条目直接打开。[关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)按打开、监听、关闭流程读取和更新。两处历史复用消息气泡和安全 Markdown，显示工具摘要与图片占位。已确认关联的会话使用[原生续聊](#原生续聊)。预览不进入执行链路。
 
 ## 新建与导航
 
@@ -27,6 +27,14 @@
 [导航行与分组](../../../apps/web/src/workbench/features/native-sessions/navigation.tsx)复用已有列表。项目和对话按原生关联显示，Agent 视图的 Codex、Claude 分类只是分组。指定某个托管 Agent 的筛选会排除原生会话。主服务和设备工作区各自列出所属设备的关联。打开时按设备、实例及关联核对，不能用相同的标题或原生 ID 替代。
 
 从列表进入[原生工作区](../../../apps/web/src/workbench/features/native-sessions/workspace.tsx)后可改同一设备上的项目归属。`move` 提交预期修订号和请求 ID，成功后重读关联并更新列表。结果不明通过 `associationReceipt` 核对，版本冲突要检查最新归属。移动不改变引擎、原生 ID 或目录。
+
+## 原生续聊
+
+[关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)由导入、首发成功及导航打开共用。[窗口状态](../../../apps/web/src/workbench/features/native-sessions/thread.ts)以设备、引擎、原生环境及关联区分输入。通过已有的原生会话客户端读取、排队和核对结果。输入框不连接托管 Agent 的消息服务，不提供知识库、浏览器或群聊操作。
+
+[执行栏](../../../apps/web/src/workbench/features/native-sessions/activity.tsx)根据执行设备返回的队列、暂停原因与待处理请求展示可用操作。[原生请求](../../../apps/web/src/workbench/features/native-sessions/pending.tsx)由首发和续聊共用。排队是下一轮，Codex 插话针对当前回合。失联后保留当前窗口已读内容，重新连接并核对前不能发送。执行完成后按原生历史显示，不把输出流写回日志。
+
+确认历史、确认接口来源、接受占用不确定的风险和授权工具彼此独立。实际确认外部占用时不能绕过。服务重启后，未发项原来的临时权限已经丢弃。确认发现该项需要重新选择时，服务将暂停原因标为 `permission`，界面只能对当前待发项重新授权或取消。选择跳过权限仍需另行确认。队列暂停后先重新读取历史，用户确认对应版本才能继续。取消最后一条未发消息时，若同一关联没有执行中、排队或结果未知的记录，则同时清除已失效的暂停。下次派发仍检查写入占用和来源。
 
 ## 身份与目录
 
@@ -155,9 +163,15 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 ### 权限操作
 
 - Codex 空闲时用 `nativePreferences.updateCodex`，指定目标、关联修订号、请求 ID 及变更。运行、有队列或其他写入者持锁时不可抢占。使用引擎的 [thread/settings/update](../../../packages/codex-runtime/src/native-settings.ts)，等同一线程的设置通知再报告结果。单独收到空回执不能证明设置生效。原生会话可以在进程退出后保留这次变更。读取时优先核实引擎记录的最新设置，无法识别的精细策略不概括成某一档。
-- Claude 空闲时没有长期持有的进程。调用方把未提交的权限选择留在本窗口，关闭即丢弃。随下一次手动 `start` 或 `enqueue` 传入 `permissionMode`。排队时模式只留在本次请求的运行内存，数据库只标记需要选择权限。服务重启后必须重新选择或取消该项。执行中用 `nativeExecution.setClaudePermission` 指定执行请求和原生回合，等引擎报告实际模式。下轮不传上轮选择，即使 CLI 恰好继续报告同一模式也以实际结果为准。
+- Claude 空闲时没有长期持有的进程。调用方把未提交的权限选择留在本窗口，关闭即丢弃。随下一次手动 `start` 或 `enqueue` 传入 `permissionMode`。排队时模式只留在本次请求的运行内存，数据库只标记需要选择权限。服务重启后必须重新选择或取消该项。执行中用 `nativeExecution.setClaudePermission` 指定执行请求和原生回合，等引擎报告实际模式。下轮不传上轮选择，以当前进程报告为准。隔离实测中，手选 `plan` 后下一轮没有传权限，SDK 仍报告 `plan`，原设备终端用同一 ID 恢复时报告 `acceptEdits`。不能根据客户端已消耗选择推断实际权限已重置。
 - 主动开启 Codex 完全访问或 Claude 跳过权限检查，每次都需要对当前操作单独传入 `confirmDangerous: true`。这项确认不能用外部占用风险确认替代，也不保证引擎允许升级。Claude 正在运行且启动时未开放该能力的进程可能直接拒绝。确认交互由 [NS10](../requirements/NS10.md) 接入，不通过普通消息更改权限。
 - 用 [配置回归](../../../apps/server/src/runtime/native-sessions/preferences.test.ts)及 [NS09](../requirements/NS09.md) 所列的两套隔离 CLI 测试核实。原生控制能否持久化取决于引擎，不写原生全局、项目权限文件或历史正文。
+
+## 命令输入与确认
+
+[命令菜单](../../../apps/web/src/workbench/features/native-sessions/slash.tsx)复用共享编辑器与候选浮层。直接发送、回车和指向候选的显式选择都要区分控制操作和 Skill。前缀匹配只决定展示哪些选项。普通路径、行中斜杠和未匹配的名称按正文处理，完整命令的参数有误则提示纠正。Codex 插话不执行控制命令或 Skill。重名时即使只输入完整命令，也需要明确选中具体入口。首次解析遇到同名 Skill 时，用返回的 Skill ID 对照最新可核实的目录，区分项目级与用户级。无法区分的同名项提示到原设备 CLI 处理。
+
+Claude 空闲时未发出的权限或模型选择只存在当前窗口内，按设备、实例、原生来源和关联隔离。关联修订号不符时不沿用。下一条手动发送或显式 Skill 使用该选择，排队中的旧消息不变。手动刷新配置时，来源变更要单独确认，重新打开页面不等于同意变更。
 
 ## 斜杠命令的服务端入口
 
@@ -193,9 +207,9 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 | 已关联会话           | `associations`、`move`、`remove` 读取列表、修改归属、解除关联。写入失联后用原请求 ID 和来源查询 `associationReceipt`。                                                                                                |
 | 首发与续聊           | `start`、`startEvents` 在建立关联前以引擎和请求 ID 跟踪首轮。已有会话用 `enqueue`，用 `executionReceipt` 核对执行。`state` 返回当前历史、队列与待处理项，`confirm` 需要本次核对的版本凭据。                           |
 | 交互                 | 未启动的消息用 `cancel`，正在运行的用 `stop` 或 `stopNew`。`steer`、`approval`、`answer` 针对具体回合。审批和提问只返回[供界面展示的字段](../../../apps/server/src/runtime/native-sessions/transport-projection.ts)。 |
-| 原生命令             | `describe`、`resolveInput`、`command` 分别列出候选、解析输入和执行明确选择的命令。压缩任务接受后用 `commandReceipt` 核对，不在设备连接上等待模型完成。                                                                |
+| 原生命令             | `describe`、`resolveInput`、`command` 分别列出候选、解析输入和执行明确选择的命令。`commandReceipt` 只核对原关联的压缩任务或 Codex 设置写入结果，不在设备连接上等待模型完成。                                          |
 
-`history` 读取缓存，`refreshHistory` 与原生来源同步。打开已关联会话时，`open` 返回初始状态、`watchId` 与有效期。用 `watch` 按 `after` 序号短查询并续期。事件只在执行设备内存中短期保留，`gap: true` 需要重读状态和历史。窗口不再查看时调用 `close`，断线后服务会回收过期监听。关闭监听不取消执行。
+`history` 读取缓存，`refreshHistory` 与原生来源同步。打开已关联会话时，`open` 返回初始状态、`watchId` 与有效期。用 `watch` 按 `after` 序号短查询并续期。已有会话可传 `includeActivity: true`，让同一响应的 `activity` 返回队列、待处理项及暂停状态。此读取不重新启动 CLI 或传输整段原生历史，省略该字段时维持原事件响应。事件只在执行设备内存中短期保留，`gap: true` 需要重读状态和历史。窗口不再查看时调用 `close`，断线后服务会回收过期监听。关闭监听不取消执行。
 
 远端请求需要[本次连接的标识](remote-worker.md#远端原生-cli-会话)。窗口客户端按设备、实例、引擎、原生环境和关联区分已读正文。断线只保留本窗口已加载的内容，释放窗口时清空。主服务的离线目录包含关联标识、原生 ID、来源、工作目录、项目和版本，可保留原生标题。写入时去掉标为首句生成的标题，不保存远端首句、历史或工具记录。目录反映最近一次成功同步，网络中断时可能滞后。重连后先核对来源和最新状态，结果未知时查回执，不自动重发。
 

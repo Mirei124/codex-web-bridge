@@ -172,6 +172,8 @@ it("preserves an unstarted permission-bound request without replaying its mode a
       historyVersion: state.historyVersion!,
     };
     await expect(reopened.confirm(ack)).rejects.toThrow(/临时权限已失效/);
+    expect((await reopened.read(target)).pause).toBe("permission");
+    await expect(reopened.confirm({ ...ack, permissionMode: "bypassPermissions" })).rejects.toThrow();
     expect(called).toEqual([]);
     await reopened.confirm({ ...ack, permissionMode: "plan" });
     await eventually(() => expect(modes).toEqual(["plan"]));
@@ -267,3 +269,24 @@ async function setup(engine: "codex" | "claude" = "codex") {
     },
   };
 }
+
+it("can start a new queue after cancelling the last paused item, while still checking the current writer", async () => {
+  const harness = await setup();
+  const { control, target, occupancy, called } = harness;
+  try {
+    occupancy.mockResolvedValue("occupied");
+    control.enqueue({ ...target, requestId: "first", input: "first draft" });
+    await eventually(() => expect(control.activity(target).pause).toBe("occupied"));
+    control.enqueue({ ...target, requestId: "second", input: "second draft" });
+    control.cancel({ ...target, requestId: "first" });
+    expect(control.activity(target).pause).toBe("occupied");
+    control.cancel({ ...target, requestId: "second" });
+    expect(control.activity(target)).toMatchObject({ queue: [] });
+    expect(control.activity(target).pause).toBeUndefined();
+    control.enqueue({ ...target, requestId: "third", input: "new draft" });
+    await eventually(() => expect(control.activity(target).pause).toBe("occupied"));
+    expect(called).toEqual([]);
+  } finally {
+    await harness.close();
+  }
+});

@@ -302,8 +302,10 @@ export class NativeSessionLedger {
   }
   settingsReceipt(requestId: string) {
     return this.db
-      .prepare("SELECT fingerprint,result FROM runtime_native_settings_requests WHERE request_id=?")
-      .get(requestId) as { fingerprint: string; result: string | null } | undefined;
+      .prepare(
+        "SELECT fingerprint,result,association_id AS associationId FROM runtime_native_settings_requests WHERE request_id=?",
+      )
+      .get(requestId) as { fingerprint: string; result: string | null; associationId: string | null } | undefined;
   }
   reserveSettings(requestId: string, associationId: string, fingerprint: string) {
     this.db

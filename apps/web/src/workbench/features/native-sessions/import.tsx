@@ -380,6 +380,7 @@ function SourceBrowser({
       <OpenNativeHistory
         client={client}
         target={opened}
+        active={active}
         onBack={() => {
           restoreFocus.current = true;
           if (starting) onImport();

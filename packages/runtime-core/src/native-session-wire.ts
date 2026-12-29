@@ -50,7 +50,7 @@ export type NativeSessionInputs = {
   history: Association;
   refreshHistory: Association;
   open: Association;
-  watch: Association & { watchId: string; after: number };
+  watch: Association & { watchId: string; after: number; includeActivity?: true };
   close: Association & { watchId: string };
   start: Engine & Identifier & Ephemeral & { directoryId: string; projectId: string | null; input: string };
   enqueue: Association & Identifier & Ephemeral & { input: string; acknowledgeRisk?: boolean };
@@ -117,14 +117,16 @@ export interface NativeWirePending {
     decisions: readonly NativeApprovalDecision[];
   };
 }
-export interface NativeWireState {
+export interface NativeWireActivity {
   revision: number;
-  history: NativeSessionCacheView;
-  historyVersion?: string;
   actualPermission?: NativeClaudePermission;
   pause?: "restart" | "history" | "unknown" | "occupied" | "risk" | "unavailable" | "configuration" | "permission";
   queue: readonly (NativeWireReceipt & { input?: string })[];
   pending: readonly NativeWirePending[];
+}
+export interface NativeWireState extends NativeWireActivity {
+  history: NativeSessionCacheView;
+  historyVersion?: string;
 }
 export type NativeWireEvent =
   | { type: "linked"; association: NativeSessionAssociation }
@@ -138,6 +140,7 @@ export type NativeWireEvent =
 export interface NativeWireBatch {
   sequence: number;
   gap: boolean;
+  activity?: NativeWireActivity;
   events: readonly { sequence: number; requestId?: string; event: NativeWireEvent }[];
 }
 export type NativeCommandWireResult = {
@@ -336,7 +339,7 @@ const checks: Record<NativeSessionOperation, Check> = {
   history: shape(association),
   refreshHistory: shape(association),
   open: shape(association),
-  watch: shape({ ...association, watchId: nativeHistoryId, after: count }),
+  watch: shape({ ...association, watchId: nativeHistoryId, after: count }, { includeActivity: yes }),
   close: shape({ ...association, watchId: nativeHistoryId }),
   start: shape(
     { engine, requestId: id, directoryId: nativeHistoryId, projectId: nullableId, input: text(1_000_000) },
@@ -522,13 +525,12 @@ const pending = shape(
   },
 );
 const pause = oneOf("restart", "history", "unknown", "occupied", "risk", "unavailable", "configuration", "permission");
+const activityFields = { revision: count, queue: array(receipt), pending: array(pending) };
+const activityOptional = { actualPermission: mode, pause };
+const activityView = shape(activityFields, activityOptional);
 const stateView = shape(
-  { revision: count, history: historyView, queue: array(receipt), pending: array(pending) },
-  {
-    historyVersion: nativeHistoryId,
-    actualPermission: mode,
-    pause,
-  },
+  { ...activityFields, history: historyView },
+  { ...activityOptional, historyVersion: nativeHistoryId },
 );
 const settingsFields = { model: text(300), effort: text(100), provider: text(300) };
 const settingsView = shape({}, { ...settingsFields, approvalPolicy: text(100), sandbox: text(100) });
@@ -557,11 +559,14 @@ const event: Check = (value) => {
       return false;
   }
 };
-const batch = shape({
-  sequence: count,
-  gap: bool,
-  events: array(shape({ sequence: count, event }, { requestId: id })),
-});
+const batch = shape(
+  {
+    sequence: count,
+    gap: bool,
+    events: array(shape({ sequence: count, event }, { requestId: id })),
+  },
+  { activity: activityView },
+);
 const skill = shape({ id: hash, name: text(200) }, { scope: text(200), via: oneOf("native", "cli") });
 const modelSettings = shape({}, settingsFields);
 const commandView = shape(
@@ -709,6 +714,25 @@ export function isNativeSessionResponse(value: unknown, request: NativeSessionRe
     case "history":
     case "refreshHistory":
       return "associationId" in input && response.value.associationId === input.associationId;
+    case "watch": {
+      if (request.operation !== "watch") return false;
+      const { activity } = response.value;
+      return (
+        !activity ||
+        (request.input.includeActivity === true &&
+          activity.queue.every((entry) => entry.associationId === request.input.associationId) &&
+          activity.pending.every((pending) =>
+            activity.queue.some(
+              (entry) =>
+                entry.requestId === pending.executionRequestId &&
+                entry.state === "active" &&
+                entry.nativeTurnId === pending.nativeTurnId,
+            ),
+          ))
+      );
+    }
+    case "startEvents":
+      return !response.value.activity;
     case "state":
     case "open": {
       const current = response.operation === "open" ? response.value.state : response.value;

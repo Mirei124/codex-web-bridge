@@ -1336,7 +1336,10 @@ export class RemoteHostService {
           return response.value.state.pending;
         case "watch":
         case "startEvents":
-          return response.value.events.flatMap(({ event }) => (event.type === "request" ? [event.request] : []));
+          return [
+            ...(response.value.activity?.pending ?? []),
+            ...response.value.events.flatMap(({ event }) => (event.type === "request" ? [event.request] : [])),
+          ];
         default:
           return [];
       }
