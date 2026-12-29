@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { CodexClient } from "@cwb/codex-client";
+import { StdioCodexTransport } from "@cwb/codex-runtime";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "../../service.ts";
+
+const [root, executable] = process.argv.slice(2);
+const cwd = join(root, "project");
+const owned = join(root, "owned");
+await Promise.all([mkdir(cwd), mkdir(owned)]);
+const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+const runtime = new RuntimeService({
+  store,
+  executable,
+  agentDataDirectory: join(owned, "agents"),
+  groupCoordinator: false,
+});
+const requests = [];
+let held;
+let holdArrived;
+const waiting = new Promise((resolve) => (holdArrived = resolve));
+const server = createServer(async (request, response) => {
+  if (request.url !== "/v1/responses" || request.method !== "POST") {
+    response.writeHead(404).end();
+    return;
+  }
+  let raw = "";
+  for await (const chunk of request) raw += chunk;
+  const body = JSON.parse(raw);
+  const markers = [...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)/g)].map(([text]) => text);
+  requests.push({ markers, body, authorized: request.headers.authorization === "Bearer synthetic-ns06" });
+  const last = markers.at(-1);
+  if (last === "NS06_HOLD") {
+    held = response;
+    holdArrived();
+    return;
+  }
+  const id = `fixture-${requests.length}`;
+  const events = [
+    { type: "response.created", response: { id } },
+    {
+      type: "response.output_item.done",
+      item: {
+        type: "message",
+        role: "assistant",
+        id: `answer-${id}`,
+        content: [{ type: "output_text", text: `Reply ${last}` }],
+      },
+    },
+    { type: "response.completed", response: { id, usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 } } },
+  ];
+  response
+    .writeHead(200, { "content-type": "text/event-stream" })
+    .end(events.map((value) => `event: ${value.type}\ndata: ${JSON.stringify(value)}\n\n`).join(""));
+});
+let transport;
+try {
+  await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const defaultSource = (await runtime.nativeHistory.codexExecutionEnvironment(true)).source;
+  process.env.CODEX_SQLITE_HOME = process.env.CODEX_HOME;
+  assert.deepEqual((await runtime.nativeHistory.codexExecutionEnvironment(false)).source, defaultSource);
+  const alias = join(root, "managed-alias");
+  const managed = join(owned, "codex-homes");
+  await mkdir(managed, { recursive: true });
+  await symlink(managed, alias);
+  process.env.CODEX_SQLITE_HOME = join(alias, "absent");
+  await assert.rejects(runtime.nativeHistory.codexExecutionEnvironment(true), /托管 Agent 目录/);
+  const configPath = join(process.env.CODEX_HOME, "config.toml");
+  await writeFile(configPath, `sqlite_home = ${JSON.stringify(join(alias, "absent"))}\n`);
+  delete process.env.CODEX_SQLITE_HOME;
+  await assert.rejects(runtime.nativeHistory.codexExecutionEnvironment(true), /托管 Agent 目录/);
+  await symlink(managed, join(homedir(), "managed-alias"));
+  await writeFile(configPath, 'sqlite_home = "~/managed-alias/absent"\n');
+  await assert.rejects(runtime.nativeHistory.codexExecutionEnvironment(true), /托管 Agent 目录/);
+  const index = join(homedir(), "private-index");
+  await mkdir(index);
+  process.env.CODEX_SQLITE_HOME = process.env.CODEX_HOME;
+  const configuration = `sqlite_home = "~/private-index"
+model = "native-fixture"
+model_provider = "fixture"
+approval_policy = "never"
+sandbox_mode = "read-only"
+check_for_update_on_startup = false
+[features]
+daemon_auto_start = false
+[analytics]
+enabled = false
+[model_providers.fixture]
+name = "isolated NS06"
+base_url = "http://127.0.0.1:${server.address().port}/v1"
+wire_api = "responses"
+experimental_bearer_token = "synthetic-ns06"
+request_max_retries = 0
+stream_max_retries = 0
+`;
+  await writeFile(configPath, configuration);
+  const environment = await runtime.nativeHistory.codexExecutionEnvironment(true);
+  assert.equal(environment.env.CWB_SYNTHETIC_PRIVATE, undefined);
+  assert.deepEqual((await runtime.nativeHistory.codexExecutionEnvironment(false)).source, environment.source);
+  assert.notDeepEqual(environment.source, defaultSource);
+  assert.equal(environment.env.CODEX_SQLITE_HOME, index);
+  assert(!JSON.stringify(environment.source).includes(index));
+  await writeFile(join(cwd, "AGENTS.md"), "NS06 original project instruction\n");
+  store.createAgent({ id: "ordinary", engine: "codex" });
+  store.createConversation({
+    id: "ordinary",
+    agentId: "ordinary",
+    cwd,
+    promptSnapshot: { hash: "fixture", text: "NS06 ordinary private prompt" },
+  });
+
+  const notices = [];
+  const newId = randomUUID();
+  const input = { requestId: newId, cwd, projectId: null, input: "NS06_WORKBENCH" };
+  const handle = runtime.nativeCodex.start(input, (event) => notices.push(event));
+  assert.equal(runtime.nativeCodex.start(input), handle);
+  const first = await handle.completion;
+  assert.equal(first.state, "completed", JSON.stringify(first));
+  assert(first.association);
+  assert((await readdir(index)).some((name) => /^state_\d+\.sqlite$/.test(name)));
+  assert.deepEqual(notices.map(({ type }) => type).slice(0, 2), ["linked", "started"]);
+  assert(notices.some(({ type, delta }) => type === "output" && delta.includes("Reply")));
+  const association = first.association;
+  const source = {
+    deviceId: association.deviceId,
+    engine: association.engine,
+    environmentId: association.environmentId,
+  };
+  let target = { source, associationId: association.id };
+  const listed = await runtime.nativeHistory.list({ engine: "codex", cwd });
+  assert(!JSON.stringify(listed).includes(index));
+  assert(
+    listed.entries.some(
+      ({ nativeId, associationId }) => nativeId === association.nativeId && associationId === association.id,
+    ),
+  );
+
+  const cli = promisify(execFile)(
+    executable,
+    ["exec", "resume", "--skip-git-repo-check", "--json", association.nativeId, "NS06_CLI"],
+    { cwd, env: environment.env, timeout: 10000 },
+  );
+  cli.child.stdin.end();
+  const { stdout } = await cli;
+  assert(stdout.includes(association.nativeId) && stdout.includes("Reply NS06_CLI"));
+  runtime.nativeSessions.remove({ ...target, requestId: "unlink-native", expectedRevision: 0 });
+  const reopened = await runtime.nativeHistory.associate({
+    source,
+    nativeId: association.nativeId,
+    cwd,
+    requestId: "relink-native",
+    projectId: null,
+  });
+  target = { source, associationId: reopened.associationId };
+
+  transport = new StdioCodexTransport(executable, cwd, undefined, environment.env);
+  const client = new CodexClient({ url: "stdio://", transportFactory: () => transport });
+  await client.connect();
+  assert.equal(
+    (await client.request("thread/resume", { threadId: association.nativeId })).thread.id,
+    association.nativeId,
+  );
+  const blocked = await runtime.nativeCodex.continue({ ...target, requestId: randomUUID(), input: "NS06_HOLD" })
+    .completion;
+  assert.equal(blocked.state, "read-only", JSON.stringify(blocked));
+  assert.equal(requests.length, 2);
+  await transport.stop();
+  transport = undefined;
+
+  const waitingId = randomUUID();
+  const holding = runtime.nativeCodex.continue({ ...target, requestId: waitingId, input: "NS06_HOLD" });
+  await Promise.race([
+    waiting,
+    holding.completion.then((result) => {
+      throw Error(`Turn did not reach fixture: ${JSON.stringify(result)}`);
+    }),
+  ]);
+  assert.throws(() => runtime.nativeCodex.continue({ ...target, requestId: randomUUID(), input: "another" }), /在途/);
+  await holding.cancel();
+  assert.equal((await holding.completion).state, "cancelled");
+  assert.equal(requests.length, 3);
+  assert(requests[1].markers.includes("NS06_WORKBENCH"));
+  assert(requests[2].markers.includes("NS06_CLI"));
+  for (const { body, authorized } of requests) {
+    assert(authorized);
+    assert.equal(body.model, "native-fixture");
+    const nativeInput = JSON.stringify(body);
+    assert(nativeInput.includes("NS06 original project instruction"));
+    assert(!nativeInput.includes("NS06 ordinary private prompt"));
+    assert(!nativeInput.includes("cwb_internal_"));
+  }
+  assert.equal(await readFile(configPath, "utf8"), configuration);
+  assert.deepEqual(
+    store.agents().map(({ id }) => id),
+    ["ordinary"],
+  );
+  assert.deepEqual(
+    store.conversations().map(({ id }) => id),
+    ["ordinary"],
+  );
+  assert.equal(store.executions().length, 0);
+} finally {
+  held?.destroy();
+  await transport?.stop();
+  await runtime.stopOwnedExecutions();
+  store.close();
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+}

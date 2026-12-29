@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/claude-runtime/src/native-history.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
@@ -30,7 +30,7 @@
 - `preview` 按来源、原生 ID 和目录重读，默认返回最后 10 轮，页内从早到晚。每条人类输入开始一轮，工具结果不另起一轮。`before` 对应更早的历史片段，片段内容变化时要求重新预览。服务返回用户与助手文字及工具摘要，不把完整协议对象传出去。单个文本项只保留前 64,000 个 UTF-16 码元，超长时标记 `truncated`。图片只标记存在，纯图片显示占位。每次翻页都需重新读取来源，长历史存在额外开销。
 - `associate` 重新核对来源和原始目录后才交给关联服务。预览本身不建立关联。原生记录无法核实时不允许拿服务进程目录替代。
 
-[Codex](../../../packages/codex-runtime/src/native-history.ts) 在独立的 stdio app-server 上调用 `thread/list` 与 `thread/read`，包含 `cli`、`exec`、`appServer` 来源，仅允许当前原生根下的活动或归档记录。读取不调用 `thread/resume`，不会试图抢占终端持有的写锁。只读流程不发起模型回合。独立 CLI 自身启动时仍可能尝试联网，不能当作离线隔离措施。
+[Codex](../../../packages/codex-runtime/src/native-history.ts) 在独立的 stdio app-server 上调用 `thread/list` 与 `thread/read`，按[顶层来源](../../../packages/codex-runtime/src/native-sources.ts)包含 `cli`、`exec`、`appServer` 和 `vscode`。Codex 0.180.0 实测会把独立 stdio 新建的记录也标为 `vscode`。读取时，仅允许当前原生根下的活动或归档记录。读取不调用 `thread/resume`，不会试图抢占终端持有的写锁。只读流程不发起模型回合。独立 CLI 自身启动时仍可能尝试联网，不能当作离线隔离措施。
 
 [Claude](../../../packages/claude-runtime/src/native-history.ts) 使用 SDK 的 `listSessions`、`getSessionInfo` 和 `getSessionMessages`，包含非交互记录。指定目录后不扩大到其他工作树。原生列表没有独立的归档来源。SDK 可能只返回标题信息，预览与关联重新核对实际记录，不用调用者提供的目录补齐缺失字段。读取使用执行设备自身的配置环境，不修改服务进程环境。
 
@@ -65,3 +65,20 @@
 [文件监听](../../../apps/server/src/runtime/native-sessions/watch.ts)以引擎核实的历史位置为准，同时关注其路径变化和 Codex 原生索引。不递归监听整个配置目录。实际文件位置只在服务内部用于监听，不写入缓存。自动监听能力由 `watching` 单独表示，不能从读取成功推断监听必然可用。
 
 首次读取时文件已缺失且尚未核实其位置，放回文件后可能需要显式刷新或重新打开。Codex 自身可能改写索引，读取期间的索引变更最多合并补读一次，以免反复启动进程。极短时间内连续改名的核对步骤见 [NS17](../requirements/NS17.md)。
+
+## Codex 原生执行
+
+[NativeCodexService](../../../apps/server/src/runtime/native-sessions/codex.ts) 通过 `RuntimeService.nativeCodex` 提供进程内操作。调用方为每轮生成请求 ID。普通 Agent 和原生会话复用 [LocalCodexAdapter](../../../packages/codex-runtime/src/local-codex.ts) 的传输、通知、原生审批和提问处理，分开处理启动参数。
+
+- `start` 接受工作目录、可空的项目 ID 和本轮文字。独立进程以 `thread/start` 创建非临时线程，核对返回的原生身份、目录和 Provider。收到 `turn/start` 的回合身份后建立关联。不能从单独的建线程响应推断首发已成功。
+- `continue` 接受来源、关联 ID 和本轮文字。发送前显式刷新历史，拒绝未核实、已归档或缺少 Provider 的记录。通过 `thread/read` 核实状态，`thread/resume` 只指定原 ID。实际恢复的身份、目录或 Provider 不符时不发起模型回合。遇到写锁返回 `read-only`，等原持有者释放后才能用新请求继续。
+- 原生执行使用独立的 stdio app-server。应用不提供托管 Provider、Agent 提示词、记忆、工具、权限策略或缓存内容。用户的原生配置、工作目录内的指令和原生工具仍然有效。结束时释放自有进程并核对原生历史。不会停止用户的 CLI 或共享后台服务。
+- 通过事件观察关联、回合启动、增量输出、交互请求与解答。用 `respondApproval` 或 `respondUserInput` 回答时必须对应当前请求与原生回合。通过句柄的 `cancel` 或服务的 `stop` 停止，不能把收到中断请求的回执当成执行已经结束。
+
+当前仅供服务内部调用。应用内的并发保护按来源与原生 ID 生效。结果未知时保留核对线索，不自行重放。跨重启的执行回执与排队仍见 [NS08](../requirements/NS08.md)，模型和权限设置见 [NS09](../requirements/NS09.md)。
+
+### Codex 索引目录
+
+[执行端来源](../../../apps/server/src/runtime/native-sessions/history.ts) 核对用户级 `config.toml` 顶层 `sqlite_home`，未指定时看 `CODEX_SQLITE_HOME`。用户配置中的普通相对路径以该配置所在目录为基准，`~` 和 `~/…` 从用户主目录展开。独立索引目录的规范路径参与来源摘要，使用默认索引或指定同一目录时保留原关联标识。读取、执行和索引监听共用此位置，拒绝指向托管目录。
+
+仅受信任项目的 `.codex/config.toml` 指定另一套索引时，原生执行与列表读取可能分开，缓存可能显示零轮。已复现，见 [NS18](../requirements/NS18.md)。

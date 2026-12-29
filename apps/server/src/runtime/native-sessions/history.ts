@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, realpath, stat } from "node:fs/promises";
+import { access, mkdir, readFile, realpath, stat } from "node:fs/promises";
+import { parse } from "smol-toml";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { ClaudeNativeHistory, claudeNativeHistoryHome } from "@cwb/claude-runtime";
 import { CodexNativeHistory } from "@cwb/codex-runtime";
 import {
@@ -65,7 +66,53 @@ export class NativeHistoryService {
       managedNativeIds(engine: NativeSessionEngine): ReadonlySet<string>;
     },
   ) {}
-  private async environment(engine: NativeSessionEngine) {
+  private async location(path: string, create: boolean): Promise<{ path: string; inode?: string }> {
+    if (!directoryPath(path)) throw invalid("原生历史配置目录无效。");
+    const canonicalize = async (candidate: string): Promise<string> =>
+      realpath(candidate).catch(async (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT" || candidate === dirname(candidate)) throw error;
+        return join(await canonicalize(dirname(candidate)), basename(candidate));
+      });
+    const canonical = await this.io(() => canonicalize(resolve(path)));
+    for (const managed of this.options.managedRoots) {
+      const managedRoot = await this.io(() => canonicalize(resolve(managed)));
+      if (inside(managedRoot, canonical)) throw changed("托管 Agent 目录不能用作原生会话来源。");
+    }
+    if (create) await this.io(() => mkdir(canonical, { recursive: true, mode: 0o700 }));
+    const info = await this.io(() =>
+      stat(canonical, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      }),
+    );
+    if (info && !info.isDirectory()) throw invalid("原生历史配置目录无效。");
+    if (info) await this.io(() => access(canonical, constants.R_OK | constants.X_OK));
+    return { path: canonical, inode: info && String(info.ino) };
+  }
+  private async codexIndex(root: string) {
+    return this.io(async () => {
+      const file = await readFile(join(root, "config.toml"), "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
+      const value = file === undefined ? undefined : parse(file).sqlite_home;
+      if (value === undefined) return process.env.CODEX_SQLITE_HOME;
+      if (typeof value !== "string" || !value || value.includes("\0")) throw invalid("原生 Codex 索引目录无效。");
+      if (value === "~") return homedir();
+      if (value.startsWith("~/")) return resolve(homedir(), `.${value.slice(1)}`);
+      return resolve(root, value);
+    });
+  }
+  private async environment(
+    engine: NativeSessionEngine,
+    create = false,
+  ): Promise<{
+    source: NativeSessionSource;
+    reader?: NativeHistoryReader;
+    root?: string;
+    indexRoot?: string;
+    executable: string;
+  }> {
     if (engine !== "codex" && engine !== "claude") throw invalid("原生会话引擎无效。");
     const executable = this.options.executable(engine);
     if (
@@ -83,41 +130,50 @@ export class NativeHistoryService {
       throw new RuntimeServiceError("当前设备未安装可用的原生 CLI。", 503);
     const configured =
       engine === "codex" ? (process.env.CODEX_HOME ?? join(homedir(), ".codex")) : claudeNativeHistoryHome();
-    if (!directoryPath(configured)) throw invalid("原生历史配置目录无效。");
-    const canonical = await this.io(() =>
-      realpath(configured).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return;
-        throw error;
-      }),
-    );
-    const root = canonical ?? resolve(configured);
-    for (const managed of this.options.managedRoots) {
-      const managedRoot = await realpath(managed).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return resolve(managed);
-        throw error;
-      });
-      if (inside(managedRoot, root)) throw changed("托管 Agent 目录不能用作原生会话来源。");
+    const location = await this.location(configured, false);
+    const customIndex = engine === "codex" ? await this.codexIndex(location.path) : undefined;
+    const index = customIndex === undefined ? undefined : await this.location(customIndex, false);
+    const home = create && !location.inode ? await this.location(configured, true) : location;
+    const indexRoot = index?.path;
+    if (index && indexRoot !== home.path && !index.inode) {
+      if (!create) throw changed("原生 Codex 索引目录不可用。");
+      await this.location(index.path, true);
     }
-    if (canonical) await this.io(() => access(canonical, constants.R_OK | constants.X_OK));
-    const info = canonical && (await this.io(() => stat(canonical, { bigint: true })));
-    if (info && !info.isDirectory()) throw invalid("原生历史配置目录无效。");
+    const root = home.inode ? home.path : undefined;
+    const sourceIdentity = [engine, home.path, home.inode ?? null];
+    if (indexRoot !== undefined && indexRoot !== home.path) sourceIdentity.push(indexRoot);
     const source = {
       engine,
       deviceId: this.options.links.deviceId,
-      environmentId: hash([engine, root, info ? String(info.ino) : null]),
+      environmentId: hash(sourceIdentity),
     };
-    const reader: NativeHistoryReader | undefined = !canonical
+    const reader: NativeHistoryReader | undefined = !root
       ? undefined
       : engine === "codex"
         ? new CodexNativeHistory({
             executable,
             home: root,
             cwd: this.options.cwd,
-            environment: { PATH: process.env.PATH, HOME: homedir(), CODEX_HOME: root },
+            environment: { PATH: process.env.PATH, HOME: homedir(), CODEX_HOME: root, CODEX_SQLITE_HOME: indexRoot },
           })
         : new ClaudeNativeHistory(root);
-    return { source, reader, root: canonical };
+    return { source, reader, root, indexRoot, executable };
   }
+  async codexExecutionEnvironment(create: boolean) {
+    const current = await this.environment("codex", create);
+    if (!current.root) throw new RuntimeServiceError("原生 Codex 配置目录不可用。", 409);
+    return {
+      source: current.source,
+      executable: current.executable,
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CWB_"))),
+        HOME: homedir(),
+        CODEX_HOME: current.root,
+        CODEX_SQLITE_HOME: current.indexRoot,
+      },
+    };
+  }
+
   private async io<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
@@ -225,7 +281,7 @@ export class NativeHistoryService {
     const current = await this.environment(source.engine);
     if (!current.root || current.source.environmentId !== source.environmentId)
       throw new RuntimeServiceError("当前原生来源不再可用。", 409);
-    return watchNativeHistory(current.root, association, path, changed, lost);
+    return watchNativeHistory(current.root, association, path, changed, lost, current.indexRoot);
   }
 
   async preview(input: Target & { before?: string }) {

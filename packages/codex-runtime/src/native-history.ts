@@ -13,7 +13,7 @@ import {
 } from "@cwb/runtime-core";
 import { StdioCodexTransport } from "./stdio-transport.js";
 
-const sources = ["cli", "exec", "appServer"];
+import { codexTopLevelSources } from "./native-sources.js";
 type Row = Record<string, unknown>;
 const row = (value: unknown): value is Row => !!value && typeof value === "object" && !Array.isArray(value);
 const string = (value: unknown): value is string => typeof value === "string";
@@ -111,7 +111,7 @@ export class CodexNativeHistory implements NativeHistoryReader {
       !row(value) ||
       !nativeHistoryId(value.id) ||
       !string(value.source) ||
-      !sources.includes(value.source) ||
+      !codexTopLevelSources.includes(value.source) ||
       value.parentThreadId ||
       value.agentRole ||
       value.agentNickname ||
@@ -157,7 +157,7 @@ export class CodexNativeHistory implements NativeHistoryReader {
     await this.assertHistoryDirectory(archived ? "archived_sessions" : "sessions");
     return this.rpc(async (client) => {
       const page = await client.request<{ data: unknown[]; nextCursor?: unknown }>("thread/list", {
-        sourceKinds: sources,
+        sourceKinds: codexTopLevelSources,
         modelProviders: [],
         archived,
         limit,

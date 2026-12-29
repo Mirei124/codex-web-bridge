@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeCodexService } from "./native-sessions/codex.js";
 import { NativeSessionCacheService } from "./native-sessions/cache.js";
 import { NativeHistoryService } from "./native-sessions/history.js";
 import { NativeSessionService } from "./native-sessions/service.js";
@@ -126,6 +127,7 @@ export class RuntimeService {
   readonly nativeSessions: NativeSessionService;
   readonly nativeHistory: NativeHistoryService;
   readonly nativeSessionCache: NativeSessionCacheService;
+  readonly nativeCodex: NativeCodexService;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -247,6 +249,14 @@ export class RuntimeService {
       history: this.nativeHistory,
       ledger: this.store.nativeSessions,
       write: (operation) => this.write(operation),
+    });
+    this.nativeCodex = new NativeCodexService({
+      links: this.nativeSessions,
+      history: this.nativeHistory,
+      cache: this.nativeSessionCache,
+      instanceId: this.instanceId,
+      project: (id) => this.projects.read(id),
+      assertWritable: () => this.assertWritable(),
     });
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),
@@ -2081,6 +2091,7 @@ export class RuntimeService {
       this.remoteDetachAllowed = false;
       this.closing = true;
       this.nativeSessionCache.close();
+      await this.nativeCodex.close();
       await this.workspaces.close();
       return;
     }
@@ -2099,6 +2110,9 @@ export class RuntimeService {
     this.closing = true;
     this.nativeSessionCache.close();
     const failures: unknown[] = [];
+    const nativeStop = this.nativeCodex.close().catch((error: unknown) => {
+      failures.push(error);
+    });
     const bashFailure = await bashStop;
     if (bashFailure) failures.push(bashFailure.error);
     try {
@@ -2117,6 +2131,7 @@ export class RuntimeService {
     } catch (error) {
       failures.push(error);
     }
+    await nativeStop;
     const remoteStop = this.remotes.sealAndStop().then(
       () => undefined,
       (error) => error as unknown,
@@ -2216,6 +2231,7 @@ export class RuntimeService {
       this.remoteDetachAllowed &&
       !this.fault &&
       !this.titles.hasOwnedJobs &&
+      !this.nativeCodex.hasOwnedAttempts &&
       ![...this.liveIds].some(
         (id) =>
           !["completed", "failed", "cancelled", "configuration-blocked"].includes(

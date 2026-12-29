@@ -17,6 +17,7 @@ import {
   type EngineAdapter,
   type EngineExecution,
   type EngineStartRequest,
+  nativeHistoryId,
   type ConversationImageData,
   type NativeRequestTarget,
   type NativeToolCompletion,
@@ -26,6 +27,7 @@ import {
   type NativeSkill,
 } from "@cwb/runtime-core";
 import { StdioCodexTransport } from "./stdio-transport.js";
+import { codexTopLevelSources } from "./native-sources.js";
 import { assertMcpReady, mcpThreadConfiguration } from "./mcp.js";
 import { skillThreadConfiguration } from "./skills.js";
 
@@ -111,11 +113,59 @@ export interface LocalCodexOptions {
   interruptTimeoutMs?: number;
 }
 
+export interface CodexNativeTurnInput {
+  readonly requestId: string;
+  readonly cwd: string;
+  readonly text: string;
+  readonly existing?: { nativeId: string; provider: string };
+}
+
+export interface CodexNativeThread {
+  readonly nativeId: string;
+  readonly cwd: string;
+  readonly provider: string;
+}
+
+export class CodexNativeWriterBusy extends Error {}
+
+export interface CodexNativeOptions extends Omit<
+  LocalCodexOptions,
+  "purpose" | "sessions" | "prepareLaunch" | "prepareInspection" | "prepareImages"
+> {
+  readonly purpose: "native";
+  readonly environment: NodeJS.ProcessEnv;
+  onThreadReady(thread: CodexNativeThread): Promise<void>;
+}
+
+interface CodexAttempt {
+  readonly id: string;
+  readonly conversationId?: string;
+  readonly cwd: string;
+  readonly input: string;
+  readonly attempt: number;
+  readonly prompt?: string;
+  readonly imageCount: number;
+  readonly prepareImages?: () => Promise<ConversationImageData[] | undefined>;
+  readonly emitOutput: (text: string) => void;
+  readonly existingNative?: CodexNativeTurnInput["existing"];
+}
+
+const nativeArgs = [
+  "-c",
+  "check_for_update_on_startup=false",
+  "-c",
+  "features.daemon_auto_start=false",
+  "app-server",
+  "--listen",
+  "stdio://",
+];
+
 interface Active {
   client: CodexClient;
   transport: StdioCodexTransport;
   requests: Map<string | number, { request: CodexPendingRequest; ready: Promise<void>; submitted: boolean }>;
   cancel(): Promise<void>;
+  release(): Promise<void>;
   assertTarget(target: NativeRequestTarget): void;
   steer(attempt: number, nativeTurnId: string, text: string): Promise<void>;
 }
@@ -140,8 +190,12 @@ export class LocalCodexAdapter implements EngineAdapter {
   });
   private readonly active = new Map<string, Active>();
 
-  constructor(private readonly options: LocalCodexOptions) {
-    if (!options.transportFactory && (!options.prepareLaunch || !options.prepareInspection))
+  constructor(private readonly options: LocalCodexOptions | CodexNativeOptions) {
+    if (
+      options.purpose !== "native" &&
+      !options.transportFactory &&
+      (!options.prepareLaunch || !options.prepareInspection)
+    )
       throw new Error("App-owned launch and inspection configuration are required");
   }
 
@@ -158,21 +212,123 @@ export class LocalCodexAdapter implements EngineAdapter {
 
   start(request: EngineStartRequest): EngineExecution {
     if (this.active.has(request.execution.id)) throw new Error("Execution is already active");
-    const launch = this.options.prepareLaunch?.(request);
+    const options = this.options;
+    if (options.purpose === "native") throw Error("Native Codex requires its own execution entry");
+    return this.execute(
+      {
+        id: request.execution.id,
+        conversationId: request.conversation.id,
+        cwd: request.conversation.cwd,
+        input: request.execution.input,
+        attempt: request.execution.attempts,
+        prompt: request.conversation.promptSnapshot?.text,
+        imageCount: request.execution.images?.length ?? 0,
+        prepareImages: async () => options.prepareImages?.(request),
+        emitOutput: request.emitOutput,
+      },
+      options.prepareLaunch?.(request),
+    );
+  }
+
+  startNative(request: CodexNativeTurnInput, emitOutput: (text: string) => void): EngineExecution {
+    if (this.options.purpose !== "native") throw Error("Managed Codex cannot execute native sessions");
+    return this.execute({
+      id: request.requestId,
+      cwd: request.cwd,
+      input: request.text,
+      attempt: 1,
+      existingNative: request.existing,
+      imageCount: 0,
+      emitOutput,
+    });
+  }
+
+  async releaseNative(requestId: string): Promise<void> {
+    if (this.options.purpose !== "native") throw Error("Managed execution cannot be released by the native entry");
+    await this.active.get(requestId)?.release();
+  }
+
+  private async openNativeThread(client: CodexClient, request: CodexAttempt): Promise<CodexNativeThread> {
+    type Thread = {
+      id?: unknown;
+      cwd?: unknown;
+      modelProvider?: unknown;
+      status?: { type?: unknown };
+      source?: unknown;
+      parentThreadId?: unknown;
+      ephemeral?: unknown;
+    };
+    const existing = request.existingNative;
+    if (existing) {
+      const { thread } = await client.request<{ thread: Thread }>("thread/read", {
+        threadId: existing.nativeId,
+        includeTurns: false,
+      });
+      if (thread?.status?.type === "active") throw new CodexNativeWriterBusy("原生 Codex 会话正在运行，请仅浏览。");
+      if (
+        thread?.id !== existing.nativeId ||
+        thread.cwd !== request.cwd ||
+        thread.modelProvider !== existing.provider ||
+        !["notLoaded", "idle"].includes(String(thread.status?.type)) ||
+        thread.parentThreadId ||
+        thread.ephemeral === true ||
+        !codexTopLevelSources.includes(String(thread.source))
+      )
+        throw Error("原生 Codex 会话身份、工作目录、Provider 或状态不匹配。");
+    }
+    const resumed = await client
+      .request<{ thread: Thread; cwd?: unknown; modelProvider?: unknown }>(
+        existing ? "thread/resume" : "thread/start",
+        existing ? { threadId: existing.nativeId } : { cwd: request.cwd, ephemeral: false },
+      )
+      .catch((error: unknown) => {
+        if (
+          existing &&
+          error instanceof CodexRpcError &&
+          /active writer|already loaded|thread is busy/i.test(error.message)
+        )
+          throw new CodexNativeWriterBusy("原生 Codex 会话由其他进程持有，请仅浏览。");
+        throw error;
+      });
+    const { thread } = resumed;
+    if (thread?.status?.type === "active") throw new CodexNativeWriterBusy("原生 Codex 会话正在运行，请仅浏览。");
+    if (
+      !nativeHistoryId(thread?.id) ||
+      thread.cwd !== request.cwd ||
+      resumed.cwd !== request.cwd ||
+      thread.status?.type !== "idle" ||
+      thread.ephemeral === true ||
+      thread.parentThreadId ||
+      typeof resumed.modelProvider !== "string" ||
+      !resumed.modelProvider ||
+      thread.modelProvider !== resumed.modelProvider ||
+      (existing && (thread.id !== existing.nativeId || resumed.modelProvider !== existing.provider))
+    )
+      throw Error("原生 Codex 返回的会话、工作目录或 Provider 无法核实。");
+    return { nativeId: thread.id, cwd: request.cwd, provider: resumed.modelProvider };
+  }
+
+  private execute(request: CodexAttempt, launch?: CodexLaunchOptions): EngineExecution {
+    if (this.active.has(request.id)) throw new Error("Execution is already active");
+    const native = this.options.purpose === "native" ? this.options : undefined;
+    const managed = this.options.purpose !== "native" ? this.options : undefined;
     const transport =
-      this.options.transportFactory?.(request.conversation.cwd) ??
+      this.options.transportFactory?.(request.cwd) ??
       new StdioCodexTransport(
         this.options.executable,
-        request.conversation.cwd,
-        this.options.purpose === "title" ? codexTitleArguments : undefined,
-        launch!.environment,
+        request.cwd,
+        native ? nativeArgs : this.options.purpose === "title" ? codexTitleArguments : undefined,
+        native?.environment ?? launch!.environment,
       );
     const client = new CodexClient({
       url: "stdio://",
       transportFactory: () => transport,
       requestTimeoutMs: this.options.requestTimeoutMs ?? 30_000,
       connectTimeoutMs: this.options.requestTimeoutMs ?? 10_000,
-      clientInfo: { name: this.options.purpose === "title" ? "cwb-title" : "cwb-runtime", version: "0.1.0" },
+      clientInfo: {
+        name: native ? "native_session" : this.options.purpose === "title" ? "cwb-title" : "cwb-runtime",
+        version: "0.1.0",
+      },
     });
     const done = deferred<{ output?: string; cancelled?: boolean }>();
     const ready = deferred<void>();
@@ -213,7 +369,7 @@ export class LocalCodexAdapter implements EngineAdapter {
           }
           await resolved(id);
         }
-        this.active.delete(request.execution.id);
+        this.active.delete(request.id);
         if (error) done.reject(error);
         else done.resolve(result ?? {});
       } catch (failure) {
@@ -221,7 +377,7 @@ export class LocalCodexAdapter implements EngineAdapter {
         stopFailure = failure;
         finishing = false;
         try {
-          this.options.onLifecycleError?.(request.execution.id, failure);
+          this.options.onLifecycleError?.(request.id, failure);
         } catch {
           /* Diagnostic failure cannot confirm a stop. */
         }
@@ -242,7 +398,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (!pending) return Promise.resolve();
       const resolution = (async () => {
         await pending.ready;
-        await this.options.onRequestResolved?.(request.execution.id, id, {
+        await this.options.onRequestResolved?.(request.id, id, {
           attempt: pending.request.attempt,
           nativeTurnId: pending.request.nativeTurnId,
         });
@@ -315,8 +471,8 @@ export class LocalCodexAdapter implements EngineAdapter {
         ) {
           try {
             this.options.onToolCompleted?.({
-              executionId: request.execution.id,
-              attempt: request.execution.attempts,
+              executionId: request.id,
+              attempt: request.attempt,
               nativeThreadId: nativeThreadId!,
               nativeTurnId: turnId!,
               toolId: item.id,
@@ -361,7 +517,7 @@ export class LocalCodexAdapter implements EngineAdapter {
           false,
         );
         try {
-          this.options.onAuthenticationRequired?.(request.execution.id);
+          this.options.onAuthenticationRequired?.(request.id);
         } catch (error) {
           failure = error;
         }
@@ -395,10 +551,10 @@ export class LocalCodexAdapter implements EngineAdapter {
         return;
       }
       const pending = Object.freeze({
-        attempt: request.execution.attempts,
+        attempt: request.attempt,
         nativeTurnId: turnId!,
-        executionId: request.execution.id,
-        conversationId: request.conversation.id,
+        executionId: request.id,
+        conversationId: request.conversationId ?? nativeThreadId!,
         requestId: rpc.id,
         method: rpc.method,
         params: rpc.params ?? null,
@@ -462,17 +618,28 @@ export class LocalCodexAdapter implements EngineAdapter {
       });
       return cancellation;
     };
-    this.active.set(request.execution.id, {
+    this.active.set(request.id, {
       client,
       transport,
       requests,
       cancel,
+      release: async () => {
+        if (!finishing) {
+          const error =
+            turnSubmitted && !terminalConfirmed
+              ? new EngineOutcomeUnknown("原生进程已请求关闭，原回合结果需要核对。")
+              : pendingOutcome.error;
+          await finish(pendingOutcome.result, error);
+        }
+        if (stopFailure) throw stopFailure;
+        await done.promise.catch(() => {});
+      },
       assertTarget: (target) => {
         if (
           finishing ||
           cancellation ||
           !turnId ||
-          target.attempt !== request.execution.attempts ||
+          target.attempt !== request.attempt ||
           target.nativeTurnId !== turnId
         )
           throw new Error("Native request target is no longer active");
@@ -484,7 +651,7 @@ export class LocalCodexAdapter implements EngineAdapter {
           !turnId ||
           !nativeThreadId ||
           turnId !== expectedTurnId ||
-          request.execution.attempts !== attempt
+          request.attempt !== attempt
         )
           throw new CodexRpcError("Target turn is no longer available for steering", -32600);
         const response = (await client.steerTurn(nativeThreadId, text, expectedTurnId)) as { turnId?: string };
@@ -498,7 +665,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       if (stopping()) return;
       if (launch?.chatgptAuth) {
         if (launch.chatgptAuth.expiresAt <= Date.now()) {
-          this.options.onAuthenticationRequired?.(request.execution.id);
+          this.options.onAuthenticationRequired?.(request.id);
           throw new EngineFailure("ChatGPT 登录已过期，请在原生 Codex 重新登录后重新导入 auth.json。", false);
         }
         try {
@@ -512,7 +679,7 @@ export class LocalCodexAdapter implements EngineAdapter {
           if (error instanceof CodexRpcError) {
             if (error.code === -32601)
               throw new EngineFailure("当前Codex不支持外部ChatGPT登录，请升级原生Codex后重试。", false);
-            this.options.onAuthenticationRequired?.(request.execution.id);
+            this.options.onAuthenticationRequired?.(request.id);
             throw new EngineFailure("ChatGPT登录被拒绝，请在原生Codex重新登录后显式重新导入auth.json。", false);
           }
           throw error;
@@ -520,12 +687,12 @@ export class LocalCodexAdapter implements EngineAdapter {
         if (stopping()) return;
       }
       if (this.options.purpose === "title") {
-        const effective = await client.request("config/read", { cwd: request.conversation.cwd }).catch(() => undefined);
+        const effective = await client.request("config/read", { cwd: request.cwd }).catch(() => undefined);
         if (stopping()) return;
         if (!isolatedTitleConfiguration(effective)) throw new AuxiliaryIsolationRefused();
       }
       let effort = launch?.reasoningEffort;
-      if (launch && (!effort || request.execution.images?.length)) {
+      if (launch && (!effort || request.imageCount)) {
         const cursors = new Set<string>();
         let cursor: string | undefined;
         do {
@@ -544,7 +711,7 @@ export class LocalCodexAdapter implements EngineAdapter {
           if (entry) {
             const modalities = entry.inputModalities;
             if (
-              request.execution.images?.length &&
+              request.imageCount &&
               Array.isArray(modalities) &&
               modalities.includes("text") &&
               !modalities.includes("image")
@@ -569,91 +736,101 @@ export class LocalCodexAdapter implements EngineAdapter {
           throw new BeforeStartConfigurationConflict("引擎返回了不支持的默认推理档位，尚未提交模型回合。");
         if (!this.options.onReasoningEffortResolved)
           throw new EngineFailure("缺少推理档位持久化边界，尚未提交模型回合。");
-        await this.options.onReasoningEffortResolved(request.execution.id, effort);
+        await this.options.onReasoningEffortResolved(request.id, effort);
         if (stopping()) return;
       }
-      const existing =
-        this.options.purpose === "title" ? undefined : await this.options.sessions.load(request.conversation.id);
-      if (stopping()) return;
-      const resourceConfig =
-        launch?.mcpServers !== undefined
-          ? await mcpThreadConfiguration(client, request.conversation.cwd, launch.mcpServers)
-          : undefined;
-      const skillConfig =
-        launch?.skills !== undefined
-          ? await skillThreadConfiguration(client, request.conversation.cwd, launch.skills)
-          : undefined;
-      if (stopping()) return;
-      const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
-        ...(existing
-          ? { threadId: existing }
-          : {
-              ephemeral: this.options.purpose === "title",
-              serviceName: this.options.purpose === "title" ? "cwb-title" : "cwb-runtime",
-            }),
-        cwd: request.conversation.cwd,
-        ...(resourceConfig || skillConfig
-          ? {
-              config: {
-                ...((resourceConfig as Record<string, Json>) ?? {}),
-                ...((skillConfig as Record<string, Json>) ?? {}),
-              },
-            }
-          : {}),
-        ...(launch ? { model: launch.model, modelProvider: "custom" } : {}),
-        ...(request.conversation.promptSnapshot
-          ? { developerInstructions: request.conversation.promptSnapshot.text }
-          : {}),
-        approvalPolicy: this.options.purpose === "title" ? "never" : "on-request",
-        approvalsReviewer: "user",
-        sandbox: this.options.purpose === "title" ? "read-only" : "workspace-write",
-      });
-      if (stopping()) return;
-      if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
-      nativeThreadId = response.thread.id;
-      if (this.options.purpose === "title" && !isolatedTitleThread(response)) throw new AuxiliaryIsolationRefused();
-      const catalog =
-        launch?.mcpServers === undefined ? undefined : await assertMcpReady(client, nativeThreadId, launch.mcpServers);
-      if (stopping()) return;
-      // A new thread that failed readiness has no model history and may have no resumable rollout.
-      if (this.options.purpose !== "title") await this.options.sessions.save(request.conversation.id, nativeThreadId);
-      if (stopping()) return;
-      const expectedImages = request.execution.images?.length ?? 0;
-      const images = expectedImages ? await this.options.prepareImages?.(request) : undefined;
+      let catalog: Awaited<ReturnType<typeof assertMcpReady>> | undefined;
+      if (native) {
+        const thread = await this.openNativeThread(client, request);
+        if (stopping()) return;
+        nativeThreadId = thread.nativeId;
+        await native.onThreadReady(thread);
+        if (stopping()) return;
+      } else {
+        const existing =
+          this.options.purpose === "title" ? undefined : await managed!.sessions.load(request.conversationId!);
+        if (stopping()) return;
+        const resourceConfig =
+          launch?.mcpServers !== undefined
+            ? await mcpThreadConfiguration(client, request.cwd, launch.mcpServers)
+            : undefined;
+        const skillConfig =
+          launch?.skills !== undefined ? await skillThreadConfiguration(client, request.cwd, launch.skills) : undefined;
+        if (stopping()) return;
+        const response = await client.request<{ thread: { id: string } }>(existing ? "thread/resume" : "thread/start", {
+          ...(existing
+            ? { threadId: existing }
+            : {
+                ephemeral: this.options.purpose === "title",
+                serviceName: this.options.purpose === "title" ? "cwb-title" : "cwb-runtime",
+              }),
+          cwd: request.cwd,
+          ...(resourceConfig || skillConfig
+            ? {
+                config: {
+                  ...((resourceConfig as Record<string, Json>) ?? {}),
+                  ...((skillConfig as Record<string, Json>) ?? {}),
+                },
+              }
+            : {}),
+          ...(launch ? { model: launch.model, modelProvider: "custom" } : {}),
+          ...(request.prompt ? { developerInstructions: request.prompt } : {}),
+          approvalPolicy: this.options.purpose === "title" ? "never" : "on-request",
+          approvalsReviewer: "user",
+          sandbox: this.options.purpose === "title" ? "read-only" : "workspace-write",
+        });
+        if (stopping()) return;
+        if (typeof response.thread?.id !== "string") throw new Error("Codex returned no native thread ID");
+        nativeThreadId = response.thread.id;
+        if (this.options.purpose === "title" && !isolatedTitleThread(response)) throw new AuxiliaryIsolationRefused();
+        catalog =
+          launch?.mcpServers === undefined
+            ? undefined
+            : await assertMcpReady(client, nativeThreadId, launch.mcpServers);
+        if (stopping()) return;
+        // A new thread that failed readiness has no model history and may have no resumable rollout.
+        if (this.options.purpose !== "title") await managed!.sessions.save(request.conversationId!, nativeThreadId);
+        if (stopping()) return;
+      }
+      const expectedImages = request.imageCount;
+      const images = expectedImages ? await request.prepareImages?.() : undefined;
       if (expectedImages && images?.length !== expectedImages)
         throw new EngineFailure("图片未能完整准备，尚未发送模型请求。");
       if (stopping()) return;
-      this.options.beforeTurn?.(request.execution.id);
+      this.options.beforeTurn?.(request.id);
       startingTurn = true;
       turnSubmitted = true;
-      const started = (await client.startTurn(
-        nativeThreadId,
-        request.execution.input,
-        request.execution.id,
-        request.conversation.cwd,
-        launch ? { model: launch.model, effort: effort! } : undefined,
-        images?.map(({ mimeType, data }) => ({ type: "image", url: `data:${mimeType};base64,${data}` })),
-      )) as {
-        turn: { id: string };
-      };
+      const started = (await client
+        .startTurn(
+          nativeThreadId,
+          request.input,
+          native ? undefined : request.id,
+          native ? undefined : request.cwd,
+          launch ? { model: launch.model, effort: effort! } : undefined,
+          images?.map(({ mimeType, data }) => ({ type: "image", url: `data:${mimeType};base64,${data}` })),
+        )
+        .catch((error: unknown) => {
+          if (native && error instanceof CodexRpcError) turnSubmitted = false;
+          throw error;
+        })) as { turn: { id: string } };
       if (typeof started.turn?.id !== "string") throw new Error("Codex returned no turn ID");
       turnId = started.turn.id;
       if (this.options.purpose !== "title" && this.options.onTrace)
         traces = new CodexTraceCollector(
           {
-            executionId: request.execution.id,
-            attempt: request.execution.attempts,
+            executionId: request.id,
+            attempt: request.attempt,
             nativeThreadId,
             nativeTurnId: turnId,
           },
           this.options.onTrace,
         );
-      await this.options.onTurnStarted?.(request.execution.id, nativeThreadId, turnId);
+      await this.options.onTurnStarted?.(request.id, nativeThreadId, turnId);
       if (this.options.purpose !== "title") {
         try {
           this.options.onTraceContext?.({
-            executionId: request.execution.id,
-            attempt: request.execution.attempts,
+            executionId: request.id,
+            attempt: request.attempt,
             nativeThreadId,
             nativeTurnId: turnId,
             ...(catalog?.tools ? { tools: catalog.tools } : {}),
@@ -733,6 +910,7 @@ export class LocalCodexAdapter implements EngineAdapter {
     cwd: string,
     nativeTurnId: string,
   ): Promise<{ status: string; output?: string } | undefined> {
+    if (this.options.purpose === "native") throw Error("Use native history to inspect independent Codex sessions");
     const nativeId = await this.options.sessions.load(conversationId);
     if (!nativeId) return undefined;
     const launch = this.options.prepareInspection?.(conversationId, nativeTurnId);

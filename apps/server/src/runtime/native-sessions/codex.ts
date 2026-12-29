@@ -1,0 +1,343 @@
+import { createHash } from "node:crypto";
+import {
+  LocalCodexAdapter,
+  CodexNativeWriterBusy,
+  type CodexNativeThread,
+  type CodexPendingRequest,
+} from "@cwb/codex-runtime";
+import {
+  EngineOutcomeUnknown,
+  type EngineExecution,
+  type NativeApprovalDecision,
+  type NativeSessionAssociation,
+  type NativeSessionCacheTarget,
+  type NativeSessionSource,
+  type NativeUserAnswers,
+  type Project,
+} from "@cwb/runtime-core";
+import { selectRuntimeDirectory } from "../directories.js";
+import { RuntimeServiceError } from "../service-errors.js";
+import type { NativeSessionCacheService } from "./cache.js";
+import type { NativeHistoryService } from "./history.js";
+import type { NativeSessionService } from "./service.js";
+
+interface UserTurn {
+  readonly requestId: string;
+  readonly input: string;
+}
+type NewTurn = UserTurn & { readonly cwd: string; readonly projectId: string | null };
+type AssociatedTurn = UserTurn & NativeSessionCacheTarget;
+type TurnResult = {
+  readonly state: "completed" | "cancelled" | "failed" | "read-only" | "unknown";
+  readonly association?: NativeSessionAssociation;
+  readonly native?: CodexNativeThread & { readonly source: NativeSessionSource };
+  readonly nativeTurnId?: string;
+  readonly message?: string;
+};
+type Notice =
+  | { type: "linked"; association: NativeSessionAssociation }
+  | { type: "started"; nativeId: string; nativeTurnId: string }
+  | { type: "output"; delta: string }
+  | { type: "request"; request: CodexPendingRequest }
+  | { type: "request-resolved"; requestId: string | number; nativeTurnId: string };
+type Listener = (notice: Notice) => void;
+type RequestTarget = { requestId: string | number; nativeTurnId: string };
+type Handle = { readonly completion: Promise<TurnResult>; cancel(): Promise<void> };
+type Entry = {
+  fingerprint: string;
+  listeners: Set<Listener>;
+  handle: Handle;
+  adapter?: LocalCodexAdapter;
+  execution?: EngineExecution;
+  stopping: boolean;
+  done: boolean;
+  association?: NativeSessionAssociation;
+  native?: TurnResult["native"];
+  nativeTurnId?: string;
+  lock?: string;
+};
+const id = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+const sourceKey = (source: NativeSessionSource) => [source.deviceId, source.engine, source.environmentId];
+const nativeKey = (source: NativeSessionSource, nativeId: string) => JSON.stringify([...sourceKey(source), nativeId]);
+const bad = (message: string) => new RuntimeServiceError(message, 400);
+const conflict = (message: string) => new RuntimeServiceError(message, 409);
+
+/** Independent native attempts. Their state never enters the managed Agent runtime. */
+export class NativeCodexService {
+  private readonly entries = new Map<string, Entry>();
+  private readonly activeLinks = new Set<string>();
+  private readonly uncertainLinks = new Set<string>();
+  private closed = false;
+
+  constructor(
+    private readonly options: {
+      links: NativeSessionService;
+      history: NativeHistoryService;
+      cache: NativeSessionCacheService;
+      instanceId: string;
+      project(id: string): Project;
+      assertWritable(): void;
+    },
+  ) {}
+
+  get hasOwnedAttempts() {
+    return [...this.entries.values()].some((value) => !value.done);
+  }
+
+  start(input: NewTurn, listener?: Listener): Handle {
+    this.validate(input, ["requestId", "input", "cwd", "projectId"]);
+    if (typeof input.cwd !== "string" || (input.projectId !== null && !id(input.projectId)))
+      throw bad("原生会话的工作目录或项目无效。");
+    const frozen = { ...input };
+    return this.begin(frozen, ["start", frozen.cwd, frozen.projectId, frozen.input], listener);
+  }
+
+  continue(input: AssociatedTurn, listener?: Listener): Handle {
+    this.validate(input, ["requestId", "input", "associationId", "source"]);
+    if (!id(input.associationId) || !input.source || input.source.engine !== "codex")
+      throw bad("继续会话要求原 Codex 关联。");
+    const frozen = { ...input, source: { ...input.source } };
+    return this.begin(frozen, ["continue", sourceKey(frozen.source), frozen.associationId, frozen.input], listener);
+  }
+
+  async stop(requestId: string) {
+    const entry = this.entries.get(requestId);
+    if (!entry) throw new RuntimeServiceError("原生 Codex 请求不存在。", 404);
+    if (entry.done) return;
+    entry.stopping = true;
+    if (entry.execution) {
+      try {
+        await entry.execution.cancel();
+      } catch {
+        // Interrupt may have lost its ACK. Release only the owned process and retain the unknown result.
+        await entry.adapter!.releaseNative(requestId);
+      }
+    }
+    await entry.handle.completion;
+  }
+
+  respondApproval(requestId: string, target: RequestTarget, decision: NativeApprovalDecision) {
+    if (!["accept", "decline", "cancel"].includes(decision)) throw bad("原生审批选择无效。");
+    return this.owned(requestId, target).respondApproval(requestId, target.requestId, decision, {
+      attempt: 1,
+      nativeTurnId: target.nativeTurnId,
+    });
+  }
+
+  respondUserInput(requestId: string, target: RequestTarget, answers: NativeUserAnswers) {
+    return this.owned(requestId, target).respondUserInput(requestId, target.requestId, answers, {
+      attempt: 1,
+      nativeTurnId: target.nativeTurnId,
+    });
+  }
+
+  async close() {
+    this.closed = true;
+    const settled = await Promise.allSettled(
+      [...this.entries].flatMap(([id, entry]) => (entry.done ? [] : [this.stop(id)])),
+    );
+    const failures = settled.flatMap((value) => (value.status === "rejected" ? [value.reason] : []));
+    if (failures.length) throw new AggregateError(failures, "Native Codex owned attempts could not be stopped");
+  }
+
+  private owned(requestId: string, target: RequestTarget) {
+    const entry = this.entries.get(requestId);
+    if (!entry?.adapter || !entry.nativeTurnId || target.nativeTurnId !== entry.nativeTurnId || entry.stopping)
+      throw conflict("原生请求不再属于当前回合。");
+    return entry.adapter;
+  }
+
+  private validate(input: UserTurn, allowed: string[]) {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => !allowed.includes(key)) ||
+      !id(input.requestId) ||
+      typeof input.input !== "string" ||
+      !input.input.trim() ||
+      input.input.length > 1_000_000
+    )
+      throw bad("原生 Codex 请求参数无效。");
+  }
+
+  private begin(input: NewTurn | AssociatedTurn, intent: unknown, listener?: Listener) {
+    const { requestId } = input;
+    const fingerprint = createHash("sha256").update(JSON.stringify(intent)).digest("hex");
+    const previous = this.entries.get(input.requestId);
+    if (previous) {
+      if (previous.fingerprint !== fingerprint) throw conflict("原生 Codex 请求 ID 已用于不同内容。");
+      if (listener && !previous.done) previous.listeners.add(listener);
+      return previous.handle;
+    }
+    if (this.closed) throw new RuntimeServiceError("原生 Codex 服务正在关闭。", 503);
+    this.options.assertWritable();
+    if (this.options.links.receipt(input.requestId)) throw conflict("原请求已有关联回执，请只读核对。");
+    let lock: string | undefined;
+    let association: NativeSessionAssociation | undefined;
+    if ("source" in input) {
+      association = this.options.links.read(input.source, input.associationId);
+      lock = nativeKey(input.source, association.nativeId);
+      if (this.activeLinks.has(lock)) throw conflict("此原生会话已有本机在途回合。");
+      if (this.uncertainLinks.has(lock)) throw conflict("此原生会话的上轮结果待核对。");
+      this.activeLinks.add(lock);
+    }
+    const entry: Entry = {
+      fingerprint,
+      listeners: new Set(listener ? [listener] : []),
+      stopping: false,
+      done: false,
+      association,
+      lock,
+      handle: {
+        completion: Promise.resolve()
+          .then(() => this.execute(input, entry))
+          .finally(() => {
+            if (entry.lock) this.activeLinks.delete(entry.lock);
+            entry.done = true;
+            entry.listeners.clear();
+            entry.adapter = undefined;
+            entry.execution = undefined;
+          }),
+        cancel: () => this.stop(requestId),
+      },
+    };
+    this.entries.set(input.requestId, entry);
+    return entry.handle;
+  }
+
+  private notify(entry: Entry, notice: Notice) {
+    for (const listener of entry.listeners) {
+      try {
+        listener(notice);
+      } catch {
+        /* Consumers do not control the native lifecycle. */
+      }
+    }
+  }
+
+  private validateProject(projectId: string | null) {
+    if (projectId !== null && this.options.project(projectId).archived)
+      throw conflict("不能把新原生会话关联到已归档的项目。");
+  }
+
+  private async execute(input: NewTurn | AssociatedTurn, entry: Entry): Promise<TurnResult> {
+    let state: TurnResult["state"] = "failed";
+    let message: string | undefined;
+    const linked = entry.association;
+    try {
+      const cwd = linked?.cwd ?? (input as NewTurn).cwd;
+      const directory = await selectRuntimeDirectory(cwd);
+      if (linked && directory.path !== cwd) throw conflict("原生会话工作目录已改变。");
+      if ("cwd" in input) this.validateProject(input.projectId);
+      const environment = await this.options.history.codexExecutionEnvironment(!linked);
+      let provider: string | undefined;
+      if (linked && "source" in input) {
+        const view = await this.options.cache.refresh({ source: input.source, associationId: input.associationId });
+        if (view.state !== "ready" || !view.cache || view.cache.session.archived || !view.cache.session.provider)
+          throw conflict("无法确认可继续的原生会话与 Provider，请先重新核对。");
+        provider = view.cache.session.provider;
+        if (linked.environmentId !== environment.source.environmentId) throw conflict("原生 Codex 来源已改变。");
+      }
+      if (entry.stopping || this.closed) return { state: "cancelled", ...(linked ? { association: linked } : {}) };
+
+      const adapter = new LocalCodexAdapter({
+        purpose: "native",
+        executable: environment.executable,
+        environment: environment.env,
+        onThreadReady: async (thread) => {
+          if (!linked) {
+            const lock = nativeKey(environment.source, thread.nativeId);
+            if (
+              this.activeLinks.has(lock) ||
+              this.uncertainLinks.has(lock) ||
+              this.options.links.list(environment.source).some(({ nativeId }) => nativeId === thread.nativeId)
+            )
+              throw conflict("新建原生 Codex 返回了已经使用的会话身份。");
+            entry.lock = lock;
+            this.activeLinks.add(lock);
+          }
+          entry.native = { ...thread, source: environment.source };
+          const latest = await this.options.history.codexExecutionEnvironment(false);
+          if (
+            latest.source.environmentId !== environment.source.environmentId ||
+            latest.executable !== environment.executable ||
+            (await selectRuntimeDirectory(directory.path)).path !== directory.path
+          )
+            throw conflict("原生 Codex 来源或工作目录在发送前已改变。");
+          if (linked && "source" in input) this.options.links.read(input.source, linked.id);
+          else if ("cwd" in input) this.validateProject(input.projectId);
+        },
+        beforeTurn: () => {
+          if (entry.stopping || this.closed) throw conflict("本轮已取消，尚未提交原生回合。");
+          this.options.assertWritable();
+        },
+        onTurnStarted: async (_executionId, nativeId, nativeTurnId) => {
+          entry.nativeTurnId = nativeTurnId;
+          if (!linked && "cwd" in input) {
+            const proof = await this.options.links.confirmDiscovered({
+              ...environment.source,
+              instanceId: this.options.instanceId,
+              nativeId,
+              cwd: directory.path,
+              kind: "top-level",
+            });
+            const receipt = this.options.links.associate({
+              requestId: input.requestId,
+              source: environment.source,
+              projectId: input.projectId,
+              proof,
+            });
+            entry.association = this.options.links.read(environment.source, receipt.associationId);
+            this.notify(entry, { type: "linked", association: entry.association });
+          }
+          this.notify(entry, { type: "started", nativeId, nativeTurnId });
+        },
+        onPendingRequest: async (request) => this.notify(entry, { type: "request", request }),
+        onRequestResolved: async (_id, requestId, target) =>
+          this.notify(entry, {
+            type: "request-resolved",
+            requestId,
+            nativeTurnId: target.nativeTurnId,
+          }),
+      });
+      entry.adapter = adapter;
+      entry.execution = adapter.startNative(
+        {
+          requestId: input.requestId,
+          cwd: directory.path,
+          text: input.input,
+          ...(linked && provider ? { existing: { nativeId: linked.nativeId, provider } } : {}),
+        },
+        (delta) => this.notify(entry, { type: "output", delta }),
+      );
+      const result = await entry.execution.completion;
+      state = result.cancelled ? "cancelled" : "completed";
+    } catch (error) {
+      if (error instanceof CodexNativeWriterBusy) {
+        state = "read-only";
+        message = error.message;
+      } else if (error instanceof EngineOutcomeUnknown) {
+        state = "unknown";
+        message = "原生 Codex 原回合结果未知，请先核对原记录。";
+        if (entry.lock) this.uncertainLinks.add(entry.lock);
+      } else {
+        message =
+          error instanceof RuntimeServiceError ? error.message : "原生 Codex 未完成本轮，请核对原始会话与原生配置。";
+      }
+    }
+    if (!this.closed && entry.association) {
+      const { deviceId, environmentId, engine, id: associationId } = entry.association;
+      await Promise.resolve()
+        .then(() => this.options.cache.refresh({ source: { deviceId, environmentId, engine }, associationId }))
+        .catch(() => {});
+    }
+    return {
+      state,
+      ...(message ? { message } : {}),
+      ...(entry.association ? { association: entry.association } : {}),
+      ...(entry.native ? { native: entry.native } : {}),
+      ...(entry.nativeTurnId ? { nativeTurnId: entry.nativeTurnId } : {}),
+    };
+  }
+}

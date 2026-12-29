@@ -11,6 +11,7 @@ export async function watchNativeHistory(
   path: string | undefined,
   changed: (kind: NativeHistoryChange) => void,
   lost: () => void,
+  indexRoot = root,
 ) {
   const watchers: FSWatcher[] = [];
   const directories = new Map<string, string>();
@@ -45,6 +46,7 @@ export async function watchNativeHistory(
     close();
     lost();
   };
+  const sqliteEvent = (name: string) => /^state_\d+\.sqlite(?:-wal)?$/.test(name);
   try {
     if (path && !directories.has(dirname(path))) throw Error("Native watch target has no directory");
     for (const [directory, child] of directories) {
@@ -63,7 +65,7 @@ export async function watchNativeHistory(
       });
     }
     attach(root, (event, name) => {
-      if (name && engine === "codex" && (name === "session_index.jsonl" || /^state_\d+\.sqlite(?:-wal)?$/.test(name)))
+      if (name && engine === "codex" && (name === "session_index.jsonl" || (indexRoot === root && sqliteEvent(name))))
         changed("index");
       else if (event === "rename" && name === directories.get(root)) replaced();
       else if (!name || (!path && ["sessions", "archived_sessions", "projects"].includes(name))) changed("history");
@@ -71,6 +73,14 @@ export async function watchNativeHistory(
     attach(dirname(root), (event, name) => {
       if (event === "rename" && name === basename(root)) replaced();
     });
+    if (indexRoot !== root) {
+      attach(indexRoot, (_event, name) => {
+        if (!name || sqliteEvent(name)) changed("index");
+      });
+      attach(dirname(indexRoot), (event, name) => {
+        if (event === "rename" && name === basename(indexRoot)) replaced();
+      });
+    }
     return close;
   } catch (error) {
     close();
