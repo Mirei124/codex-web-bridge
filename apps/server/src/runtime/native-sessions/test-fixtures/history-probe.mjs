@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
-import { access, chmod, readFile, rename, mkdir, symlink, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { access, chmod, readFile, rename, mkdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../../service.ts";
 
@@ -77,6 +77,58 @@ try {
   runtime.createConversation({ id: "ordinary", agentId: "managed", cwd });
   store.bindNativeThread("ordinary", main);
   assert.equal((await api.preview(target)).turns.length, 10);
+  const cacheTarget = { source, associationId: receipt.associationId };
+  const cache = runtime.nativeSessionCache;
+  let notify = () => {};
+  const openingNotifications = [];
+  const opened = cache.open(cacheTarget, (view) => {
+    openingNotifications.push(view);
+    notify(view);
+  });
+  const initialized = await opened.ready;
+  assert.equal(initialized.state, "ready");
+  assert.equal(initialized.watching, "active");
+  assert.equal(initialized.cache.turns.length, 12);
+  assert.equal(openingNotifications.filter((view) => view.state === "ready" && view.watching === "active").length, 1);
+  assert(openingNotifications.some((view) => view.state === "unverified" && view.watching === "unavailable"));
+  const waitForChange = (match) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error("Expected native history watcher update")), 3000);
+      notify = (value) => {
+        if (!match(value)) return;
+        clearTimeout(timer);
+        resolve(value);
+      };
+    });
+  const damaged = waitForChange((value) => value.state === "unavailable");
+  await writeFile(path, "{incomplete");
+  assert.equal((await damaged).cache.version, initialized.cache.version);
+  const missing = waitForChange((value) => value.state === "missing");
+  await unlink(path);
+  assert.equal((await missing).cache.version, initialized.cache.version);
+  const shortened = waitForChange((value) => value.state === "ready" && value.cache.turns.length === 1);
+  const firstTurn = before.toString("utf8").split("\n").slice(0, 2).join("\n") + "\n";
+  await writeFile(path, firstTurn);
+  assert.notEqual((await shortened).cache.version, initialized.cache.version);
+  const restored = waitForChange(
+    (value) => value.state === "ready" && value.cache.version === initialized.cache.version,
+  );
+  await writeFile(path, before);
+  await restored;
+  const replaced = waitForChange((value) => value.state === "missing");
+  await rename(dirname(path), join(root, "previous-project-history"));
+  await replaced;
+  const recovered = waitForChange((value) => value.state === "ready" && value.watching === "active");
+  await mkdir(dirname(path));
+  await writeFile(path, before);
+  await recovered;
+  const afterReplacement = waitForChange((value) => value.cache?.turns.length === 1);
+  await writeFile(path, firstTurn);
+  await afterReplacement;
+  const finalRestore = waitForChange((value) => value.cache?.version === initialized.cache.version);
+  await writeFile(path, before);
+  await finalRestore;
+  opened.close();
   assert.deepEqual(await readFile(path), before);
   assert(!runtime.nativeSessions.list().some(({ nativeId }) => nativeId === alias));
   await rename(process.env.CLAUDE_CONFIG_DIR, join(root, "replaced"));

@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeSessionCacheService } from "./native-sessions/cache.js";
 import { NativeHistoryService } from "./native-sessions/history.js";
 import { NativeSessionService } from "./native-sessions/service.js";
 import { ConversationExecutionPreferencesService } from "./execution-preferences/service.js";
@@ -124,6 +125,7 @@ export class RuntimeService {
   readonly projects: ProjectService;
   readonly nativeSessions: NativeSessionService;
   readonly nativeHistory: NativeHistoryService;
+  readonly nativeSessionCache: NativeSessionCacheService;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -228,6 +230,7 @@ export class RuntimeService {
       deviceId: this.store.groups.identity(),
       instanceId: this.instanceId,
       project: (id) => this.projects.read(id),
+      onRemove: (id) => this.nativeSessionCache.releaseAssociation(id),
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
     });
@@ -238,6 +241,12 @@ export class RuntimeService {
       managedRoots: [this.codexHomeDirectory, this.claudeHomeDirectory],
       executable: (engine) => programs.executable(engine),
       managedNativeIds: (engine) => new Set(this.store.managedNativeSessionIds(engine)),
+    });
+    this.nativeSessionCache = new NativeSessionCacheService({
+      links: this.nativeSessions,
+      history: this.nativeHistory,
+      ledger: this.store.nativeSessions,
+      write: (operation) => this.write(operation),
     });
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),
@@ -2071,6 +2080,7 @@ export class RuntimeService {
       if (!this.canDetachRemotes()) throw new RuntimeShutdownError([new Error("Local shutdown proof changed")], false);
       this.remoteDetachAllowed = false;
       this.closing = true;
+      this.nativeSessionCache.close();
       await this.workspaces.close();
       return;
     }
@@ -2087,6 +2097,7 @@ export class RuntimeService {
     const groupStop = this.groups.seal();
     for (const tools of [this.groupTools, this.browserTools, this.knowledgeTools]) tools.seal();
     this.closing = true;
+    this.nativeSessionCache.close();
     const failures: unknown[] = [];
     const bashFailure = await bashStop;
     if (bashFailure) failures.push(bashFailure.error);

@@ -1,4 +1,9 @@
-import type { NativeSessionAssociation, NativeSessionReceipt, NativeSessionSource } from "@cwb/runtime-core";
+import type {
+  NativeSessionAssociation,
+  NativeSessionReceipt,
+  NativeSessionSource,
+  NativeSessionHistoryCache,
+} from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 
 type StoredReceipt = NativeSessionReceipt & { requestHash: string };
@@ -23,6 +28,10 @@ export class NativeSessionLedger {
         project_id TEXT REFERENCES runtime_projects(id),
         revision INTEGER NOT NULL CHECK(revision >= 0),
         UNIQUE(device_id, engine, environment_id, native_id)
+      );
+      CREATE TABLE IF NOT EXISTS runtime_native_session_history(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        payload TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS runtime_native_session_mutations(
         request_id TEXT PRIMARY KEY,
@@ -80,6 +89,25 @@ export class NativeSessionLedger {
       this.db
         .prepare(`DELETE FROM runtime_native_sessions WHERE ${sourceFields} AND id=? AND revision=?`)
         .run(...sourceValues(source), id, revision).changes === 1
+    );
+  }
+  cache(associationId: string): NativeSessionHistoryCache | undefined {
+    const row = this.db
+      .prepare("SELECT payload FROM runtime_native_session_history WHERE association_id=?")
+      .get(associationId) as { payload: string } | undefined;
+    return row ? JSON.parse(row.payload) : undefined;
+  }
+  saveCache(associationId: string, history: NativeSessionHistoryCache): boolean {
+    return (
+      this.db
+        .prepare(
+          `
+      INSERT INTO runtime_native_session_history(association_id,payload)
+        SELECT id,? FROM runtime_native_sessions WHERE id=?
+      ON CONFLICT(association_id) DO UPDATE SET payload=excluded.payload
+    `,
+        )
+        .run(JSON.stringify(history), associationId).changes === 1
     );
   }
   receipt(requestId: string): StoredReceipt | undefined {

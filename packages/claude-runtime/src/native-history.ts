@@ -96,7 +96,7 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     });
     if (!visible) return false;
     if (!visible.isDirectory()) throw restricted();
-    let matches = 0;
+    let targetPath: string | undefined;
     // The SDK follows transcript file paths. Check its native directory layout before asking it to read.
     for (const folder of await readdir(projects, { withFileTypes: true })) {
       if (folder.isSymbolicLink()) throw restricted();
@@ -105,12 +105,13 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
         if (!item.name.endsWith(".jsonl") || !nativeHistoryId(item.name.slice(0, -6))) continue;
         if (!item.isFile()) throw restricted();
         if (nativeId && item.name === `${nativeId}.jsonl`) {
-          if (++matches > 1) throw Error("Claude transcript identity is duplicated in the native store");
-          await access(join(projects, folder.name, item.name), constants.R_OK);
+          if (targetPath) throw Error("Claude transcript identity is duplicated in the native store");
+          targetPath = join(projects, folder.name, item.name);
+          await access(targetPath, constants.R_OK);
         }
       }
     }
-    return nativeId ? matches === 1 : true;
+    return nativeId ? targetPath : true;
   }
 
   async list({ cwd, archived, limit, cursor }: Parameters<NativeHistoryReader["list"]>[0]) {
@@ -132,13 +133,23 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     };
   }
 
-  async read(nativeId: string, cwd: string) {
-    if (!nativeHistoryId(nativeId) || !(await this.assertLocalStore(nativeId))) return;
+  async read(nativeId: string, cwd: string, strict = false) {
+    if (!nativeHistoryId(nativeId)) return;
+    const watchPath = await this.assertLocalStore(nativeId);
+    if (typeof watchPath !== "string") return;
     const info = await getSessionInfo(nativeId);
     const session = info && summary(info);
-    if (!session || cwd !== session.cwd || nativeId !== session.nativeId) return;
+    if (!session) {
+      if (strict) throw Error("Existing Claude transcript metadata could not be verified");
+      return;
+    }
+    if (cwd !== session.cwd || nativeId !== session.nativeId) return;
     const messages = await getSessionMessages(nativeId);
-    if (!messages.length) return;
-    return { session, turns: projectTurns(messages, nativeId) };
+    if (!messages.length) {
+      if (strict && (await lstat(watchPath)).size > 0)
+        throw Error("Existing Claude transcript content could not be verified");
+      return;
+    }
+    return { session, turns: projectTurns(messages, nativeId), watchPath };
   }
 }

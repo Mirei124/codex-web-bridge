@@ -63,7 +63,11 @@ export interface NativeHistoryRecords {
 }
 export interface NativeHistoryReader {
   list(input: { cwd?: string; archived: boolean; limit: number; cursor?: string }): Promise<NativeHistoryPage>;
-  read(nativeId: string, cwd: string): Promise<NativeHistoryRecords | undefined>;
+  read(
+    nativeId: string,
+    cwd: string,
+    strict?: boolean,
+  ): Promise<(NativeHistoryRecords & { watchPath?: string }) | undefined>;
 }
 
 export const nativeHistoryId = (value: unknown): value is string =>
@@ -89,4 +93,21 @@ export function nativeHistoryText(
     ...(hasImage ? { hasImage: true } : {}),
     ...(raw.length > 64_000 ? { truncated: true } : {}),
   };
+}
+
+export interface NativeSessionCacheTarget {
+  readonly source: NativeSessionSource;
+  readonly associationId: string;
+}
+
+export interface NativeSessionHistoryCache extends NativeHistoryRecords {
+  readonly version: string;
+  readonly confirmedAt: number;
+}
+
+export interface NativeSessionCacheView {
+  readonly associationId: string;
+  readonly state: "unverified" | "ready" | "missing" | "unavailable" | "source-changed";
+  readonly cache?: NativeSessionHistoryCache;
+  readonly watching?: "active" | "unavailable";
 }

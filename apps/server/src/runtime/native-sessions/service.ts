@@ -39,6 +39,7 @@ export class NativeSessionService {
       instanceId: string;
       project(id: string): Project;
       assertWritable(): void;
+      onRemove?(id: string): void;
       write<T>(operation: () => T): T;
     },
   ) {}
@@ -129,12 +130,14 @@ export class NativeSessionService {
     const { requestId, source, associationId, expectedRevision } = input;
     this.validateTarget(input);
     const hash = fingerprint(["remove", sourceKey(source), associationId, expectedRevision]);
-    return this.mutate(requestId, "remove", hash, () => {
+    const receipt = this.mutate(requestId, "remove", hash, () => {
       const current = this.expected(input);
       if (!this.options.write(() => this.options.ledger.remove(source, associationId, expectedRevision)))
         throw conflict("原生关联已改变，请重新读取。");
       return current;
     });
+    this.options.onRemove?.(associationId);
+    return receipt;
   }
   private validateSource(source: NativeSessionSource) {
     if (!source || (source.engine !== "codex" && source.engine !== "claude") || !identifier(source.environmentId))

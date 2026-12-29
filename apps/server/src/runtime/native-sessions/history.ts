@@ -11,10 +11,12 @@ import {
   type NativeHistorySummary,
   type NativeSessionEngine,
   type NativeSessionSource,
+  type NativeSessionCacheTarget,
 } from "@cwb/runtime-core";
 import { selectRuntimeDirectory } from "../directories.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { inside } from "../workspaces/files.js";
+import { watchNativeHistory, type NativeHistoryChange } from "./watch.js";
 import type { NativeSessionService } from "./service.js";
 
 interface ListInput {
@@ -114,7 +116,7 @@ export class NativeHistoryService {
             environment: { PATH: process.env.PATH, HOME: homedir(), CODEX_HOME: root },
           })
         : new ClaudeNativeHistory(root);
-    return { source, reader };
+    return { source, reader, root: canonical };
   }
   private async io<T>(operation: () => Promise<T>): Promise<T> {
     try {
@@ -193,7 +195,7 @@ export class NativeHistoryService {
     return { source, entries, nextCursor };
   }
 
-  private async verified({ source, nativeId, cwd }: Target) {
+  private async verified({ source, nativeId, cwd }: Target, strict = false) {
     if (!fields(source, ["deviceId", "engine", "environmentId"]) || !nativeHistoryId(nativeId) || !directoryPath(cwd))
       throw invalid("原生会话读取目标无效。");
     const current = await this.environment(source.engine);
@@ -201,12 +203,31 @@ export class NativeHistoryService {
       throw changed("原生会话已不属于当前执行环境。");
     const raw =
       current.reader && !this.options.managedNativeIds(source.engine).has(nativeId)
-        ? await this.io(() => current.reader!.read(nativeId, cwd))
+        ? await this.io(() => current.reader!.read(nativeId, cwd, strict))
         : undefined;
     if (!raw || raw.session.cwd !== cwd || raw.session.nativeId !== nativeId)
       throw new RuntimeServiceError("当前目录的原生会话不存在或元数据无法核实。", 404);
     return raw;
   }
+  /** The cache supplies only an association identity; the reader takes its target from the ledger. */
+  readAssociated({ source, associationId }: NativeSessionCacheTarget) {
+    const { nativeId, cwd } = this.options.links.read(source, associationId);
+    return this.verified({ source, nativeId, cwd }, true);
+  }
+
+  async watchAssociated(
+    { source, associationId }: NativeSessionCacheTarget,
+    changed: (kind: NativeHistoryChange) => void,
+    lost: () => void,
+    path?: string,
+  ) {
+    const association = this.options.links.read(source, associationId);
+    const current = await this.environment(source.engine);
+    if (!current.root || current.source.environmentId !== source.environmentId)
+      throw new RuntimeServiceError("当前原生来源不再可用。", 409);
+    return watchNativeHistory(current.root, association, path, changed, lost);
+  }
+
   async preview(input: Target & { before?: string }) {
     if (!fields(input, ["source", "nativeId", "cwd", "before"])) throw invalid("原生历史预览字段无效。");
     const { source, nativeId, cwd, before } = input;

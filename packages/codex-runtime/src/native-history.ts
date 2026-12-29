@@ -196,7 +196,8 @@ export class CodexNativeHistory implements NativeHistoryReader {
       });
       const checked = await this.summary(history.thread, true);
       if (!checked || checked.nativeId !== nativeId || checked.cwd !== cwd || !row(history.thread)) return;
-      return { session: checked, turns: projectTurns(history.thread.turns) };
+      const watchPath = string(history.thread.path) ? history.thread.path : undefined;
+      return { session: checked, turns: projectTurns(history.thread.turns), watchPath };
     });
   }
 }
