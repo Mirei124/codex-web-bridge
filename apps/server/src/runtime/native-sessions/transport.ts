@@ -131,14 +131,16 @@ export class NativeSessionTransport {
           ...criteria,
           ...(directoryId ? { cwd: this.directory(directoryId) } : {}),
         });
-        const entries = page.entries.map((entry) => ({
-          ...entry,
-          discoveryId: this.remember(
-            this.discoveries,
-            { source: page.source, cwd: entry.cwd, nativeId: entry.nativeId },
-            1024,
-          ),
-        }));
+        const entries = page.entries
+          .filter((entry) => !entry.associationId || !runtime.store.nativeSessions.archiveScope(entry.associationId))
+          .map((entry) => ({
+            ...entry,
+            discoveryId: this.remember(
+              this.discoveries,
+              { source: page.source, cwd: entry.cwd, nativeId: entry.nativeId },
+              1024,
+            ),
+          }));
         return { ...page, entries };
       }
       case "preview": {
@@ -148,8 +150,30 @@ export class NativeSessionTransport {
       }
       case "associations":
         return { entries: runtime.nativeSessions.list(request.input.source) };
-      case "directory":
-        return { entries: runtime.store.nativeSessions.directory(runtime.nativeSessions.list(request.input.source)) };
+      case "directory": {
+        const ledger = runtime.store.nativeSessions;
+        const links = runtime.nativeSessions
+          .list(request.input.source)
+          .filter((link) => Boolean(ledger.archiveScope(link.id)) === Boolean(request.input.archived));
+        return { entries: ledger.directory(links) };
+      }
+      case "unlinkState": {
+        const { source, associationId } = request.input;
+        const { revision, queue, pending } = runtime.nativeExecution.activity(request.input);
+        return {
+          source,
+          associationId,
+          revision,
+          queuedRequestIds: queue.filter(({ state }) => state === "queued").map(({ requestId }) => requestId),
+          active: pending.length > 0 || queue.some(({ state }) => state === "active"),
+        };
+      }
+      case "managementState":
+        return runtime.nativeManagement.state(request.input);
+      case "manage":
+        return runtime.nativeManagement.manage(request.input);
+      case "managementReceipt":
+        return runtime.nativeManagement.receipt(request.input);
       case "offlineAssociations":
         throw missing("只可通过已登记设备读取离线目录。");
       case "associate": {

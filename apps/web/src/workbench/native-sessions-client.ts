@@ -72,6 +72,31 @@ export class NativeSessionsClient {
       : Promise.resolve(offline());
   }
 
+  /** Reconnect a receipt read without replacing another view's active connection or leases. */
+  async readReceipt(request: NativeSessionRequest<"managementReceipt" | "associationReceipt">) {
+    return this.readFromOriginalInstance(request);
+  }
+
+  readManagementState(request: NativeSessionRequest<"managementState">) {
+    return this.readFromOriginalInstance(request);
+  }
+
+  private async readFromOriginalInstance(
+    request: NativeSessionRequest<"managementReceipt" | "associationReceipt" | "managementState">,
+  ) {
+    if (this.disposed) return offline();
+    const reader = new NativeSessionsClient(this.bridge, this.hostId);
+    try {
+      const connection = await reader.connect(request.target.instanceId);
+      if (!isNativeBridgeCapability(connection)) return connection;
+      if (!sameNativeSessionIdentity(connection, request.target))
+        return { state: "instance-changed", message: "原执行实例已变化，无法核对原请求。" } as const;
+      return await reader.perform(request);
+    } finally {
+      reader.dispose();
+    }
+  }
+
   async perform(request: NativeSessionRequest): Promise<NativeSessionBridgeResult> {
     const capability = this.capability;
     if (this.disposed || !capability || !sameNativeSessionIdentity(request.target, capability)) return offline();

@@ -1,3 +1,4 @@
+import type { NativeManagementChange } from "@cwb/runtime-core";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, mkdir, readFile, realpath, stat } from "node:fs/promises";
@@ -427,6 +428,32 @@ export class NativeHistoryService {
       environment: environment.env,
     });
     return { reader, input: { nativeId: link.nativeId, cwd: link.cwd, provider: records.session.provider } };
+  }
+
+  async manage(target: NativeSessionCacheTarget, change: NativeManagementChange, verify: () => Promise<void>) {
+    const link = this.options.links.read(target.source, target.associationId);
+    const current = await this.environment(link.engine);
+    if (current.source.environmentId !== link.environmentId || !current.reader) throw changed("当前原生来源不再可用。");
+    if (current.reader instanceof ClaudeNativeHistory && change.type === "rename")
+      return this.io(() =>
+        current.reader instanceof ClaudeNativeHistory
+          ? current.reader.rename(link.nativeId, link.cwd, change.title, verify)
+          : Promise.reject(changed("当前原生来源不再可用。")),
+      );
+    const records = await this.readAssociated(target);
+    if (current.reader instanceof CodexNativeHistory && current.root && records.session.provider) {
+      const reader = new CodexNativeHistory({
+        executable: current.executable,
+        home: current.root,
+        cwd: link.cwd,
+        environment: (await this.executionEnvironment("codex", false)).env,
+      });
+      return reader.manage(
+        { nativeId: link.nativeId, cwd: link.cwd, provider: records.session.provider, change },
+        verify,
+      );
+    }
+    throw changed("当前引擎不支持这项原生操作。");
   }
 
   async occupancy({ source, associationId }: NativeSessionCacheTarget, ownedPid?: number) {

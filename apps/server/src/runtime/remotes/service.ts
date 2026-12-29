@@ -131,6 +131,7 @@ interface Session {
     executions: Set<string>;
     directoryRead: number;
     directorySaved: number;
+    directoryUnsupported?: true;
   };
   unsubscribe: () => void;
 }
@@ -1317,7 +1318,9 @@ export class RemoteHostService {
         ? { state: "offline", message: "远端读取未确认，请重新连接核对。" }
         : { state: "unknown", message: "远端操作结果未知，请只读核对原请求。" };
     const directoryRead =
-      (request.operation === "associations" || request.operation === "directory") && !request.input.source
+      ((request.operation === "associations" && native.directoryUnsupported) ||
+        (request.operation === "directory" && !request.input.archived)) &&
+      !request.input.source
         ? ++native.directoryRead
         : undefined;
     const result = await this.requestRemote(
@@ -1331,6 +1334,12 @@ export class RemoteHostService {
     if (!result || session !== this.sessions.get(hostId) || this.states.get(hostId)?.phase !== "connected")
       return uncertain();
     if (!result.response.ok) {
+      if (
+        request.operation === "directory" &&
+        !request.input.archived &&
+        (result.response.status === 400 || result.response.status === 404)
+      )
+        native.directoryUnsupported = true;
       if (result.response.status >= 500) return uncertain();
       throw new RemoteError("远端原生会话请求被拒绝，请核对当前会话和设备状态。", result.response.status);
     }
@@ -1371,7 +1380,8 @@ export class RemoteHostService {
       (safe.operation === "state" ||
         safe.operation === "open" ||
         safe.operation === "history" ||
-        safe.operation === "refreshHistory")
+        safe.operation === "refreshHistory" ||
+        safe.operation === "unlinkState")
     )
       native.reconciled.add(key);
     if (safe.operation === "selectDirectory") native.directories.add(safe.value.directoryId);
@@ -1393,6 +1403,8 @@ export class RemoteHostService {
       safe.operation === "move" ||
       safe.operation === "remove" ||
       (safe.operation === "associationReceipt" && safe.value !== null) ||
+      ((safe.operation === "manage" || safe.operation === "managementReceipt") && safe.value?.state === "confirmed") ||
+      safe.operation === "refreshHistory" ||
       (safe.operation === "start" && !!safe.value.associationId) ||
       (safe.operation === "startEvents" && safe.value.events.some(({ event }) => event.type === "linked")) ||
       (safe.operation === "executionReceipt" &&
@@ -1400,16 +1412,13 @@ export class RemoteHostService {
         request.operation === "executionReceipt" &&
         !request.input.association)
     ) {
-      await this.nativeSessionOperation(
-        hostId,
-        connectionId,
-        {
-          target: request.target,
-          operation: "associations",
-          input: {},
-        },
-        true,
-      ).catch(() => undefined);
+      const reloadDirectory = (operation: "directory" | "associations") =>
+        this.nativeSessionOperation(hostId, connectionId, { target: request.target, operation, input: {} }, true);
+      if (native.directoryUnsupported) await reloadDirectory("associations").catch(() => undefined);
+      else
+        await reloadDirectory("directory").catch(async () => {
+          if (native.directoryUnsupported) await reloadDirectory("associations").catch(() => undefined);
+        });
     }
     if (session !== this.sessions.get(hostId) || this.states.get(hostId)?.phase !== "connected") return uncertain();
     return safe;

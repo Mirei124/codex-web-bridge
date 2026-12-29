@@ -24,6 +24,9 @@ import {
   type NativeHistorySummary,
   type NativeHistoryTurn,
   type NativeModelPreferences,
+  type NativeManagementChange,
+  type NativeManagementState,
+  type NativeManagementReceipt,
   type NativeSessionAssociation,
   type NativeSessionCacheTarget,
   type NativeSessionCacheView,
@@ -87,11 +90,15 @@ export type NativeSessionInputs = {
   discover: Engine & { directoryId?: string; query?: string; archived?: boolean; limit?: number; cursor?: string };
   preview: Discovery & { before?: string };
   associations: { source?: NativeSessionSource };
-  directory: { source?: NativeSessionSource };
+  directory: { source?: NativeSessionSource; archived?: true };
   offlineAssociations: { source?: NativeSessionSource };
   associate: Discovery & Identifier & { projectId: string | null };
   move: NativeSessionMutation & { projectId: string | null };
-  remove: NativeSessionMutation;
+  remove: NativeSessionMutation & { queuedRequestIds?: string[] };
+  managementState: Association;
+  unlinkState: Association;
+  manage: NativeSessionMutation & { change: NativeManagementChange; proof: string; acknowledgeRisk?: true };
+  managementReceipt: Association & Identifier;
   associationReceipt: Identifier & Source;
   history: Association;
   traceTiming: Association & { version: string };
@@ -250,6 +257,10 @@ export type NativeSessionOutputs = {
   associate: NativeSessionReceipt;
   move: NativeSessionReceipt;
   remove: NativeSessionReceipt;
+  managementState: NativeManagementState;
+  unlinkState: Association & { revision: number; queuedRequestIds: string[]; active: boolean };
+  manage: NativeManagementReceipt;
+  managementReceipt: NativeManagementReceipt | null;
   associationReceipt: NativeSessionReceipt | null;
   history: NativeSessionCacheView;
   traceTiming: { associationId: string; version: string; entries: readonly NativeTraceTime[] };
@@ -450,6 +461,16 @@ const nativeWorkspaceRead: Check = (value) =>
   typeof value.kind === "string" &&
   Object.hasOwn(workspaceReadChecks, value.kind) &&
   workspaceReadChecks[value.kind as NativeWorkspaceRead["kind"]](value);
+const managementChange: Check = (value) =>
+  shape({
+    type: (value) => value === "rename",
+    title: (value) =>
+      text(240)(value) && typeof value === "string" && value.trim() === value && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value),
+  })(value) || shape({ type: (value) => value === "archive" || value === "restore" })(value);
+const managementReceipt: Check = (value) =>
+  shape({ state: (v) => v === "accepted" || v === "unknown", requestId: id })(value) ||
+  shape({ state: (v) => v === "confirmed", requestId: id, revision: count })(value) ||
+  shape({ state: (v) => v === "failed", requestId: id, message: text(2000) })(value);
 const checks: Record<NativeSessionOperation, Check> = {
   selectDirectory: shape({
     path: (value) => text(4096)(value) && (value as string).startsWith("/") && !/[\r\n]/.test(value as string),
@@ -466,11 +487,18 @@ const checks: Record<NativeSessionOperation, Check> = {
   ),
   preview: shape({ discoveryId: nativeHistoryId }, { before: match(/^\d{1,8}\.[a-f0-9]{64}$/) }),
   associations: shape({}, { source }),
-  directory: shape({}, { source }),
+  directory: shape({}, { source, archived: yes }),
   offlineAssociations: shape({}, { source }),
   associate: shape({ discoveryId: nativeHistoryId, requestId: id, projectId: nullableId }),
   move: shape({ ...mutation, projectId: nullableId }),
-  remove: shape(mutation),
+  remove: shape(mutation, {
+    queuedRequestIds: (value) =>
+      Array.isArray(value) && value.length <= 5000 && value.every(id) && new Set(value).size === value.length,
+  }),
+  managementState: shape(association),
+  unlinkState: shape(association),
+  manage: shape({ ...mutation, change: managementChange, proof: workspaceScopeId }, { acknowledgeRisk: yes }),
+  managementReceipt: shape({ ...association, requestId: id }),
   associationReceipt: shape({ source, requestId: id }),
   history: shape(association),
   traceTiming: shape({ ...association, version: workspaceScopeId }),
@@ -552,6 +580,9 @@ export function nativeSessionReadOnly(request: NativeSessionRequest) {
     case "associations":
     case "offlineAssociations":
     case "associationReceipt":
+    case "managementState":
+    case "unlinkState":
+    case "managementReceipt":
     case "history":
     case "traceTiming":
     case "refreshHistory":
@@ -894,6 +925,20 @@ const outputChecks: Record<NativeSessionOperation, Check> = {
   associate: associationReceipt,
   move: associationReceipt,
   remove: associationReceipt,
+  unlinkState: shape({ ...association, revision: count, queuedRequestIds: array(id), active: bool }),
+  managementState: shape({
+    ...association,
+    title: text(300, true),
+    cwd: text(4096),
+    revision: count,
+    nativeId: nativeHistoryId,
+    archived: bool,
+    archiveScope: (value) => value === "native" || value === "workbench",
+    directoryReady: bool,
+    proof: workspaceScopeId,
+  }),
+  manage: managementReceipt,
+  managementReceipt: nullable(managementReceipt),
   associationReceipt: nullable(associationReceipt),
   history: historyView,
   traceTiming: shape({
@@ -1082,6 +1127,16 @@ export function isNativeSessionResponse(value: unknown, request: NativeSessionRe
         (associationId === undefined || response.value.associationId === associationId)
       );
     }
+    case "managementState":
+    case "unlinkState":
+      return (
+        (request.operation === "managementState" || request.operation === "unlinkState") &&
+        response.value.associationId === request.input.associationId &&
+        sameSource({ ...response.value.source }, request.input.source)
+      );
+    case "manage":
+    case "managementReceipt":
+      return response.value === null || ("requestId" in input && response.value.requestId === input.requestId);
     case "command":
     case "commandReceipt":
       return (

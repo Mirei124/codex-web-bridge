@@ -56,6 +56,7 @@ interface Props {
     detached: boolean,
     rename: (title: string, entity?: string) => void,
     tabId: string,
+    close: () => void,
   ): ReactNode;
   onSelect(conversationId: string, alreadyAllowed?: boolean): void | boolean | Promise<boolean>;
   onEmpty?(alreadyAllowed?: boolean): void | boolean | Promise<boolean>;
@@ -69,6 +70,7 @@ interface Presentation {
   render(panel: DockPanel, active: boolean): ReactNode;
   renderSurface?: Props["renderSurface"];
   nativeRail(id: string, value?: NativeWorkspaceRail): void;
+  closeSurface(id: string): void;
   identifySurface(node: TabNode, surface: WorkbenchSurface, title: string, entity?: string): void;
 }
 const PresentationContext = createContext<Presentation | undefined>(undefined);
@@ -438,6 +440,7 @@ export function ConversationDockView(props: Props) {
           revision,
           renderSurface: props.renderSurface,
           nativeRail,
+          closeSurface: (id) => dock.model.doAction(Actions.deleteTab(id)),
           identifySurface(node, surface, title, entity) {
             if (entity && surface.entity !== entity) {
               const existing = [...dock.surfaces].find(
@@ -729,7 +732,7 @@ function DockPane({ node, panel, hiddenAuto }: { node: TabNode; panel: DockPanel
 }
 
 function SurfacePane({ node, surface }: { node: TabNode; surface: WorkbenchSurface }) {
-  const { visible, renderSurface, identifySurface, nativeRail } = useContext(PresentationContext)!;
+  const { visible, renderSurface, identifySurface, nativeRail, closeSurface } = useContext(PresentationContext)!;
   const id = node.getId();
   const registerRail = useCallback((value?: NativeWorkspaceRail) => nativeRail(id, value), [nativeRail, id]);
   const parent = node.getParent();
@@ -745,6 +748,7 @@ function SurfacePane({ node, surface }: { node: TabNode; surface: WorkbenchSurfa
             detached,
             (title, entity) => identifySurface(node, surface, title, entity),
             node.getId(),
+            () => closeSurface(node.getId()),
           )}
         </NativeWorkspaceRailContext.Provider>
       </DockWindowContext.Provider>

@@ -1,3 +1,4 @@
+import { verifyManagementRounds } from "./management-rounds.mjs";
 import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -278,8 +279,36 @@ stream_max_retries = 0
   assert.deepEqual(await invoke("explicit-compact", { type: "compact" }), compact);
   assert.equal(requests.length, beforeCompact + 1);
   assert(!JSON.stringify(requests.at(-1).body.input).includes("/compact"));
-  const removed = runtime.nativeSessions.remove(removeDuring);
-  assert.deepEqual(runtime.nativeSessions.remove(removeDuring), removed);
+  // NS15 isolated public management capability probe.
+  transport = new StdioCodexTransport(executable, cwd, undefined, environment.env);
+  const management = new CodexClient({ url: "stdio://", transportFactory: () => transport });
+  await management.connect();
+  const threadId = association.nativeId;
+  await management.request("thread/resume", { threadId });
+  await management.request("thread/name/set", { threadId, name: "NS15 synthetic renamed" });
+  assert.equal((await management.request("thread/read", { threadId })).thread.name, "NS15 synthetic renamed");
+  await management.request("thread/archive", { threadId });
+  const archived = await management.request("thread/list", {
+    archived: true,
+    sourceKinds: ["cli", "vscode", "appServer", "exec"],
+  });
+  assert(archived.data.some(({ id }) => id === threadId));
+  const restoredThread = await management.request("thread/unarchive", { threadId });
+  assert.equal(restoredThread.thread.id, threadId);
+  const restored = await management.request("thread/list", {
+    archived: false,
+    sourceKinds: ["cli", "vscode", "appServer", "exec"],
+  });
+  assert(restored.data.some(({ id }) => id === threadId));
+  await transport.stop();
+  transport = undefined;
+  await verifyManagementRounds(runtime, target, "codex");
+  const finalRemove = {
+    ...removeDuring,
+    expectedRevision: runtime.nativeSessions.read(target.source, target.associationId).revision,
+  };
+  const removed = runtime.nativeSessions.remove(finalRemove);
+  assert.deepEqual(runtime.nativeSessions.remove(finalRemove), removed);
   assert.equal(await readFile(configPath, "utf8"), configuration);
   assert.deepEqual(
     store.agents().map(({ id }) => id),

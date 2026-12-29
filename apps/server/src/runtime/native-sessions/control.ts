@@ -116,7 +116,10 @@ export class NativeExecutionControl {
   private sealed = false;
   private readonly oneTimeModes = new Map<string, { associationId: string; mode: NativeClaudePermission }>();
   private readonly pendingReads = new Map<string, ReturnType<NativeExecutionControl["refreshHistory"]>>();
-  private readonly exclusive = new Map<string, { operation: Promise<unknown>; controller: AbortController }>();
+  private readonly exclusive = new Map<
+    string,
+    { operation: Promise<unknown>; controller: AbortController; management?: true }
+  >();
   private readonly starting = new Set<Promise<void>>();
   private readonly repump = new Set<string>();
   private readonly pumping = new Map<string, Promise<void>>();
@@ -226,6 +229,8 @@ export class NativeExecutionControl {
     const previous = this.prior(input.requestId, fingerprint);
     if (previous) return previous;
     this.assertWritable();
+    if (this.hasManagement(link.id)) throw conflict("原生会话正在变更，请先核对管理结果。");
+    if (this.options.ledger.archiveScope(link.id)) throw conflict("会话已归档，请先恢复。");
     if (input.imageIds?.length) {
       const scope = nativeAttachmentScope(link.cwd, nativeAssociationAttachmentKey(fixedTarget(link)));
       this.options.attachments?.read(scope.scopeId, input.requestId, input.imageIds);
@@ -508,7 +513,15 @@ export class NativeExecutionControl {
     return this.exclusive.has(associationId);
   }
 
-  exclusiveIdle<T>(target: NativeSessionCacheTarget, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  hasManagement(associationId: string) {
+    return this.exclusive.get(associationId)?.management === true;
+  }
+
+  exclusiveIdle<T>(
+    target: NativeSessionCacheTarget,
+    operation: (signal: AbortSignal) => Promise<T>,
+    management?: true,
+  ): Promise<T> {
     this.assertWritable();
     const link = this.options.links.read(target.source, target.associationId);
     if (
@@ -525,7 +538,7 @@ export class NativeExecutionControl {
         this.exclusive.delete(link.id);
         this.pump(fixedTarget(link));
       });
-    this.exclusive.set(link.id, { operation: pending, controller });
+    this.exclusive.set(link.id, { operation: pending, controller, management });
     return pending;
   }
 

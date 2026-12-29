@@ -79,6 +79,16 @@
 
 `runtime_native_session_mutations` 仅保留请求 ID、请求摘要、操作类型、关联 ID 和当时的修订号。同一请求重放返回原回执，复用请求 ID 改参数会被拒绝。`receipt` 不能用来判断关联现在是否存在。回归见[服务测试](../../../apps/server/src/runtime/native-sessions/service.test.ts)。
 
+## 原生会话管理
+
+[管理服务](../../../apps/server/src/runtime/native-sessions/management.ts)读取执行设备上的关联和原生记录，`managementState` 给出来源、关联 ID、原生 ID、当前标题、归档范围、工作目录及其可用状态、修订号和确认凭据。`manage` 接收本次请求 ID、目标、预期修订号、确认凭据和 `rename`、`archive` 或 `restore`。变更与当前会话的执行互斥，不代用户放行或取消队列。持锁、历史变化及作用域不符时不能沿用原确认。
+
+- [Codex](../../../packages/codex-runtime/src/native-history.ts) 的 `thread/name/set` 自身不阻止其他进程改名。同一独立进程先恢复并核对目标，再持锁改名或执行 `thread/archive`。取消归档使用 `thread/unarchive` 自身的写锁检查。实测 0.180.0 归档和恢复都会影响原生子线程，含此前单独归档的子线程，独立分叉不随动。已归档记录须先取消归档。
+- [Claude Code](../../../packages/claude-runtime/src/native-history.ts) 用 SDK 的 `renameSession` 在原始目录改名。明确占用时拒绝，无法确认外部占用时须单独接受当次风险。SDK 没有对应的归档接口，栖台仅通过执行设备的 `runtime_native_session_archives` 保存整理状态，不操作原生文件。
+- [更多操作](../../../apps/web/src/workbench/features/native-sessions/management-menu.tsx)收到 `accepted` 后只查询处理结果。按原关联及请求 ID 查询 `managementReceipt`，实际回读与目标一致后才确认。回执未知时只核对原请求，不再次执行写操作。手动核对使用[单独的只读连接](../../../apps/web/src/workbench/native-sessions-client.ts)，核对原设备及实例，不能替换当前窗口的会话监听。未决请求只保留在当前窗口，关窗后可通过目录及原生历史检查实际结果。正常 `directory` 排除已归档项，传 `archived: true` 只列归档关联。[导入页](../../../apps/web/src/workbench/features/native-sessions/import.tsx)可选择归档列表。归档后停止编辑和发送，变更类斜杠命令也不可用，恢复后可继续对话。回执确认后从原实例核实最新修订、标题及归档状态。历史监听尚未追上时，[对话及标签标题](../../../apps/web/src/workbench/features/native-sessions/history.tsx)优先使用本次回读值，后续历史版本仍可反映终端改名。
+- [解除关联](../../../apps/server/src/runtime/native-sessions/service.ts)先用 `unlinkState` 核对关联修订、在途状态和未发清单，再调用 `remove`。这项清理只需要执行设备能核对关联，不依赖历史文件仍存在。有未发消息时，`queuedRequestIds` 必须与执行设备当前清单一致。执行和审批未结束时拒绝解除。确认后取消未发项，释放本关联暂存图片、历史缓存及监听，保留原生会话。原请求回执不代表重新导入的关联。
+- [恢复命令](../../../packages/runtime-core/src/native-sessions.ts)将工作目录与会话 ID 作为独立的 shell 字面值。只有成功进入原目录才执行恢复。不传模型、权限或工作台配置。无法安全生成单行命令时不提供命令。
+
 ## 只读发现与导入
 
 [NativeHistoryService](../../../apps/server/src/runtime/native-sessions/history.ts) 在执行端按需读取。启动服务不枚举历史。调用方不指定历史文件。设备内用引擎、原生根目录的规范路径和目录 inode 的摘要区分环境，禁止使用栖台托管目录。根目录整体替换后即使路径相同，inode 改变也需要重新发现。已绑定到托管会话的同引擎原生 ID 也被过滤，另一引擎同名 ID 不受影响。
@@ -235,12 +245,13 @@ Claude 空闲时未发出的权限或模型选择只存在当前窗口内，按�
 | 使用场景             | 操作与约束                                                                                                                                                                                                            |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 选择目录、查找与预览 | `selectDirectory` 返回短期 `directoryId`。`discover` 的每条结果带 `discoveryId`，`preview` 和 `associate` 使用该标识。过期后重新选择或查询。                                                                          |
-| 已关联会话           | `associations`、`move`、`remove` 读取列表、修改归属、解除关联。写入失联后用原请求 ID 和来源查询 `associationReceipt`。                                                                                                |
+| 已关联会话           | `associations`、`move`、`unlinkState`、`remove` 读取列表、修改归属、核对未发清单与解除关联。写入失联后用原请求 ID 和来源查询 `associationReceipt`。                                                                   |
 | 轨迹                 | `traceTiming` 按关联与展示版本读取[时间来源](#时间来源)。                                                                                                                                                             |
 | 工作区               | `workspaceRead` 只读[原生工作区](#原生工作区)。                                                                                                                                                                       |
 | 图片与路径           | `searchPaths`、`uploadImage` 使用[原生附件范围](#图片与路径)。只发文字无需这两步。                                                                                                                                    |
 | 首发与续聊           | `start`、`startEvents` 在建立关联前以引擎和请求 ID 跟踪首轮。已有会话用 `enqueue`，用 `executionReceipt` 核对执行。`state` 返回当前历史、队列与待处理项，`confirm` 需要本次核对的版本凭据。                           |
 | 交互                 | 未启动的消息用 `cancel`，正在运行的用 `stop` 或 `stopNew`。`steer`、`approval`、`answer` 针对具体回合。审批和提问只返回[供界面展示的字段](../../../apps/server/src/runtime/native-sessions/transport-projection.ts)。 |
+| 会话管理             | `managementState`、`manage` 和 `managementReceipt` 负责[改名与归档](#原生会话管理)，`directory` 区分正常及归档列表。                                                                                                  |
 | 原生命令             | `describe`、`resolveInput`、`command` 分别列出候选、解析输入和执行明确选择的命令。`commandReceipt` 只核对原关联的压缩任务或 Codex 设置写入结果，不在设备连接上等待模型完成。                                          |
 
 `history` 读取缓存，`refreshHistory` 与原生来源同步。打开已关联会话时，`open` 返回初始状态、`watchId` 与有效期。用 `watch` 按 `after` 序号短查询并续期。已有会话可传 `includeActivity: true`，让同一响应的 `activity` 返回队列、待处理项及暂停状态。此读取不重新启动 CLI 或传输整段原生历史，省略该字段时维持原事件响应。事件只在执行设备内存中短期保留，`gap: true` 需要重读状态和历史。窗口不再查看时调用 `close`，断线后服务会回收过期监听。关闭监听不取消执行。

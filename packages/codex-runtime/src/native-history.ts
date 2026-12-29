@@ -12,6 +12,7 @@ import {
   type NativeTraceTime,
   nativeCodexApproval,
   type NativeCodexSettings,
+  type NativeManagementChange,
   type NativeHistoryItem,
   type NativeHistoryReader,
   type NativeHistorySummary,
@@ -237,6 +238,40 @@ export class CodexNativeHistory implements NativeHistoryReader {
     signal: AbortSignal,
   ) {
     return this.withWritableThread(input, verify, (client) => compactCodexThread(client, input.nativeId, signal));
+  }
+
+  async manage(
+    input: { nativeId: string; cwd: string; provider: string; change: NativeManagementChange },
+    verify: () => Promise<void>,
+  ) {
+    const { nativeId: threadId, change } = input;
+    try {
+      if (change.type === "restore") {
+        // An archived thread is checked before invoking the native RPC, which rejects concurrent writers.
+        return await this.rpc(async (client) => {
+          const checked = await client.request<{ thread: unknown }>("thread/read", { threadId });
+          const current = await this.summary(checked.thread, true);
+          if (
+            !current ||
+            current.nativeId !== threadId ||
+            current.cwd !== input.cwd ||
+            current.provider !== input.provider ||
+            !current.archived
+          )
+            throw new Error("Native archived Codex target changed");
+          await verify();
+          await client.request("thread/unarchive", { threadId });
+        });
+      }
+      return await this.withWritableThread(input, verify, async (client) => {
+        if (change.type === "rename") await client.request("thread/name/set", { threadId, name: change.title });
+        else await client.request("thread/archive", { threadId });
+      });
+    } catch (error) {
+      if (error instanceof CodexRpcError && /active writer/i.test(error.message))
+        throw new CodexNativeWriterBusy("此原生会话或子线程由其他进程占用，请等待释放。");
+      throw error;
+    }
   }
 
   skills(cwd: string) {

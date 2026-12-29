@@ -444,6 +444,7 @@ export function WorkbenchContent({
     detached: boolean,
     rename: (title: string, entity?: string) => void,
     tabId: string,
+    close: () => void,
   ) {
     if (surface.kind === "native-conversation" && surface.nativeRoute) {
       const route = surface.nativeRoute;
@@ -454,6 +455,16 @@ export function WorkbenchContent({
           dark={shell.dark}
           active={active}
           onTitle={(title) => rename(title)}
+          onRemoved={() => {
+            close();
+            navigate(
+              nativeOrigins.current.get(nativeConversationKey(route))?.route ??
+                (route.hostId
+                  ? { kind: "devices", hostId: route.hostId, remoteView: "conversation" }
+                  : { kind: "welcome" }),
+            );
+          }}
+          deviceLabel={route.hostId ? devicesState.hosts.find((host) => host.id === route.hostId)?.name : "主 Server"}
           instanceId={route.hostId ? route.remoteInstanceId : desktop.instanceId}
           hostId={route.hostId}
           projectCatalog={

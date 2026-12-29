@@ -127,6 +127,7 @@ export class NativeCommands {
           };
           const previous = this.options.control.replayQueued(send);
           if (previous) return { state: "queued" as const, receipt: previous };
+          if (this.options.ledger.archiveScope(link.id)) throw conflict("会话已归档，请先恢复。");
           try {
             await this.options.history.resolveSkill(input, command.skillId);
           } catch (error) {
@@ -138,6 +139,7 @@ export class NativeCommands {
         }
       }
       case "model":
+        if (command.choice && this.options.ledger.archiveScope(link.id)) throw conflict("会话已归档，请先恢复。");
         if (!command.choice) return { state: "model" as const, settings: this.options.preferences.read(input) };
         {
           const { model, effort, provider } = command.choice;
@@ -153,6 +155,7 @@ export class NativeCommands {
             : { state: "prepare-next" as const, ...this.prepareScope(input), preferences: { model, effort } };
         }
       case "permission":
+        if (command.choice && this.options.ledger.archiveScope(link.id)) throw conflict("会话已归档，请先恢复。");
         if (!command.choice)
           return {
             state: "permission" as const,
@@ -266,6 +269,7 @@ export class NativeCommands {
         ...(previous.nativeTurnId ? { nativeTurnId: previous.nativeTurnId } : {}),
       });
     }
+    if (this.options.ledger.archiveScope(input.associationId)) throw conflict("会话已归档，请先恢复。");
     const result = this.options.control
       .exclusiveIdle(input, async (signal): Promise<CompactReceipt> => {
         const verify = async () => {

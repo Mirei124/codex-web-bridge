@@ -1,4 +1,4 @@
-import type { NativePathReferences } from "@cwb/runtime-core";
+import type { NativeArchiveScope, NativePathReferences } from "@cwb/runtime-core";
 import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import type {
   NativeSessionAssociation,
@@ -68,6 +68,10 @@ export class NativeSessionLedger {
       CREATE TABLE IF NOT EXISTS runtime_native_session_titles(
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         title TEXT NOT NULL, from_prompt INTEGER NOT NULL CHECK(from_prompt IN (0, 1))
+      );
+      CREATE TABLE IF NOT EXISTS runtime_native_session_archives(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        scope TEXT NOT NULL CHECK(scope IN ('native', 'workbench'))
       );
       CREATE TABLE IF NOT EXISTS runtime_native_session_mutations(
         request_id TEXT PRIMARY KEY,
@@ -149,7 +153,33 @@ export class NativeSessionLedger {
       return row ? { ...entry, title: row.title, ...(row.fromPrompt ? { titleFromPrompt: true } : {}) } : entry;
     });
   }
+  archiveScope(associationId: string): NativeArchiveScope | undefined {
+    const row = this.db
+      .prepare("SELECT scope FROM runtime_native_session_archives WHERE association_id=?")
+      .get(associationId) as { scope: NativeArchiveScope } | undefined;
+    return row?.scope;
+  }
+  updateArchive(associationId: string, scope: NativeArchiveScope | undefined) {
+    if (scope) {
+      this.db
+        .prepare(
+          `INSERT INTO runtime_native_session_archives(association_id,scope) VALUES(?,?)
+        ON CONFLICT(association_id) DO UPDATE SET scope=excluded.scope WHERE scope<>excluded.scope`,
+        )
+        .run(associationId, scope);
+    } else this.db.prepare("DELETE FROM runtime_native_session_archives WHERE association_id=?").run(associationId);
+  }
+  reviseManagement(source: NativeSessionSource, id: string, revision: number) {
+    return (
+      this.db
+        .prepare(`UPDATE runtime_native_sessions SET revision=revision+1 WHERE ${sourceFields} AND id=? AND revision=?`)
+        .run(...sourceValues(source), id, revision).changes === 1
+    );
+  }
   reconcileDirectoryTitle(associationId: string, session: NativeSessionHistoryCache["session"]) {
+    const association = this.db.prepare("SELECT engine FROM runtime_native_sessions WHERE id=?").get(associationId) as
+      Pick<NativeSessionAssociation, "engine"> | undefined;
+    if (association?.engine === "codex") this.updateArchive(associationId, session.archived ? "native" : undefined);
     const fromPrompt = !!session.firstPrompt && session.title === session.firstPrompt;
     const title = session.title.slice(0, fromPrompt ? 80 : 300).replace(/\0/g, "");
     if (!title) return;

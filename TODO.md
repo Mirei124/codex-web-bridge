@@ -155,7 +155,7 @@
 | [NS12 导入与历史预览](docs/developer/requirements/NS12.md)                 | 已关闭 | 双端支持手动导入、项目匹配和只读打开，续聊见 NS14        |
 | [NS13 新建、导航和项目关联](docs/developer/requirements/NS13.md)           | 已关闭 | 双端首发、三视图导航及项目移动已验收，续聊见 NS14        |
 | [NS14 会话界面、工作区与轨迹](docs/developer/requirements/NS14.md)         | 已关闭 | 续聊、附件、工作区、独立窗与按轮轨迹已验收               |
-| [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 待开发 | 管理与返回终端                                           |
+| [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 已关闭 | 原生改名、归档、解除与终端恢复已验收，断线只读核对通过   |
 | [NS16 跨端集成验收](docs/developer/requirements/NS16.md)                   | 待开发 | 全链路复核                                               |
 | [NS17 原生历史自动刷新边界](docs/developer/requirements/NS17.md)           | 待开发 | 补读尾端连续改名、首次缺文件恢复                         |
 | [NS18 Codex 项目自定义索引](docs/developer/requirements/NS18.md)           | 待开发 | 已复现项目单独指定索引后历史可能为空                     |

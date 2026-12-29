@@ -19,6 +19,7 @@ type PrimaryDockProps = {
     detached: boolean,
     rename: (title: string, entity?: string) => void,
     tabId: string,
+    close: () => void,
   ): ReactNode;
 };
 export function PrimaryDock(props: PrimaryDockProps) {

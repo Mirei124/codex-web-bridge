@@ -183,3 +183,30 @@ export interface NativeSessionCacheView {
   readonly cache?: NativeSessionHistoryCache;
   readonly watching?: "active" | "unavailable";
 }
+
+export type NativeManagementChange = { type: "rename"; title: string } | { type: "archive" | "restore" };
+export type NativeArchiveScope = "native" | "workbench";
+export type NativeManagementState = {
+  associationId: string;
+  source: NativeSessionSource;
+  title: string;
+  cwd: string;
+  revision: number;
+  nativeId: string;
+  archived: boolean;
+  archiveScope: NativeArchiveScope;
+  directoryReady: boolean;
+  proof: string;
+};
+export type NativeManagementReceipt =
+  | { state: "accepted" | "unknown"; requestId: string }
+  | { state: "confirmed"; requestId: string; revision: number }
+  | { state: "failed"; requestId: string; message: string };
+
+/** A display-only POSIX shell command. The caller never launches a terminal. */
+export function nativeResumeCommand(engine: NativeSessionEngine, cwd: string, nativeId: string): string | undefined {
+  if (!cwd.startsWith("/") || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(cwd) || !nativeHistoryId(nativeId)) return;
+  const quote = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
+  const resume = engine === "codex" ? `codex resume -- ${quote(nativeId)}` : `claude --resume=${quote(nativeId)}`;
+  return `cd ${quote(cwd)} && ${resume}`;
+}

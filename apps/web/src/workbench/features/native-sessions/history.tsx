@@ -1,3 +1,6 @@
+import { nativeDirectoryChanged } from "./directory";
+import type { NativeManagementState } from "@cwb/runtime-core";
+import { NativeManagementMenu } from "./management-menu";
 import { RecordedTime, traceDuration } from "../traces/details";
 import type { NativeTraceTime } from "@cwb/runtime-core";
 import { nativeOutput } from "./protocol";
@@ -144,6 +147,7 @@ export function OpenNativeHistory({
   actions,
   workspace,
   onTitle,
+  managed,
 }: {
   client: NativeSessionsClient;
   target: NativeSessionCacheTarget;
@@ -153,15 +157,43 @@ export function OpenNativeHistory({
   actions?: ReactNode;
   workspace?: NativeWorkspacePresentation;
   onTitle?(title: string): void;
+  managed?: {
+    archived: boolean;
+    title?: string;
+    revision?: number;
+    deviceLabel?: string;
+    onChanged(state: NativeManagementState): void;
+    onRemoved(): void;
+  };
 }) {
-  const thread = useNativeThread(client, target, active);
+  const thread = useNativeThread(client, target, active, managed ? () => updateManagement() : undefined);
+  function updateManagement() {
+    return thread.apply(async () => {
+      const state = await nativeOutput(client, target, "managementState");
+      managed?.onChanged(state);
+    });
+  }
+  const session = thread.history?.cache?.session;
+  const cacheVersion = thread.history?.cache?.version;
+  const managementKey = managed && JSON.stringify([managed.revision, managed.title, managed.archived]);
+  // A read-back can arrive before the history watcher. Use it until the next history version.
+  const [titleHold, setTitleHold] = useState({ key: managementKey, version: cacheVersion, superseded: false });
+  if (titleHold.key !== managementKey) setTitleHold({ key: managementKey, version: cacheVersion, superseded: false });
+  else if (!titleHold.superseded && cacheVersion && cacheVersion !== titleHold.version)
+    setTitleHold({ ...titleHold, superseded: true });
+  const useManaged = titleHold.key !== managementKey || (!titleHold.superseded && cacheVersion === titleHold.version);
+  const titleFromManagement = useManaged || !session ? managed?.title?.trim() : undefined;
+  const archived =
+    target.source.engine === "claude" || (useManaged && managed?.archived !== undefined)
+      ? (managed?.archived ?? !!session?.archived)
+      : !!session?.archived;
   const prefix = useId();
   const editor = useRef<ComposerEditorHandle>(null);
   const cancelRisk = useRef<HTMLButtonElement>(null);
   const attachments = useNativeAttachments({
     client,
     draftKey: JSON.stringify(target),
-    enabled: thread.online,
+    enabled: thread.online && !archived,
     locked: thread.busy,
     editor,
     directory: async () => target,
@@ -173,7 +205,7 @@ export function OpenNativeHistory({
     target,
     thread,
     editor,
-    active,
+    active: active && !archived,
     attachments: attachments.value,
     onAcceptAttachments: () => attachments.clear(attachments.value),
   });
@@ -219,8 +251,9 @@ export function OpenNativeHistory({
     };
   }, [active, thread.online, viewTab, version, client, target]);
   const visibleLimit = viewTab === "traces" ? traceLimit : limit;
-  const session = view?.cache?.session;
-  const title = (session?.title?.trim() || session?.firstPrompt?.trim())?.split(/\r?\n/, 1)[0]?.slice(0, 120);
+  const title = (titleFromManagement || session?.title?.trim() || session?.firstPrompt?.trim())
+    ?.split(/\r?\n/, 1)[0]
+    ?.slice(0, 120);
   useEffect(() => {
     if (title) onTitle?.(title);
   }, [title, onTitle]);
@@ -255,6 +288,29 @@ export function OpenNativeHistory({
         back={{ label: backLabel, onBack }}
         actions={
           <>
+            {workspace && managed && (
+              <NativeManagementMenu
+                bridge={workspace.bridge}
+                client={client}
+                target={target}
+                revision={managed.revision}
+                deviceLabel={managed.deviceLabel}
+                onRefresh={() => {
+                  if (!thread.online) {
+                    thread.reconnect();
+                    return;
+                  }
+                  void thread.apply(async () => {
+                    await nativeOutput(client, target, "refreshHistory");
+                    nativeDirectoryChanged(workspace.bridge);
+                    managed.onChanged(await nativeOutput(client, target, "managementState"));
+                  });
+                }}
+                onRefreshConfiguration={() => thread.refreshSource()}
+                onChanged={managed.onChanged}
+                onRemoved={managed.onRemoved}
+              />
+            )}
             {all.length > visibleLimit && (
               <Button
                 type="button"
@@ -279,10 +335,11 @@ export function OpenNativeHistory({
         }
       >
         <h2 ref={header} tabIndex={-1}>
-          {view?.cache?.session.title || "原生会话历史"}
+          {titleFromManagement || session?.title || "原生会话历史"}
         </h2>
         {view?.cache && <FieldDescription>{view.cache.session.cwd}</FieldDescription>}
       </PanelHeader>
+      {archived && <ConnectionNotice>此会话已归档。可通过更多操作恢复后继续发送。</ConnectionNotice>}
       {actions && <div className="px-2">{actions}</div>}
       {thread.failure ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -378,13 +435,14 @@ export function OpenNativeHistory({
               }
               onSubmit={(event) => {
                 event.preventDefault();
-                slash.submit();
+                if (!archived) slash.submit();
               }}
             >
               <ComposerEditor
                 {...attachments.editorInput}
+                disabled={archived || attachments.editorInput.disabled}
                 label="原生消息"
-                onSuggestionKey={(event) => attachments.prioritize(event) || slash.prioritize(event)}
+                onSuggestionKey={(event) => !archived && (attachments.prioritize(event) || slash.prioritize(event))}
                 placeholder="继续这段原生会话…"
                 describedBy={prefix + "-shortcut"}
               />
@@ -392,10 +450,16 @@ export function OpenNativeHistory({
               <InputGroupAddon align="block-end" className="justify-end">
                 {attachments.button}
                 <ComposerShortcutHint id={prefix + "-shortcut"} />
-                <NativeRunButtons thread={thread} client={client} target={target} onSteer={() => slash.submit(true)} />
+                <NativeRunButtons
+                  thread={thread}
+                  client={client}
+                  target={target}
+                  onSteer={archived ? undefined : () => slash.submit(true)}
+                />
                 <ComposerSendButton
                   label={thread.running ? "排队发送原生消息" : "发送原生消息"}
                   disabled={
+                    archived ||
                     !thread.online ||
                     thread.busy ||
                     !!thread.uncertain ||
@@ -432,7 +496,7 @@ export function OpenNativeHistory({
         </div>
       </Tabs>
       {viewTab === "messages" && attachments.overlay}
-      {viewTab === "messages" && slash.render}
+      {viewTab === "messages" && !archived && slash.render}
       <Dialog
         open={!!slash.risk}
         onOpenChange={(value) => {

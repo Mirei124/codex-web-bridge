@@ -41,7 +41,8 @@ export class NativeSessionService {
       project(id: string): Project;
       assertWritable(): void;
       beforeRemove?(association: NativeSessionAssociation): void;
-      onRemove?(id: string, association?: NativeSessionAssociation): void;
+      onRemove?(id: string, association: NativeSessionAssociation | undefined, queued: string[]): void;
+      beforeMove?(association: NativeSessionAssociation): void;
       write<T>(operation: () => T): T;
     },
   ) {}
@@ -127,6 +128,7 @@ export class NativeSessionService {
     const hash = fingerprint(["move", sourceKey(source), associationId, expectedRevision, projectId]);
     return this.mutate(requestId, "move", hash, () => {
       const current = this.expected(input);
+      this.options.beforeMove?.(current);
       this.validateProject(projectId);
       if (current.projectId === projectId) return current;
       if (!this.options.write(() => this.options.ledger.move(source, associationId, expectedRevision, projectId)))
@@ -134,20 +136,33 @@ export class NativeSessionService {
       return { ...current, revision: current.revision + 1 };
     });
   }
-  remove(input: NativeSessionMutation): NativeSessionReceipt {
+  remove(input: NativeSessionMutation & { queuedRequestIds?: string[] }): NativeSessionReceipt {
     const { requestId, source, associationId, expectedRevision } = input;
     this.validateTarget(input);
-    const hash = fingerprint(["remove", sourceKey(source), associationId, expectedRevision]);
+    const hash = fingerprint([
+      "remove",
+      sourceKey(source),
+      associationId,
+      expectedRevision,
+      ...(input.queuedRequestIds ? [input.queuedRequestIds] : []),
+    ]);
     let removed: NativeSessionAssociation | undefined;
+    let queued: string[] = [];
     const receipt = this.mutate(requestId, "remove", hash, () => {
       const current = this.expected(input);
       this.options.beforeRemove?.(current);
+      const active = this.options.ledger.executionQueue(associationId);
+      if (active.some(({ state }) => state === "active"))
+        throw conflict("原生会话仍有本机回合，请先停止或等待本轮结束。");
+      queued = active.filter(({ state }) => state === "queued").map(({ requestId }) => requestId);
+      if (JSON.stringify([...queued].sort()) !== JSON.stringify([...(input.queuedRequestIds ?? [])].sort()))
+        throw conflict("未发消息已改变，请重新核对后再解除关联。");
       if (!this.options.write(() => this.options.ledger.remove(source, associationId, expectedRevision)))
         throw conflict("原生关联已改变，请重新读取。");
       removed = current;
       return current;
     });
-    this.options.onRemove?.(associationId, removed);
+    this.options.onRemove?.(associationId, removed, queued);
     return receipt;
   }
   private validateSource(source: NativeSessionSource) {

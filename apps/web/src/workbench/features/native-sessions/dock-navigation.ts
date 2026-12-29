@@ -17,6 +17,7 @@ export type NativeImportReturn = {
   query: string;
   cwd: string;
   discoveryId?: string;
+  archived?: boolean;
 };
 const imports = new WeakMap<object, Map<string, NativeImportReturn>>();
 function importKey(host?: string, projectId?: string) {

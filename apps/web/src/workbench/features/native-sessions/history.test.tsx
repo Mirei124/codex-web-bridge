@@ -1,5 +1,5 @@
 import { parseNativeCommand, type NativeSessionBridgeResult } from "@cwb/runtime-core";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { deferred, makeBridge } from "../../test-bridge";
 import { composerText, replaceComposerText } from "../../test-composer";
@@ -649,5 +649,95 @@ it("shows the actual ordered native turn in the trace view, including image and 
     bridge.nativeSession.mock.calls.some(
       ([value]) => "request" in value && ["command", "enqueue", "start"].includes(value.request.operation),
     ),
+  ).toBe(false);
+});
+
+it("explains how to restore an archived association and keeps its draft read-only", async () => {
+  const { bridge } = makeBridge();
+  const onTitle = vi.fn();
+  const cachedHistory = {
+    ...history,
+    cache: {
+      version: "a".repeat(64),
+      confirmedAt: 0,
+      session: { nativeId: "native", cwd: "/workspace", title: "缓存旧标题", firstPrompt: "第一轮", archived: false },
+      turns: [],
+    },
+  };
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    if (input.request.operation === "open")
+      return {
+        identity,
+        operation: "open",
+        value: {
+          watchId: "viewer",
+          leaseMs: 90_000,
+          state: { revision: 0, history: cachedHistory, queue: [], pending: [] },
+        },
+      };
+    if (input.request.operation === "watch")
+      return {
+        identity,
+        operation: "watch",
+        value: { sequence: 1, gap: true, events: [], activity: { revision: 2, queue: [], pending: [] } },
+      };
+    if (input.request.operation === "history")
+      return {
+        identity,
+        operation: "history",
+        value: {
+          ...cachedHistory,
+          cache: {
+            ...cachedHistory.cache,
+            version: "b".repeat(64),
+            session: { ...cachedHistory.cache.session, title: "CLI 最新标题" },
+          },
+        },
+      };
+    if (input.request.operation === "close") return { identity, operation: "close", value: { accepted: true } };
+    throw Error("unexpected operation " + input.request.operation);
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  const { rerender } = render(
+    <OpenNativeHistory client={client} target={target} onBack={() => {}} onTitle={onTitle} />,
+  );
+  const entry = await screen.findByLabelText("原生消息");
+  await waitFor(() => expect(entry).toHaveAttribute("contenteditable", "true"));
+  expect(await screen.findByRole("heading", { name: "缓存旧标题" })).toBeVisible();
+  replaceComposerText(entry, "/model");
+  rerender(
+    <OpenNativeHistory
+      client={client}
+      target={target}
+      onBack={() => {}}
+      onTitle={onTitle}
+      managed={{ archived: true, title: "改名回读", onChanged() {}, onRemoved() {} }}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "改名回读" })).toBeVisible();
+  expect(onTitle).toHaveBeenLastCalledWith("改名回读");
+  expect(screen.getByText(/此会话已归档.*更多操作恢复/)).toBeVisible();
+  expect(entry).toHaveAttribute("contenteditable", "false");
+  expect(screen.getByRole("button", { name: "发送原生消息" })).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "继续原生会话" }));
+  expect(composerText(entry)).toBe("/model");
+  rerender(
+    <OpenNativeHistory
+      client={client}
+      target={target}
+      onBack={() => {}}
+      onTitle={onTitle}
+      managed={{ archived: false, title: "CLI 反改", onChanged() {}, onRemoved() {} }}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "CLI 反改" })).toBeVisible();
+  expect(onTitle).toHaveBeenLastCalledWith("CLI 反改");
+  expect(await screen.findByRole("heading", { name: "CLI 最新标题" }, { timeout: 3000 })).toBeVisible();
+  expect(onTitle).toHaveBeenLastCalledWith("CLI 最新标题");
+  expect(composerText(entry)).toBe("/model");
+  expect(
+    bridge.nativeSession.mock.calls.some(([call]) => "request" in call && call.request.operation === "command"),
   ).toBe(false);
 });

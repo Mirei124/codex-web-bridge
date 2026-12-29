@@ -9,6 +9,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeSessionManagement } from "./native-sessions/management.js";
 import { NativeSessionTransport } from "./native-sessions/transport.js";
 import { NativeCommands } from "./native-sessions/commands.js";
 import { NativeSessionPreferences } from "./native-sessions/preferences.js";
@@ -138,6 +139,7 @@ export class RuntimeService {
   readonly nativePreferences: NativeSessionPreferences;
   readonly nativeCommands: NativeCommands;
   readonly nativeTransport: NativeSessionTransport;
+  readonly nativeManagement: NativeSessionManagement;
   readonly nativeAttachments: NativeAttachments;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
@@ -250,7 +252,12 @@ export class RuntimeService {
         if (driver.holds(id) || this.nativeExecution.hasExclusive(id))
           throw new RuntimeServiceError("原生会话仍有本机回合，请先停止或等待本轮结束。", 409);
       },
-      onRemove: (id, association) => {
+      beforeMove: ({ id }) => {
+        if (this.nativeExecution.hasManagement(id))
+          throw new RuntimeServiceError("原生会话正在变更，请先核对管理结果。", 409);
+      },
+      onRemove: (id, association, queued) => {
+        for (const requestId of queued) this.nativeAttachments.release(requestId);
         this.nativeSessionCache.releaseAssociation(id);
         this.nativeHistory.releaseSkills(id);
         this.nativeCommands.release(id);
@@ -316,6 +323,7 @@ export class RuntimeService {
       ledger: this.store.nativeSessions,
       write: (operation) => this.write(operation),
     });
+    this.nativeManagement = new NativeSessionManagement(this, (work) => this.write(work));
     this.nativeTransport = new NativeSessionTransport(this);
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),
@@ -2155,6 +2163,7 @@ export class RuntimeService {
       await Promise.all([this.nativeCodex.close(), this.nativeClaude.close()]);
       await this.nativeExecution.drained();
       await this.nativeTransport.drained();
+      await this.nativeManagement.drained();
       await this.workspaces.close();
       return;
     }
@@ -2206,6 +2215,7 @@ export class RuntimeService {
     if (nativeShutdownConfirmed) {
       await this.nativeExecution.drained();
       await this.nativeTransport.drained();
+      await this.nativeManagement.drained();
     }
     const remoteStop = this.remotes.sealAndStop().then(
       () => undefined,

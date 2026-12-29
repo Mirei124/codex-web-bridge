@@ -33,7 +33,14 @@ const status = (error: unknown) =>
 const httpCode = (error: unknown) =>
   error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined;
 
-export function useNativeThread(client: NativeSessionsClient, target: NativeSessionCacheTarget, active: boolean) {
+export function useNativeThread(
+  client: NativeSessionsClient,
+  target: NativeSessionCacheTarget,
+  active: boolean,
+  onReopened?: () => void,
+) {
+  const onReopenedRef = useRef(onReopened);
+  onReopenedRef.current = onReopened;
   const scope = client.localScope(target);
   const windowDrafts = drafts.get(scope.owner) ?? new Map<string, Draft>();
   if (!drafts.has(scope.owner)) drafts.set(scope.owner, windowDrafts);
@@ -179,6 +186,7 @@ export function useNativeThread(client: NativeSessionsClient, target: NativeSess
         setFailure("");
         setActivitySupported(true);
         setConnected(true);
+        if (reload) onReopenedRef.current?.();
         timer = setTimeout(() => void sendWatch(), 850);
       } catch (error) {
         if (current()) setFailure(errorText(error));

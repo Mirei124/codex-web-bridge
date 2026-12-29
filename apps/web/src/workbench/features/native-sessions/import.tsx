@@ -1,3 +1,5 @@
+import { Checkbox } from "../../components/ui/checkbox";
+import { NativeNavigationRow } from "./navigation";
 import { NativeDockNavigation, rememberNativeImport, type NativeImportReturn } from "./dock-navigation";
 import { NativeStart, type NativeStartIntent } from "./start";
 import { nativeDirectoryChanged } from "./directory";
@@ -196,7 +198,7 @@ function SourceBrowser({
   updateDraft(part: Partial<{ cwd: string; text: string }>): void;
   onImport(): void;
   initialFilter?: NativeImportReturn;
-  rememberReturn(view: Pick<NativeImportReturn, "filter" | "query" | "cwd" | "discoveryId">): void;
+  rememberReturn(view: Pick<NativeImportReturn, "filter" | "query" | "cwd" | "discoveryId" | "archived">): void;
 }) {
   const prefix = useId();
   const detail = useDetailNavigation();
@@ -220,6 +222,26 @@ function SourceBrowser({
   const [projectError, setProjectError] = useState("");
   const [offline, setOffline] = useState<NativeSessionOutputs["offlineAssociations"]["entries"]>();
   const [filter, setFilter] = useState(initialFilter?.filter ?? { query: "", cwd: "" });
+  const [archivedOnly, setArchivedOnly] = useState(initialFilter?.archived ?? false);
+  const [archivedEntries, setArchivedEntries] = useState<NativeSessionOutputs["directory"]["entries"]>();
+  const [archiveError, setArchiveError] = useState("");
+  useEffect(() => {
+    if (!archivedOnly || !client) return;
+    let live = true;
+    setArchiveError("");
+    setArchivedEntries(undefined);
+    void nativeOutput(client, { archived: true }, "directory").then(
+      (result) => {
+        if (live) setArchivedEntries(result.entries);
+      },
+      (error) => {
+        if (live) setArchiveError(message(error));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [archivedOnly, client]);
   const [query, setQuery] = useState(initialFilter?.query ?? "");
   const [cwd, setCwd] = useState(initialFilter?.cwd ?? "");
   const [list, setList] = useState<Page>();
@@ -374,6 +396,12 @@ function SourceBrowser({
     }
   }
 
+  const shownArchived = archivedEntries?.filter(
+    (entry) =>
+      entry.engine === engine &&
+      (!filter.cwd || entry.cwd === filter.cwd) &&
+      [entry.title ?? "", entry.cwd].some((value) => value.toLowerCase().includes(filter.query.toLowerCase())),
+  );
   function apply(event: FormEvent) {
     event.preventDefault();
     setFilter({ query: query.trim(), cwd: cwd.trim() });
@@ -389,7 +417,7 @@ function SourceBrowser({
           nativeDeviceId: target.source.deviceId,
           ...(host ? { hostId: host, remoteInstanceId: identity.instanceId } : {}),
         },
-        () => rememberReturn({ query, cwd, filter, discoveryId: returnTo.current }),
+        () => rememberReturn({ query, cwd, filter, discoveryId: returnTo.current, archived: archivedOnly }),
       );
     } else setOpened(target);
   }
@@ -512,6 +540,17 @@ function SourceBrowser({
           原生会话列表
         </h2>
         {filters}
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id={prefix + "-archived"}
+            checked={archivedOnly}
+            onCheckedChange={(value) => {
+              setArchivedOnly(value === true);
+              setSelection(undefined);
+            }}
+          />
+          <Label htmlFor={prefix + "-archived"}>显示已归档的关联会话</Label>
+        </div>
         <form className="grid gap-2" onSubmit={apply}>
           <Label htmlFor={prefix + "-query"}>搜索原生会话</Label>
           <Input
@@ -565,6 +604,24 @@ function SourceBrowser({
                 {entry.nativeId} · {entry.cwd}
               </FieldDescription>
             ))}
+          </>
+        ) : archivedOnly ? (
+          <>
+            {archiveError && <FormError>{archiveError}</FormError>}
+            {!archiveError && !archivedEntries && <ListStatus loading empty="没有符合条件的已归档会话。" />}
+            {shownArchived?.map((entry) => (
+              <NativeNavigationRow
+                key={entry.id}
+                entry={entry}
+                onOpen={() =>
+                  show({
+                    associationId: entry.id,
+                    source: { engine: entry.engine, deviceId: entry.deviceId, environmentId: entry.environmentId },
+                  })
+                }
+              />
+            ))}
+            {shownArchived && !shownArchived.length && <ListStatus loaded empty="没有符合条件的已归档会话。" />}
           </>
         ) : (
           <>

@@ -1,3 +1,4 @@
+import { verifyManagementRounds } from "./management-rounds.mjs";
 import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -295,6 +296,7 @@ try {
   assert.equal(refreshed.state, "ready");
   assert(!JSON.stringify(store.nativeSessions.cache(failure.association.id)).includes(settingsKey));
   assert(!JSON.stringify(refreshed.cache).includes(settingsKey));
+  await verifyManagementRounds(runtime, target, "claude");
   await verifyAttachmentRounds(runtime, cwd, "claude", requests);
 } finally {
   finishStream();

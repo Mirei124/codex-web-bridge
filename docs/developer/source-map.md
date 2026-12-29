@@ -2,6 +2,8 @@
 
 先按行为找到模块，再从代码进入正常调用路径，最后用同行的回归检查边界。窗口权限与启动顺序见[架构](architecture.md)。
 
+[原生会话管理](modules/native-sessions.md#原生会话管理)从[更多操作与确认](../../apps/web/src/workbench/features/native-sessions/management-menu.tsx)进入[执行端管理与回执](../../apps/server/src/runtime/native-sessions/management.ts)。归档范围和解除关联查[关联存储](../../packages/storage/src/native-sessions.ts)及[关联服务](../../apps/server/src/runtime/native-sessions/service.ts)。检查[管理并发与回执测试](../../apps/server/src/runtime/native-sessions/management.test.ts)、[双引擎管理回归](../../apps/server/src/runtime/native-sessions/test-fixtures/management-rounds.mjs)、[归档界面测试](../../apps/web/src/workbench/features/native-sessions/history.test.tsx)、[终端恢复命令测试](../../packages/runtime-core/src/native-resume-command.test.ts)和[原生 CLI 验收](requirements/NS15.md)。
+
 原生斜杠命令从[命令候选、选择与确认](../../apps/web/src/workbench/features/native-sessions/slash.tsx)进入[意图解析](../../packages/runtime-core/src/native-commands.ts)和[服务处理](../../apps/server/src/runtime/native-sessions/commands.ts)。检查[控制命令回归](../../apps/server/src/runtime/native-sessions/commands.test.ts)和[界面验收边界](requirements/NS10.md)。
 
 原生会话的[工作区](modules/native-sessions.md#原生工作区)从[会话标签](../../apps/web/src/workbench/primary-dock.tsx)、[原生导航](../../apps/web/src/workbench/features/native-sessions/dock-navigation.ts)进入[面板读取](../../apps/web/src/workbench/features/native-sessions/workspace-panel.tsx)。对照[执行端范围校验](../../apps/server/src/runtime/workspaces/service.ts)和[工作目录及 Git 回归](../../apps/server/src/runtime/native-sessions/transport.test.ts)。独立窗口和右侧工具定位看[布局视图](../../apps/web/src/workbench/layout/conversation-dock-view.tsx)。

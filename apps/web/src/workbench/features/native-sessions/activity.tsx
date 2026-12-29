@@ -35,7 +35,7 @@ export function NativeRunButtons({
   thread: NativeThread;
   client: NativeSessionsClient;
   target: NativeSessionCacheTarget;
-  onSteer(): void;
+  onSteer?(): void;
 }) {
   const current = thread.running;
   if (!current?.nativeTurnId) return null;
@@ -43,7 +43,7 @@ export function NativeRunButtons({
   const unavailable = !thread.online || thread.busy || !!thread.uncertain;
   return (
     <>
-      {target.source.engine === "codex" && !thread.activity?.pending.length && (
+      {onSteer && target.source.engine === "codex" && !thread.activity?.pending.length && (
         <IconButton
           type="button"
           variant="outline"

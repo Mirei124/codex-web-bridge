@@ -3,6 +3,7 @@ import {
   getSessionInfo,
   getSessionMessages,
   listSessions,
+  renameSession,
   resolveSettings,
   type SDKSessionInfo,
   type SessionMessage,
@@ -299,6 +300,17 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       }),
       ...(result.length > limit ? { nextCursor: String(offset + limit) } : {}),
     };
+  }
+
+  async rename(nativeId: string, cwd: string, title: string, verify: () => Promise<void>) {
+    if (!nativeHistoryId(nativeId) || typeof (await this.assertLocalStore(nativeId)) !== "string")
+      throw Error("Claude transcript identity is unavailable");
+    const info = await getSessionInfo(nativeId, { dir: cwd });
+    const original = info && summary(info);
+    if (!original || original.nativeId !== nativeId || original.cwd !== cwd)
+      throw Error("Claude transcript identity changed");
+    await verify();
+    await renameSession(nativeId, title, { dir: cwd });
   }
 
   async read(nativeId: string, cwd: string, strict = false) {

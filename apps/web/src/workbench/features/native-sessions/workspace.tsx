@@ -25,6 +25,8 @@ export function NativeWorkspace({
   dark = false,
   onTitle,
   onBack,
+  onRemoved,
+  deviceLabel,
 }: {
   bridge: DesktopBridge;
   instanceId?: string;
@@ -35,18 +37,21 @@ export function NativeWorkspace({
   active?: boolean;
   dark?: boolean;
   onTitle?(title: string): void;
+  onRemoved?(): void;
+  deviceLabel?: string;
   onBack(): void;
 }) {
   const [client, setClient] = useState<NativeSessionsClient>();
   const [entry, setEntry] = useState<NativeSessionDirectoryEntry>();
+  const [archived, setArchived] = useState(false);
   const [projects, setProjects] = useState<readonly Project[]>();
   const [projectError, setProjectError] = useState("");
   const [projectRead, setProjectRead] = useState(0);
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (entry) onTitle?.(nativeTitle(entry));
-  }, [entry]);
+    if (entry && !client) onTitle?.(nativeTitle(entry));
+  }, [client, entry, onTitle]);
   useEffect(() => {
     let live = true;
     const next = new NativeSessionsClient(bridge, hostId);
@@ -66,7 +71,13 @@ export function NativeWorkspace({
       }
       if (identity.deviceId !== deviceId) throw Error("执行设备身份已变化。");
       const data = await nativeOutput(next, {}, "directory").catch(() => nativeOutput(next, {}, "associations"));
-      const row = data.entries.find((candidate) => candidate.id === associationId && candidate.deviceId === deviceId);
+      const same = (candidate: NativeSessionDirectoryEntry) =>
+        candidate.id === associationId && candidate.deviceId === deviceId;
+      const hidden = data.entries.some(same)
+        ? undefined
+        : await nativeOutput(next, { archived: true }, "directory").catch(() => undefined);
+      const row = data.entries.find(same) ?? hidden?.entries.find(same);
+      if (live) setArchived(!!hidden?.entries.some(same));
       if (!row) throw Error("原生会话关联已不存在。");
       if (!live) return;
       setEntry(row);
@@ -129,6 +140,10 @@ export function NativeWorkspace({
       dark={dark}
       onTitle={onTitle}
       onBack={onBack}
+      onRemoved={onRemoved ?? onBack}
+      deviceLabel={deviceLabel}
+      archived={archived}
+      onArchived={setArchived}
       onChanged={setEntry}
     />
   );
@@ -145,6 +160,10 @@ function NativeWorkspaceContent({
   dark,
   onTitle,
   onBack,
+  onRemoved,
+  deviceLabel,
+  archived,
+  onArchived,
   onChanged,
 }: {
   client: NativeSessionsClient;
@@ -157,6 +176,10 @@ function NativeWorkspaceContent({
   dark: boolean;
   onTitle?(title: string): void;
   onBack(): void;
+  onRemoved(): void;
+  deviceLabel?: string;
+  archived: boolean;
+  onArchived(archived: boolean): void;
   onChanged(entry: NativeSessionDirectoryEntry): void;
 }) {
   const label = useId();
@@ -228,6 +251,17 @@ function NativeWorkspaceContent({
         client={client}
         target={target}
         workspace={{ bridge, dark }}
+        managed={{
+          archived,
+          title: entry.title,
+          revision: entry.revision,
+          deviceLabel,
+          onRemoved,
+          onChanged: (state) => {
+            onArchived(state.archived);
+            onChanged({ ...entry, title: state.title, revision: state.revision });
+          },
+        }}
         onTitle={onTitle}
         active={active}
         onBack={onBack}

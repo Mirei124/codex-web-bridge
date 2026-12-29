@@ -73,3 +73,54 @@ it("classifies disconnected reads and writes, retains explicit errors, and never
   await expect(client.perform(history)).rejects.toBe(denied);
   client.dispose();
 });
+
+it("reconnects a manual receipt read only to the original instance without replacing the window connection", async () => {
+  const bridge = { nativeSession: vi.fn<DesktopBridge["nativeSession"]>() };
+  const client = new NativeSessionsClient(bridge, "host");
+  bridge.nativeSession.mockResolvedValueOnce({ ...target, connectionId: "00000000-0000-4000-8000-000000000003" });
+  await client.connect();
+  const receipt = { operation: "managementReceipt", target, input: { ...input, requestId: "management" } } as const;
+  bridge.nativeSession.mockResolvedValueOnce({
+    ...target,
+    instanceId: "00000000-0000-4000-8000-000000000005",
+    connectionId: "00000000-0000-4000-8000-000000000006",
+  });
+  expect(await client.readReceipt(receipt)).toHaveProperty("state", "instance-changed");
+  expect(bridge.nativeSession).toHaveBeenCalledTimes(2);
+
+  bridge.nativeSession
+    .mockResolvedValueOnce({ ...target, connectionId: "00000000-0000-4000-8000-000000000006" })
+    .mockResolvedValueOnce({ operation: "managementReceipt", identity: target, value: null });
+  expect(await client.readReceipt(receipt)).toHaveProperty("operation", "managementReceipt");
+  expect(bridge.nativeSession).toHaveBeenLastCalledWith({
+    hostId: "host",
+    connectionId: "00000000-0000-4000-8000-000000000006",
+    request: receipt,
+  });
+  const state = {
+    ...input,
+    title: "Renamed",
+    cwd: "/workspace",
+    revision: 2,
+    nativeId: "00000000-0000-4000-8000-000000000007",
+    archived: true,
+    archiveScope: "native",
+    directoryReady: true,
+    proof: "b".repeat(64),
+  } as const;
+  bridge.nativeSession
+    .mockResolvedValueOnce({ ...target, connectionId: "00000000-0000-4000-8000-000000000006" })
+    .mockResolvedValueOnce({ operation: "managementState", identity: target, value: state });
+  expect(await client.readManagementState({ operation: "managementState", target, input })).toMatchObject({
+    operation: "managementState",
+    value: { title: "Renamed", revision: 2, archived: true },
+  });
+
+  bridge.nativeSession.mockResolvedValueOnce(response("ready"));
+  await client.perform(history);
+  expect(bridge.nativeSession).toHaveBeenLastCalledWith({
+    hostId: "host",
+    connectionId: "00000000-0000-4000-8000-000000000003",
+    request: history,
+  });
+});
