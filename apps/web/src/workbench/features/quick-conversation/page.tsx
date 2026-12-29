@@ -1,3 +1,4 @@
+import { NewConversationMode } from "../native-sessions/mode";
 import { ComposerMentionFloating } from "../../components/composer-floating";
 import { PathMentionResults, PathReferenceBlocks, usePathMention } from "../path-references/mention";
 import type { ComposerEditorHandle } from "../../components/composer-editor";
@@ -510,18 +511,32 @@ export function QuickConversation({
 export function ConnectedQuickConversation(
   props: Omit<import("react").ComponentProps<typeof QuickConversation>, "client">,
 ) {
-  const { quickClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
+  const { quickClient, devicesClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
   return (
-    <QuickConversation
-      {...props}
-      client={quickClient}
-      optionsClient={
-        quickClient.instanceId
-          ? executionPreferencesSources.get({ kind: "primary", instanceId: quickClient.instanceId, label: "主 Server" })
-          : undefined
-      }
-      executionDeviceLabel="主 Server"
-      preparePresentation={() => browserClient.coverPresentation()}
-    />
+    <NewConversationMode
+      key={JSON.stringify([quickClient.instanceId, props.draftKey])}
+      devices={devicesClient}
+      bridge={devicesClient.bridge}
+      active={props.active}
+    >
+      {(active) => (
+        <QuickConversation
+          {...props}
+          active={active}
+          client={quickClient}
+          optionsClient={
+            quickClient.instanceId
+              ? executionPreferencesSources.get({
+                  kind: "primary",
+                  instanceId: quickClient.instanceId,
+                  label: "主 Server",
+                })
+              : undefined
+          }
+          executionDeviceLabel="主 Server"
+          preparePresentation={() => browserClient.coverPresentation()}
+        />
+      )}
+    </NewConversationMode>
   );
 }

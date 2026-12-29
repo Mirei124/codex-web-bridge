@@ -1,3 +1,4 @@
+import { NewConversationMode } from "./features/native-sessions/mode";
 import { agentSettingsKey } from "./features/agent-profile-drafts";
 import { presentationClasses } from "./components/ui/color-classes";
 import { WorkbenchMain } from "./components/ui/workbench-frame";
@@ -746,11 +747,15 @@ export function WorkbenchContent({
           onReloadDefaults={() => preferencesClient.readDefaults()}
         />
       ) : (
-        <WelcomeRoute
-          shell={shell}
-          draft={setupText}
-          setDraft={(text) => setSetupDraft({ owner: desktop.instanceId, text })}
-        />
+        <NewConversationMode key={desktop.instanceId} bridge={bridge} devices={devicesClient}>
+          {() => (
+            <WelcomeRoute
+              shell={shell}
+              draft={setupText}
+              setDraft={(text) => setSetupDraft({ owner: desktop.instanceId, text })}
+            />
+          )}
+        </NewConversationMode>
       )}
     </WorkbenchMain>
   );

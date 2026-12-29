@@ -1,3 +1,4 @@
+import { NewConversationMode } from "../native-sessions/mode";
 import { WorkerSidebarRegistration, type PageSidebar } from "../../components/ui/page-sidebar";
 import { remoteSourceKey } from "./source-scope";
 import { FieldDescription } from "../../components/ui/field-description";
@@ -809,38 +810,42 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
               </Button>
             </div>
           )}
-          <QuickConversation
-            client={quickAdapter.quick}
-            optionsClient={executionPreferencesSources?.get({
-              kind: "remote",
-              hostId: origin.hostId,
-              instanceId: origin.instanceId,
-              primaryInstanceId: origin.primaryInstanceId,
-              label: deviceLabel,
-            })}
-            executionDeviceLabel={`远端 · ${deviceLabel}`}
-            active={visible}
-            preparePresentation={preparePresentation}
-            draftKey={quickDraftKey}
-            snapshot={snapshot}
-            ready={canWrite && !busy}
-            onCreated={(value) => {
-              setAgentId(value.agentId);
-              setConversationId(value.id);
-              setPanel("conversation");
-            }}
-            onCancel={() => {
-              const source = quickState.drafts.get(quickDraftKey)?.sourceConversationId;
-              if (source) setConversationId(source);
-              setPanel(quickDraftKey.startsWith("project:") ? "projects" : "conversation");
-            }}
-            onConfigure={(id) => {
-              setAgentBack("conversation");
-              setAgentId(id);
-              setPanel("agent");
-            }}
-            onReloadDefaults={() => quickAdapter.preferences.readDefaults()}
-          />
+          <NewConversationMode devices={client} bridge={client.bridge} initialHost={origin.hostId} active={visible}>
+            {(agentModeActive) => (
+              <QuickConversation
+                client={quickAdapter.quick}
+                optionsClient={executionPreferencesSources?.get({
+                  kind: "remote",
+                  hostId: origin.hostId,
+                  instanceId: origin.instanceId,
+                  primaryInstanceId: origin.primaryInstanceId,
+                  label: deviceLabel,
+                })}
+                executionDeviceLabel={`远端 · ${deviceLabel}`}
+                active={agentModeActive}
+                preparePresentation={preparePresentation}
+                draftKey={quickDraftKey}
+                snapshot={snapshot}
+                ready={canWrite && !busy}
+                onCreated={(value) => {
+                  setAgentId(value.agentId);
+                  setConversationId(value.id);
+                  setPanel("conversation");
+                }}
+                onCancel={() => {
+                  const source = quickState.drafts.get(quickDraftKey)?.sourceConversationId;
+                  if (source) setConversationId(source);
+                  setPanel(quickDraftKey.startsWith("project:") ? "projects" : "conversation");
+                }}
+                onConfigure={(id) => {
+                  setAgentBack("conversation");
+                  setAgentId(id);
+                  setPanel("agent");
+                }}
+                onReloadDefaults={() => quickAdapter.preferences.readDefaults()}
+              />
+            )}
+          </NewConversationMode>
         </>
       ) : panel === "conversation" && snapshot.agents.length > 0 ? null : (
         <section className="grid min-w-0 gap-3 wrap-anywhere">

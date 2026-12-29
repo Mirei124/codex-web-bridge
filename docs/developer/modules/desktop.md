@@ -1,6 +1,6 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-28
+> 状态：现行 | 最后核对：2026-12-29
 >
 > 对应代码：`scripts/desktop/brand.mjs`, `scripts/desktop/package-dmg.mjs`, `scripts/desktop/build-appimage.mjs`, `apps/desktop/src/packaged-resources.ts`, `apps/web/src/workbench/components/ui/workbench-frame.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/components/ui/dropdown-menu.tsx`, `apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/features/notifications/use-notifications.ts`, `apps/web/src/workbench/features/notifications/group-completions.ts`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock-view.tsx`, `apps/web/src/workbench/layout/flexlayout.module.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/workbench/features/preferences/client.ts`, `apps/web/src/workbench/features/local-server`, `apps/desktop/src/local-server`, `apps/desktop/src/runtime-session.ts`, `apps/desktop/src/primary-session.ts`, `apps/desktop/src/window-theme.ts`, `apps/desktop/src/workbench-window.ts`, `apps/desktop/src/dock-windows.ts`, `apps/web/src/workbench/components/design-provider.tsx`
 >
@@ -33,6 +33,8 @@
 「系统通知」和「执行完成时也提醒」由[当前客户端](../../../apps/web/src/workbench/features/notifications/preferences.tsx)即时处理，Dashboard 还要核对浏览器通知权限。修改通知偏好不会提交未保存的默认值。这两项及受支持的「登录时启动工作台」使用 Switch，点击文字或按空格均可切换。需要随表单提交的选项保留 Checkbox。
 
 [通知投递](../../../apps/web/src/workbench/features/notifications/use-notifications.ts)同时服务 Electron 和 Dashboard。执行完成提醒先看本客户端的开关，再对群专用会话核对[主服务的免打扰偏好](group.md#群列表与已读位置)。审批、提问和浏览器接管沿用各自的待办与通知规则。群归档只影响常用列表。
+
+新会话页和首次使用页可进入[原生 CLI 会话导入](native-sessions.md#在工作台导入和查看)。独立于 Agent 的引擎配置导入。预览和关联使用执行设备上的原生历史。
 
 ### 选择执行设备上的来源
 

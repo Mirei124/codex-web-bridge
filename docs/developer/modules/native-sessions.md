@@ -2,13 +2,21 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `apps/web/src/workbench/features/native-sessions`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
 ## 服务边界
 
 主服务与 Worker 各自在 [RuntimeService](../../../apps/server/src/runtime/service.ts) 创建 `nativeSessions`。它只管理栖台与 CLI 原生 ID 的关联，不创建 Agent、托管会话或执行，也不准备提示词、工具或凭据。客户端通过[原生会话协议](#原生会话协议)访问。引擎的[恢复试验](engines.md#原生会话互操作验证)与[后续应用接入](../requirements/native-sessions.md)单独追踪。
+
+## 在工作台导入和查看
+
+新会话页的[模式切换](../../../apps/web/src/workbench/features/native-sessions/mode.tsx)复用工作台标签。首次使用从[欢迎页所在的主区](../../../apps/web/src/workbench/workbench-content.tsx)进入，已有 Agent 从[新会话](../../../apps/web/src/workbench/features/quick-conversation/page.tsx)进入。[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)带入当前 Worker。默认展示 Agent 会话，切到原生模式时保留草稿。进入预览不需要创建 Agent 或导入登录配置。
+
+[导入页](../../../apps/web/src/workbench/features/native-sessions/import.tsx)按所选设备和引擎读取顶层会话及当前设备的项目。切换来源时丢弃旧结果。搜索匹配标题、首条输入预览和目录。目录筛选在执行设备上确认，精确匹配工作目录。列表按游标继续，预览按 `before` 向前读。仅有一个未归档项目的目录与会话目录相等时自动选择，允许覆盖或不指定。
+
+确认导入时才写关联。失联后用[原请求回执](#原生会话协议)核对，已关联的条目直接打开。[关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)按打开、监听、关闭流程读取和更新。两处历史复用消息气泡和安全 Markdown，显示工具摘要与图片占位。目前该入口只提供阅读，发送与工作区集成见[后续工单](../requirements/NS14.md)。
 
 ## 身份与目录
 
@@ -163,7 +171,7 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 
 ## 原生会话协议
 
-[窗口客户端](../../../apps/web/src/workbench/native-sessions-client.ts)通过 [DesktopBridge.nativeSession](../../../packages/desktop-contracts/src/index.ts) 调用同一套协议。Electron 使用 [`workbench:native-session`](ipc.md)，Dashboard 使用 [`native-session`](dashboard.md)。请求入口只接受能力查询、离线目录和明确列出的操作。导入页和对话输入框的接入进度见[工作单](../../../TODO.md#2026-12-29-原生会话)。
+[窗口客户端](../../../apps/web/src/workbench/native-sessions-client.ts)通过 [DesktopBridge.nativeSession](../../../packages/desktop-contracts/src/index.ts) 调用同一套协议。Electron 使用 [`workbench:native-session`](ipc.md)，Dashboard 使用 [`native-session`](dashboard.md)。请求入口只接受能力查询、离线目录和明确列出的操作。对话输入框的接入进度见[工作单](../../../TODO.md#2026-12-29-原生会话)。
 
 [HTTP 入口](../../../apps/server/src/runtime/native-sessions/transport-api.ts)沿用运行时的请求认证。先用 `GET /native-sessions/capabilities` 获取版本、设备和服务实例，再用 `POST /native-sessions` 发送 [NativeSessionRequest](../../../packages/runtime-core/src/native-session-wire.ts)。`target` 绑定探测到的身份，`operation` 决定 `input` 的结构。返回的 `identity`、`operation` 必须匹配请求。相同的原生 ID 可能存在于不同设备和原生环境中，不能用 ID 单独确定来源。
 
