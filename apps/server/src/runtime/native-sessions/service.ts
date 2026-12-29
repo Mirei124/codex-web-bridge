@@ -1,0 +1,181 @@
+import { createHash, randomUUID } from "node:crypto";
+import type {
+  DiscoveredNativeSession,
+  NativeSessionAssociation,
+  NativeSessionMutation,
+  NativeSessionReceipt,
+  NativeSessionSource,
+  Project,
+} from "@cwb/runtime-core";
+import type { RuntimeStorage } from "@cwb/storage/runtime";
+import { selectRuntimeDirectory } from "../directories.js";
+import { RuntimeServiceError } from "../service-errors.js";
+
+declare const confirmed: unique symbol;
+type VerifiedSession = { readonly [confirmed]: true };
+
+interface AssociateInput {
+  requestId: string;
+  source: NativeSessionSource;
+  projectId: string | null;
+  proof: VerifiedSession;
+}
+
+const identifier = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+const invalid = (message: string) => new RuntimeServiceError(message, 400);
+const conflict = (message: string) => new RuntimeServiceError(message, 409);
+const sourceKey = ({ deviceId, engine, environmentId }: NativeSessionSource) => [deviceId, engine, environmentId];
+const sameSource = (left: NativeSessionSource, right: NativeSessionSource) =>
+  left.deviceId === right.deviceId && left.engine === right.engine && left.environmentId === right.environmentId;
+const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/** Owns the Workbench association only. Discovery and native history are separate. */
+export class NativeSessionService {
+  private readonly verified = new WeakMap<VerifiedSession, DiscoveredNativeSession>();
+  constructor(
+    private readonly options: {
+      ledger: RuntimeStorage["nativeSessions"];
+      deviceId: string;
+      instanceId: string;
+      project(id: string): Project;
+      assertWritable(): void;
+      write<T>(operation: () => T): T;
+    },
+  ) {}
+  get deviceId() {
+    return this.options.deviceId;
+  }
+  /** Internal discovery boundary. The caller must already have identified a top-level native session. */
+  async confirmDiscovered(value: DiscoveredNativeSession): Promise<VerifiedSession> {
+    this.validateSource(value);
+    if (value.instanceId !== this.options.instanceId) throw conflict("原生发现结果属于旧的服务实例。");
+    if (value.kind !== "top-level" || !identifier(value.nativeId)) throw invalid("原生会话身份无效。");
+    const descriptor: DiscoveredNativeSession = {
+      deviceId: value.deviceId,
+      engine: value.engine,
+      environmentId: value.environmentId,
+      instanceId: value.instanceId,
+      nativeId: value.nativeId,
+      cwd: value.cwd,
+      kind: "top-level",
+    };
+    const directory = await selectRuntimeDirectory(descriptor.cwd);
+    if (directory.path !== descriptor.cwd) throw conflict("原生会话目录与核实的目录不一致。");
+    const proof = Object.freeze({}) as VerifiedSession;
+    this.verified.set(proof, descriptor);
+    return proof;
+  }
+  list(source?: NativeSessionSource): NativeSessionAssociation[] {
+    if (source !== undefined) this.validateSource(source);
+    return this.options.ledger.list(this.deviceId, source);
+  }
+  read(source: NativeSessionSource, id: string): NativeSessionAssociation {
+    this.validateSource(source);
+    if (!identifier(id)) throw invalid("原生关联 ID 无效。");
+    const value = this.options.ledger.get(source, id);
+    if (!value) throw new RuntimeServiceError("当前来源的原生会话关联不存在。", 404);
+    return value;
+  }
+  receipt(requestId: string): NativeSessionReceipt | undefined {
+    if (!identifier(requestId)) throw invalid("原生关联请求 ID 无效。");
+    const value = this.options.ledger.receipt(requestId);
+    if (!value) return;
+    const { requestHash: _, ...receipt } = value;
+    return receipt;
+  }
+  associate({ requestId, source, projectId, proof }: AssociateInput): NativeSessionReceipt {
+    this.validateSource(source);
+    if (projectId !== null && !identifier(projectId)) throw invalid("原生关联的项目 ID 无效。");
+    const descriptor = this.verified.get(proof);
+    if (!descriptor || !sameSource(source, descriptor)) throw conflict("原生会话必须来自本次服务核实的执行来源。");
+    const { nativeId, cwd } = descriptor;
+    const hash = fingerprint(["associate", sourceKey(source), nativeId, cwd, projectId]);
+    return this.mutate(requestId, "associate", hash, () => {
+      const existing = this.options.ledger.find(source, nativeId);
+      if (existing) {
+        if (cwd !== existing.cwd) throw conflict("已有原生关联的工作目录不一致。");
+        return existing;
+      }
+      this.validateProject(projectId);
+      const association: NativeSessionAssociation = {
+        deviceId: descriptor.deviceId,
+        engine: descriptor.engine,
+        environmentId: descriptor.environmentId,
+        id: randomUUID(),
+        nativeId,
+        cwd,
+        projectId,
+        revision: 0,
+      };
+      this.options.write(() => this.options.ledger.insert(association));
+      return association;
+    });
+  }
+  move(input: NativeSessionMutation & { projectId: string | null }): NativeSessionReceipt {
+    const { requestId, source, associationId, expectedRevision, projectId } = input;
+    this.validateTarget(input);
+    if (projectId !== null && !identifier(projectId)) throw invalid("原生关联的项目 ID 无效。");
+    const hash = fingerprint(["move", sourceKey(source), associationId, expectedRevision, projectId]);
+    return this.mutate(requestId, "move", hash, () => {
+      const current = this.expected(input);
+      this.validateProject(projectId);
+      if (current.projectId === projectId) return current;
+      if (!this.options.write(() => this.options.ledger.move(source, associationId, expectedRevision, projectId)))
+        throw conflict("原生关联已改变，请重新读取。");
+      return { ...current, revision: current.revision + 1 };
+    });
+  }
+  remove(input: NativeSessionMutation): NativeSessionReceipt {
+    const { requestId, source, associationId, expectedRevision } = input;
+    this.validateTarget(input);
+    const hash = fingerprint(["remove", sourceKey(source), associationId, expectedRevision]);
+    return this.mutate(requestId, "remove", hash, () => {
+      const current = this.expected(input);
+      if (!this.options.write(() => this.options.ledger.remove(source, associationId, expectedRevision)))
+        throw conflict("原生关联已改变，请重新读取。");
+      return current;
+    });
+  }
+  private validateSource(source: NativeSessionSource) {
+    if (!source || (source.engine !== "codex" && source.engine !== "claude") || !identifier(source.environmentId))
+      throw invalid("原生会话来源无效。");
+    if (source.deviceId !== this.deviceId) throw conflict("原生会话属于其他设备。");
+  }
+  private validateTarget({ source, associationId, expectedRevision }: NativeSessionMutation) {
+    this.validateSource(source);
+    if (!identifier(associationId) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
+      throw invalid("原生关联身份或修订无效。");
+  }
+  private expected({ source, associationId, expectedRevision }: NativeSessionMutation) {
+    const current = this.read(source, associationId);
+    if (current.revision !== expectedRevision) throw conflict("原生关联已改变，请重新读取。");
+    return current;
+  }
+  private validateProject(projectId: string | null) {
+    if (projectId === null) return;
+    if (this.options.project(projectId).archived) throw conflict("不能将原生会话关联到已归档的项目。");
+  }
+  private mutate(
+    requestId: string,
+    kind: NativeSessionReceipt["kind"],
+    requestHash: string,
+    apply: () => Pick<NativeSessionAssociation, "id" | "revision">,
+  ): NativeSessionReceipt {
+    if (!identifier(requestId)) throw invalid("原生关联请求 ID 无效。");
+    const ledger = this.options.ledger;
+    return ledger.atomic(() => {
+      const original = ledger.receipt(requestId);
+      if (original) {
+        const { requestHash: previous, ...receipt } = original;
+        if (kind !== receipt.kind || requestHash !== previous)
+          throw conflict("原生关联请求 ID 已用于其他操作，请核对原回执。");
+        return receipt;
+      }
+      this.options.assertWritable();
+      const association = apply();
+      const receipt = { requestId, kind, associationId: association.id, revision: association.revision };
+      this.options.write(() => ledger.saveReceipt({ ...receipt, requestHash }));
+      return receipt;
+    });
+  }
+}

@@ -59,10 +59,12 @@ See [Source Map](source-map.md) for file-level navigation. Use the linked module
 
 ## Execution and identity
 
-Each Agent has a fixed engine. An existing conversation keeps its Agent and working directory. Selecting another directory opens a local draft on the same execution device and keeps its project assignment. The first accepted message creates a separate conversation. Agent documents belong to the execution device, independent of cwd.
+The Server and Worker keep [native CLI associations](modules/native-sessions.md) in separate SQLite tables. Linking a CLI session creates no managed Agent or queue entry.
+
+Each Agent has a fixed engine. An existing managed conversation keeps its Agent and working directory. Selecting another directory opens a local draft on the same execution device and keeps its project assignment. The first accepted message creates a separate conversation. Agent documents belong to the execution device, independent of cwd.
 Configuration is application-owned, with explicit native config import and no native write-back.
 
-All conversations, group work and Cron runs share the same Agent FIFO. Approvals/questions retain the
+Managed conversations, group work and Cron runs share the same Agent FIFO. Approvals/questions retain the
 execution slot under the current strict-serial policy. Safe retries are bounded; unknown external effects
 are reconciled rather than replayed. Persistent intent identities must survive lost acknowledgements.
 

@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeSessionService } from "./native-sessions/service.js";
 import { ConversationExecutionPreferencesService } from "./execution-preferences/service.js";
 import { ConversationTitles } from "./conversation-titles.js";
 import { nativeTitleEngine, type TitleEngineFactory } from "./title-engine.js";
@@ -120,6 +121,7 @@ export class RuntimeService {
   readonly knowledge: KnowledgeService;
   readonly knowledgeTools: KnowledgeTools;
   readonly projects: ProjectService;
+  readonly nativeSessions: NativeSessionService;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -218,6 +220,14 @@ export class RuntimeService {
       store: this.store,
       assertWritable: () => this.assertWritable(),
       commit: (operation) => this.commit(operation),
+    });
+    this.nativeSessions = new NativeSessionService({
+      ledger: this.store.nativeSessions,
+      deviceId: this.store.groups.identity(),
+      instanceId: this.instanceId,
+      project: (id) => this.projects.read(id),
+      assertWritable: () => this.assertWritable(),
+      write: (operation) => this.write(operation),
     });
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),

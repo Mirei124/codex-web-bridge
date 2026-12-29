@@ -48,3 +48,5 @@ export * from "./execution-preferences.js";
 export * from "./engine-model.js";
 
 export { confirmProcessGroupPermissionRace } from "./native-process-stop.js";
+
+export * from "./native-sessions.js";

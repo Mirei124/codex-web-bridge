@@ -19,6 +19,7 @@ import type {
   EngineProgram,
 } from "@cwb/runtime-core";
 import { runtimeServiceEventConversationId, sharedKnowledgeMethod, cronBashApprovalMethod } from "@cwb/runtime-core";
+import { NativeSessionLedger } from "./native-sessions.js";
 import { GroupImagesLedger } from "./group-images.js";
 import { ConversationImageLedger } from "./conversation-images.js";
 import { ConversationReadingLedger, deliveredReply } from "./conversation-reading.js";
@@ -45,6 +46,7 @@ export class RuntimeStorage {
   readonly groups: GroupLedger;
   readonly browsers: BrowserLedger;
   readonly projects: ProjectLedger;
+  readonly nativeSessions: NativeSessionLedger;
   readonly knowledgeHistory: KnowledgeHistoryLedger;
   readonly traces: TraceLedger;
   readonly reading: ConversationReadingLedger;
@@ -102,6 +104,7 @@ export class RuntimeStorage {
         (operation) => this.transaction(operation),
         (event) => this.event(event),
       );
+      this.nativeSessions = new NativeSessionLedger(this.storage.db, (operation) => this.transaction(operation));
       this.executionPreferences = new ExecutionPreferencesLedger(
         this.storage.db,
         (operation) => this.transaction(operation),
