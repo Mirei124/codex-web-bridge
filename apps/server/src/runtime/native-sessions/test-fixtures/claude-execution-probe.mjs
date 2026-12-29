@@ -1,3 +1,4 @@
+import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
 import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
@@ -298,6 +299,23 @@ try {
   assert(!JSON.stringify(refreshed.cache).includes(settingsKey));
   await verifyManagementRounds(runtime, target, "claude");
   await verifyAttachmentRounds(runtime, cwd, "claude", requests);
+  process.env.ANTHROPIC_API_KEY = rotatedKey;
+  const interopSettings = JSON.stringify({ ...JSON.parse(settings), effortLevel: "high" });
+  await writeFile(settingsPath, interopSettings);
+  await verifyInteropRounds({
+    root,
+    cwd,
+    engine: "claude",
+    executable,
+    requests,
+    async runCLI(prompt, nativeId) {
+      const args = ["--print", "--output-format", "stream-json", "--verbose"];
+      if (nativeId) args.push("--resume", nativeId);
+      return (await promisify(execFile)(executable, [...args, prompt], { cwd, env: process.env, timeout: 10000 }))
+        .stdout;
+    },
+  });
+  assert.equal(await readFile(settingsPath, "utf8"), interopSettings);
 } finally {
   finishStream();
   server.closeAllConnections();

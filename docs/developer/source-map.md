@@ -2,6 +2,8 @@
 
 先按行为找到模块，再从代码进入正常调用路径，最后用同行的回归检查边界。窗口权限与启动顺序见[架构](architecture.md)。
 
+排查终端与栖台交替续聊，从[同一原生会话的往返](modules/native-sessions.md#同一原生会话的往返)进入[四轮集成用例](../../apps/server/src/runtime/native-sessions/test-fixtures/interop-rounds.mjs)。先看执行设备的[发现和导入](../../apps/server/src/runtime/native-sessions/history.ts)、[发送和回执](../../apps/server/src/runtime/native-sessions/transport.ts)、[排队与核对](../../apps/server/src/runtime/native-sessions/control.ts)，再看[窗口中的读取与重连](../../apps/web/src/workbench/features/native-sessions/thread.ts)。[跨端验收](requirements/NS16.md)区分真实终端、回环响应及外部模型。
+
 [原生会话管理](modules/native-sessions.md#原生会话管理)从[更多操作与确认](../../apps/web/src/workbench/features/native-sessions/management-menu.tsx)进入[执行端管理与回执](../../apps/server/src/runtime/native-sessions/management.ts)。归档范围和解除关联查[关联存储](../../packages/storage/src/native-sessions.ts)及[关联服务](../../apps/server/src/runtime/native-sessions/service.ts)。检查[管理并发与回执测试](../../apps/server/src/runtime/native-sessions/management.test.ts)、[双引擎管理回归](../../apps/server/src/runtime/native-sessions/test-fixtures/management-rounds.mjs)、[归档界面测试](../../apps/web/src/workbench/features/native-sessions/history.test.tsx)、[终端恢复命令测试](../../packages/runtime-core/src/native-resume-command.test.ts)和[原生 CLI 验收](requirements/NS15.md)。
 
 原生斜杠命令从[命令候选、选择与确认](../../apps/web/src/workbench/features/native-sessions/slash.tsx)进入[意图解析](../../packages/runtime-core/src/native-commands.ts)和[服务处理](../../apps/server/src/runtime/native-sessions/commands.ts)。检查[控制命令回归](../../apps/server/src/runtime/native-sessions/commands.test.ts)和[界面验收边界](requirements/NS10.md)。

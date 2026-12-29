@@ -61,12 +61,12 @@ it.skipIf(process.env.CWB_CLAUDE_NATIVE_SESSION_PROBE !== "1" || process.platfor
             DISABLE_TELEMETRY: "1",
             CWB_SYNTHETIC_PRIVATE: "isolated test marker",
           },
-          timeout: 30000,
+          timeout: 55000,
         },
       );
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   },
-  35000,
+  60000,
 );

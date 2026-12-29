@@ -10,6 +10,16 @@
 
 主服务与 Worker 各自在 [RuntimeService](../../../apps/server/src/runtime/service.ts) 创建 `nativeSessions`。它只管理栖台与 CLI 原生 ID 的关联，不创建 Agent、托管会话或执行，也不准备提示词、工具或凭据。客户端通过[原生会话协议](#原生会话协议)访问。引擎的[恢复试验](engines.md#原生会话互操作验证)与[后续应用接入](../requirements/native-sessions.md)单独追踪。
 
+## 同一原生会话的往返
+
+终端与栖台交替对话时，执行设备上的原生 ID 和目录始终指向同一份记录。工作台里的关联 ID 只用于找到它。终端新增的一轮应从原生历史读回，不能作为新输入再发一次。查错时依次核对以下环节。
+
+1. [执行端发现与关联](../../../apps/server/src/runtime/native-sessions/history.ts)先核对设备、原生环境、ID 和工作目录。发现和预览只读，确认导入后保存关联。归属项目不重定向原生目录。
+2. [原生发送](../../../apps/server/src/runtime/native-sessions/control.ts)按关联排队，提交前再读实际历史与配置。引擎使用自己的工具、项目指令和权限。与[栖台托管执行](../../../apps/server/src/runtime/service.ts)分开，避免往下次终端恢复的上下文里写入工作台工具说明。
+3. [关联和回执存储](../../../packages/storage/src/native-sessions.ts)可跨执行服务重建。连接必须核对当前实例，原设备和原关联上的已完成请求可以用原请求 ID 查询。历史展示缓存可能仍是上次已读版本，先读取最新历史，再判断是否缺轮或应放行队列。
+
+[四轮往返探针](../../../apps/server/src/runtime/native-sessions/test-fixtures/interop-rounds.mjs)由 [Codex](../../../apps/server/src/runtime/native-sessions/codex.test.ts) 和 [Claude](../../../apps/server/src/runtime/native-sessions/claude.test.ts) 共同执行。它在终端第三轮后重建运行时，复查旧回执、缓存和新历史，再发送第四轮。[跨端验收记录](../requirements/NS16.md)列出开启方法和界面覆盖。只有本次无工具调用、无重试的合成问答预期每轮一次模型提交。
+
 ## 在工作台导入和查看
 
 新会话页的[模式切换](../../../apps/web/src/workbench/features/native-sessions/mode.tsx)复用工作台标签。首次使用从[欢迎页所在的主区](../../../apps/web/src/workbench/workbench-content.tsx)进入，已有 Agent 从[新会话](../../../apps/web/src/workbench/features/quick-conversation/page.tsx)进入。[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)带入当前 Worker。默认展示 Agent 会话，切到原生模式时保留草稿。进入预览不需要创建 Agent 或导入登录配置。

@@ -50,12 +50,12 @@ it.skipIf(process.env.CWB_CODEX_NATIVE_SESSION_PROBE !== "1")(
             PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
             CWB_SYNTHETIC_PRIVATE: "isolated test marker",
           },
-          timeout: 25000,
+          timeout: 55000,
         },
       );
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   },
-  30000,
+  60000,
 );

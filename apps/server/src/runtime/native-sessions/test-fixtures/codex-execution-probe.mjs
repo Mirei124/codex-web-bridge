@@ -1,3 +1,4 @@
+import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
 import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
@@ -36,7 +37,7 @@ const server = createServer(async (request, response) => {
   let raw = "";
   for await (const chunk of request) raw += chunk;
   const body = JSON.parse(raw);
-  const markers = [...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)|NS10_SKILL/g)].map(
+  const markers = [...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)|NS10_SKILL|NS16_[A-Z_]+/g)].map(
     ([text]) => text,
   );
   requests.push({ markers, body, authorized: request.headers.authorization === "Bearer synthetic-ns06" });
@@ -320,6 +321,26 @@ stream_max_retries = 0
   );
   assert.equal(store.executions().length, 0);
   await verifyAttachmentRounds(runtime, cwd, "codex", requests);
+  const interopConfig = `model_reasoning_effort = "low"\n${configuration}`;
+  await writeFile(configPath, interopConfig);
+  await verifyInteropRounds({
+    root,
+    cwd,
+    engine: "codex",
+    executable,
+    requests,
+    async runCLI(prompt, nativeId) {
+      const args = nativeId ? ["exec", "resume", nativeId] : ["exec"];
+      const child = promisify(execFile)(executable, [...args, "--skip-git-repo-check", "--json", prompt], {
+        cwd,
+        env: environment.env,
+        timeout: 10000,
+      });
+      child.child.stdin.end();
+      return (await child).stdout;
+    },
+  });
+  assert.equal(await readFile(configPath, "utf8"), interopConfig);
 } finally {
   held?.destroy();
   await transport?.stop();
