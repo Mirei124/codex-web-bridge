@@ -11,7 +11,7 @@ export type {
   NativeRequestTarget,
 } from "./local-codex.js";
 
-export { CodexNativeHistory } from "./native-history.js";
+export { CodexHistoryIndexMismatch, CodexNativeHistory } from "./native-history.js";
 export { codexIndexHint } from "./native-index.js";
 
 export type { CodexNativeUpdate, CodexNativeUpdateResult } from "./native-settings.js";

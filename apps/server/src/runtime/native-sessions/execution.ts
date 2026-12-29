@@ -381,7 +381,9 @@ export class NativeSessionExecutionService {
       const directory = await selectRuntimeDirectory(cwd);
       if (linked && directory.path !== cwd) throw conflict("原生会话工作目录已改变。");
       if ("cwd" in input) this.validateProject(input.projectId);
-      const environment = await this.options.history.executionEnvironment(this.engine, !linked);
+      const environment = await this.options.history.executionEnvironment(this.engine, !linked, directory.path);
+      if (linked && "source" in input)
+        this.options.links.checkIndex(input.source, linked.id, environment.indexFingerprint);
       let provider: string | undefined;
       let actualSettings: NativeCodexSettings | undefined;
       let configuration = linked
@@ -423,6 +425,7 @@ export class NativeSessionExecutionService {
       const lifecycle = {
         purpose: "native" as const,
         executable: environment.executable,
+        indexRoot: environment.indexRoot,
         environment: environment.env,
         onNativeSettings: (actual: NativeCodexSettings) => {
           actualSettings = {
@@ -444,9 +447,10 @@ export class NativeSessionExecutionService {
             this.activeLinks.add(lock);
           }
           entry.native = { ...thread, source: environment.source };
-          const latest = await this.options.history.executionEnvironment(this.engine, false);
+          const latest = await this.options.history.executionEnvironment(this.engine, false, directory.path);
           if (
             latest.source.environmentId !== environment.source.environmentId ||
+            latest.indexFingerprint !== environment.indexFingerprint ||
             latest.executable !== environment.executable ||
             (await selectRuntimeDirectory(directory.path)).path !== directory.path
           )
@@ -481,6 +485,7 @@ export class NativeSessionExecutionService {
               nativeId,
               cwd: directory.path,
               kind: "top-level",
+              indexFingerprint: environment.indexFingerprint,
             });
             const receipt = this.options.links.associate(
               {

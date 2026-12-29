@@ -742,7 +742,7 @@ it("explains how to restore an archived association and keeps its draft read-onl
   ).toBe(false);
 });
 
-it("keeps a draft editable while history is missing and enables the same draft after automatic recovery", async () => {
+it.each(["missing", "source-changed"] as const)("keeps the same draft through %s history recovery", async (state) => {
   const { bridge } = makeBridge();
   bridge.nativeSession.mockImplementation(async (call) => {
     if (!("request" in call)) return identity;
@@ -754,7 +754,7 @@ it("keeps a draft editable while history is missing and enables the same draft a
           value: {
             watchId: "viewer",
             leaseMs: 90_000,
-            state: { revision: 0, history: { ...history, state: "missing" }, queue: [], pending: [] },
+            state: { revision: 0, history: { ...history, state }, queue: [], pending: [] },
           },
         };
       case "watch":
@@ -782,7 +782,7 @@ it("keeps a draft editable while history is missing and enables the same draft a
   const client = new NativeSessionsClient(bridge);
   await client.connect();
   render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
-  await screen.findByText(/暂时无法核对原生历史/);
+  await screen.findByText(state === "source-changed" ? /请核对原来的配置和工作目录/ : /暂时无法核对原生历史/);
   const entry = screen.getByLabelText("原生消息");
   const send = screen.getByRole("button", { name: "发送原生消息" });
   replaceComposerText(entry, "仍在等待原件的草稿");

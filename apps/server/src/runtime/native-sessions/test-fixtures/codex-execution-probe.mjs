@@ -37,9 +37,9 @@ const server = createServer(async (request, response) => {
   let raw = "";
   for await (const chunk of request) raw += chunk;
   const body = JSON.parse(raw);
-  const markers = [...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)|NS10_SKILL|NS16_[A-Z_]+/g)].map(
-    ([text]) => text,
-  );
+  const markers = [
+    ...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)|NS10_SKILL|NS16_[A-Z_]+|NS18_[A-Z_]+/g),
+  ].map(([text]) => text);
   requests.push({ markers, body, authorized: request.headers.authorization === "Bearer synthetic-ns06" });
   const last = markers.at(-1);
   if (last === "NS06_HOLD") {
@@ -341,6 +341,88 @@ stream_max_retries = 0
     },
   });
   assert.equal(await readFile(configPath, "utf8"), interopConfig);
+  const projectIndex = join(root, "project-index");
+  await mkdir(projectIndex);
+  await mkdir(join(cwd, ".codex"), { recursive: true });
+  const projectConfig = join(cwd, ".codex", "config.toml");
+  await writeFile(configPath, `${interopConfig}\n[projects.${JSON.stringify(cwd)}]\ntrust_level = "trusted"\n`);
+  await writeFile(projectConfig, 'sqlite_home = "../../project-index"\n');
+  const started = await runtime.nativeCodex.start({
+    requestId: "project-first",
+    cwd,
+    projectId: null,
+    input: "NS18_FIRST",
+  }).completion;
+  assert.equal(started.state, "completed", JSON.stringify(started));
+  assert(started.association);
+  const { nativeId } = started.association;
+  const { deviceId, environmentId } = started.association;
+  const projectTarget = { source: { engine: "codex", deviceId, environmentId }, associationId: started.association.id };
+  const continued = await runtime.nativeCodex.continue({
+    ...projectTarget,
+    requestId: "project-second",
+    input: "NS18_SECOND",
+  }).completion;
+  assert.equal(continued.state, "completed", JSON.stringify(continued));
+  const third = promisify(execFile)(
+    executable,
+    ["exec", "resume", "--skip-git-repo-check", "--json", nativeId, "NS18_THIRD"],
+    { cwd, env: environment.env, timeout: 10000 },
+  );
+  third.child.stdin.end();
+  assert((await third).stdout.includes("Reply NS18_THIRD"));
+  const projectHistory = await runtime.nativeSessionCache.refresh(projectTarget);
+  assert.deepEqual(
+    projectHistory.cache?.turns.flatMap(({ items }) =>
+      items.filter(({ kind }) => kind === "user").map(({ text }) => text),
+    ),
+    ["NS18_FIRST", "NS18_SECOND", "NS18_THIRD"],
+  );
+  const globalProject = await runtime.nativeHistory.list({ engine: "codex", query: "NS18_FIRST" });
+  const scopedProject = await runtime.nativeHistory.list({ engine: "codex", cwd, query: "NS18_FIRST" });
+  for (const page of [globalProject, scopedProject]) {
+    assert.deepEqual(page.source, projectTarget.source);
+    assert(
+      page.entries.some((entry) => entry.nativeId === nativeId && entry.associationId === projectTarget.associationId),
+    );
+    const preview = await runtime.nativeHistory.preview({ source: page.source, nativeId, cwd });
+    assert.equal(preview.turns.length, 3);
+  }
+  assert((await readdir(projectIndex)).some((name) => /^state_\d+\.sqlite$/.test(name)));
+  await runtime.nativeHistory.manage(projectTarget, { type: "rename", title: "NS18 project renamed" }, async () => {});
+  assert.equal((await runtime.nativeHistory.readAssociated(projectTarget)).session.title, "NS18 project renamed");
+
+  const otherIndex = join(root, "other-project-index");
+  await mkdir(otherIndex);
+  await writeFile(projectConfig, `sqlite_home = ${JSON.stringify(otherIndex)}\n`);
+  const shifted = await runtime.nativeSessionCache.refresh(projectTarget);
+  assert.equal(shifted.state, "source-changed");
+  assert.deepEqual(shifted.cache, projectHistory.cache);
+  const beforeRejected = requests.length;
+  const rejected = await runtime.nativeCodex.continue({
+    ...projectTarget,
+    requestId: "project-wrong-source",
+    input: "NS18_REJECTED",
+  }).completion;
+  assert.equal(rejected.state, "failed");
+  assert.equal(requests.length, beforeRejected);
+
+  runtime.nativeSessions.remove({ ...projectTarget, requestId: "project-unlink", expectedRevision: 0 });
+  assert.equal(store.nativeSessions.indexFingerprint(projectTarget.associationId), undefined);
+  await assert.rejects(
+    runtime.nativeHistory.preview({ source: projectTarget.source, nativeId, cwd }),
+    /无法从当前 Codex 索引核实原生会话历史/,
+  );
+
+  await writeFile(projectConfig, `sqlite_home = ${JSON.stringify(join(managed, "project-forbidden"))}\n`);
+  await assert.rejects(runtime.nativeHistory.executionEnvironment("codex", true, cwd), /托管 Agent 目录/);
+  assert(!(await readdir(managed)).includes("project-forbidden"));
+  const legacyConfiguration = `${interopConfig}\n[projects.${JSON.stringify(cwd)}]\ntrust_level = "untrusted"\n`;
+  await writeFile(configPath, legacyConfiguration);
+  const untrusted = await runtime.nativeHistory.executionEnvironment("codex", false, cwd);
+  assert.equal(untrusted.indexRoot, index);
+  assert.deepEqual(untrusted.source, projectTarget.source);
+  assert(!(await readdir(managed)).includes("project-forbidden"));
 } finally {
   held?.destroy();
   await transport?.stop();

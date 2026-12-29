@@ -270,7 +270,6 @@ export class RuntimeService {
     this.nativeHistory = new NativeHistoryService({
       instanceId: this.instanceId,
       links: this.nativeSessions,
-      cwd: resolve(options.agentDataDirectory, ".."),
       managedRoots: [this.codexHomeDirectory, this.claudeHomeDirectory],
       executable: (engine) => programs.executable(engine),
       managedNativeIds: (engine) => new Set(this.store.managedNativeSessionIds(engine)),

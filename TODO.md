@@ -158,7 +158,7 @@
 | [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 已关闭 | 原生改名、归档、解除与终端恢复已验收，断线只读核对通过   |
 | [NS16 跨端集成验收](docs/developer/requirements/NS16.md)                   | 已关闭 | 八组四轮往返、原生隔离、重启回执与 Claude 真实模型通过   |
 | [NS17 原生历史自动刷新边界](docs/developer/requirements/NS17.md)           | 已关闭 | 双端连续改名与原件恢复通过，导航目录另见 NS24            |
-| [NS18 Codex 项目自定义索引](docs/developer/requirements/NS18.md)           | 待开发 | 已复现项目单独指定索引后历史可能为空                     |
+| [NS18 Codex 项目自定义索引](docs/developer/requirements/NS18.md)           | 已关闭 | 可信项目索引、旧关联、四轮往返和换源拒写已核实           |
 | [NS19 macOS Claude 外部占用验证](docs/developer/requirements/NS19.md)      | 待核对 | SSH 暂不可用，尚未核实 Mac 进程登记                      |
 | [NS20 Claude 并发写入后的历史分支](docs/developer/requirements/NS20.md)    | 待核对 | 并发写入可产生平行分支，核实原生可见范围与提示           |
 | [NS21 损坏的图片与原生执行](docs/developer/requirements/NS21.md)           | 待核对 | 图像文件头有效、数据损坏时需确认引擎实际接收的内容       |

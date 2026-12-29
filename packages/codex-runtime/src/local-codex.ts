@@ -29,7 +29,7 @@ import {
   type NativeMcpServer,
   type NativeSkill,
 } from "@cwb/runtime-core";
-import { StdioCodexTransport } from "./stdio-transport.js";
+import { nativeCodexStdioArguments, StdioCodexTransport } from "./stdio-transport.js";
 import { codexTopLevelSources } from "./native-sources.js";
 import { assertMcpReady, mcpThreadConfiguration } from "./mcp.js";
 import { listCodexNativeSkills, skillThreadConfiguration, type CodexSkillCandidate } from "./skills.js";
@@ -139,6 +139,7 @@ export interface CodexNativeOptions extends Omit<
   "purpose" | "sessions" | "prepareLaunch" | "prepareInspection" | "prepareImages"
 > {
   readonly purpose: "native";
+  readonly indexRoot?: string;
   readonly environment: NodeJS.ProcessEnv;
   onThreadReady(thread: CodexNativeThread): Promise<void>;
   onNativeSettings?(settings: ReturnType<typeof codexNativeSettings>): void;
@@ -158,16 +159,6 @@ interface CodexAttempt {
   readonly nativePreferences?: NativeModelPreferences;
   readonly nativeSkill?: CodexSkillCandidate;
 }
-
-const nativeArgs = [
-  "-c",
-  "check_for_update_on_startup=false",
-  "-c",
-  "features.daemon_auto_start=false",
-  "app-server",
-  "--listen",
-  "stdio://",
-];
 
 interface Active {
   client: CodexClient;
@@ -333,7 +324,11 @@ export class LocalCodexAdapter implements EngineAdapter {
       new StdioCodexTransport(
         this.options.executable,
         request.cwd,
-        native ? nativeArgs : this.options.purpose === "title" ? codexTitleArguments : undefined,
+        native
+          ? nativeCodexStdioArguments(native.indexRoot)
+          : this.options.purpose === "title"
+            ? codexTitleArguments
+            : undefined,
         native?.environment ?? launch!.environment,
       );
     const client = new CodexClient({

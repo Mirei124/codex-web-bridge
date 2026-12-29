@@ -69,6 +69,10 @@ export class NativeSessionLedger {
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         title TEXT NOT NULL, from_prompt INTEGER NOT NULL CHECK(from_prompt IN (0, 1))
       );
+      CREATE TABLE IF NOT EXISTS runtime_native_session_indices(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        fingerprint TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS runtime_native_session_archives(
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         scope TEXT NOT NULL CHECK(scope IN ('native', 'workbench'))
@@ -198,6 +202,18 @@ export class NativeSessionLedger {
     return this.db
       .prepare(`SELECT ${associationFields} FROM runtime_native_sessions WHERE ${sourceFields} AND id=?`)
       .get(...sourceValues(source), id) as NativeSessionAssociation | undefined;
+  }
+  indexFingerprint(associationId: string): string | undefined {
+    const row = this.db
+      .prepare("SELECT fingerprint FROM runtime_native_session_indices WHERE association_id=?")
+      .get(associationId) as { fingerprint: string } | undefined;
+    return row?.fingerprint;
+  }
+  bindIndex(associationId: string, fingerprint: string): boolean {
+    this.db
+      .prepare("INSERT OR IGNORE INTO runtime_native_session_indices(association_id,fingerprint) VALUES(?,?)")
+      .run(associationId, fingerprint);
+    return this.indexFingerprint(associationId) === fingerprint;
   }
   find(source: NativeSessionSource, nativeId: string): NativeSessionAssociation | undefined {
     return this.db

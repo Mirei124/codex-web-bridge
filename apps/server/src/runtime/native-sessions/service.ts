@@ -32,7 +32,7 @@ const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringi
 
 /** Owns the Workbench association only. Discovery and native history are separate. */
 export class NativeSessionService {
-  private readonly verified = new WeakMap<VerifiedSession, DiscoveredNativeSession>();
+  private readonly verified = new WeakMap<VerifiedSession, DiscoveredNativeSession & { indexFingerprint?: string }>();
   constructor(
     private readonly options: {
       ledger: RuntimeStorage["nativeSessions"];
@@ -50,18 +50,19 @@ export class NativeSessionService {
     return this.options.deviceId;
   }
   /** Internal discovery boundary. The caller must already have identified a top-level native session. */
-  async confirmDiscovered(value: DiscoveredNativeSession): Promise<VerifiedSession> {
+  async confirmDiscovered(value: DiscoveredNativeSession & { indexFingerprint?: string }): Promise<VerifiedSession> {
     this.validateSource(value);
     if (value.instanceId !== this.options.instanceId) throw conflict("原生发现结果属于旧的服务实例。");
     if (value.kind !== "top-level" || !identifier(value.nativeId)) throw invalid("原生会话身份无效。");
-    const descriptor: DiscoveredNativeSession = {
+    const descriptor = {
       deviceId: value.deviceId,
       engine: value.engine,
       environmentId: value.environmentId,
       instanceId: value.instanceId,
       nativeId: value.nativeId,
       cwd: value.cwd,
-      kind: "top-level",
+      kind: "top-level" as const,
+      indexFingerprint: value.indexFingerprint,
     };
     const directory = await selectRuntimeDirectory(descriptor.cwd);
     if (directory.path !== descriptor.cwd) throw conflict("原生会话目录与核实的目录不一致。");
@@ -79,6 +80,19 @@ export class NativeSessionService {
     const value = this.options.ledger.get(source, id);
     if (!value) throw new RuntimeServiceError("当前来源的原生会话关联不存在。", 404);
     return value;
+  }
+  checkIndex(source: NativeSessionSource, associationId: string, fingerprint?: string, bind = false): void {
+    const link = this.read(source, associationId);
+    if (link.engine !== "codex") return;
+    const stored = this.options.ledger.indexFingerprint(associationId);
+    if (
+      (stored && stored !== fingerprint) ||
+      (bind &&
+        fingerprint &&
+        !stored &&
+        !this.options.write(() => this.options.ledger.bindIndex(associationId, fingerprint)))
+    )
+      throw conflict("原生 Codex 索引来源已变化，请恢复原配置后重新读取。");
   }
   receipt(requestId: string): NativeSessionReceipt | undefined {
     if (!identifier(requestId)) throw invalid("原生关联请求 ID 无效。");
@@ -101,6 +115,7 @@ export class NativeSessionService {
       const existing = this.options.ledger.find(source, nativeId);
       if (existing) {
         if (cwd !== existing.cwd) throw conflict("已有原生关联的工作目录不一致。");
+        this.checkIndex(source, existing.id, descriptor.indexFingerprint, true);
         return existing;
       }
       this.validateProject(projectId);
@@ -116,6 +131,7 @@ export class NativeSessionService {
       };
       this.options.write(() => {
         this.options.ledger.insert(association);
+        if (descriptor.indexFingerprint) this.options.ledger.bindIndex(association.id, descriptor.indexFingerprint);
         if (preferences) this.options.ledger.savePreferences(association.id, preferences);
       });
       return association;

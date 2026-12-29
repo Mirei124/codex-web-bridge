@@ -351,6 +351,10 @@ export function OpenNativeHistory({
         </div>
       ) : !thread.activitySupported ? (
         <ConnectionNotice>执行设备需升级后才可续聊。已读取的历史仍可查看。</ConnectionNotice>
+      ) : view?.state === "source-changed" ? (
+        <ConnectionNotice>
+          原生会话来源已变化或无法核实。请核对原来的配置和工作目录，再刷新原生历史。已读取的内容仍可查看。
+        </ConnectionNotice>
       ) : view && view.state !== "ready" ? (
         <ConnectionNotice>暂时无法核对原生历史。已读取的内容仍可查看。</ConnectionNotice>
       ) : null}

@@ -243,10 +243,21 @@ export class NativeSessionTransport {
         return runtime.workspaces.nativeRead(
           associationId,
           async () => {
-            const current = await runtime.nativeHistory.executionEnvironment(source.engine, false);
-            if (current.source.environmentId !== source.environmentId || current.source.deviceId !== source.deviceId)
-              throw conflict("原生来源已变化，请重新核对。");
-            const link = runtime.nativeSessions.read(source, associationId);
+            const readEnvironment = async (cwd?: string) => {
+              const current = await runtime.nativeHistory.executionEnvironment(source.engine, false, cwd);
+              if (current.source.environmentId !== source.environmentId || current.source.deviceId !== source.deviceId)
+                throw conflict("原生来源已变化，请重新核对。");
+              return current;
+            };
+            let link;
+            try {
+              link = runtime.nativeSessions.read(source, associationId);
+            } catch (error) {
+              if (error instanceof RuntimeServiceError && error.statusCode === 404) await readEnvironment();
+              throw error;
+            }
+            const current = await readEnvironment(link.cwd);
+            runtime.nativeSessions.checkIndex(source, associationId, current.indexFingerprint);
             return {
               id: link.id,
               cwd: link.cwd,

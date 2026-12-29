@@ -24,6 +24,19 @@ export async function resolveCodexExecutable(command = "codex"): Promise<string>
   throw new Error("Codex executable was not found; provide an absolute executable path");
 }
 
+export function nativeCodexStdioArguments(indexRoot?: string) {
+  return [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-c",
+    "features.daemon_auto_start=false",
+    ...(indexRoot !== undefined ? ["-c", `sqlite_home=${JSON.stringify(indexRoot)}`] : []),
+    "app-server",
+    "--listen",
+    "stdio://",
+  ];
+}
+
 /** JSONL framing only; handshake, RPC correlation and approvals remain in CodexClient. */
 export class StdioCodexTransport extends EventEmitter implements CodexTransport {
   readyState = 0;

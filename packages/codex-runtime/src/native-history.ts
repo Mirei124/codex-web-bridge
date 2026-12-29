@@ -18,7 +18,7 @@ import {
   type NativeHistorySummary,
   type NativeHistoryTurn,
 } from "@cwb/runtime-core";
-import { StdioCodexTransport } from "./stdio-transport.js";
+import { nativeCodexStdioArguments, StdioCodexTransport } from "./stdio-transport.js";
 
 import { codexTopLevelSources } from "./native-sources.js";
 type Row = Record<string, unknown>;
@@ -124,18 +124,25 @@ function observedSandbox(value: unknown): Permissions["sandbox"] {
     return "workspaceWrite";
 }
 
+export class CodexHistoryIndexMismatch extends Error {}
+
 async function recordedPermissions(path: string) {
   const started = new Map<string, string>();
+  const userTurns = new Set<string>();
+  let legacyUsers = 0;
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    if (!(await file.stat()).isFile()) return { started, actual: {} as Permissions };
+    if (!(await file.stat()).isFile()) return { started, actual: {} as Permissions, hasUserTurns: false };
     let actual: Permissions = {};
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
       if (
         !line.includes('"turn_context"') &&
         !line.includes('"thread_settings_applied"') &&
-        !line.includes('"task_started"')
+        !line.includes('"task_started"') &&
+        !line.includes('"item_completed"') &&
+        !line.includes('"user_message"') &&
+        !line.includes('"thread_rolled_back"')
       )
         continue;
       let entry: unknown;
@@ -151,6 +158,21 @@ async function recordedPermissions(path: string) {
         const at = nativeRecordedTime(entry.timestamp);
         if (string(id) && at && !started.has(id)) started.set(id, at);
       }
+      if (entry.type === "event_msg") {
+        const { type, turn_id, item, num_turns } = entry.payload;
+        if (type === "item_completed" && string(turn_id) && row(item) && item.type === "UserMessage")
+          userTurns.add(turn_id);
+        if (type === "user_message") legacyUsers++;
+        if (
+          type === "thread_rolled_back" &&
+          typeof num_turns === "number" &&
+          Number.isSafeInteger(num_turns) &&
+          num_turns > 0
+        ) {
+          for (const id of Array.from(userTurns).slice(-num_turns)) userTurns.delete(id);
+          legacyUsers = Math.max(0, legacyUsers - num_turns);
+        }
+      }
       const payload =
         entry.type === "turn_context"
           ? entry.payload
@@ -165,7 +187,7 @@ async function recordedPermissions(path: string) {
           sandbox: observedSandbox(payload.sandbox_policy ?? payload.permission_profile),
         };
     }
-    return { actual, started };
+    return { actual, started, hasUserTurns: userTurns.size > 0 || legacyUsers > 0 };
   } finally {
     await file.close();
   }
@@ -173,22 +195,20 @@ async function recordedPermissions(path: string) {
 
 export class CodexNativeHistory implements NativeHistoryReader {
   constructor(
-    private readonly options: { executable: string; home: string; cwd: string; environment: NodeJS.ProcessEnv },
+    private readonly options: {
+      executable: string;
+      home: string;
+      cwd: string;
+      environment: NodeJS.ProcessEnv;
+      indexRoot?: string;
+    },
   ) {}
 
   private async rpc<T>(read: (client: CodexClient) => Promise<T>) {
     const transport = new StdioCodexTransport(
       this.options.executable,
       this.options.cwd,
-      [
-        "-c",
-        "check_for_update_on_startup=false",
-        "-c",
-        "features.daemon_auto_start=false",
-        "app-server",
-        "--listen",
-        "stdio://",
-      ],
+      nativeCodexStdioArguments(this.options.indexRoot),
       this.options.environment,
     );
     const client = new CodexClient({
@@ -203,6 +223,14 @@ export class CodexNativeHistory implements NativeHistoryReader {
     } finally {
       await transport.stop();
     }
+  }
+
+  async readIndexHome(cwd: string): Promise<unknown> {
+    return this.rpc(async (client) => {
+      const result = await client.request<{ config?: unknown }>("config/read", { cwd });
+      if (!row(result.config)) throw Error("Native Codex config lookup returned no effective configuration");
+      return result.config.sqlite_home;
+    });
   }
 
   async readDefaults(cwd: string, boundProvider?: string) {
@@ -436,6 +464,8 @@ export class CodexNativeHistory implements NativeHistoryReader {
       );
       const settings = codexNativeSettings(history.thread);
       const recorded = watchPath ? await recordedPermissions(watchPath) : undefined;
+      if (!controlTurns.length && recorded?.hasUserTurns)
+        throw new CodexHistoryIndexMismatch("Native Codex index did not return recorded user turns");
       const projected = projectTurns(history.thread.turns, recorded?.started ?? new Map());
       return {
         session: checked,

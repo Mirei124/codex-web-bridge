@@ -6,7 +6,8 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { CodexNativeHistory } from "@cwb/codex-runtime";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
 
@@ -131,3 +132,70 @@ it("reads and links scoped native Claude sessions using a separate process with 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.each(["rename", "settings", "compact"] as const)(
+  "rejects changing index resolutions before Codex %s",
+  async (action) => {
+    const cwd = await realpath(await mkdtemp(join(tmpdir(), "cwb-ns18-index-race-")));
+    const store = new RuntimeStorage(join(cwd, "runtime.sqlite"));
+    const runtime = new RuntimeService({ store, agentDataDirectory: join(cwd, "owned") });
+    const method = action === "rename" ? "manage" : action === "settings" ? "updateSettings" : "compact";
+    const nativeWrite = vi
+      .spyOn(CodexNativeHistory.prototype, method)
+      .mockRejectedValue(Error("engine write attempted"));
+    try {
+      const source = { engine: "codex" as const, deviceId: runtime.nativeSessions.deviceId, environmentId: "fixture" };
+      const nativeId = randomUUID();
+      const pinned = "a".repeat(64);
+      const other = "b".repeat(64);
+      const proof = await runtime.nativeSessions.confirmDiscovered({
+        ...source,
+        cwd,
+        nativeId,
+        instanceId: runtime.instanceId,
+        kind: "top-level",
+        indexFingerprint: pinned,
+      });
+      const { associationId } = runtime.nativeSessions.associate({ requestId: "link", source, proof, projectId: null });
+      const target = { source, associationId };
+      const environment = vi.spyOn(runtime.nativeHistory, "executionEnvironment");
+      const read = vi.spyOn(runtime.nativeHistory, "readAssociated");
+      const resolveIndex = (indexFingerprint: string) => ({
+        source,
+        root: cwd,
+        executable: "/fixture/codex",
+        indexRoot: join(cwd, indexFingerprint),
+        indexFingerprint,
+        env: { HOME: cwd, CODEX_HOME: cwd, CODEX_SQLITE_HOME: join(cwd, indexFingerprint) },
+      });
+      const records = (indexFingerprint: string) => ({
+        session: { nativeId, cwd, title: "fixture", firstPrompt: "", provider: "fixture", archived: false },
+        turns: [],
+        indexFingerprint,
+      });
+      const verify = async () => {};
+      const perform = () => {
+        if (action === "rename") return runtime.nativeHistory.manage(target, { type: "rename", title: "New" }, verify);
+        if (action === "settings") return runtime.nativeHistory.updateCodexSettings(target, { effort: "low" }, verify);
+        return runtime.nativeHistory.compactCodex(target, verify, new AbortController().signal);
+      };
+
+      environment.mockResolvedValue(resolveIndex(other));
+      read.mockResolvedValue(records(pinned));
+      await expect(perform()).rejects.toMatchObject({ statusCode: 409 });
+      expect(read).not.toHaveBeenCalled();
+
+      environment.mockResolvedValue(resolveIndex(pinned));
+      read.mockResolvedValue(records(other));
+      await expect(perform()).rejects.toMatchObject({ statusCode: 409 });
+      expect(read).toHaveBeenCalledOnce();
+      expect(environment).toHaveBeenCalledTimes(2);
+      expect(nativeWrite).not.toHaveBeenCalled();
+    } finally {
+      nativeWrite.mockRestore();
+      await runtime.stopOwnedExecutions();
+      store.close();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
