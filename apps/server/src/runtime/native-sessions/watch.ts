@@ -1,9 +1,12 @@
 import { watch, type FSWatcher } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, sep } from "node:path";
+import { codexIndexHint } from "@cwb/codex-runtime";
+import { watchReturningHistory } from "./watch-recovery.js";
 import type { NativeSessionAssociation } from "@cwb/runtime-core";
 
 export type NativeHistoryChange = "history" | "index" | "source";
+export type NativeIndexObservation = Map<string, { value: string | null; title: string | null }>;
 
 export async function watchNativeHistory(
   root: string,
@@ -12,6 +15,8 @@ export async function watchNativeHistory(
   changed: (kind: NativeHistoryChange) => void,
   lost: () => void,
   indexRoot = root,
+  recover = false,
+  indexVersions: NativeIndexObservation = new Map(),
 ) {
   const watchers: FSWatcher[] = [];
   const directories = new Map<string, string>();
@@ -28,7 +33,54 @@ export async function watchNativeHistory(
     directories.set(root, top!);
   }
 
+  let closed = false;
+  let stopRecovery: (() => void) | undefined;
+  let indexTimer: NodeJS.Timeout | undefined;
+  let readingIndex = false;
+  let pendingIndex = false;
+  let retryIndex = false;
+  const recordIndex = (hint: NonNullable<Awaited<ReturnType<typeof codexIndexHint>>>, notify: boolean) => {
+    const previous = indexVersions.get(hint.kind);
+    const currentTitle = Array.from(indexVersions.values()).at(-1)?.title;
+    if (notify && (previous ? hint.value !== previous.value : hint.title !== currentTitle)) changed("index");
+    indexVersions.delete(hint.kind);
+    indexVersions.set(hint.kind, { value: hint.value, title: hint.title });
+  };
+  const initialIndex = engine === "codex" ? await codexIndexHint(root, nativeId, indexRoot) : undefined;
+  if (initialIndex) recordIndex(initialIndex, indexVersions.size > 0);
+  let candidate = initialIndex?.kind === "sqlite" ? initialIndex.path : undefined;
+  const checkIndex = () => {
+    pendingIndex = true;
+    if (readingIndex || indexTimer || closed) return;
+    indexTimer = setTimeout(async () => {
+      indexTimer = undefined;
+      pendingIndex = false;
+      const retrying = retryIndex;
+      retryIndex = false;
+      readingIndex = true;
+      try {
+        const next = await codexIndexHint(root, nativeId, indexRoot);
+        if (closed) return;
+        if (next === undefined) {
+          if (!retrying) {
+            retryIndex = true;
+            pendingIndex = true;
+          }
+        } else {
+          recordIndex(next, true);
+          if (next.kind === "sqlite") candidate = next.path;
+        }
+      } finally {
+        readingIndex = false;
+        if (pendingIndex) checkIndex();
+      }
+    }, 40).unref();
+  };
+
   const close = () => {
+    closed = true;
+    clearTimeout(indexTimer);
+    stopRecovery?.();
     for (const watcher of watchers.splice(0)) watcher.close();
   };
   let failed = false;
@@ -66,21 +118,30 @@ export async function watchNativeHistory(
     }
     attach(root, (event, name) => {
       if (name && engine === "codex" && (name === "session_index.jsonl" || (indexRoot === root && sqliteEvent(name))))
-        changed("index");
+        checkIndex();
       else if (event === "rename" && name === directories.get(root)) replaced();
-      else if (!name || (!path && ["sessions", "archived_sessions", "projects"].includes(name))) changed("history");
+      else if (!name && path) changed("history");
     });
     attach(dirname(root), (event, name) => {
       if (event === "rename" && name === basename(root)) replaced();
     });
     if (indexRoot !== root) {
       attach(indexRoot, (_event, name) => {
-        if (!name || sqliteEvent(name)) changed("index");
+        if (!name || sqliteEvent(name)) checkIndex();
       });
       attach(dirname(indexRoot), (event, name) => {
         if (event === "rename" && name === basename(indexRoot)) replaced();
       });
     }
+    if (!path && recover)
+      stopRecovery = await watchReturningHistory(
+        root,
+        engine,
+        nativeId,
+        () => changed("history"),
+        () => closed,
+        () => candidate,
+      );
     return close;
   } catch (error) {
     close();

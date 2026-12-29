@@ -145,7 +145,7 @@
 | [NS02 Claude 双向恢复验证](docs/developer/requirements/NS02.md)            | 已关闭 | 真实终端三轮通过，临时权限不跨进程                       |
 | [NS03 关联模型与运行时隔离](docs/developer/requirements/NS03.md)           | 已关闭 | 主服务和 Worker 独立关联，旧库重启及重放通过             |
 | [NS04 原生历史发现与读取](docs/developer/requirements/NS04.md)             | 已关闭 | 独立进程持锁可读，按十轮分页与显式关联通过               |
-| [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 已关闭 | 缓存、同步及释放已验收，连续改名跟踪 NS17                |
+| [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 已关闭 | 缓存、同步及释放已验收，连续改名已由 NS17 补验           |
 | [NS06 Codex 原生执行](docs/developer/requirements/NS06.md)                 | 已关闭 | 独立进程四轮同 ID 通过，项目索引另见 NS18                |
 | [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 已关闭 | 四轮同 ID、原生权限与错误回显隔离通过                    |
 | [NS08 占用检测与执行控制](docs/developer/requirements/NS08.md)             | 已关闭 | 重启和外部新增问答暂停，Mac 占用见 NS19                  |
@@ -157,13 +157,14 @@
 | [NS14 会话界面、工作区与轨迹](docs/developer/requirements/NS14.md)         | 已关闭 | 续聊、附件、工作区、独立窗与按轮轨迹已验收               |
 | [NS15 改名、归档、解除关联与恢复命令](docs/developer/requirements/NS15.md) | 已关闭 | 原生改名、归档、解除与终端恢复已验收，断线只读核对通过   |
 | [NS16 跨端集成验收](docs/developer/requirements/NS16.md)                   | 已关闭 | 八组四轮往返、原生隔离、重启回执与 Claude 真实模型通过   |
-| [NS17 原生历史自动刷新边界](docs/developer/requirements/NS17.md)           | 待开发 | 补读尾端连续改名、首次缺文件恢复                         |
+| [NS17 原生历史自动刷新边界](docs/developer/requirements/NS17.md)           | 已关闭 | 双端连续改名与原件恢复通过，导航目录另见 NS24            |
 | [NS18 Codex 项目自定义索引](docs/developer/requirements/NS18.md)           | 待开发 | 已复现项目单独指定索引后历史可能为空                     |
 | [NS19 macOS Claude 外部占用验证](docs/developer/requirements/NS19.md)      | 待核对 | SSH 暂不可用，尚未核实 Mac 进程登记                      |
 | [NS20 Claude 并发写入后的历史分支](docs/developer/requirements/NS20.md)    | 待核对 | 并发写入可产生平行分支，核实原生可见范围与提示           |
 | [NS21 损坏的图片与原生执行](docs/developer/requirements/NS21.md)           | 待核对 | 图像文件头有效、数据损坏时需确认引擎实际接收的内容       |
 | [NS22 原生会话标签的布局恢复](docs/developer/requirements/NS22.md)         | 待核对 | 重启后从目录重新打开，核对只凭身份恢复窗口的范围         |
 | [NS23 原生历史图片回看](docs/developer/requirements/NS23.md)               | 待决策 | 现有历史仅标记图片，待定原生内嵌图片和本地路径的读取范围 |
+| [NS24 原生会话导航名称同步](docs/developer/requirements/NS24.md)           | 待开发 | 已复现打开的标题已更新，左侧目录仍显示旧名称             |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

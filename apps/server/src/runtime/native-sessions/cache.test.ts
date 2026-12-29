@@ -1,6 +1,8 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { watchNativeHistory } from "./watch.js";
 import { expect, it, vi } from "vitest";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../service.js";
@@ -116,10 +118,7 @@ it("shares one watcher, ignores its own index writes, and fences old reads and c
     const read = vi
       .spyOn(runtime.nativeHistory, "readAssociated")
       .mockReturnValueOnce(baseline.promise)
-      .mockImplementationOnce(async () => {
-        change("index");
-        return records("external index rename");
-      })
+      .mockResolvedValueOnce(records("external index rename"))
       .mockResolvedValue(records("verified"));
     const first = vi.fn(),
       second = vi.fn();
@@ -177,6 +176,109 @@ it("shares one watcher, ignores its own index writes, and fences old reads and c
     await runtime.stopOwnedExecutions();
     expect(stopWatching).toHaveBeenCalledTimes(2);
   } finally {
+    await runtime.stopOwnedExecutions();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("keeps a verified index change that arrives after the active follow-up has read its old result", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "cwb-ns17-followup-")));
+  const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const runtime = new RuntimeService({ store, agentDataDirectory: join(root, "owned") });
+  try {
+    const nativeId = "00000000-0000-4000-8000-000000000007";
+    const source = { deviceId: runtime.nativeSessions.deviceId, engine: "codex" as const, environmentId: "fixture" };
+    const proof = await runtime.nativeSessions.confirmDiscovered({
+      ...source,
+      nativeId,
+      instanceId: runtime.instanceId,
+      cwd: root,
+      kind: "top-level",
+    });
+    const { associationId } = runtime.nativeSessions.associate({ requestId: "link", source, proof, projectId: null });
+    const target = { source, associationId };
+    const records = (title: string): NativeHistoryRecords => ({
+      session: { nativeId, cwd: root, archived: false, title, firstPrompt: "" },
+      turns: [],
+    });
+    let change!: Parameters<typeof runtime.nativeHistory.watchAssociated>[1];
+    vi.spyOn(runtime.nativeHistory, "watchAssociated").mockImplementation(async (_target, callback) => {
+      change = callback;
+      return () => {};
+    });
+    const old = deferred<NativeHistoryRecords>();
+    const read = vi
+      .spyOn(runtime.nativeHistory, "readAssociated")
+      .mockResolvedValueOnce(records("first"))
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue(records("last"));
+    const viewer = runtime.nativeSessionCache.open(target, vi.fn());
+    await viewer.ready;
+    change("index");
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    change("index");
+    old.resolve(records("middle"));
+    await vi.waitFor(() => expect(runtime.nativeSessionCache.read(target).cache?.session.title).toBe("last"));
+    expect(read).toHaveBeenCalledTimes(3);
+    viewer.close();
+  } finally {
+    await runtime.stopOwnedExecutions();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("keeps a matching SQLite change while installing the first confirmed history path", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "cwb-ns17-cold-index-")));
+  const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const runtime = new RuntimeService({ store, agentDataDirectory: join(root, "owned") });
+  const index = new DatabaseSync(join(root, "state_5.sqlite"));
+  try {
+    const nativeId = "00000000-0000-4000-8000-000000000008";
+    const source = { deviceId: runtime.nativeSessions.deviceId, engine: "codex" as const, environmentId: "fixture" };
+    const proof = await runtime.nativeSessions.confirmDiscovered({
+      ...source,
+      nativeId,
+      instanceId: runtime.instanceId,
+      cwd: root,
+      kind: "top-level",
+    });
+    const { associationId } = runtime.nativeSessions.associate({ requestId: "link", source, proof, projectId: null });
+    const target = { source, associationId };
+    const watchPath = join(root, "sessions", "2026", "12", "29", `rollout-2026-12-29T01-00-00-${nativeId}.jsonl`);
+    await mkdir(dirname(watchPath), { recursive: true });
+    await writeFile(watchPath, "isolated watch fixture");
+    index.exec("CREATE TABLE threads (id TEXT, name TEXT, archived INTEGER)");
+    index.prepare("INSERT INTO threads VALUES (?, ?, 0)").run(nativeId, "read before rename");
+    const records = (title: string): Awaited<ReturnType<typeof runtime.nativeHistory.readAssociated>> => ({
+      session: { nativeId, cwd: root, archived: false, title, firstPrompt: "" },
+      turns: [],
+      watchPath,
+      controlTurns: [],
+    });
+    const linked = runtime.nativeSessions.read(source, associationId);
+    vi.spyOn(runtime.nativeHistory, "watchAssociated").mockImplementation(
+      async (_target, change, lost, path, recover, observation) =>
+        watchNativeHistory(root, linked, path, change, lost, root, recover, observation),
+    );
+    const read = vi
+      .spyOn(runtime.nativeHistory, "readAssociated")
+      .mockImplementationOnce(async () => {
+        const snapshot = records("read before rename");
+        index.prepare("UPDATE threads SET name = ? WHERE id = ?").run("renamed during read", nativeId);
+        return snapshot;
+      })
+      .mockResolvedValue(records("renamed during read"));
+    const viewer = runtime.nativeSessionCache.open(target, vi.fn());
+    await viewer.ready;
+    await vi.waitFor(() =>
+      expect(runtime.nativeSessionCache.read(target).cache?.session.title).toBe("renamed during read"),
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+    viewer.close();
+  } finally {
+    index.close();
     await runtime.stopOwnedExecutions();
     store.close();
     await rm(root, { recursive: true, force: true });

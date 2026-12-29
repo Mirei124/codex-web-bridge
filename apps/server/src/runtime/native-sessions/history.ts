@@ -27,7 +27,7 @@ import { selectRuntimeDirectory } from "../directories.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { inside } from "../workspaces/files.js";
 import { claudeOccupancy } from "./occupancy.js";
-import { watchNativeHistory, type NativeHistoryChange } from "./watch.js";
+import { watchNativeHistory, type NativeHistoryChange, type NativeIndexObservation } from "./watch.js";
 import type { NativeSessionService } from "./service.js";
 
 interface ListInput {
@@ -469,12 +469,23 @@ export class NativeHistoryService {
     changed: (kind: NativeHistoryChange) => void,
     lost: () => void,
     path?: string,
+    recover = false,
+    indexObservation?: NativeIndexObservation,
   ) {
     const association = this.options.links.read(source, associationId);
     const current = await this.environment(source.engine);
     if (!current.root || current.source.environmentId !== source.environmentId)
       throw new RuntimeServiceError("当前原生来源不再可用。", 409);
-    return watchNativeHistory(current.root, association, path, changed, lost, current.indexRoot);
+    return watchNativeHistory(
+      current.root,
+      association,
+      path,
+      changed,
+      lost,
+      current.indexRoot,
+      recover,
+      indexObservation,
+    );
   }
 
   async preview(input: Target & { before?: string }) {

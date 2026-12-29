@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { rename } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../../service.ts";
@@ -88,6 +91,10 @@ export async function verifyInteropRounds({ root, cwd, engine, executable, runCL
     assert.deepEqual(userText(originalCache), turns.slice(0, 2));
 
     assert.equal(await cli(turns[2], nativeId), nativeId);
+    const { watchPath } = await runtime.nativeHistory.readAssociated(target);
+    assert(watchPath);
+    const backup = join(root, "temporarily-missing-history");
+    await rename(watchPath, backup);
     await shutdown();
     launch();
     assert.notEqual(runtime.instanceId, instance);
@@ -96,6 +103,21 @@ export async function verifyInteropRounds({ root, cwd, engine, executable, runCL
     assert.deepEqual(await receipt(second.requestId), secondReceipt);
     assert.equal((await run("enqueue", second)).state, "completed");
     assert.equal(runtime.nativeSessionCache.read(target).cache.version, originalCache.cache.version);
+    const firstWatch = await run("open", target);
+    const secondWatch = await run("open", target);
+    assert.notEqual(firstWatch.state.history.state, "ready");
+    assert.deepEqual(firstWatch.state.history.cache, originalCache.cache);
+    assert.equal(firstWatch.state.history.watching, "unavailable");
+    assert.equal(secondWatch.state.history.state, firstWatch.state.history.state);
+    await run("close", { ...target, watchId: firstWatch.watchId });
+    await rename(backup, watchPath);
+    for (let index = 0; index < 40 && runtime.nativeSessionCache.read(target).state !== "ready"; index++)
+      await delay(200);
+    const recovered = await run("history", target);
+    assert.equal(recovered.state, "ready");
+    assert.equal(recovered.watching, "active");
+    assert.deepEqual(userText(recovered), turns.slice(0, 3));
+    await run("close", { ...target, watchId: secondWatch.watchId });
     const updated = await run("refreshHistory", target);
     assert.deepEqual(userText(updated), turns.slice(0, 3));
 

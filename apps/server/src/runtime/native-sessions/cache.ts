@@ -1,3 +1,4 @@
+import type { NativeIndexObservation } from "./watch.js";
 import { createHash } from "node:crypto";
 import type {
   NativeHistoryItem,
@@ -10,10 +11,8 @@ import type { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeServiceError } from "../service-errors.js";
 import type { NativeHistoryService } from "./history.js";
 import type { NativeSessionService } from "./service.js";
-import type { NativeHistoryChange } from "./watch.js";
 
 type Status = NativeSessionCacheView["state"];
-type RefreshReason = NativeHistoryChange | "index-followup";
 type Listener = (view: NativeSessionCacheView) => void;
 interface Tracking {
   status: Status;
@@ -25,9 +24,10 @@ interface Tracking {
   installing?: Promise<void>;
   opening?: Promise<NativeSessionCacheView>;
   timer?: ReturnType<typeof setTimeout>;
-  dirty?: RefreshReason;
-  indexReaders: number;
+  dirty: boolean;
   watchPath?: string;
+  recovering?: boolean;
+  indexObservation: NativeIndexObservation;
   watching?: NativeSessionCacheView["watching"];
   watchRevision: number;
   lastPublished?: string;
@@ -87,7 +87,7 @@ export class NativeSessionCacheService {
     const tracking = this.tracking(association.id);
     const fixed = this.target(association);
     if (tracking.listeners.size) void this.install(fixed, tracking);
-    return this.load(fixed, tracking, undefined, undefined, verified);
+    return this.load(fixed, tracking, undefined, verified);
   }
 
   open(target: NativeSessionCacheTarget, onChange: Listener) {
@@ -146,7 +146,8 @@ export class NativeSessionCacheService {
         generation: 0,
         observation: 0,
         readers: 0,
-        indexReaders: 0,
+        dirty: false,
+        indexObservation: new Map(),
         watchRevision: 0,
         listeners: new Map(),
       };
@@ -180,9 +181,11 @@ export class NativeSessionCacheService {
     tracking.opening = undefined;
     clearTimeout(tracking.timer);
     tracking.timer = undefined;
-    tracking.dirty = undefined;
+    tracking.dirty = false;
     tracking.watching = undefined;
     tracking.lastPublished = undefined;
+    tracking.recovering = undefined;
+    tracking.indexObservation = new Map();
     tracking.watchRevision++;
   }
 
@@ -197,16 +200,18 @@ export class NativeSessionCacheService {
       tracking.dispose = undefined;
       tracking.watchRevision++;
       this.setWatching(target, tracking, "unavailable");
-      this.schedule(target, tracking, "source");
+      this.schedule(target, tracking);
     };
     const request = this.options.history
       .watchAssociated(
         target,
-        (kind) => {
-          if (active()) this.schedule(target, tracking, kind);
+        () => {
+          if (active()) this.schedule(target, tracking);
         },
         lost,
         tracking.watchPath,
+        tracking.recovering,
+        tracking.indexObservation,
       )
       .then(
         (dispose) => {
@@ -246,22 +251,15 @@ export class NativeSessionCacheService {
     }
   }
 
-  private schedule(target: NativeSessionCacheTarget, tracking: Tracking, kind: RefreshReason) {
-    // The first index signal can include a concurrent external rename. The one
-    // coalesced follow-up consumes its own app-server index chatter.
-    if (kind === "index" && tracking.indexReaders) return;
-    const reason = kind === "index" && tracking.readers ? "index-followup" : kind;
-    if (!tracking.dirty || tracking.dirty === "index" || (reason !== "index" && reason !== "index-followup"))
-      tracking.dirty = reason;
+  private schedule(target: NativeSessionCacheTarget, tracking: Tracking) {
+    tracking.dirty = true;
     if (tracking.timer || tracking.readers) return;
     const observation = tracking.observation;
     tracking.timer = setTimeout(() => {
       tracking.timer = undefined;
       if (tracking.readers) return;
-      const reason = tracking.dirty;
-      tracking.dirty = undefined;
-      if (this.active(target, tracking, observation))
-        void this.load(target, tracking, observation, reason).catch(() => {});
+      tracking.dirty = false;
+      if (this.active(target, tracking, observation)) void this.load(target, tracking, observation).catch(() => {});
     }, debounceMs);
     tracking.timer.unref();
   }
@@ -270,13 +268,11 @@ export class NativeSessionCacheService {
     target: NativeSessionCacheTarget,
     tracking: Tracking,
     observation?: number,
-    reason?: RefreshReason,
     verified?: (records: Awaited<ReturnType<NativeHistoryService["readAssociated"]>>) => void,
   ): Promise<NativeSessionCacheView> {
     const { associationId } = target;
     const generation = ++tracking.generation;
     tracking.readers++;
-    if (reason === "index-followup") tracking.indexReaders++;
     try {
       let status: Status = "ready";
       let records: Awaited<ReturnType<NativeHistoryService["readAssociated"]>> | undefined;
@@ -319,8 +315,11 @@ export class NativeSessionCacheService {
         }
       }
       tracking.status = status;
-      if (status === "ready" && records?.watchPath && records.watchPath !== tracking.watchPath) {
-        tracking.watchPath = records.watchPath;
+      const path = status === "ready" ? (records?.watchPath ?? tracking.watchPath) : tracking.watchPath;
+      const recovering = !path && (status === "missing" || status === "unavailable");
+      if (path !== tracking.watchPath || recovering !== !!tracking.recovering) {
+        tracking.watchPath = path;
+        tracking.recovering = recovering;
         tracking.dispose?.();
         tracking.dispose = undefined;
         tracking.installing = undefined;
@@ -336,8 +335,7 @@ export class NativeSessionCacheService {
       return current;
     } finally {
       tracking.readers--;
-      if (reason === "index-followup") tracking.indexReaders--;
-      if (tracking.listeners.size && tracking.dirty) this.schedule(target, tracking, tracking.dirty);
+      if (tracking.listeners.size && tracking.dirty) this.schedule(target, tracking);
     }
   }
 }

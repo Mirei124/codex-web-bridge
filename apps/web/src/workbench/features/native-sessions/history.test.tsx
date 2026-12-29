@@ -741,3 +741,60 @@ it("explains how to restore an archived association and keeps its draft read-onl
     bridge.nativeSession.mock.calls.some(([call]) => "request" in call && call.request.operation === "command"),
   ).toBe(false);
 });
+
+it("keeps a draft editable while history is missing and enables the same draft after automatic recovery", async () => {
+  const { bridge } = makeBridge();
+  bridge.nativeSession.mockImplementation(async (call) => {
+    if (!("request" in call)) return identity;
+    switch (call.request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: {
+            watchId: "viewer",
+            leaseMs: 90_000,
+            state: { revision: 0, history: { ...history, state: "missing" }, queue: [], pending: [] },
+          },
+        };
+      case "watch":
+        return {
+          identity,
+          operation: "watch",
+          value: { sequence: 1, gap: true, events: [], activity: { revision: 0, queue: [], pending: [] } },
+        };
+      case "history":
+        return { identity, operation: "history", value: history };
+      case "resolveInput":
+        return { identity, operation: "resolveInput", value: parseNativeCommand(call.request.input.text) };
+      case "enqueue":
+        return {
+          identity,
+          operation: "enqueue",
+          value: { requestId: call.request.input.requestId, state: "queued", associationId: target.associationId },
+        };
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected operation " + call.request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  await screen.findByText(/暂时无法核对原生历史/);
+  const entry = screen.getByLabelText("原生消息");
+  const send = screen.getByRole("button", { name: "发送原生消息" });
+  replaceComposerText(entry, "仍在等待原件的草稿");
+  expect(send).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "继续原生会话" }));
+  const queued = () =>
+    bridge.nativeSession.mock.calls.flatMap(([call]) =>
+      "request" in call && call.request.operation === "enqueue" ? [call.request.input] : [],
+    );
+  expect(queued()).toHaveLength(0);
+  await waitFor(() => expect(send).toBeEnabled(), { timeout: 3000 });
+  expect(composerText(entry)).toBe("仍在等待原件的草稿");
+  fireEvent.click(send);
+  await waitFor(() => expect(queued()).toEqual([expect.objectContaining({ input: "仍在等待原件的草稿" })]));
+});

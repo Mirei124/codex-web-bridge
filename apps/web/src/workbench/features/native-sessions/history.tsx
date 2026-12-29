@@ -236,6 +236,7 @@ export function OpenNativeHistory({
   const anchorHistory = useNativeHistoryAnchor(history, limit);
   const anchorTrace = useNativeHistoryAnchor(trace, traceLimit);
   const view = thread.history;
+  const historyReady = view?.state === "ready";
   const all = view?.cache?.turns ?? [];
   const version = view?.cache?.version;
   useEffect(() => {
@@ -435,7 +436,7 @@ export function OpenNativeHistory({
               }
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!archived) slash.submit();
+                if (!archived && historyReady) slash.submit();
               }}
             >
               <ComposerEditor
@@ -460,6 +461,7 @@ export function OpenNativeHistory({
                   label={thread.running ? "排队发送原生消息" : "发送原生消息"}
                   disabled={
                     archived ||
+                    !historyReady ||
                     !thread.online ||
                     thread.busy ||
                     !!thread.uncertain ||

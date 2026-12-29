@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `apps/web/src/workbench/features/native-sessions`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `apps/web/src/workbench/features/native-sessions`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/native-index.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
@@ -141,7 +141,9 @@
 
 [文件监听](../../../apps/server/src/runtime/native-sessions/watch.ts)以引擎核实的历史位置为准，同时关注其路径变化和 Codex 原生索引。不递归监听整个配置目录。实际文件位置只在服务内部用于监听，不写入缓存。自动监听能力由 `watching` 单独表示，不能从读取成功推断监听必然可用。
 
-首次读取时文件已缺失且尚未核实其位置，放回文件后可能需要显式刷新或重新打开。Codex 自身可能改写索引，读取期间的索引变更最多合并补读一次，以免反复启动进程。极短时间内连续改名的核对步骤见 [NS17](../requirements/NS17.md)。
+- Codex 读取也可能改写索引。[索引提示](../../../packages/codex-runtime/src/native-index.ts)按原生 ID 只读检查最高编号的 `state_N.sqlite` 中对应行的名称和归档值。无法读取时尝试 `session_index.jsonl` 末尾 256 KiB 中同一 ID 的最近名称。无法归属到当前会话的索引写入不触发引擎读取。换监听时延续本次打开的比较基准。读取或补读期间若又发生变更，合并到下一次核对。最终标题、历史和归档状态一律由原生读取确认。
+- 首次核对为 `missing` 或 `unavailable` 且没有已核实位置时，[查找原件](../../../apps/server/src/runtime/native-sessions/watch-recovery.ts)检查同一来源和 ID 的文件元数据。优先检查符合目录和文件名要求的 Codex 索引路径，再按原生目录结构查找。Codex 查 `sessions/年/月/日` 和 `archived_sessions`，Claude 查 `projects/项目目录`。同一来源可共用目录扫描结果。间隔从 1.5 秒逐步延长到 6 秒，等待期间不定时启动 CLI。发现候选文件或其变化才请求重新核对，读到可核实位置后恢复文件监听。最后一位观察者离开即停止检查。
+- 历史未就绪时，打开中的[会话页](../../../apps/web/src/workbench/features/native-sessions/history.tsx)保留已读内容和当前输入，禁用发消息。恢复就绪不会自动发送输入框中的文字。来源冲突仍需重新确认。索引格式无法识别、原记录放在非标准目录或文件系统丢失通知时，可手动「刷新原生历史」。左侧导航的目录名称可能晚于已打开的会话标题，手动刷新可更新目录。复核见 [NS17](../requirements/NS17.md) 与 [NS24](../requirements/NS24.md)。
 
 ## Codex 原生执行
 
