@@ -221,7 +221,7 @@ export class NativeHistoryService {
             indexRoot,
             environment: { ...baseEnv, CODEX_SQLITE_HOME: indexRoot },
           })
-        : new ClaudeNativeHistory(root);
+        : new ClaudeNativeHistory(root, home.inode);
     return { source, reader, root, indexRoot, indexFingerprint: indexRoot && hash(indexRoot), executable };
   }
   private async hasProjectConfiguration(cwd: string, nativeRoot: string) {
@@ -305,14 +305,30 @@ export class NativeHistoryService {
     const pending = current ? [...current.pending] : [];
     const associations = new Map(this.options.links.list(source).map(({ nativeId, id }) => [nativeId, id]));
     const managed = this.options.managedNativeIds(engine);
+    const keywordPages =
+      reader instanceof ClaudeNativeHistory && needle
+        ? reader.keywordPages(needle, ({ nativeId }) => {
+            const associationId = associations.get(nativeId);
+            return (
+              !managed.has(nativeId) &&
+              !seen.has(nativeId) &&
+              (!associationId || !this.options.links.isArchived(associationId))
+            );
+          })
+        : undefined;
     let next = current ? current.next : undefined;
     let more = !current || !!next;
     for (let step = 0; more && pending.length < limit && step < 8; step++) {
-      const page = await this.io(() => reader.list({ cwd, archived, cursor: next, limit: 40 }));
+      const previous = next;
+      const page = await this.io(() => {
+        const input = { cwd, archived, cursor: next, limit: 40 };
+        return keywordPages ? keywordPages(input) : reader.list(input);
+      });
       next = page.nextCursor;
       more = !!next;
       if (next) {
-        if (positions.has(next)) throw changed("原生会话列表页未推进，请重新查询。");
+        if (positions.has(next) && !("budgetReached" in page && next === previous))
+          throw changed("原生会话列表页未推进，请重新查询。");
         positions.add(next);
       }
       for (const entry of page.entries) {
@@ -327,6 +343,7 @@ export class NativeHistoryService {
         seen.add(entry.nativeId);
         pending.push(entry);
       }
+      if ("budgetReached" in page) break;
     }
     for (const entry of pending.splice(0, limit)) {
       if (managed.has(entry.nativeId)) continue;

@@ -1,4 +1,5 @@
 import { claudeBranchEvidence, claudeBranchNode } from "./native-branches.js";
+import { claudePromptBytes, readClaudeFirstPrompt } from "./native-first-prompt.js";
 import { createHash } from "node:crypto";
 import {
   getSessionInfo,
@@ -29,6 +30,7 @@ import {
   type NativeModelPreferences,
   type NativeHistoryItem,
   type NativeHistoryReader,
+  type NativeHistoryPage,
   type NativeHistorySummary,
 } from "@cwb/runtime-core";
 
@@ -287,11 +289,14 @@ function projectTurns(
 
 export class ClaudeNativeHistory implements NativeHistoryReader {
   private readonly home: string;
-  constructor(home: string) {
+  constructor(
+    home: string,
+    private readonly homeInode?: string,
+  ) {
     this.home = home;
   }
 
-  private async assertLocalStore(nativeId?: string) {
+  private async localTranscripts() {
     if ((await realpath(claudeNativeHistoryHome())) !== this.home) throw Error("Claude history environment changed");
     const projects = join(this.home, "projects");
     const visible = await lstat(projects).catch((error: NodeJS.ErrnoException) => {
@@ -300,7 +305,7 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     });
     if (!visible) return false;
     if (!visible.isDirectory()) throw restricted();
-    let targetPath: string | undefined;
+    const paths = new Map<string, string | null>();
     // The SDK follows transcript file paths. Check its native directory layout before asking it to read.
     for (const folder of await readdir(projects, { withFileTypes: true })) {
       if (folder.isSymbolicLink()) throw restricted();
@@ -308,32 +313,96 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       for (const item of await readdir(join(projects, folder.name), { withFileTypes: true })) {
         if (!item.name.endsWith(".jsonl") || !nativeHistoryId(item.name.slice(0, -6))) continue;
         if (!item.isFile()) throw restricted();
-        if (nativeId && item.name === `${nativeId}.jsonl`) {
-          if (targetPath) throw Error("Claude transcript identity is duplicated in the native store");
-          targetPath = join(projects, folder.name, item.name);
-          await access(targetPath, constants.R_OK);
-        }
+        const id = item.name.slice(0, -6);
+        paths.set(id, paths.has(id) ? null : join(projects, folder.name, item.name));
       }
     }
-    return nativeId ? targetPath : true;
+    return paths;
   }
 
-  async list({ cwd, archived, limit, cursor }: Parameters<NativeHistoryReader["list"]>[0]) {
-    if (archived || !(await this.assertLocalStore())) return { entries: [] };
+  private async assertLocalStore(nativeId?: string) {
+    const paths = await this.localTranscripts();
+    if (!nativeId || !paths) return !!paths;
+    const path = paths.get(nativeId);
+    if (path === null) throw Error("Claude transcript identity is duplicated in the native store");
+    if (path) await access(path, constants.R_OK);
+    return path;
+  }
+
+  private async listPage({ cwd, limit, cursor }: Parameters<NativeHistoryReader["list"]>[0]) {
     const offset = cursor === undefined ? 0 : Number(cursor);
     if (!Number.isSafeInteger(offset) || offset < 0) throw Error("Invalid Claude history pagination cursor");
-    const result = await listSessions({
+    const sessions = await listSessions({
       includeWorktrees: false,
       includeProgrammatic: true,
       limit: limit + 1,
       offset,
     });
+    return { offset, sessions };
+  }
+
+  async list(input: Parameters<NativeHistoryReader["list"]>[0]) {
+    if (input.archived || !(await this.assertLocalStore())) return { entries: [] };
+    const { offset, sessions } = await this.listPage(input);
     return {
-      entries: result.slice(0, limit).flatMap((value) => {
+      entries: sessions.slice(0, input.limit).flatMap((value) => {
         const entry = summary(value);
-        return entry && (!cwd || entry.cwd === cwd) ? [entry] : [];
+        return entry && (!input.cwd || entry.cwd === input.cwd) ? [entry] : [];
       }),
-      ...(result.length > limit ? { nextCursor: String(offset + limit) } : {}),
+      ...(sessions.length > input.limit ? { nextCursor: String(offset + input.limit) } : {}),
+    };
+  }
+
+  private async verifyKeywordSource() {
+    const root = await realpath(claudeNativeHistoryHome());
+    if (root !== this.home) throw restricted();
+    const info = await lstat(root, { bigint: true });
+    if (!info.isDirectory() || (this.homeInode && String(info.ino) !== this.homeInode)) throw restricted();
+  }
+
+  keywordPages(needle: string, eligible: (entry: NativeHistorySummary) => boolean) {
+    let remaining = 4 * claudePromptBytes;
+    let paths: Awaited<ReturnType<ClaudeNativeHistory["localTranscripts"]>> | undefined;
+    let buffer: Buffer | undefined;
+    const checked = new Set<string>();
+    return async (
+      input: Parameters<NativeHistoryReader["list"]>[0],
+    ): Promise<NativeHistoryPage & { budgetReached?: true }> => {
+      if (input.archived) return { entries: [] };
+      await this.verifyKeywordSource();
+      paths ??= await this.localTranscripts();
+      if (!paths) return { entries: [] };
+      const { offset, sessions } = await this.listPage(input);
+      const entries: NativeHistorySummary[] = [];
+      for (const [position, value] of sessions.slice(0, input.limit).entries()) {
+        const entry = summary(value);
+        if (!entry || (input.cwd && input.cwd !== entry.cwd) || !eligible(entry)) continue;
+        if ([entry.title, entry.firstPrompt, entry.cwd].some((text) => text.toLowerCase().includes(needle))) {
+          entries.push(entry);
+          continue;
+        }
+        const path = !entry.firstPrompt && paths.get(entry.nativeId);
+        if (!path || checked.has(entry.nativeId)) continue;
+        if (remaining < claudePromptBytes) {
+          return { entries, nextCursor: String(offset + position), budgetReached: true };
+        }
+        checked.add(entry.nativeId);
+        buffer ??= Buffer.allocUnsafe(claudePromptBytes);
+        const first = await readClaudeFirstPrompt(path, entry.nativeId, entry.cwd, buffer);
+        remaining -= first.bytes;
+        await this.verifyKeywordSource();
+        if (first.text?.toLowerCase().includes(needle)) {
+          entries.push({
+            ...entry,
+            firstPrompt: first.text,
+            title: nativeHistoryLabel(value.customTitle) || first.text,
+          });
+        }
+      }
+      return {
+        entries,
+        ...(sessions.length > input.limit ? { nextCursor: String(offset + input.limit) } : {}),
+      };
     };
   }
 

@@ -74,6 +74,9 @@ export class NativeSessionService {
     if (source !== undefined) this.validateSource(source);
     return this.options.ledger.list(this.deviceId, source);
   }
+  isArchived(associationId: string) {
+    return Boolean(this.options.ledger.archiveScope(associationId));
+  }
   read(source: NativeSessionSource, id: string): NativeSessionAssociation {
     this.validateSource(source);
     if (!identifier(id)) throw invalid("原生关联 ID 无效。");

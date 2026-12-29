@@ -634,7 +634,12 @@ function SourceBrowser({
               </>
             )}
             {(!list || !list.entries.length) && (
-              <ListStatus loading={listBusy} failed={!!listError} loaded={!!list} empty="没有符合条件的原生会话。" />
+              <ListStatus
+                loading={listBusy}
+                failed={!!listError}
+                loaded={!!list}
+                empty={list?.nextCursor ? "这批会话中没有匹配项，可继续加载。" : "没有符合条件的原生会话。"}
+              />
             )}
             {list?.entries.length ? (
               <ul className="grid gap-1">

@@ -136,6 +136,7 @@ it("ignores a delayed discovery from a previous engine and keeps empty pages wit
   render(<NativeImport bridge={bridge} />);
   await waitFor(() => expect(bridge.nativeSession).toHaveBeenCalledTimes(2));
   fireEvent.change(screen.getByRole("combobox", { name: "引擎" }), { target: { value: "claude" } });
+  expect(await screen.findByText("这批会话中没有匹配项，可继续加载。")).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "加载更多会话" }));
   await act(async () => old.resolve({ identity, operation: "discover", value: { source, entries: [discovery] } }));
   expect(await screen.findByRole("button", { name: /Claude 历史/ })).toBeVisible();

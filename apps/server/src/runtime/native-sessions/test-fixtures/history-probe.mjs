@@ -4,6 +4,7 @@ import { access, chmod, readFile, rename, mkdir, symlink, unlink, writeFile } fr
 import { dirname, join } from "node:path";
 import { RuntimeStorage } from "@cwb/storage/runtime";
 import { RuntimeService } from "../../service.ts";
+import { verifyClaudeHistoryKeywords } from "./history-keyword-probe.mjs";
 
 const [root, cwd, other, main, malformed, missingCwd, alias] = process.argv.slice(2);
 const store = new RuntimeStorage(join(root, "runtime.sqlite"));
@@ -159,6 +160,7 @@ try {
   opened.close();
   assert.deepEqual(await readFile(path), before);
   assert(!runtime.nativeSessions.list().some(({ nativeId }) => nativeId === alias));
+  await verifyClaudeHistoryKeywords(runtime, cwd, other);
   await rename(process.env.CLAUDE_CONFIG_DIR, join(root, "replaced"));
   await mkdir(process.env.CLAUDE_CONFIG_DIR);
   await assert.rejects(api.preview(target), { statusCode: 409 });
