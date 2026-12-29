@@ -44,7 +44,7 @@ function displayItem(value: NativeHistoryItem): NativeHistoryItem {
     ...(value.truncated ? { truncated: true } : {}),
   };
 }
-function displayRecords({ session, turns }: NativeHistoryRecords): NativeHistoryRecords {
+function displayRecords({ session, turns, traceTimes }: NativeHistoryRecords): NativeHistoryRecords {
   const { nativeId, cwd, title, firstPrompt, updatedAt, provider, archived } = session;
   return {
     session: {
@@ -57,6 +57,7 @@ function displayRecords({ session, turns }: NativeHistoryRecords): NativeHistory
       ...(provider !== undefined ? { provider } : {}),
     },
     turns: turns.map(({ items }) => ({ items: items.map(displayItem) })),
+    ...(traceTimes?.length ? { traceTimes: traceTimes.slice(-10_000) } : {}),
   };
 }
 
@@ -302,11 +303,16 @@ export class NativeSessionCacheService {
           const version = createHash("sha256")
             .update(JSON.stringify([stableSession, body.turns]))
             .digest("hex");
-          if (previous.cache?.version === version)
+          const sameTiming = JSON.stringify(previous.cache?.traceTimes) === JSON.stringify(body.traceTimes);
+          if (previous.cache?.version === version && sameTiming)
             this.options.write(() => this.options.ledger.reconcileDirectoryTitle(associationId, body.session));
           else if (
             !this.options.write(() =>
-              this.options.ledger.saveCache(associationId, { ...body, version, confirmedAt: Date.now() }),
+              this.options.ledger.saveCache(associationId, {
+                ...body,
+                version,
+                confirmedAt: previous.cache?.version === version ? previous.cache.confirmedAt : Date.now(),
+              }),
             )
           )
             return { associationId, state: "unverified" };

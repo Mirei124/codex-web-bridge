@@ -8,7 +8,7 @@ export const traceDuration = (value?: number) =>
       ? `${Math.round(value)} ms`
       : `${(value / 1000).toFixed(2)} s`;
 const states = { running: "进行中", completed: "完成", failed: "失败", unknown: "结果未确认" };
-function RecordedTime({ label, value }: { label: string; value?: string }) {
+export function RecordedTime({ label, value }: { label: string; value?: string }) {
   const date = value && Number.isFinite(Date.parse(value)) ? new Date(value) : undefined;
   return (
     <TraceDescription>

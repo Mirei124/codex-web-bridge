@@ -205,6 +205,33 @@ export class NativeSessionTransport {
         this.removeLease(request.input.watchId);
         return { accepted: true };
       }
+      case "traceTiming": {
+        const current = runtime.nativeSessionCache.read(request.input);
+        if (current.cache?.version !== request.input.version) throw conflict("原生轨迹已经变化，请重读当前历史。");
+        return {
+          associationId: request.input.associationId,
+          version: request.input.version,
+          entries: current.cache.traceTimes ?? [],
+        };
+      }
+      case "workspaceRead": {
+        const { associationId, source, read } = request.input;
+        return runtime.workspaces.nativeRead(
+          associationId,
+          async () => {
+            const current = await runtime.nativeHistory.executionEnvironment(source.engine, false);
+            if (current.source.environmentId !== source.environmentId || current.source.deviceId !== source.deviceId)
+              throw conflict("原生来源已变化，请重新核对。");
+            const link = runtime.nativeSessions.read(source, associationId);
+            return {
+              id: link.id,
+              cwd: link.cwd,
+              fingerprint: [source.deviceId, source.engine, source.environmentId, request.target.instanceId],
+            };
+          },
+          read,
+        );
+      }
       case "searchPaths":
       case "uploadImage": {
         const { input } = request;

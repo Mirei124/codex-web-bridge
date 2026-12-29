@@ -1,3 +1,4 @@
+import { NativeWorkspaceRailContext, type NativeWorkspaceRail } from "./native-workspace-rail";
 import { workbenchName } from "@cwb/desktop-contracts";
 import { presentationClasses } from "../components/ui/color-classes";
 import { Activity, ArrowDownLeft, ArrowUpRight, FolderTree, GitBranch, History } from "lucide-react";
@@ -7,7 +8,16 @@ import { PortalContainer } from "../components/ui/portal-container";
 import { PopoutDesignProvider } from "../components/design-provider";
 import { restoreConversationDock, saveConversationDock } from "./persisted-conversation-dock";
 import { DockWindowContext, reportDockDrafts, windowTabs } from "./electron-dock";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Actions,
   DockLocation,
@@ -58,6 +68,7 @@ interface Presentation {
   revision: number;
   render(panel: DockPanel, active: boolean): ReactNode;
   renderSurface?: Props["renderSurface"];
+  nativeRail(id: string, value?: NativeWorkspaceRail): void;
   identifySurface(node: TabNode, surface: WorkbenchSurface, title: string, entity?: string): void;
 }
 const PresentationContext = createContext<Presentation | undefined>(undefined);
@@ -85,6 +96,13 @@ export function ConversationDockView(props: Props) {
     props;
   const [revision, setRevision] = useState(0);
   const [dragTab, setDragTab] = useState<string>();
+  const rails = useRef(new Map<string, NativeWorkspaceRail>());
+  const nativeRail = useCallback((id: string, value?: NativeWorkspaceRail) => {
+    if (value) rails.current.set(id, value);
+    else rails.current.delete(id);
+    setRevision((current) => current + 1);
+  }, []);
+
   const closingDetached = useRef(new Set<string>());
   const updateCounts = () => {
     const drafts = live.current.draftCount;
@@ -334,7 +352,8 @@ export function ConversationDockView(props: Props) {
         ? dock.model.getActiveTabset(layoutId)?.getSelectedNode()
         : selectedPopoutTab(dock.model, layoutId);
     const panel = active && dock.panels.get(active.getId());
-    if (!panel) return;
+    const nativeTool = active && rails.current.get(active.getId());
+    if (!panel && !nativeTool) return;
     return (
       <div
         className="dock-workspace-rail flex shrink-0 flex-col items-center gap-1 overflow-y-auto px-1 py-1"
@@ -342,7 +361,7 @@ export function ConversationDockView(props: Props) {
         aria-label="打开此会话工作区"
       >
         {tools.map(({ kind, icon: Icon }) => {
-          const selected = panel.kind === kind;
+          const selected = (nativeTool?.selected ?? panel?.kind) === kind;
           return (
             <IconButton
               key={kind}
@@ -350,9 +369,12 @@ export function ConversationDockView(props: Props) {
               icon={<Icon />}
               aria-pressed={selected}
               tooltip
-              onClick={() => {
-                if (selected && panel.automatic) dock.model.doAction(Actions.deleteTab(panel.id));
-                else open(panel.conversationId, kind);
+              onClick={(event) => {
+                if (nativeTool) nativeTool.choose(kind, event.currentTarget);
+                else if (panel) {
+                  if (selected && panel.automatic) dock.model.doAction(Actions.deleteTab(panel.id));
+                  else open(panel.conversationId, kind);
+                }
               }}
             />
           );
@@ -415,6 +437,7 @@ export function ConversationDockView(props: Props) {
           visible,
           revision,
           renderSurface: props.renderSurface,
+          nativeRail,
           identifySurface(node, surface, title, entity) {
             if (entity && surface.entity !== entity) {
               const existing = [...dock.surfaces].find(
@@ -706,20 +729,24 @@ function DockPane({ node, panel, hiddenAuto }: { node: TabNode; panel: DockPanel
 }
 
 function SurfacePane({ node, surface }: { node: TabNode; surface: WorkbenchSurface }) {
-  const { visible, renderSurface, identifySurface } = useContext(PresentationContext)!;
+  const { visible, renderSurface, identifySurface, nativeRail } = useContext(PresentationContext)!;
+  const id = node.getId();
+  const registerRail = useCallback((value?: NativeWorkspaceRail) => nativeRail(id, value), [nativeRail, id]);
   const parent = node.getParent();
   const detached = node.getLayoutId() !== Model.MAIN_LAYOUT_ID;
   const active = (visible || detached) && parent instanceof TabSetNode && parent.getSelectedNode() === node;
   return (
     <PortalContainer.Provider value={() => node.getDocument()?.body}>
       <DockWindowContext.Provider value={node.getLayoutId()}>
-        {renderSurface?.(
-          surface,
-          active,
-          detached,
-          (title, entity) => identifySurface(node, surface, title, entity),
-          node.getId(),
-        )}
+        <NativeWorkspaceRailContext.Provider value={registerRail}>
+          {renderSurface?.(
+            surface,
+            active,
+            detached,
+            (title, entity) => identifySurface(node, surface, title, entity),
+            node.getId(),
+          )}
+        </NativeWorkspaceRailContext.Provider>
       </DockWindowContext.Provider>
     </PortalContainer.Provider>
   );

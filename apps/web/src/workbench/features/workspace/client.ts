@@ -30,6 +30,17 @@ export interface WorkspaceState {
   loading: ReadonlySet<string>;
   error?: string;
 }
+export type WorkspaceReader = Pick<
+  DesktopBridge,
+  | "workspaceScope"
+  | "workspaceTree"
+  | "workspaceFile"
+  | "workspaceGitStatus"
+  | "workspaceGitHistory"
+  | "workspaceGitCommit"
+  | "workspaceGitDiff"
+> &
+  Partial<Pick<DesktopBridge, "onRuntimeEvent" | "workspaceEvents">>;
 /** One captured device/conversation; read lanes prevent late selections from replacing current content. */
 export class WorkspaceClient {
   private state: WorkspaceState = { tab: "activity", directory: "", loading: new Set(), gitScope: "repository" };
@@ -43,7 +54,7 @@ export class WorkspaceClient {
   private cursor = 0;
   private dispose?: () => void;
   constructor(
-    private readonly bridge: DesktopBridge,
+    private readonly bridge: WorkspaceReader,
     readonly target: WorkspaceTarget,
     private readonly gate: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
     private readonly fixedPath?: string,
@@ -64,7 +75,7 @@ export class WorkspaceClient {
     this.active = true;
     this.cursor = sequence;
     if (!this.target.remote)
-      this.dispose = this.bridge.onRuntimeEvent(({ event }) => {
+      this.dispose = this.bridge.onRuntimeEvent?.(({ event }) => {
         if (!this.active) return;
         if (event.type === "conversation.updated" && event.conversation.id === this.target.conversationId)
           void this.open();
@@ -180,7 +191,7 @@ export class WorkspaceClient {
         this.previousScopeId = scope.scopeId;
         this.set({ scope });
         void this.refresh(true);
-        if (this.target.remote) this.queuePoll();
+        if (this.target.remote && this.bridge.workspaceEvents) this.queuePoll();
       },
     );
   }
@@ -362,13 +373,14 @@ export class WorkspaceClient {
   }
   private async poll() {
     const query = this.query();
-    if (!query || !this.target.remote) return;
+    const readEvents = this.bridge.workspaceEvents?.bind(this.bridge);
+    if (!query || !this.target.remote || !readEvents) return;
     const epoch = this.epoch,
       after = this.cursor;
     try {
       const page = await this.gate(() => {
         if (!this.active || this.epoch !== epoch) throw Error("读取已失效。");
-        return this.bridge.workspaceEvents({ ...query, after, limit: 200 });
+        return readEvents({ ...query, after, limit: 200 });
       });
       if (!this.active || this.epoch !== epoch || this.state.scope?.scopeId !== query.scopeId) return;
       if (page.scope.scopeId !== query.scopeId || page.sequence < after || (page.hasMore && page.sequence === after))

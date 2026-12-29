@@ -38,7 +38,13 @@ try {
   assert.equal(older.before, undefined);
   assert.deepEqual(older.turns[0].items[0], { kind: "user", text: "〔图片〕", hasImage: true });
   assert.equal(older.turns[1].items.at(-1).truncated, true);
-  assert.equal(older.turns[1].items.filter((item) => item.kind === "tool").length, 1);
+  const tools = older.turns[1].items.filter((item) => item.kind === "tool");
+  assert.equal(tools.length, 3);
+  assert.deepEqual(
+    tools.map(({ status }) => status),
+    ["returned", "failed", undefined],
+  );
+  assert(!JSON.stringify(tools).includes("toolu_"));
   assert(!JSON.stringify(older).includes("hidden-tool-argument"));
   assert(!JSON.stringify(older).includes("hidden-tool-output"));
   assert(!JSON.stringify(older).includes("hidden-image-blob"));
@@ -91,6 +97,28 @@ try {
   assert.equal(initialized.cache.turns.length, 12);
   assert.equal(openingNotifications.filter((view) => view.state === "ready" && view.watching === "active").length, 1);
   assert(openingNotifications.some((view) => view.state === "unverified" && view.watching === "unavailable"));
+  const timingRequest = {
+    operation: "traceTiming",
+    target: runtime.nativeTransport.identity(),
+    input: { ...cacheTarget, version: initialized.cache.version },
+  };
+  const times = (await runtime.nativeTransport.execute(timingRequest)).value.entries;
+  assert(
+    times.some((entry) => entry.turn === 0 && entry.item === 0 && entry.recordedAt === "2026-12-29T00:00:00.000Z"),
+  );
+  assert(!times.some((entry) => entry.turn === 1 && entry.item === 0));
+  const regular = await runtime.nativeTransport.execute({ ...timingRequest, operation: "history", input: cacheTarget });
+  assert(!("traceTimes" in regular.value.cache));
+  assert.equal(regular.value.cache.version, initialized.cache.version);
+  const revised = before.toString("utf8").replaceAll("2026-12-29T00:00:00.000Z", "2026-12-29T00:01:00.000Z");
+  const controlBefore = await runtime.nativeExecution.read(cacheTarget);
+  await writeFile(path, revised);
+  const controlAfter = await runtime.nativeExecution.read(cacheTarget);
+  assert.equal(controlBefore.historyVersion, controlAfter.historyVersion);
+  assert.equal(controlAfter.history.cache.version, initialized.cache.version);
+  assert.equal(controlAfter.history.cache.confirmedAt, initialized.cache.confirmedAt);
+  const updated = (await runtime.nativeTransport.execute(timingRequest)).value.entries;
+  assert(updated.some((item) => item.recordedAt === "2026-12-29T00:01:00.000Z"));
   const waitForChange = (match) =>
     new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Error("Expected native history watcher update")), 3000);

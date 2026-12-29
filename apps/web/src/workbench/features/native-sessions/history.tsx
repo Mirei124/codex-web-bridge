@@ -1,3 +1,10 @@
+import { RecordedTime, traceDuration } from "../traces/details";
+import type { NativeTraceTime } from "@cwb/runtime-core";
+import { nativeOutput } from "./protocol";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
+import { NativeWorkspaceRailContext } from "../../layout/native-workspace-rail";
+import type { WorkspacePanelKind } from "../../layout/panel-identity";
+import { NativeWorkspacePanel, type NativeWorkspacePresentation } from "./workspace-panel";
 import type { ComposerEditorHandle } from "../../components/composer-editor";
 import { NativeCommandFeedback, useNativeSlash } from "./slash";
 import {
@@ -10,7 +17,7 @@ import {
 } from "../../components/ui/dialog";
 import { PanelHeader } from "../../components/ui/panel";
 import { useNativeHistoryAnchor } from "./scroll-anchor";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type ReactNode } from "react";
 import type { NativeHistoryTurn, NativeSessionCacheTarget } from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import {
@@ -34,40 +41,96 @@ import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../..
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { ToolDisclosure } from "../../components/ui/tool-disclosure";
 
+function toolStatus(status?: string) {
+  switch (status) {
+    case "inProgress":
+      return "执行中";
+    case "completed":
+      return "已完成";
+    case "failed":
+      return "失败";
+    case "declined":
+      return "已拒绝";
+    case "cancelled":
+      return "已取消";
+    case "returned":
+      return "已返回结果";
+    default:
+      return "原生记录未提供更多详情。";
+  }
+}
+
 export function NativeHistoryMessages({
   turns,
   region,
+  traceFrom,
+  traceTimes,
 }: {
   turns: readonly NativeHistoryTurn[];
   region?: Ref<HTMLDivElement>;
+  traceFrom?: number;
+  traceTimes?: readonly NativeTraceTime[];
 }) {
+  const timing = new Map(traceTimes?.map((entry) => [`${entry.turn}:${"item" in entry ? entry.item : ""}`, entry]));
+  const itemTime = (turn: number, item: number) => timing.get(`${(traceFrom ?? 0) + turn}:${item}`);
+  const recorded = (turn: number, item: number) => {
+    const value = itemTime(turn, item);
+    return value && "recordedAt" in value ? <RecordedTime label="记录时间" value={value.recordedAt} /> : undefined;
+  };
+  const duration = (turn: number, item: number) => {
+    const value = itemTime(turn, item);
+    return value && "durationMs" in value ? (
+      <FieldDescription>原生工具耗时 · {traceDuration(value.durationMs)}</FieldDescription>
+    ) : undefined;
+  };
   // Offset from the newest turn is stable when prepending older pages.
   return (
-    <div ref={region} className="grid content-start gap-3 px-2 py-2" aria-label="原生会话历史">
-      {!turns.length && <ListStatus loaded empty="此会话没有可显示的历史。" />}
-      {turns.map((turn, index) => (
-        <div key={index - turns.length} className="grid gap-2">
-          {turn.items.map((item, itemIndex) =>
-            item.kind === "tool" ? (
-              <ToolDisclosure key={itemIndex} title={item.tool}>
-                <FieldDescription>{item.status || "原生记录未提供更多详情。"}</FieldDescription>
-              </ToolDisclosure>
-            ) : (
-              <Message key={itemIndex} align={item.kind === "user" ? "end" : "start"}>
-                <MessageContent>
-                  <Bubble variant={item.kind === "user" ? "outgoing" : "incoming"}>
-                    <BubbleContent>
-                      <MessageMarkdown text={item.text} truncated={item.truncated} />
-                      {item.hasImage && item.text !== "〔图片〕" && <FieldDescription>〔图片〕</FieldDescription>}
-                      {item.truncated && <FieldDescription>内容已截断</FieldDescription>}
-                    </BubbleContent>
-                  </Bubble>
-                </MessageContent>
-              </Message>
-            ),
-          )}
-        </div>
-      ))}
+    <div
+      ref={region}
+      className="grid content-start gap-3 px-2 py-2"
+      aria-label={traceFrom === undefined ? "原生会话历史" : "原生会话轨迹"}
+    >
+      {!turns.length && (
+        <ListStatus
+          loaded
+          empty={traceFrom === undefined ? "此会话没有可显示的历史。" : "此会话没有可显示的原生轨迹。"}
+        />
+      )}
+
+      {turns.map((turn, index) => {
+        const turnTiming = timing.get(`${(traceFrom ?? 0) + index}:`);
+        return (
+          <div key={index - turns.length} className="grid gap-2">
+            {traceFrom !== undefined && <h3>第 {traceFrom + index + 1} 轮</h3>}
+            {turnTiming && "startedAt" in turnTiming && <RecordedTime label="轮次开始" value={turnTiming.startedAt} />}
+            {turn.items.map((item, itemIndex) =>
+              item.kind === "tool" ? (
+                <ToolDisclosure key={itemIndex} title={item.tool}>
+                  <FieldDescription>{toolStatus(item.status)}</FieldDescription>
+                  {recorded(index, itemIndex)}
+                  {duration(index, itemIndex)}
+                </ToolDisclosure>
+              ) : (
+                <Message key={itemIndex} align={item.kind === "user" ? "end" : "start"}>
+                  <MessageContent>
+                    <Bubble variant={item.kind === "user" ? "outgoing" : "incoming"}>
+                      <BubbleContent>
+                        {traceFrom !== undefined && (
+                          <FieldDescription>{item.kind === "user" ? "用户" : "模型"}</FieldDescription>
+                        )}
+                        {recorded(index, itemIndex)}
+                        <MessageMarkdown text={item.text} truncated={item.truncated} />
+                        {item.hasImage && item.text !== "〔图片〕" && <FieldDescription>〔图片〕</FieldDescription>}
+                        {item.truncated && <FieldDescription>内容已截断</FieldDescription>}
+                      </BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
+              ),
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -79,6 +142,8 @@ export function OpenNativeHistory({
   active = true,
   backLabel = "返回原生会话列表",
   actions,
+  workspace,
+  onTitle,
 }: {
   client: NativeSessionsClient;
   target: NativeSessionCacheTarget;
@@ -86,6 +151,8 @@ export function OpenNativeHistory({
   active?: boolean;
   backLabel?: string;
   actions?: ReactNode;
+  workspace?: NativeWorkspacePresentation;
+  onTitle?(title: string): void;
 }) {
   const thread = useNativeThread(client, target, active);
   const prefix = useId();
@@ -111,19 +178,60 @@ export function OpenNativeHistory({
     onAcceptAttachments: () => attachments.clear(attachments.value),
   });
   const [limit, setLimit] = useState(10);
+  const [traceLimit, setTraceLimit] = useState(10);
+  const [timing, setTiming] = useState<{ version: string; entries: readonly NativeTraceTime[] }>();
+  const [viewTab, setViewTab] = useState("messages");
+  const [visitedTrace, setVisitedTrace] = useState(false);
+  const [tool, setTool] = useState<WorkspacePanelKind>();
+  const railButton = useRef<HTMLButtonElement>(null);
+  const registerRail = useContext(NativeWorkspaceRailContext);
+  useLayoutEffect(() => {
+    if (!workspace || !registerRail) return;
+    registerRail({
+      selected: tool,
+      choose: (kind, trigger) => {
+        railButton.current = trigger;
+        setTool((selected) => (selected === kind ? undefined : kind));
+      },
+    });
+    return () => registerRail();
+  }, [!!workspace, registerRail, tool]);
   const header = useRef<HTMLHeadingElement>(null);
   const history = useRef<HTMLDivElement>(null);
+  const trace = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const anchorHistory = useNativeHistoryAnchor(history, limit);
+  const anchorTrace = useNativeHistoryAnchor(trace, traceLimit);
   const view = thread.history;
   const all = view?.cache?.turns ?? [];
+  const version = view?.cache?.version;
+  useEffect(() => {
+    if (!active || !thread.online || viewTab !== "traces" || !version) return;
+    let current = true;
+    void nativeOutput(client, { ...target, version }, "traceTiming")
+      .then((result) => {
+        if (current) setTiming(result);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [active, thread.online, viewTab, version, client, target]);
+  const visibleLimit = viewTab === "traces" ? traceLimit : limit;
+  const session = view?.cache?.session;
+  const title = (session?.title?.trim() || session?.firstPrompt?.trim())?.split(/\r?\n/, 1)[0]?.slice(0, 120);
+  useEffect(() => {
+    if (title) onTitle?.(title);
+  }, [title, onTitle]);
+
   useEffect(() => {
     header.current?.focus();
   }, []);
   useLayoutEffect(() => {
-    if (scroller.current && following.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [view?.cache?.version, thread.liveOutput?.text, thread.ownTurn]);
+    if (viewTab === "messages" && scroller.current && following.current)
+      scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [view?.cache?.version, thread.liveOutput?.text, thread.ownTurn, viewTab]);
   const own =
     thread.ownTurn &&
     thread.activity?.queue.some((item) => item.requestId === thread.ownTurn?.requestId && item.state === "active") &&
@@ -138,26 +246,36 @@ export function OpenNativeHistory({
     thread.activity?.queue.length ||
     thread.activity?.pending.length
   );
-  return (
-    <section className="@container flex flex-auto flex-col gap-2 overflow-hidden px-2 py-2" aria-label="已关联原生会话">
+  const conversation = (
+    <section
+      className={`@container flex flex-auto flex-col gap-2 overflow-hidden px-2 py-2 ${tool ? "max-md:hidden" : ""}`}
+      aria-label="已关联原生会话"
+    >
       <PanelHeader
         back={{ label: backLabel, onBack }}
         actions={
-          all.length > limit && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={(event) => {
-                anchorHistory();
-                if (limit + 10 >= all.length && event.currentTarget.ownerDocument.activeElement === event.currentTarget)
-                  header.current?.focus({ preventScroll: true });
-                setLimit((value) => value + 10);
-              }}
-            >
-              加载更早消息
-            </Button>
-          )
+          <>
+            {all.length > visibleLimit && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={(event) => {
+                  if (viewTab === "traces") anchorTrace();
+                  else anchorHistory();
+                  if (
+                    visibleLimit + 10 >= all.length &&
+                    event.currentTarget.ownerDocument.activeElement === event.currentTarget
+                  )
+                    header.current?.focus({ preventScroll: true });
+                  if (viewTab === "traces") setTraceLimit((value) => value + 10);
+                  else setLimit((value) => value + 10);
+                }}
+              >
+                加载更早消息
+              </Button>
+            )}
+          </>
         }
       >
         <h2 ref={header} tabIndex={-1}>
@@ -178,93 +296,143 @@ export function OpenNativeHistory({
       ) : view && view.state !== "ready" ? (
         <ConnectionNotice>暂时无法核对原生历史。已读取的内容仍可查看。</ConnectionNotice>
       ) : null}
-      <MessagePanel>
-        <MessageScroller
-          ref={scroller}
-          aria-label="原生对话记录"
-          onScroll={(event) => {
-            const root = event.currentTarget;
-            following.current = root.scrollHeight - root.scrollTop - root.clientHeight <= 24;
-          }}
-        >
-          <MessageReading>
-            {view?.cache ? (
-              <NativeHistoryMessages turns={all.slice(-limit)} region={history} />
-            ) : (
-              !thread.failure && <ListStatus loading={!view} empty="此会话没有可显示的历史。" />
-            )}
-            {own && (
-              <Message align="end">
-                <MessageContent>
-                  <Bubble variant="outgoing">
-                    <BubbleContent>
-                      <MessageMarkdown text={own.text} />
-                    </BubbleContent>
-                  </Bubble>
-                </MessageContent>
-              </Message>
-            )}
-            {thread.liveOutput && (
-              <Message>
-                <MessageContent>
-                  <Bubble variant="incoming">
-                    <BubbleContent>
-                      <MessageMarkdown text={thread.liveOutput.text} />
-                    </BubbleContent>
-                  </Bubble>
-                </MessageContent>
-              </Message>
-            )}
-          </MessageReading>
-        </MessageScroller>
-      </MessagePanel>
-      <MessageComposer
-        aria-label="继续原生会话"
-        {...attachments.handlers}
-        activity={
-          showActivity || slash.result || slash.prepared ? (
-            <>
-              {(slash.result || slash.prepared) && (
-                <div className="px-2 py-2">
-                  <NativeCommandFeedback
-                    slash={slash}
-                    engine={target.source.engine}
-                    actualPermission={thread.activity?.actualPermission}
-                    prefix={prefix}
-                  />
-                </div>
-              )}
-              {showActivity && <NativeActivity thread={thread} client={client} target={target} prefix={prefix} />}
-            </>
-          ) : null
-        }
-        onSubmit={(event) => {
-          event.preventDefault();
-          slash.submit();
+      <Tabs
+        asChild
+        value={viewTab}
+        onValueChange={(value) => {
+          editor.current?.closeSuggestion();
+          if (value === "traces") setVisitedTrace(true);
+          setViewTab(value);
         }}
       >
-        <ComposerEditor
-          {...attachments.editorInput}
-          label="原生消息"
-          onSuggestionKey={(event) => attachments.prioritize(event) || slash.prioritize(event)}
-          placeholder="继续这段原生会话…"
-          describedBy={prefix + "-shortcut"}
-        />
-        {attachments.attachments}
-        <InputGroupAddon align="block-end" className="justify-end">
-          {attachments.button}
-          <ComposerShortcutHint id={prefix + "-shortcut"} />
-          <NativeRunButtons thread={thread} client={client} target={target} onSteer={() => slash.submit(true)} />
-          <ComposerSendButton
-            label={thread.running ? "排队发送原生消息" : "发送原生消息"}
-            disabled={
-              !thread.online || thread.busy || !!thread.uncertain || (!thread.draft.trim() && !attachments.present)
-            }
-          />
-        </InputGroupAddon>
-      </MessageComposer>
-      {attachments.overlay}
-      {slash.render}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <TabsList aria-label="原生会话视图">
+            <TabsTrigger value="messages">对话</TabsTrigger>
+            <TabsTrigger value="traces">轨迹</TabsTrigger>
+          </TabsList>
+          <TabsContent
+            value="messages"
+            forceMount
+            hidden={viewTab !== "messages"}
+            className="flex min-w-0 flex-1 flex-col hidden:hidden"
+          >
+            <MessagePanel>
+              <MessageScroller
+                ref={scroller}
+                aria-label="原生对话记录"
+                onScroll={(event) => {
+                  const root = event.currentTarget;
+                  following.current = root.scrollHeight - root.scrollTop - root.clientHeight <= 24;
+                }}
+              >
+                <MessageReading>
+                  {view?.cache ? (
+                    <NativeHistoryMessages turns={all.slice(-limit)} region={history} />
+                  ) : (
+                    !thread.failure && <ListStatus loading={!view} empty="此会话没有可显示的历史。" />
+                  )}
+                  {own && (
+                    <Message align="end">
+                      <MessageContent>
+                        <Bubble variant="outgoing">
+                          <BubbleContent>
+                            <MessageMarkdown text={own.text} />
+                          </BubbleContent>
+                        </Bubble>
+                      </MessageContent>
+                    </Message>
+                  )}
+                  {thread.liveOutput && (
+                    <Message>
+                      <MessageContent>
+                        <Bubble variant="incoming">
+                          <BubbleContent>
+                            <MessageMarkdown text={thread.liveOutput.text} />
+                          </BubbleContent>
+                        </Bubble>
+                      </MessageContent>
+                    </Message>
+                  )}
+                </MessageReading>
+              </MessageScroller>
+            </MessagePanel>
+            <MessageComposer
+              aria-label="继续原生会话"
+              {...attachments.handlers}
+              activity={
+                showActivity || slash.result || slash.prepared ? (
+                  <>
+                    {(slash.result || slash.prepared) && (
+                      <div className="px-2 py-2">
+                        <NativeCommandFeedback
+                          slash={slash}
+                          engine={target.source.engine}
+                          actualPermission={thread.activity?.actualPermission}
+                          prefix={prefix}
+                        />
+                      </div>
+                    )}
+                    {showActivity && <NativeActivity thread={thread} client={client} target={target} prefix={prefix} />}
+                  </>
+                ) : null
+              }
+              onSubmit={(event) => {
+                event.preventDefault();
+                slash.submit();
+              }}
+            >
+              <ComposerEditor
+                {...attachments.editorInput}
+                label="原生消息"
+                onSuggestionKey={(event) => attachments.prioritize(event) || slash.prioritize(event)}
+                placeholder="继续这段原生会话…"
+                describedBy={prefix + "-shortcut"}
+              />
+              {attachments.attachments}
+              <InputGroupAddon align="block-end" className="justify-end">
+                {attachments.button}
+                <ComposerShortcutHint id={prefix + "-shortcut"} />
+                <NativeRunButtons thread={thread} client={client} target={target} onSteer={() => slash.submit(true)} />
+                <ComposerSendButton
+                  label={thread.running ? "排队发送原生消息" : "发送原生消息"}
+                  disabled={
+                    !thread.online ||
+                    thread.busy ||
+                    !!thread.uncertain ||
+                    (!thread.draft.trim() && !attachments.present)
+                  }
+                />
+              </InputGroupAddon>
+            </MessageComposer>
+          </TabsContent>
+          <TabsContent
+            value="traces"
+            forceMount
+            hidden={viewTab !== "traces"}
+            className="flex min-w-0 flex-1 flex-col hidden:hidden"
+          >
+            <MessagePanel>
+              <MessageScroller aria-label="原生执行轨迹">
+                <MessageReading>
+                  {visitedTrace &&
+                    (view?.cache ? (
+                      <NativeHistoryMessages
+                        turns={all.slice(-traceLimit)}
+                        traceFrom={Math.max(all.length - traceLimit, 0)}
+                        traceTimes={timing?.version === version ? timing?.entries : undefined}
+                        region={trace}
+                      />
+                    ) : (
+                      <ListStatus loading={!view && !thread.failure} empty="此会话没有可显示的原生轨迹。" />
+                    ))}
+                </MessageReading>
+              </MessageScroller>
+            </MessagePanel>
+          </TabsContent>
+        </div>
+      </Tabs>
+      {viewTab === "messages" && attachments.overlay}
+      {viewTab === "messages" && slash.render}
       <Dialog
         open={!!slash.risk}
         onOpenChange={(value) => {
@@ -302,5 +470,34 @@ export function OpenNativeHistory({
         </DialogContent>
       </Dialog>
     </section>
+  );
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-1">
+      {conversation}
+      {workspace && tool && (
+        <NativeWorkspacePanel
+          client={client}
+          target={target}
+          presentation={workspace}
+          cwd={view?.cache?.session.cwd ?? ""}
+          ready={thread.online && view?.state === "ready"}
+          id={prefix + "-workspace"}
+          controlId={prefix + "-workspace"}
+          requestedTab={tool}
+          onTabSelected={setTool}
+          onClose={() => {
+            setTool(undefined);
+            railButton.current?.focus();
+          }}
+          activity={
+            showActivity ? (
+              <NativeActivity thread={thread} client={client} target={target} prefix={prefix + "-workspace"} />
+            ) : (
+              <FieldDescription>没有正在进行的原生执行。</FieldDescription>
+            )
+          }
+        />
+      )}
+    </div>
   );
 }

@@ -193,3 +193,20 @@ it("restores the automatic workspace split proportion from the persisted convers
   const [restoredChat, restoredFiles] = dockGroups(restored.model);
   expect(restoredFiles!.getWeight() / (restoredChat!.getWeight() + restoredFiles!.getWeight())).toBeCloseTo(0.45);
 });
+
+it("keeps the selected ordinary tab when an intervening native tab is omitted from persistence", () => {
+  const dock = new ConversationDockModel();
+  dock.open("a", "conversation", "A");
+  dock.showSurface({ kind: "native-conversation", entity: "native-private-id", title: "native-private-title" });
+  dock.open("b", "conversation", "B");
+  saveConversationDock("mixed", dock, conversations);
+  const saved = JSON.stringify(Object.values(localStorage));
+  expect(saved).not.toContain("native-private");
+
+  const restored = new ConversationDockModel();
+  expect(restoreConversationDock("mixed", restored, conversations)).toMatchObject({
+    kind: "conversation",
+    conversationId: "b",
+  });
+  expect(restored.surfaces.size).toBe(0);
+});

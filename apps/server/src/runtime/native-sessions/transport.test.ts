@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -391,6 +392,86 @@ it("refreshes a directory proof while retaining precisely scoped first-send atta
       }),
       expect.any(Function),
     );
+  } finally {
+    await app.close();
+    await service.stopOwnedExecutions();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("reads only the linked original workspace and keeps Git scoped to its subdirectory", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "cwb-native-workspace-")));
+  const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const service = new RuntimeService({ store, agentDataDirectory: join(root, "managed") });
+  const token = "synthetic-native-runtime-token-for-workspace-tests";
+  const app = buildRuntimeApi({ service, token });
+  try {
+    const repo = join(root, "repo");
+    const cwd = join(repo, "inside");
+    await mkdir(cwd, { recursive: true });
+    await writeFile(join(cwd, "same.txt"), "inside");
+    await writeFile(join(repo, "same.txt"), "outside");
+    await writeFile(join(cwd, "large.txt"), Buffer.alloc(1_048_577, 65));
+    const target = service.nativeTransport.identity();
+    const source = { engine: "codex" as const, deviceId: target.deviceId, environmentId: "a".repeat(64) };
+    vi.spyOn(service.nativeHistory, "executionEnvironment").mockResolvedValue({
+      source,
+      root,
+      executable: "unused",
+      env: { HOME: root, CODEX_HOME: root, CODEX_SQLITE_HOME: undefined },
+    });
+    const proof = await service.nativeSessions.confirmDiscovered({
+      ...source,
+      instanceId: target.instanceId,
+      kind: "top-level",
+      nativeId: "fixture-native",
+      cwd,
+    });
+    const association = service.nativeSessions.associate({ source, proof, requestId: "fixture-link", projectId: null });
+    const read = (request: object, override: object = {}) =>
+      app.inject({
+        method: "POST",
+        url: "/native-sessions",
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          operation: "workspaceRead",
+          target,
+          input: { source, associationId: association.associationId, ...override, read: request },
+        },
+      });
+    const opened = await read({ kind: "scope" });
+    expect(opened.statusCode).toBe(200);
+    const { scopeId } = opened.json().value.result;
+    expect((await read({ kind: "file", scopeId, path: "same.txt" })).json().value.result.text).toBe("inside");
+    expect((await read({ kind: "file", scopeId, path: "../same.txt" })).statusCode).toBe(400);
+    expect((await read({ kind: "file", scopeId, path: join(repo, "same.txt") })).statusCode).toBe(400);
+    expect((await read({ kind: "file", scopeId, path: "large.txt" })).statusCode).toBe(413);
+    expect((await read({ kind: "status", scopeId })).json().value.result.available).toBe(false);
+    const git = (args: string[]) =>
+      execFileSync("git", args, {
+        cwd: repo,
+        env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+        stdio: "pipe",
+      });
+    git(["init"]);
+    git(["add", "inside/same.txt", "same.txt"]);
+    git(["-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "-m", "original"]);
+    await writeFile(join(cwd, "same.txt"), "inside changed");
+    await writeFile(join(repo, "same.txt"), "outside changed");
+    const status = (await read({ kind: "status", scopeId })).json().value.result;
+    expect(status.available).toBe(true);
+    expect(status.changes.filter(({ path }: { path: string }) => path === "same.txt")).toHaveLength(1);
+    expect((await read({ kind: "status", scopeId, gitScope: "repository" })).statusCode).toBe(400);
+    const diff = (await read({ kind: "diff", scopeId, path: "same.txt", change: "working" })).json().value.result;
+    expect(diff.text).toContain("inside changed");
+    expect(diff.text).not.toContain("outside changed");
+    expect((await read({ kind: "scope" }, { source: { ...source, environmentId: "b".repeat(64) } })).statusCode).toBe(
+      409,
+    );
+    await rename(cwd, join(repo, "previous"));
+    await mkdir(cwd);
+    expect((await read({ kind: "file", scopeId, path: "same.txt" })).statusCode).toBe(409);
   } finally {
     await app.close();
     await service.stopOwnedExecutions();

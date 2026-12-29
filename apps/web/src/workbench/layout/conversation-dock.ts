@@ -1,3 +1,4 @@
+import type { NativeConversationRoute } from "../features/native-sessions/dock-navigation";
 import { randomId } from "../random-id";
 import {
   Actions,
@@ -33,7 +34,8 @@ export function restrictedSurface(kind: WorkbenchSurface["kind"]) {
 }
 
 export type WorkbenchSurface = {
-  kind: "groups" | "knowledge" | "browser" | "project" | keyof typeof singletonSurfaceTitles;
+  kind: "groups" | "knowledge" | "browser" | "project" | "native-conversation" | keyof typeof singletonSurfaceTitles;
+  nativeRoute?: NativeConversationRoute;
   entity?: string;
   native?: boolean;
   title: string;

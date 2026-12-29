@@ -55,7 +55,9 @@ it("reads and links scoped native Claude sessions using a separate process with 
             parentUuid,
             sessionId,
             ...(actualCwd ? { cwd: actualCwd } : {}),
-            timestamp: "2026-12-29T00:00:00.000Z",
+            ...(typeof content === "string" && content === "same title 1"
+              ? {}
+              : { timestamp: "2026-12-29T00:00:00.000Z" }),
             version: "2.1.358",
             isSidechain: false,
             message,
@@ -72,9 +74,21 @@ it("reads and links scoped native Claude sessions using a separate process with 
             : `same title ${turn}`,
         );
         if (turn === 1) {
-          const id = "toolu_fixture";
-          add("assistant", [{ type: "tool_use", id, name: "Read", input: { path: "hidden-tool-argument" } }]);
-          add("user", [{ type: "tool_result", tool_use_id: id, content: "hidden-tool-output" }]);
+          const tools = ["first", "second", "missing"];
+          add(
+            "assistant",
+            tools.map((id) => ({
+              type: "tool_use",
+              id: "toolu_" + id,
+              name: "Read",
+              input: { path: "hidden-tool-argument" },
+            })),
+          );
+          add("user", [
+            { type: "tool_result", tool_use_id: "toolu_second", is_error: true, content: "hidden-tool-output" },
+            { type: "tool_result", tool_use_id: "toolu_first", content: "hidden-tool-output" },
+            { type: "tool_result", tool_use_id: "toolu_unrelated", is_error: true, content: "hidden-tool-output" },
+          ]);
         }
         add("assistant", [{ type: "text", text: `response ${turn}${turn === 1 ? "x".repeat(65_000) : ""}` }]);
       }

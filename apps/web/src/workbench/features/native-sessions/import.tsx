@@ -1,3 +1,4 @@
+import { NativeDockNavigation, rememberNativeImport, type NativeImportReturn } from "./dock-navigation";
 import { NativeStart, type NativeStartIntent } from "./start";
 import { nativeDirectoryChanged } from "./directory";
 import { DirectoryPicker } from "../devices/directory-picker";
@@ -52,21 +53,23 @@ export function NativeImport({
   devices,
   initialProject,
   active = true,
+  restored,
 }: {
   bridge: DesktopBridge;
   active?: boolean;
   initialHost?: string;
   initialProject?: Project;
   devices?: DevicesClient;
+  restored?: NativeImportReturn;
 }) {
   const prefix = useId();
   const [hosts, setHosts] = useState<RemoteHost[]>();
-  const [host, setHost] = useState(initialHost ?? "");
-  const [engine, setEngine] = useState<NativeSessionEngine>("codex");
+  const [host, setHost] = useState(restored?.host ?? initialHost ?? "");
+  const [engine, setEngine] = useState<NativeSessionEngine>(restored?.engine ?? "codex");
   const [hostError, setHostError] = useState("");
   const [hostRead, setHostRead] = useState(0);
   const [starting, setStarting] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, { cwd: string; text: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, { cwd: string; text: string }>>(restored?.drafts ?? {});
   const scopeKey = JSON.stringify([host, engine]);
   const contextualProject = host === (initialHost ?? "") && !initialProject?.archived ? initialProject : undefined;
   const draft = drafts[scopeKey] ?? { cwd: contextualProject?.cwd ?? "", text: "" };
@@ -112,6 +115,16 @@ export function NativeImport({
         draft={draft}
         initialProjectId={contextualProject?.id}
         updateDraft={updateDraft}
+        initialFilter={host === restored?.host && engine === restored.engine ? restored : undefined}
+        rememberReturn={(view) => {
+          const retainedDrafts = starting ? { ...drafts, [scopeKey]: { ...draft, text: "" } } : drafts;
+          rememberNativeImport(bridge, initialHost, initialProject?.id, {
+            ...view,
+            host,
+            engine,
+            drafts: retainedDrafts,
+          });
+        }}
         onImport={() => setStarting(false)}
         host={host || undefined}
         engine={engine}
@@ -168,6 +181,8 @@ function SourceBrowser({
   initialProjectId,
   updateDraft,
   onImport,
+  initialFilter,
+  rememberReturn,
 }: {
   bridge: DesktopBridge;
   host?: string;
@@ -180,6 +195,8 @@ function SourceBrowser({
   initialProjectId?: string;
   updateDraft(part: Partial<{ cwd: string; text: string }>): void;
   onImport(): void;
+  initialFilter?: NativeImportReturn;
+  rememberReturn(view: Pick<NativeImportReturn, "filter" | "query" | "cwd" | "discoveryId">): void;
 }) {
   const prefix = useId();
   const detail = useDetailNavigation();
@@ -202,9 +219,9 @@ function SourceBrowser({
   const [projects, setProjects] = useState<readonly Project[]>();
   const [projectError, setProjectError] = useState("");
   const [offline, setOffline] = useState<NativeSessionOutputs["offlineAssociations"]["entries"]>();
-  const [filter, setFilter] = useState({ query: "", cwd: "" });
-  const [query, setQuery] = useState("");
-  const [cwd, setCwd] = useState("");
+  const [filter, setFilter] = useState(initialFilter?.filter ?? { query: "", cwd: "" });
+  const [query, setQuery] = useState(initialFilter?.query ?? "");
+  const [cwd, setCwd] = useState(initialFilter?.cwd ?? "");
   const [list, setList] = useState<Page>();
   const [listError, setListError] = useState("");
   const [listBusy, setListBusy] = useState(true);
@@ -212,16 +229,16 @@ function SourceBrowser({
   const [selection, setSelection] = useState<Entry>();
   const [opened, setOpened] = useState<Opened>();
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const returnTo = useRef<string | undefined>(undefined);
+  const returnTo = useRef<string | undefined>(initialFilter?.discoveryId);
   const resultButtons = useRef(new Map<string, HTMLButtonElement>());
-  const restoreFocus = useRef(false);
+  const restoreFocus = useRef(!!initialFilter);
   useEffect(() => {
-    if (opened || !restoreFocus.current) return;
+    if (opened || !restoreFocus.current || !list) return;
     restoreFocus.current = false;
     const origin = returnTo.current && resultButtons.current.get(returnTo.current);
     if (origin) origin.focus();
     else listHeading.current?.focus();
-  }, [opened]);
+  }, [opened, list]);
   const generation = useRef(0);
   const loadingPage = useRef(false);
   const directory = useRef<string | undefined>(undefined);
@@ -361,8 +378,23 @@ function SourceBrowser({
     event.preventDefault();
     setFilter({ query: query.trim(), cwd: cwd.trim() });
   }
+  const dockOpen = useContext(NativeDockNavigation);
+  function show(target: Opened) {
+    const identity = client?.identity();
+    if (dockOpen && identity) {
+      dockOpen(
+        {
+          kind: "native-conversation",
+          associationId: target.associationId,
+          nativeDeviceId: target.source.deviceId,
+          ...(host ? { hostId: host, remoteInstanceId: identity.instanceId } : {}),
+        },
+        () => rememberReturn({ query, cwd, filter, discoveryId: returnTo.current }),
+      );
+    } else setOpened(target);
+  }
   function open(target: Opened) {
-    setOpened(target);
+    show(target);
     if (selection)
       setList(
         (current) =>
@@ -427,7 +459,7 @@ function SourceBrowser({
               nativeDirectoryChanged(bridge);
               updateDraft({ text: "" });
               setSelection(undefined);
-              setOpened(target);
+              show(target);
             }}
             directory={
               <>
@@ -562,7 +594,7 @@ function SourceBrowser({
                         if (entry.associationId) {
                           detail.open(event.currentTarget);
                           setSelection(undefined);
-                          setOpened({ associationId: entry.associationId, source: list.source });
+                          show({ associationId: entry.associationId, source: list.source });
                         } else {
                           setSelection(entry);
                           detail.open(event.currentTarget);

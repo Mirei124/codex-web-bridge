@@ -1,3 +1,4 @@
+import { nativeConversationKey } from "./features/native-sessions/dock-navigation";
 import type { WorkbenchRoute } from "./navigation/routes";
 import { useWorkbenchClients } from "./clients-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -36,21 +37,23 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
     : undefined;
   const surface: WorkbenchSurface | undefined = !renderSurface
     ? undefined
-    : singletonKind
-      ? { kind: singletonKind, title: singletonSurfaceTitles[singletonKind] }
-      : route.kind === "groups"
-        ? { kind: "groups", entity: route.groupId, title: group?.name ?? "群聊" }
-        : route.kind === "knowledge"
-          ? {
-              kind: "knowledge",
-              entity: "documentId" in route ? route.documentId : undefined,
-              title: "documentId" in route ? (route.documentId?.split("/").at(-1) ?? "知识库") : "知识库",
-            }
-          : route.kind === "project"
-            ? { kind: "project", entity: route.projectId, title: shell.project?.name ?? "项目" }
-            : route.kind === "browser"
-              ? { kind: "browser", title: "浏览器", native: shell.desktop.browserControl === "native" }
-              : undefined;
+    : route.kind === "native-conversation"
+      ? { kind: "native-conversation", entity: nativeConversationKey(route), nativeRoute: route, title: "原生会话" }
+      : singletonKind
+        ? { kind: singletonKind, title: singletonSurfaceTitles[singletonKind] }
+        : route.kind === "groups"
+          ? { kind: "groups", entity: route.groupId, title: group?.name ?? "群聊" }
+          : route.kind === "knowledge"
+            ? {
+                kind: "knowledge",
+                entity: "documentId" in route ? route.documentId : undefined,
+                title: "documentId" in route ? (route.documentId?.split("/").at(-1) ?? "知识库") : "知识库",
+              }
+            : route.kind === "project"
+              ? { kind: "project", entity: route.projectId, title: shell.project?.name ?? "项目" }
+              : route.kind === "browser"
+                ? { kind: "browser", title: "浏览器", native: shell.desktop.browserControl === "native" }
+                : undefined;
   const surfaceRoutes = useRef(new Map<WorkbenchSurface["kind"], WorkbenchRoute>());
   useEffect(() => {
     if (surface && (singletonKind || surface.kind === "browser")) surfaceRoutes.current.set(surface.kind, route);
@@ -67,6 +70,8 @@ function PrimaryDockSession({ shell, bridge, instanceId, renderSurface }: Primar
         shell.agentDetailLeave.current?.() !== false
       }
       onSelectSurface={(next, alreadyAllowed) => {
+        if (next.kind === "native-conversation")
+          return next.nativeRoute && shell.navigate(next.nativeRoute, alreadyAllowed);
         const retained = surfaceRoutes.current.get(next.kind);
         if (retained) return shell.navigate(retained, alreadyAllowed);
         if (next.kind === "groups") return shell.navigate({ kind: "groups", groupId: next.entity }, alreadyAllowed);

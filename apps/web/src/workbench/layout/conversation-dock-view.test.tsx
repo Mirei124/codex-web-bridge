@@ -1,3 +1,5 @@
+import { useContext, useLayoutEffect } from "react";
+import { NativeWorkspaceRailContext } from "./native-workspace-rail";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { Actions, DockLocation, Model } from "flexlayout-react";
@@ -155,4 +157,48 @@ it("restores independent window title and follows selection until intentional cl
   act(() => popouts[1]!.close());
   expect(localStorage.getItem(key)).not.toContain('"conversationId":"a"');
   expect(localStorage.getItem(key)).toContain('"surface":"devices"');
+});
+
+function TestNativePane({
+  association,
+  choose,
+}: {
+  association: string;
+  choose: (association: string, tool: string) => void;
+}) {
+  const rail = useContext(NativeWorkspaceRailContext);
+  useLayoutEffect(() => {
+    rail?.({ choose: (tool) => choose(association, tool) });
+    return () => rail?.();
+  }, [association, choose, rail]);
+  return <div>{association}</div>;
+}
+
+it("routes the shared tool rail to the selected native surface without creating a managed conversation", async () => {
+  const choose = vi.fn();
+  const dock = new ConversationDockModel();
+  const view = render(
+    <ConversationDockView
+      dock={dock}
+      visible
+      dark={false}
+      conversations={[]}
+      navigationToken={null}
+      onSelect={() => {}}
+      onCloseConversation={() => {}}
+      renderPanel={() => null}
+      renderSurface={(surface) => <TestNativePane association={surface.entity!} choose={choose} />}
+    />,
+  );
+  act(() => {
+    dock.showSurface({ kind: "native-conversation", entity: "local-a", title: "本机" });
+    dock.showSurface({ kind: "native-conversation", entity: "worker-a", title: "Worker" });
+  });
+  fireEvent.click(await view.findByRole("button", { name: "Git" }));
+  expect(choose).toHaveBeenCalledWith("worker-a", "git");
+  const first = [...dock.surfaces.entries()].find(([, surface]) => surface.entity === "local-a")![0];
+  act(() => dock.model.doAction(Actions.selectTab(first)));
+  fireEvent.click(await view.findByRole("button", { name: "历史" }));
+  expect(choose).toHaveBeenLastCalledWith("local-a", "history");
+  expect(dock.panels.size).toBe(0);
 });

@@ -113,9 +113,22 @@ export function nativeReasoningEffort(engine: NativeSessionEngine, value: unknow
   return typeof value === "string" && levels.includes(value) ? value : undefined;
 }
 
+export type NativeTraceTime =
+  | { readonly turn: number; readonly startedAt: string }
+  | { readonly turn: number; readonly item: number; readonly recordedAt: string }
+  | { readonly turn: number; readonly item: number; readonly durationMs: number };
+
+export function nativeRecordedTime(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value))
+    return;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && time >= 0 ? new Date(time).toISOString() : undefined;
+}
+
 export interface NativeHistoryRecords {
   readonly session: NativeHistorySummary;
   readonly turns: readonly NativeHistoryTurn[];
+  readonly traceTimes?: readonly NativeTraceTime[];
   /** Private verification evidence. Excluded from history DTOs and display caches. */
   readonly nativePreferences?: NativeCodexSettings;
   readonly controlTurns?: readonly { readonly id: string; readonly digest: string }[];

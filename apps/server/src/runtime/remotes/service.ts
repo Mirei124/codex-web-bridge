@@ -1296,7 +1296,11 @@ export class RemoteHostService {
         : undefined;
     const read = nativeSessionReadOnly(request);
     const directoryOperation =
-      request.operation === "start" || request.operation === "uploadImage" || request.operation === "searchPaths";
+      request.operation === "start" ||
+      request.operation === "uploadImage" ||
+      request.operation === "searchPaths" ||
+      request.operation === "workspaceRead" ||
+      request.operation === "traceTiming";
     if (
       ((!read || directoryOperation) && key !== undefined && !native.reconciled.has(key)) ||
       (directoryOperation &&
@@ -1333,6 +1337,18 @@ export class RemoteHostService {
     const safe = redact(result.value, session.secrets);
     if (!isNativeSessionResponse(safe, request) || !isNativeSessionResponse(result.value, request)) return uncertain();
     // A replaced credential must never become a selectable answer or a misleading approval preview.
+    if (safe.operation === "workspaceRead" && request.operation === "workspaceRead") {
+      const { read, associationId } = request.input;
+      const query = read.kind === "diff" ? { ...read, kind: read.change } : { ...read, kind: undefined };
+      try {
+        const normalized = workspaceReply(safe.value.kind, safe.value.result, associationId, query);
+        // Do not expose a projected file whose body was changed by credential redaction.
+        if (safe.value.kind === "file" && JSON.stringify(safe) !== JSON.stringify(result.value)) return uncertain();
+        return { ...safe, value: { kind: safe.value.kind, result: normalized } } as NativeSessionResponse;
+      } catch {
+        return uncertain();
+      }
+    }
     const pending = (response: NativeSessionResponse) => {
       switch (response.operation) {
         case "state":

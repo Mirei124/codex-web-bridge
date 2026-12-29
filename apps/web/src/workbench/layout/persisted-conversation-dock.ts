@@ -34,7 +34,7 @@ const surfaceTitles = {
 function readSurface(value: Record<string, unknown>): WorkbenchSurface | undefined {
   const { surface: kind, entity } = value;
   if (typeof kind !== "string" || !Object.hasOwn(surfaceTitles, kind)) return;
-  const surface = kind as WorkbenchSurface["kind"];
+  const surface = kind as keyof typeof surfaceTitles;
   if (
     entity !== undefined &&
     (typeof entity !== "string" ||
@@ -152,12 +152,13 @@ export function saveConversationDock(
             ),
           }
         : {}),
-      groups: groups.map((group) => ({
-        weight: group.getWeight(),
-        selected: group.getSelected(),
-        panels: group.getTabNodes().flatMap<SavedPanel>((node) => {
+      groups: groups.map((group) => {
+        const saved = group.getTabNodes().flatMap<{ nodeId: string; value: SavedPanel }>((node) => {
           const surface = dock.surfaces.get(node.getId());
-          if (surface) return [{ surface: surface.kind, entity: surface.entity }];
+          if (surface)
+            return surface.kind === "native-conversation"
+              ? []
+              : [{ nodeId: node.getId(), value: { surface: surface.kind, entity: surface.entity } }];
           const panel = dock.panels.get(node.getId());
           if (!panel) return [];
           const { kind, conversationId, filePath, automatic } = panel;
@@ -165,16 +166,27 @@ export function saveConversationDock(
           return agentId
             ? [
                 {
-                  kind,
-                  conversationId,
-                  agentId,
-                  ...(filePath ? { filePath } : {}),
-                  ...(automatic ? { automatic: true } : {}),
+                  nodeId: node.getId(),
+                  value: {
+                    kind,
+                    conversationId,
+                    agentId,
+                    ...(filePath ? { filePath } : {}),
+                    ...(automatic ? { automatic: true } : {}),
+                  },
                 },
               ]
             : [];
-        }),
-      })),
+        });
+        return {
+          weight: group.getWeight(),
+          selected: Math.max(
+            0,
+            saved.findIndex(({ nodeId }) => group.getSelectedNode()?.getId() === nodeId),
+          ),
+          panels: saved.map(({ value }) => value),
+        };
+      }),
       ...(id === Model.MAIN_LAYOUT_ID
         ? {
             parkedTools: [...dock.parkedTools].slice(-64).flatMap(([conversationId, tools]) => {

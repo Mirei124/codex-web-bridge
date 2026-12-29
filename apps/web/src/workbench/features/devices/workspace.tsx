@@ -1,3 +1,4 @@
+import { NativeDockNavigation } from "../native-sessions/dock-navigation";
 import { useNativeDirectory } from "../native-sessions/directory";
 import { filterNativeEntries, NativeNavigationGroups, NativeNavigationRow } from "../native-sessions/navigation";
 import { NativeWorkspace } from "../native-sessions/workspace";
@@ -204,7 +205,18 @@ function RemoteWorkspaceView({ model }: { model: ReturnType<typeof useRemoteWork
   const [nativeOpen, setNativeOpen] = useState<NativeSessionDirectoryEntry>();
   const nativeEntries = useNativeDirectory(client.bridge, visible, target.instanceId, target.hostId);
   const visibleNative = filterNativeEntries(nativeEntries, navigation.filters);
+  const dockOpen = useContext(NativeDockNavigation);
   const openNative = (entry: NativeSessionDirectoryEntry) => {
+    if (dockOpen) {
+      dockOpen({
+        kind: "native-conversation",
+        associationId: entry.id,
+        nativeDeviceId: entry.deviceId,
+        hostId: target.hostId,
+        remoteInstanceId: target.instanceId,
+      });
+      return;
+    }
     if (panel === "projects" && entry.projectId)
       setProjectRequest({ projectId: entry.projectId, nonce: ++projectNonce.current });
     setNativeOpen(entry);

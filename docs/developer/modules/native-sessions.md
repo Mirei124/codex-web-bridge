@@ -44,6 +44,29 @@
 - `uploadImage` 按发送请求、目录范围和图片 ID 接收有序分片，每片原始数据最多 192 KiB。完整后复用[图片校验](../../../apps/server/src/runtime/conversation-images/bytes.ts)。`start` 和 `enqueue` 接受有序的 `imageIds`，单条最多 8 张、每张不超过 2 MiB。仅含图片时允许空文字。工作台不为图片追加说明或工具。
 - [图片暂存](../../../apps/server/src/runtime/native-sessions/attachments.ts)位于执行设备。排队消息可跨重启保留，依旧需要人工核对后继续。执行终结或取消后清理暂存。上传中断的残留在后续上传时按修改时间回收，超过 24 小时且未排队、未运行的目录可清除。这个时间不限制 CLI 自己保存的原生历史。原请求结果通过回执核对，不能重传原图来试探是否已发送。
 
+## 会话标签与轨迹
+
+确认导入、完成首轮、从导航进入时，都通过[原生路由](../../../apps/web/src/workbench/features/native-sessions/dock-navigation.ts)打开对应标签。按主服务、Worker 实例、设备及原生关联区分，不按名称或 CLI 会话 ID 合并。标题从已核实目录或当前历史读取。右侧共用工作区图标栏按当前窗口和标签选取目标，宽窗同时显示对话，窄窗可关闭工作区回到对话。原生标签不随桌面布局恢复，见[独立窗口规则](desktop.md)。
+
+[对话与轨迹](../../../apps/web/src/workbench/features/native-sessions/history.tsx)共享已读取的历史，按用户输入分轮。原生记录能识别的消息、图片标记和工具按原顺序展示。Claude 用同轮调用 ID 对应返回，标明失败或已返回结果。后者仅代表存在匹配结果，不证明操作成功。未配对的调用不补状态。Codex 展示可核实的工具类别和状态。工具参数、原始输出和内部 ID 不进入常规历史。切到轨迹不向模型发消息。
+
+### 时间来源
+
+只读操作 `traceTiming` 提交原生来源、关联 ID 和当前展示版本，读取执行端[历史缓存](../../../apps/server/src/runtime/native-sessions/cache.ts)里能对应到该版本的时间信息。缓存最多保留最近 10,000 项。常规历史响应不带这些字段。展示版本与原生写入队列的核对依据分开，不因新增时间字段而重放或放行消息。
+
+- [Claude 记录](../../../packages/claude-runtime/src/native-history.ts)按原生 ID 和消息 UUID 核实时间。显示记录时间，不能据此推断工具耗时。
+- [Codex 记录](../../../packages/codex-runtime/src/native-history.ts)依据原生轮次 ID 和开始事件显示轮次时间。工具耗时只取引擎返回的有效毫秒值。没有证据时不使用会话修改时间填充。
+
+## 原生工作区
+
+[工作区面板](../../../apps/web/src/workbench/features/native-sessions/workspace-panel.tsx)将已关联的原生会话接入共用的[工作区客户端](../../../apps/web/src/workbench/features/workspace/client.ts)。使用原生关联 ID，不为查看文件生成托管会话或创建 Agent。原生会话没有托管工具事件流，不能将活动面板接到其他会话的事件上。
+
+[服务端处理](../../../apps/server/src/runtime/native-sessions/transport.ts)通过 `workspaceRead` 接收来源、关联 ID 和指定的读取操作。执行设备从关联取得原工作目录。[目录校验](../../../apps/server/src/runtime/workspaces/service.ts)按服务实例、设备、引擎、环境、关联、目录及其文件系统身份生成范围，读取前后重新核实。切换项目不改变原目录。失联后不能沿用此前范围从其他设备读取。
+
+- 先读 `scope`，其余操作必须带回 `scopeId`。文件树 `tree`、文件预览 `file` 只接收相对路径。目录已替换、越界路径、超限及不匹配的范围会被拒绝。
+- Git 的 `status`、`history`、`commit` 和 `diff` 沿用[文件与 Git 工作区](workspace.md)的只读实现。原生关联只提供工作目录内的内容。起点在仓库子目录时，不能把请求改为整个仓库。
+- Worker 先核实当前连接与关联，返回值必须与请求的范围及操作相符。主服务复用工作区响应校验。浏览文件及 Git 不向模型发送内容。
+
 ## 身份与目录
 
 同一数据库沿用 `store.groups.identity()` 提供的持久设备标识，无需加入任何群。SQLite 表 `runtime_native_sessions` 对设备、引擎、原生环境标识和原生 ID 联合去重。环境标识只用于区分来源，不存放认证。用 `list` 和 `read` 查询关联的当前状态。
@@ -213,6 +236,8 @@ Claude 空闲时未发出的权限或模型选择只存在当前窗口内，按�
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 选择目录、查找与预览 | `selectDirectory` 返回短期 `directoryId`。`discover` 的每条结果带 `discoveryId`，`preview` 和 `associate` 使用该标识。过期后重新选择或查询。                                                                          |
 | 已关联会话           | `associations`、`move`、`remove` 读取列表、修改归属、解除关联。写入失联后用原请求 ID 和来源查询 `associationReceipt`。                                                                                                |
+| 轨迹                 | `traceTiming` 按关联与展示版本读取[时间来源](#时间来源)。                                                                                                                                                             |
+| 工作区               | `workspaceRead` 只读[原生工作区](#原生工作区)。                                                                                                                                                                       |
 | 图片与路径           | `searchPaths`、`uploadImage` 使用[原生附件范围](#图片与路径)。只发文字无需这两步。                                                                                                                                    |
 | 首发与续聊           | `start`、`startEvents` 在建立关联前以引擎和请求 ID 跟踪首轮。已有会话用 `enqueue`，用 `executionReceipt` 核对执行。`state` 返回当前历史、队列与待处理项，`confirm` 需要本次核对的版本凭据。                           |
 | 交互                 | 未启动的消息用 `cancel`，正在运行的用 `stop` 或 `stopNew`。`steer`、`approval`、`answer` 针对具体回合。审批和提问只返回[供界面展示的字段](../../../apps/server/src/runtime/native-sessions/transport-projection.ts)。 |

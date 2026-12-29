@@ -28,7 +28,7 @@ import {
 } from "../../layout/panel-identity";
 import { sessionDockLayouts } from "../../layout/session-layouts";
 import type { SafeDockLayout } from "../../layout/safe-layout";
-import { WorkspaceClient } from "./client";
+import { WorkspaceClient, type WorkspaceReader } from "./client";
 import { WorkspaceContent } from "./content";
 import "flexlayout-react/style/combined.css";
 export function workspaceDockTranslation(key: string): string {
@@ -42,6 +42,10 @@ export function workspaceDockTranslation(key: string): string {
 const labels = { files: "文件", git: "Git", history: "历史", activity: "活动" };
 export interface WorkspaceDockProps {
   bridge: DesktopBridge;
+  reader?: WorkspaceReader;
+  fixedGitScope?: "conversation";
+  requestedTab?: WorkspacePanelKind;
+  onTabSelected?(kind: WorkspacePanelKind): void;
   target: WorkspaceTarget;
   generation: string;
   cwd: string;
@@ -77,7 +81,7 @@ function DockSession(props: WorkspaceDockProps) {
         {
           id: "left",
           weight: 100,
-          selected: "activity",
+          selected: props.requestedTab ?? "activity",
           panels: workspacePanelKinds.map((kind) => ({ id: kind, kind, target: identity })),
         },
       ],
@@ -117,6 +121,15 @@ function DockSession(props: WorkspaceDockProps) {
     setDock(next);
     setRevision((value) => value + 1);
   };
+  useEffect(() => {
+    if (props.requestedTab) open(props.requestedTab);
+  }, [props.requestedTab]);
+  function modelChanged() {
+    changed();
+    const node = dock.model.getActiveTabset()?.getSelectedNode();
+    const selected = node && dock.panels.get(node.getId());
+    if (selected) props.onTabSelected?.(selected.kind);
+  }
   const empty = !snapshotWorkspaceDock(dock.model, dock.panels).groups.some((group) => group.panels.length);
   return (
     <aside
@@ -166,7 +179,7 @@ function DockSession(props: WorkspaceDockProps) {
             model={dock.model}
             supportsPopout={false}
             onAction={(action) => (allowWorkspaceDockAction(dock.model, action) ? action : undefined)}
-            onModelChange={changed}
+            onModelChange={modelChanged}
             i18nTranslator={workspaceDockTranslation}
             factory={(node) => {
               const panel = dock.panels.get(node.getId());
@@ -199,16 +212,17 @@ function WorkspaceDockPane({
   onSelectTab(tab: WorkspacePanelKind): void;
   filterDraft: { value: string; set(value: string): void };
 }) {
-  const { bridge, target, generation, cwd, ready, sequence, activity, idle } = props;
+  const { bridge, reader, target, generation, cwd, ready, sequence, activity, idle } = props;
   const client = useMemo(
-    () => new WorkspaceClient(bridge, target),
-    [bridge, target.conversationId, target.remote?.hostId, target.remote?.instanceId, generation],
+    () => new WorkspaceClient(reader ?? bridge, target),
+    [bridge, reader, target.conversationId, target.remote?.hostId, target.remote?.instanceId, generation],
   );
   useEffect(() => {
     if (!ready) {
       client.stop();
       return;
     }
+    if (props.fixedGitScope) client.selectGitScope(props.fixedGitScope);
     client.selectTab(panel.kind);
     return client.start(sequence);
   }, [client, panel.kind, ready, cwd, generation]);
@@ -220,6 +234,7 @@ function WorkspaceDockPane({
       {!ready ? <p role="status">正在等待读取工作区目标，连接恢复后可继续查看。</p> : null}
       <WorkspaceContent
         client={client}
+        fixedGitScope={props.fixedGitScope}
         tab={panel.kind}
         cwd={cwd}
         ready={ready}

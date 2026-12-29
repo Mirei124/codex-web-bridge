@@ -9,6 +9,8 @@ import type {
   WorkspaceGitDiff,
   WorkspaceGitScope,
   WorkspaceEvents,
+  NativeWorkspaceRead,
+  NativeWorkspaceReply,
 } from "@cwb/runtime-core";
 import { RuntimeServiceError } from "../service-errors.js";
 import { scopedPath, searchWorkspacePaths, workspaceFile, workspaceTree, workspacePath } from "./files.js";
@@ -19,6 +21,9 @@ export type GroupWorkspaceBinding = {
   readonly memberId: string;
   readonly cwd: string;
 };
+type BoundWorkspace = { id: string; cwd: string; fingerprint?: readonly string[] };
+type WorkspaceBinding = GroupWorkspaceBinding | (() => Promise<BoundWorkspace>);
+
 export class WorkspaceService {
   private closed = false;
   private readonly generations = new Map<string, number>();
@@ -52,8 +57,12 @@ export class WorkspaceService {
     if (!isAbsolute(conversation.cwd)) throw new RuntimeServiceError("会话工作目录必须为绝对路径。", 422);
     return conversation;
   }
-  private async capture(conversationId: string, binding?: GroupWorkspaceBinding): Promise<WorkspaceScope> {
-    const conversation = this.boundConversation(conversationId, binding);
+  private async capture(conversationId: string, binding?: WorkspaceBinding): Promise<WorkspaceScope> {
+    const native = typeof binding === "function";
+    const conversation = native ? await binding() : this.boundConversation(conversationId, binding);
+    if (this.closed) throw new RuntimeServiceError("工作区已关闭。", 503);
+    if (conversation.id !== conversationId || !isAbsolute(conversation.cwd))
+      throw new RuntimeServiceError("工作目录作用域不匹配。", 409);
     let root: string, info: Awaited<ReturnType<typeof stat>>;
     try {
       root = await realpath(conversation.cwd);
@@ -62,10 +71,12 @@ export class WorkspaceService {
     } catch {
       throw new RuntimeServiceError("会话工作目录不存在或不可读取。", 422);
     }
-    return this.capturedScope(conversation, root, info, binding);
+    if (native && root !== conversation.cwd)
+      throw new RuntimeServiceError("原生关联的工作目录已变化，请重新核对。", 409);
+    return this.capturedScope(conversation, root, info, native ? undefined : binding);
   }
   private capturedScope(
-    conversation: Conversation,
+    conversation: BoundWorkspace,
     root: string,
     info: { dev: number; ino: number },
     binding?: GroupWorkspaceBinding,
@@ -82,6 +93,7 @@ export class WorkspaceService {
           info.ino,
           generation,
           ...(binding ? [binding.groupId, binding.memberId] : []),
+          ...(conversation.fingerprint ?? []),
         ]),
       )
       .digest("hex");
@@ -93,10 +105,10 @@ export class WorkspaceService {
     void pending.finally(() => this.pending.delete(pending)).catch(() => {});
     return pending;
   }
-  scope(id: string) {
+  scope(id: string, binding?: WorkspaceBinding) {
     return this.track(async () => {
-      const scope = await this.capture(id);
-      if ((await this.capture(id)).scopeId !== scope.scopeId)
+      const scope = await this.capture(id, binding);
+      if ((await this.capture(id, binding)).scopeId !== scope.scopeId)
         throw new RuntimeServiceError("会话工作目录已变化。", 409);
       return scope;
     });
@@ -105,7 +117,7 @@ export class WorkspaceService {
     id: string,
     expected: string,
     operation: (scope: WorkspaceScope) => Promise<T>,
-    binding?: GroupWorkspaceBinding,
+    binding?: WorkspaceBinding,
   ): Promise<T> {
     return this.track(async () => {
       const scope = await this.capture(id, binding);
@@ -130,6 +142,67 @@ export class WorkspaceService {
       return result;
     });
   }
+  async nativeRead(
+    id: string,
+    binding: () => Promise<BoundWorkspace>,
+    input: NativeWorkspaceRead,
+  ): Promise<NativeWorkspaceReply> {
+    switch (input.kind) {
+      case "scope":
+        return { kind: input.kind, result: await this.scope(id, binding) };
+      case "tree":
+        return {
+          kind: input.kind,
+          result: await this.read(
+            id,
+            input.scopeId,
+            (scope) => workspaceTree(scope, input.path ?? "", input.cursor),
+            binding,
+          ),
+        };
+      case "file":
+        return {
+          kind: input.kind,
+          result: await this.read(id, input.scopeId, (scope) => workspaceFile(scope, input.path), binding),
+        };
+      case "status":
+        return {
+          kind: input.kind,
+          result: await this.read(id, input.scopeId, (scope) => this.git.status(scope, "conversation"), binding),
+        };
+      case "history":
+        return {
+          kind: input.kind,
+          result: await this.read(
+            id,
+            input.scopeId,
+            (scope) => this.git.history(scope, input.offset ?? 0, "conversation"),
+            binding,
+          ),
+        };
+      case "commit":
+        return {
+          kind: input.kind,
+          result: await this.read(
+            id,
+            input.scopeId,
+            (scope) => this.git.commit(scope, input.commit, "conversation"),
+            binding,
+          ),
+        };
+      case "diff":
+        return {
+          kind: input.kind,
+          result: await this.read(
+            id,
+            input.scopeId,
+            (scope) => this.git.diff(scope, input.path, input.change, input.commit, "conversation"),
+            binding,
+          ),
+        };
+    }
+  }
+
   searchGroupPaths(binding: GroupWorkspaceBinding, query: string) {
     return this.track(async () => {
       const scope = await this.capture(binding.conversationId, binding);

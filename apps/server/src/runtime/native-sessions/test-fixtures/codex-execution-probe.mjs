@@ -141,6 +141,22 @@ stream_max_retries = 0
     environmentId: association.environmentId,
   };
   let target = { source, associationId: association.id };
+  const timed = await runtime.nativeHistory.readAssociated(target);
+  const startedRow = (await readFile(timed.watchPath, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .find(
+      (entry) =>
+        entry.type === "event_msg" &&
+        entry.payload.type === "task_started" &&
+        (entry.payload.turn_id ?? entry.payload.turn_attribution?.turn_id) === timed.controlTurns[0]?.id,
+    );
+  assert(startedRow);
+  assert.deepEqual(
+    timed.traceTimes.find(({ turn, startedAt }) => turn === 0 && startedAt),
+    { turn: 0, startedAt: new Date(startedRow.timestamp).toISOString() },
+  );
   const listed = await runtime.nativeHistory.list({ engine: "codex", cwd });
   assert(!JSON.stringify(listed).includes(index));
   assert(

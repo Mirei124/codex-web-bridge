@@ -1,6 +1,6 @@
 import { parseNativeCommand, type NativeSessionBridgeResult } from "@cwb/runtime-core";
 import { afterEach, expect, it } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { deferred, makeBridge } from "../../test-bridge";
 import { composerText, replaceComposerText } from "../../test-composer";
 import { NativeSessionsClient } from "../../native-sessions-client";
@@ -540,4 +540,114 @@ it("inserts a native path at the editor selection without replacing the surround
     input: "🙂 看 文件 one.md 之后继续",
     paths: { scopeId, entries: [{ path: "文件 one.md", kind: "file", start: 5, end: 14 }] },
   });
+});
+
+it("shows the actual ordered native turn in the trace view, including image and tool results, without changing the draft", async () => {
+  const { bridge } = makeBridge();
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    const operation = input.request.operation;
+    switch (operation) {
+      case "open":
+        return {
+          identity,
+          operation,
+          value: {
+            watchId: "viewer",
+            leaseMs: 90_000,
+            state: {
+              revision: 0,
+              queue: [],
+              pending: [],
+              history: {
+                ...history,
+                cache: {
+                  version: "a".repeat(64),
+                  confirmedAt: 0,
+                  session: {
+                    nativeId: "native",
+                    cwd: "/workspace",
+                    title: "合成会话",
+                    firstPrompt: "第一轮",
+                    archived: false,
+                  },
+                  turns: [
+                    ...Array.from({ length: 10 }, (_, index) => ({
+                      items: [{ kind: "user" as const, text: `早期记录 ${index}` }],
+                    })),
+
+                    {
+                      items: [
+                        { kind: "user", text: "这轮没有工具" },
+                        { kind: "assistant", text: "照常有回复" },
+                      ],
+                    },
+                    {
+                      items: [
+                        { kind: "user", text: "截图", hasImage: true },
+                        { kind: "tool", tool: "Read", status: "failed" },
+                        { kind: "tool", tool: "Read" },
+                        { kind: "assistant", text: "末尾回复" },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        };
+      case "traceTiming":
+        return {
+          identity,
+          operation,
+          value: {
+            associationId: target.associationId,
+            version: "a".repeat(64),
+            entries: [
+              { turn: 11, startedAt: "2026-12-29T00:00:00.000Z" },
+              { turn: 11, item: 0, recordedAt: "2026-12-29T00:01:00.000Z" },
+              { turn: 11, item: 1, durationMs: 53 },
+            ],
+          },
+        };
+      case "describe":
+        return { identity, operation, value: { revision: 0, commands: [], skills: [] } };
+      case "close":
+        return { identity, operation, value: { accepted: true } };
+      default:
+        throw Error("unexpected " + operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  const draft = await screen.findByLabelText("原生消息");
+  replaceComposerText(draft, "未发送的草稿");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "轨迹" }), { button: 0 });
+  const trace = within(await screen.findByRole("tabpanel", { name: "轨迹" }));
+  expect(trace.getByRole("heading", { name: "第 11 轮" })).toBeVisible();
+  expect(trace.queryByText("早期记录 0")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "加载更早消息" }));
+  expect(trace.getByText("早期记录 0")).toBeVisible();
+  expect(trace.getByText("这轮没有工具")).toBeVisible();
+  expect(trace.getByText("照常有回复")).toBeVisible();
+  expect(trace.getByText("〔图片〕")).toBeVisible();
+  const tools = trace.getAllByText("Read");
+  fireEvent.click(tools[0]!.closest("summary")!);
+  fireEvent.click(tools[1]!.closest("summary")!);
+  expect(trace.getByText("失败")).toBeVisible();
+  expect(await trace.findByText(/轮次开始/)).toBeVisible();
+  expect(trace.getByText(/记录时间/)).toBeVisible();
+  expect(trace.getByText(/53 ms/)).toBeVisible();
+  expect(trace.getByText("原生记录未提供更多详情。")).toBeVisible();
+  expect(trace.getByText("末尾回复")).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0 });
+  expect(composerText(await screen.findByLabelText("原生消息"))).toBe("未发送的草稿");
+  const chat = within(screen.getByRole("tabpanel", { name: "对话" }));
+  expect(chat.queryByText("早期记录 0")).not.toBeInTheDocument();
+  expect(
+    bridge.nativeSession.mock.calls.some(
+      ([value]) => "request" in value && ["command", "enqueue", "start"].includes(value.request.operation),
+    ),
+  ).toBe(false);
 });

@@ -42,6 +42,7 @@ export function WorkspaceContent({
   referenceTargets,
   groupReferenceWorkspace,
   showRefresh = true,
+  fixedGitScope,
   activity,
   idle = false,
   onSelectTab,
@@ -58,6 +59,7 @@ export function WorkspaceContent({
   referenceTargets?: PathReferenceTargets;
   groupReferenceWorkspace?: GroupReferenceWorkspace;
   showRefresh?: boolean;
+  fixedGitScope?: "conversation";
   activity: ReactNode;
   idle?: boolean;
   onSelectTab(tab: WorkspaceTab): void;
@@ -173,14 +175,16 @@ export function WorkspaceContent({
           )}
           {live && (tab === "git" || tab === "history") && (
             <>
-              <div className="relative flex items-center gap-2">
-                <Checkbox
-                  id={`${prefix}-git-scope`}
-                  checked={state.gitScope === "conversation"}
-                  onCheckedChange={(checked) => client.selectGitScope(checked ? "conversation" : "repository")}
-                />
-                <Label htmlFor={`${prefix}-git-scope`}>仅会话目录</Label>
-              </div>
+              {!fixedGitScope && (
+                <div className="relative flex items-center gap-2">
+                  <Checkbox
+                    id={`${prefix}-git-scope`}
+                    checked={state.gitScope === "conversation"}
+                    onCheckedChange={(checked) => client.selectGitScope(checked ? "conversation" : "repository")}
+                  />
+                  <Label htmlFor={`${prefix}-git-scope`}>仅会话目录</Label>
+                </div>
+              )}
               <FieldDescription>
                 Git 仓库根 · {(tab === "git" ? state.git : state.history)?.repositoryRoot ?? "尚未提供"}
               </FieldDescription>

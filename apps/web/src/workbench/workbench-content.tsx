@@ -1,3 +1,5 @@
+import type { WorkbenchRoute } from "./navigation/routes";
+import { NativeDockNavigation, nativeConversationKey } from "./features/native-sessions/dock-navigation";
 import { NativeWorkspace } from "./features/native-sessions/workspace";
 import { useNativeDirectory } from "./features/native-sessions/directory";
 import { NewConversationMode } from "./features/native-sessions/mode";
@@ -23,6 +25,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useRef,
   useCallback,
   useState,
   useSyncExternalStore,
@@ -434,6 +437,7 @@ export function WorkbenchContent({
         return null;
     }
   }
+  const nativeOrigins = useRef(new Map<string, { route: WorkbenchRoute; restoreImport?: () => void }>());
   function renderSurface(
     surface: WorkbenchSurface,
     active: boolean,
@@ -441,6 +445,41 @@ export function WorkbenchContent({
     rename: (title: string, entity?: string) => void,
     tabId: string,
   ) {
+    if (surface.kind === "native-conversation" && surface.nativeRoute) {
+      const route = surface.nativeRoute;
+      return (
+        <NativeWorkspace
+          key={JSON.stringify([desktop.instanceId, route.hostId, route.associationId, route.nativeDeviceId])}
+          bridge={bridge}
+          dark={shell.dark}
+          active={active}
+          onTitle={(title) => rename(title)}
+          instanceId={route.hostId ? route.remoteInstanceId : desktop.instanceId}
+          hostId={route.hostId}
+          projectCatalog={
+            route.hostId
+              ? devicesState.workspaces[route.hostId]?.target.instanceId === route.remoteInstanceId
+                ? devicesState.workspaces[route.hostId]?.snapshot.projects
+                : undefined
+              : snapshot?.projects
+          }
+          deviceId={route.nativeDeviceId}
+          associationId={route.associationId}
+          onBack={() => {
+            const origin = nativeOrigins.current.get(nativeConversationKey(route));
+            origin?.restoreImport?.();
+            navigate(
+              origin?.route ??
+                (route.hostId
+                  ? { kind: "devices", hostId: route.hostId, remoteView: "conversation" }
+                  : route.projectId
+                    ? { kind: "project", projectId: route.projectId }
+                    : { kind: "welcome" }),
+            );
+          }}
+        />
+      );
+    }
     if (surface.kind === "project") {
       const target = snapshot?.projects?.find(({ id }) => id === surface.entity);
       return target ? renderProject(target, active) : <p role="status">此项目当前不可用。</p>;
@@ -580,7 +619,7 @@ export function WorkbenchContent({
       <div className="flex h-full min-h-0 min-w-0 flex-col">{renderBrowser(desktop.browserControl === "native")}</div>
     ) : null;
   }
-  return (
+  const content = (
     <WorkbenchMain>
       {pendingCenter.count > 0 && (
         <header
@@ -640,32 +679,7 @@ export function WorkbenchContent({
         !desktop.instanceId ? (
           renderBrowser(desktop.browserControl === "native")
         ) : null
-      ) : route.kind === "native-conversation" ? (
-        <NativeWorkspace
-          key={JSON.stringify([desktop.instanceId, route.hostId, route.associationId, route.nativeDeviceId])}
-          bridge={bridge}
-          instanceId={route.hostId ? route.remoteInstanceId : desktop.instanceId}
-          hostId={route.hostId}
-          projectCatalog={
-            route.hostId
-              ? devicesState.workspaces[route.hostId]?.target.instanceId === route.remoteInstanceId
-                ? devicesState.workspaces[route.hostId]?.snapshot.projects
-                : undefined
-              : snapshot?.projects
-          }
-          deviceId={route.nativeDeviceId}
-          associationId={route.associationId}
-          onBack={() =>
-            navigate(
-              route.hostId
-                ? { kind: "devices", hostId: route.hostId, remoteView: "conversation" }
-                : route.projectId
-                  ? { kind: "project", projectId: route.projectId }
-                  : { kind: "welcome" },
-            )
-          }
-        />
-      ) : mode === "project-editor" && projectDraftKey ? (
+      ) : route.kind === "native-conversation" ? null : mode === "project-editor" && projectDraftKey ? (
         <ProjectEditor
           draftKey={projectDraftKey}
           backLabel={selectedProject ? "返回项目" : "返回工作台"}
@@ -795,5 +809,16 @@ export function WorkbenchContent({
         </NewConversationMode>
       )}
     </WorkbenchMain>
+  );
+  return (
+    <NativeDockNavigation.Provider
+      value={(target, restoreImport) => {
+        const key = nativeConversationKey(target);
+        if (route.kind !== "native-conversation") nativeOrigins.current.set(key, { route, restoreImport });
+        navigate(target);
+      }}
+    >
+      {content}
+    </NativeDockNavigation.Provider>
   );
 }

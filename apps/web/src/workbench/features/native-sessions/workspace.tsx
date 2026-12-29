@@ -22,6 +22,8 @@ export function NativeWorkspace({
   hostId,
   projectCatalog,
   active = true,
+  dark = false,
+  onTitle,
   onBack,
 }: {
   bridge: DesktopBridge;
@@ -31,6 +33,8 @@ export function NativeWorkspace({
   hostId?: string;
   projectCatalog?: readonly Project[];
   active?: boolean;
+  dark?: boolean;
+  onTitle?(title: string): void;
   onBack(): void;
 }) {
   const [client, setClient] = useState<NativeSessionsClient>();
@@ -40,6 +44,9 @@ export function NativeWorkspace({
   const [projectRead, setProjectRead] = useState(0);
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (entry) onTitle?.(nativeTitle(entry));
+  }, [entry]);
   useEffect(() => {
     let live = true;
     const next = new NativeSessionsClient(bridge, hostId);
@@ -119,6 +126,8 @@ export function NativeWorkspace({
       projectError={projectError}
       retryProjects={() => setProjectRead((value) => value + 1)}
       bridge={bridge}
+      dark={dark}
+      onTitle={onTitle}
       onBack={onBack}
       onChanged={setEntry}
     />
@@ -133,6 +142,8 @@ function NativeWorkspaceContent({
   projectError,
   retryProjects,
   bridge,
+  dark,
+  onTitle,
   onBack,
   onChanged,
 }: {
@@ -143,6 +154,8 @@ function NativeWorkspaceContent({
   projectError: string;
   retryProjects(): void;
   bridge: DesktopBridge;
+  dark: boolean;
+  onTitle?(title: string): void;
   onBack(): void;
   onChanged(entry: NativeSessionDirectoryEntry): void;
 }) {
@@ -214,6 +227,8 @@ function NativeWorkspaceContent({
       <OpenNativeHistory
         client={client}
         target={target}
+        workspace={{ bridge, dark }}
+        onTitle={onTitle}
         active={active}
         onBack={onBack}
         backLabel="返回原位置"

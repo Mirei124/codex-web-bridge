@@ -8,6 +8,8 @@ import {
   nativeHistoryId,
   nativeHistoryLabel,
   nativeHistoryText,
+  nativeRecordedTime,
+  type NativeTraceTime,
   nativeCodexApproval,
   type NativeCodexSettings,
   type NativeHistoryItem,
@@ -36,11 +38,22 @@ const tools: Record<string, string> = {
   imageView: "查看图片",
 };
 
-function projectTurns(value: unknown): NativeHistoryTurn[] {
+const visibleToolId = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-zA-Z0-9_.-]{1,80}$/.test(value) && !/^(?:mcp__)?cwb_internal_/i.test(value);
+function codexHistoryTool(item: Row & { type: string }) {
+  if (item.type === "mcpToolCall" && visibleToolId(item.server) && visibleToolId(item.tool))
+    return `MCP · ${item.server}/${item.tool}`;
+  if (item.type === "dynamicToolCall" && visibleToolId(item.tool)) return `原生工具 · ${item.tool}`;
+  return tools[item.type]!;
+}
+
+function projectTurns(value: unknown, started: Map<string, string>) {
   if (!Array.isArray(value)) throw Error("Codex did not return native turns");
   const turns: Array<{ items: NativeHistoryItem[] }> = [];
+  const traceTimes: NativeTraceTime[] = [];
   for (const turn of value) {
     if (!row(turn) || !Array.isArray(turn.items)) continue;
+    let startedWritten = false;
     for (const item of turn.items) {
       if (!row(item)) continue;
       if (item.type === "userMessage" && Array.isArray(item.content)) {
@@ -53,22 +66,33 @@ function projectTurns(value: unknown): NativeHistoryTurn[] {
             .join("\n"),
           content.some(({ type }) => type === "image" || type === "localImage"),
         );
-        if (input) turns.push({ items: [input] });
+        if (input) {
+          const startedAt = string(turn.id) ? started.get(turn.id) : undefined;
+          if (startedAt && !startedWritten) traceTimes.push({ turn: turns.length, startedAt });
+          startedWritten = true;
+          turns.push({ items: [input] });
+        }
       } else if (turns.length) {
         const items = turns.at(-1)!.items;
         if (item.type === "agentMessage") {
           const reply = nativeHistoryText("assistant", item.text);
           if (reply) items.push(reply);
         } else if (string(item.type) && Object.hasOwn(tools, item.type)) {
+          if (typeof item.durationMs === "number" && Number.isSafeInteger(item.durationMs) && item.durationMs >= 0)
+            traceTimes.push({ turn: turns.length - 1, item: items.length, durationMs: item.durationMs });
           const status = ["inProgress", "completed", "failed", "declined", "cancelled"].find(
             (value) => value === item.status,
           );
-          items.push({ kind: "tool", tool: tools[item.type]!, ...(status ? { status } : {}) });
+          items.push({
+            kind: "tool",
+            tool: codexHistoryTool({ ...item, type: item.type }),
+            ...(status ? { status } : {}),
+          });
         }
       }
     }
   }
-  return turns;
+  return { turns, traceTimes };
 }
 
 type Permissions = Pick<NativeCodexSettings, "approvalPolicy" | "sandbox">;
@@ -99,14 +123,20 @@ function observedSandbox(value: unknown): Permissions["sandbox"] {
     return "workspaceWrite";
 }
 
-async function recordedPermissions(path: string): Promise<Permissions> {
+async function recordedPermissions(path: string) {
+  const started = new Map<string, string>();
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    if (!(await file.stat()).isFile()) return {};
+    if (!(await file.stat()).isFile()) return { started, actual: {} as Permissions };
     let actual: Permissions = {};
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
-      if (!line.includes('"turn_context"') && !line.includes('"thread_settings_applied"')) continue;
+      if (
+        !line.includes('"turn_context"') &&
+        !line.includes('"thread_settings_applied"') &&
+        !line.includes('"task_started"')
+      )
+        continue;
       let entry: unknown;
       try {
         entry = JSON.parse(line);
@@ -114,6 +144,12 @@ async function recordedPermissions(path: string): Promise<Permissions> {
         continue;
       }
       if (!row(entry) || !row(entry.payload)) continue;
+      if (entry.type === "event_msg" && entry.payload.type === "task_started") {
+        const id =
+          entry.payload.turn_id ?? (row(entry.payload.turn_attribution) && entry.payload.turn_attribution.turn_id);
+        const at = nativeRecordedTime(entry.timestamp);
+        if (string(id) && at && !started.has(id)) started.set(id, at);
+      }
       const payload =
         entry.type === "turn_context"
           ? entry.payload
@@ -128,7 +164,7 @@ async function recordedPermissions(path: string): Promise<Permissions> {
           sandbox: observedSandbox(payload.sandbox_policy ?? payload.permission_profile),
         };
     }
-    return actual;
+    return { actual, started };
   } finally {
     await file.close();
   }
@@ -355,7 +391,6 @@ export class CodexNativeHistory implements NativeHistoryReader {
       const checked = await this.summary(history.thread, true);
       if (!checked || checked.nativeId !== nativeId || checked.cwd !== cwd || !row(history.thread)) return;
       const watchPath = string(history.thread.path) ? history.thread.path : undefined;
-      const turns = projectTurns(history.thread.turns);
       const controlTurns = (history.thread.turns as unknown[]).flatMap((turn) =>
         row(turn) &&
         string(turn.id) &&
@@ -365,16 +400,17 @@ export class CodexNativeHistory implements NativeHistoryReader {
           : [],
       );
       const settings = codexNativeSettings(history.thread);
-      const recorded = watchPath ? await recordedPermissions(watchPath) : {};
+      const recorded = watchPath ? await recordedPermissions(watchPath) : undefined;
+      const projected = projectTurns(history.thread.turns, recorded?.started ?? new Map());
       return {
         session: checked,
-        turns,
+        ...projected,
         watchPath,
         controlTurns,
         nativePreferences: {
           ...settings,
-          approvalPolicy: settings.approvalPolicy ?? recorded.approvalPolicy,
-          sandbox: settings.sandbox ?? recorded.sandbox,
+          approvalPolicy: settings.approvalPolicy ?? recorded?.actual.approvalPolicy,
+          sandbox: settings.sandbox ?? recorded?.actual.sandbox,
         },
       };
     });

@@ -1,10 +1,22 @@
 import { conversationImageCountLimit, isImageUploadId } from "./conversation-images.js";
-import type { WorkspacePathSearch } from "./workspace-contracts.js";
+import type {
+  WorkspacePathSearch,
+  WorkspaceScope,
+  WorkspaceTree,
+  WorkspaceFile,
+  WorkspaceGitScope,
+  WorkspaceGitStatus,
+  WorkspaceGitHistory,
+  WorkspaceGitCommit,
+  WorkspaceGitDiff,
+} from "./workspace-contracts.js";
 import type { NativeApprovalDecision, NativeUserAnswers } from "./native-contracts.js";
 import type { NativeSlashCommand, NativeSkillChoice, NativeCommandParseResult } from "./native-commands.js";
 import {
   nativeClaudePermission,
   nativeHistoryId,
+  nativeRecordedTime,
+  type NativeTraceTime,
   nativePreferenceName,
   nativeReasoningEffort,
   type NativeClaudePermission,
@@ -43,6 +55,33 @@ export type NativePathReference = WorkspacePathSearch["entries"][number] & { sta
 export type NativePathReferences = { scopeId: string; entries: NativePathReference[] };
 type NativeAttachments = { imageIds?: string[]; paths?: NativePathReferences };
 type Turn = Association & Identifier & { nativeTurnId: string };
+export type NativeWorkspaceRead =
+  | { kind: "scope" }
+  | { kind: "tree"; scopeId: string; path?: string; cursor?: string }
+  | { kind: "file"; scopeId: string; path: string }
+  | { kind: "status"; scopeId: string; gitScope?: WorkspaceGitScope }
+  | { kind: "history"; scopeId: string; offset?: number; gitScope?: WorkspaceGitScope }
+  | { kind: "commit"; scopeId: string; commit: string; gitScope?: WorkspaceGitScope }
+  | {
+      kind: "diff";
+      scopeId: string;
+      path: string;
+      change: WorkspaceGitDiff["kind"];
+      commit?: string;
+      gitScope?: WorkspaceGitScope;
+    };
+export type NativeWorkspaceValues = {
+  scope: WorkspaceScope;
+  tree: WorkspaceTree;
+  file: WorkspaceFile;
+  status: WorkspaceGitStatus;
+  history: WorkspaceGitHistory;
+  commit: WorkspaceGitCommit;
+  diff: WorkspaceGitDiff;
+};
+export type NativeWorkspaceReply = {
+  [K in keyof NativeWorkspaceValues]: { kind: K; result: NativeWorkspaceValues[K] };
+}[keyof NativeWorkspaceValues];
 export type NativeSessionInputs = {
   selectDirectory: { path: string };
   discover: Engine & { directoryId?: string; query?: string; archived?: boolean; limit?: number; cursor?: string };
@@ -55,10 +94,12 @@ export type NativeSessionInputs = {
   remove: NativeSessionMutation;
   associationReceipt: Identifier & Source;
   history: Association;
+  traceTiming: Association & { version: string };
   refreshHistory: Association;
   open: Association;
   watch: Association & { watchId: string; after: number; includeActivity?: true };
   close: Association & { watchId: string };
+  workspaceRead: Association & { read: NativeWorkspaceRead };
   searchPaths: DirectoryTarget & { query: string };
   uploadImage: DirectoryTarget & Identifier & { imageId: string; offset: number; total: number; data: string };
   start: Engine &
@@ -211,10 +252,12 @@ export type NativeSessionOutputs = {
   remove: NativeSessionReceipt;
   associationReceipt: NativeSessionReceipt | null;
   history: NativeSessionCacheView;
+  traceTiming: { associationId: string; version: string; entries: readonly NativeTraceTime[] };
   refreshHistory: NativeSessionCacheView;
   open: { watchId: string; leaseMs: number; state: NativeWireState };
   watch: NativeWireBatch;
   close: { accepted: true };
+  workspaceRead: NativeWorkspaceReply;
   searchPaths: Pick<WorkspacePathSearch, "entries" | "partial"> & { scopeId: string };
   uploadImage: { accepted: true };
   start: NativeWireReceipt;
@@ -363,6 +406,50 @@ const uploadChunk = {
   total: count,
   data: text(Math.ceil(nativeImageChunkBytes / 3) * 4),
 };
+const workspaceScopeId = match(/^[a-f0-9]{64}$/);
+const workspaceGitScope = (value: unknown) => value === "conversation";
+const fullCommit = match(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+const relativePath =
+  (allowRoot: boolean): Check =>
+  (value) =>
+    text(4096, allowRoot)(value) &&
+    (value === "" ||
+      ((value as string).split("/").every((part) => part && part !== "." && part !== "..") &&
+        !/^[A-Za-z]:/.test(value as string)));
+const workspaceReadChecks: Record<NativeWorkspaceRead["kind"], Check> = {
+  scope: shape({ kind: (value) => value === "scope" }),
+  tree: shape(
+    { kind: (value) => value === "tree", scopeId: workspaceScopeId },
+    { path: relativePath(true), cursor: text(16000) },
+  ),
+  file: shape({ kind: (value) => value === "file", scopeId: workspaceScopeId, path: relativePath(false) }),
+  status: shape({ kind: (value) => value === "status", scopeId: workspaceScopeId }, { gitScope: workspaceGitScope }),
+  history: shape(
+    { kind: (value) => value === "history", scopeId: workspaceScopeId },
+    { gitScope: workspaceGitScope, offset: (value) => count(value) && Number(value) <= 10000 },
+  ),
+  commit: shape(
+    { kind: (value) => value === "commit", scopeId: workspaceScopeId, commit: fullCommit },
+    { gitScope: workspaceGitScope },
+  ),
+  diff: (value) =>
+    shape(
+      {
+        kind: (value) => value === "diff",
+        scopeId: workspaceScopeId,
+        path: relativePath(false),
+        change: (value) => value === "working" || value === "staged" || value === "commit",
+      },
+      { gitScope: workspaceGitScope, commit: fullCommit },
+    )(value) &&
+    nativeWireRecord(value) &&
+    (value.change !== "commit" || !!value.commit),
+};
+const nativeWorkspaceRead: Check = (value) =>
+  nativeWireRecord(value) &&
+  typeof value.kind === "string" &&
+  Object.hasOwn(workspaceReadChecks, value.kind) &&
+  workspaceReadChecks[value.kind as NativeWorkspaceRead["kind"]](value);
 const checks: Record<NativeSessionOperation, Check> = {
   selectDirectory: shape({
     path: (value) => text(4096)(value) && (value as string).startsWith("/") && !/[\r\n]/.test(value as string),
@@ -386,10 +473,12 @@ const checks: Record<NativeSessionOperation, Check> = {
   remove: shape(mutation),
   associationReceipt: shape({ source, requestId: id }),
   history: shape(association),
+  traceTiming: shape({ ...association, version: workspaceScopeId }),
   refreshHistory: shape(association),
   open: shape(association),
   watch: shape({ ...association, watchId: nativeHistoryId, after: count }, { includeActivity: yes }),
   close: shape({ ...association, watchId: nativeHistoryId }),
+  workspaceRead: shape({ ...association, read: nativeWorkspaceRead }),
   searchPaths: (value) =>
     shape({ ...directoryTarget, query: text(256, true) })(value) ||
     shape({ ...association, query: text(256, true) })(value),
@@ -455,6 +544,7 @@ export function isNativeSessionBridgeInput(value: unknown): value is NativeSessi
 }
 export function nativeSessionReadOnly(request: NativeSessionRequest) {
   switch (request.operation) {
+    case "workspaceRead":
     case "searchPaths":
     case "discover":
     case "preview":
@@ -463,6 +553,7 @@ export function nativeSessionReadOnly(request: NativeSessionRequest) {
     case "offlineAssociations":
     case "associationReceipt":
     case "history":
+    case "traceTiming":
     case "refreshHistory":
     case "open":
     case "watch":
@@ -685,6 +776,103 @@ const nullable =
   (check: Check): Check =>
   (value) =>
     value === null || check(value);
+const workspaceScopeShape = shape({ conversationId: id, cwd: text(4096), root: text(4096), scopeId: workspaceScopeId });
+const workspaceChange = (value: unknown) =>
+  ["added", "modified", "deleted", "type-changed", "conflict", "unverified"].some((kind) => kind === value);
+const workspaceArray =
+  (item: Check, limit: number): Check =>
+  (value) =>
+    Array.isArray(value) && value.length <= limit && value.every(item);
+const workspaceResults: Record<NativeWorkspaceRead["kind"], Check> = {
+  scope: workspaceScopeShape,
+  tree: shape(
+    {
+      scope: workspaceScopeShape,
+      path: relativePath(true),
+      parent: (value) => value === null || relativePath(true)(value),
+      entries: workspaceArray(
+        shape({
+          name: text(4096),
+          path: relativePath(false),
+          kind: (value) => ["directory", "file", "symlink", "other"].some((kind) => kind === value),
+        }),
+        512,
+      ),
+    },
+    { cursor: text(16000) },
+  ),
+  file: (value) => {
+    const base = { scope: workspaceScopeShape, path: relativePath(false), bytes: count, hash: workspaceScopeId };
+    return (
+      shape({ ...base, kind: (kind) => kind === "text", text: text(1_048_576, true) })(value) ||
+      shape({
+        ...base,
+        kind: (kind) => kind === "image",
+        data: (value) => text(2_800_000)(value) && match(/^[A-Za-z0-9+/]+={0,2}$/)(value),
+        mimeType: (mime) => ["image/png", "image/jpeg", "image/gif", "image/webp"].some((kind) => kind === mime),
+      })(value)
+    );
+  },
+  status: shape(
+    {
+      scope: workspaceScopeShape,
+      available: bool,
+      comparison: (value) => value === "raw",
+      partial: bool,
+      changes: workspaceArray(
+        shape(
+          { path: relativePath(false) },
+          {
+            staged: workspaceChange,
+            working: workspaceChange,
+            untracked: bool,
+            warning: text(65536),
+          },
+        ),
+        4096,
+      ),
+      diagnostics: workspaceArray(text(65536, true), 4096),
+    },
+    { repositoryRoot: text(4096), branch: text(65536), head: fullCommit },
+  ),
+  history: shape(
+    {
+      scope: workspaceScopeShape,
+      offset: count,
+      hasMore: bool,
+      commits: workspaceArray(
+        shape({
+          id: fullCommit,
+          parents: workspaceArray(fullCommit, 1024),
+          author: text(65536, true),
+          timestamp: (value) => Number.isSafeInteger(value),
+          subject: text(1_048_576, true),
+        }),
+        30,
+      ),
+    },
+    { repositoryRoot: text(4096) },
+  ),
+  commit: shape(
+    {
+      scope: workspaceScopeShape,
+      commit: fullCommit,
+      changes: workspaceArray(shape({ path: relativePath(false), kind: workspaceChange }), 4096),
+    },
+    { firstParent: fullCommit },
+  ),
+  diff: shape(
+    {
+      scope: workspaceScopeShape,
+      path: relativePath(false),
+      kind: (value) => value === "commit" || value === "working" || value === "staged",
+      text: text(2_097_152, true),
+      binary: bool,
+    },
+    { commit: fullCommit, diagnostic: text(65536, true) },
+  ),
+};
+
 const outputChecks: Record<NativeSessionOperation, Check> = {
   selectDirectory: shape({ directoryId: nativeHistoryId, cwd: text(4096) }),
   discover: shape(
@@ -708,10 +896,27 @@ const outputChecks: Record<NativeSessionOperation, Check> = {
   remove: associationReceipt,
   associationReceipt: nullable(associationReceipt),
   history: historyView,
+  traceTiming: shape({
+    associationId: id,
+    version: workspaceScopeId,
+    entries: workspaceArray(
+      (value) =>
+        shape({ turn: count, startedAt: (v) => !!nativeRecordedTime(v) })(value) ||
+        shape({ turn: count, item: count, recordedAt: (v) => !!nativeRecordedTime(v) })(value) ||
+        shape({ turn: count, item: count, durationMs: count })(value),
+      10_000,
+    ),
+  }),
   refreshHistory: historyView,
   open: shape({ watchId: nativeHistoryId, leaseMs: count, state: stateView }),
   watch: batch,
   close: accepted,
+  workspaceRead: (value) =>
+    nativeWireRecord(value) &&
+    Object.keys(value).length === 2 &&
+    typeof value.kind === "string" &&
+    Object.hasOwn(workspaceResults, value.kind) &&
+    workspaceResults[value.kind as NativeWorkspaceRead["kind"]](value.result),
   searchPaths: shape({
     scopeId: match(/^[a-f0-9]{64}$/),
     partial: bool,
@@ -813,6 +1018,39 @@ export function isNativeSessionResponse(value: unknown, request: NativeSessionRe
         current.history.associationId === input.associationId &&
         current.queue.every((entry) => entry.associationId === input.associationId)
       );
+    }
+    case "traceTiming":
+      return (
+        request.operation === "traceTiming" &&
+        response.value.version === request.input.version &&
+        response.value.associationId === request.input.associationId
+      );
+    case "workspaceRead": {
+      if (request.operation !== "workspaceRead" || response.value.kind !== request.input.read.kind) return false;
+      const { read } = request.input;
+      const reply = response.value;
+      const scope = reply.kind === "scope" ? reply.result : reply.result.scope;
+      if (scope.conversationId !== request.input.associationId || ("scopeId" in read && scope.scopeId !== read.scopeId))
+        return false;
+      switch (reply.kind) {
+        case "tree":
+          return read.kind === "tree" && reply.result.path === (read.path ?? "");
+        case "file":
+          return read.kind === "file" && reply.result.path === read.path;
+        case "history":
+          return read.kind === "history" && reply.result.offset === (read.offset ?? 0);
+        case "commit":
+          return read.kind === "commit" && reply.result.commit === read.commit;
+        case "diff":
+          return (
+            read.kind === "diff" &&
+            reply.result.path === read.path &&
+            reply.result.kind === read.change &&
+            reply.result.commit === read.commit
+          );
+        default:
+          return true;
+      }
     }
     case "associate":
     case "move":

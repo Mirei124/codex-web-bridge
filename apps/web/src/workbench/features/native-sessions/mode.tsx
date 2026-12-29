@@ -1,6 +1,7 @@
+import { clearNativeImportReturn, nativeImportReturn } from "./dock-navigation";
 import type { Project } from "@cwb/runtime-core";
 import type { DevicesClient } from "../devices/client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../components/ui/tabs";
 import { NativeImport } from "./import";
@@ -20,8 +21,12 @@ export function NewConversationMode({
   devices?: DevicesClient;
   initialProject?: Project;
 }) {
-  const [mode, setMode] = useState("agent");
-  const [visited, setVisited] = useState(false);
+  const [restored] = useState(() => nativeImportReturn(bridge, initialHost, initialProject?.id));
+  const [mode, setMode] = useState(restored ? "native" : "agent");
+  const [visited, setVisited] = useState(!!restored);
+  useEffect(() => {
+    if (restored) clearNativeImportReturn(bridge, initialHost, initialProject?.id);
+  }, [bridge, initialHost, initialProject?.id, restored]);
   return (
     <Tabs
       value={mode}
@@ -60,6 +65,7 @@ export function NewConversationMode({
             initialHost={initialHost}
             devices={devices}
             initialProject={initialProject}
+            restored={restored}
             active={active && mode === "native"}
           />
         )}

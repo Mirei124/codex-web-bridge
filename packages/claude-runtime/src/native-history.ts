@@ -16,6 +16,8 @@ import {
   nativeHistoryId,
   nativeHistoryLabel,
   nativeHistoryText,
+  nativeRecordedTime,
+  type NativeTraceTime,
   nativePreferenceName,
   nativeReasoningEffort,
   type NativeModelPreferences,
@@ -97,7 +99,7 @@ function hasMarker(message: unknown, text: string, model?: string) {
   );
 }
 
-async function transcriptErrors(path: string, read: () => Promise<SessionMessage[]>) {
+async function transcriptErrors(path: string, nativeId: string, read: () => Promise<SessionMessage[]>) {
   // The SDK's public history projection drops the transcript-level API error flag.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
@@ -105,6 +107,8 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
     if (!initial.isFile()) throw restricted();
     const messages = await read();
     const errors = new Set<string>();
+    const ids = new Set(messages.map(({ uuid }) => uuid));
+    const times = new Map<string, string>();
     const settings = new Map<string, NativeModelPreferences>();
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
@@ -114,7 +118,8 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
         !line.includes('"interruptedByCancel"') &&
         !line.includes('"<synthetic>"') &&
         !line.includes('"requestedModel"') &&
-        !line.includes('"effort"')
+        !line.includes('"effort"') &&
+        !line.includes('"timestamp"')
       )
         continue;
       let entry: unknown;
@@ -122,6 +127,16 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
         entry = JSON.parse(line);
       } catch {
         continue;
+      }
+      if (
+        row(entry) &&
+        entry.sessionId === nativeId &&
+        typeof entry.uuid === "string" &&
+        ids.has(entry.uuid) &&
+        (entry.type === "user" || entry.type === "assistant")
+      ) {
+        const at = nativeRecordedTime(entry.timestamp);
+        if (at) times.set(entry.uuid, at);
       }
       if (
         row(entry) &&
@@ -162,21 +177,39 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
         effort: actual.effort ?? (model === previous?.model ? previous?.effort : undefined),
       };
     }
-    return { visible, nativePreferences };
+    return { visible, nativePreferences, times };
   } finally {
     await file.close();
   }
 }
 
-function projectTurns(records: SessionMessage[], nativeId: string) {
+function projectTurns(records: SessionMessage[], nativeId: string, times: ReadonlyMap<string, string>) {
   const turns: Array<{ items: NativeHistoryItem[] }> = [];
   const evidence: { id: string; hash: ReturnType<typeof createHash> }[] = [];
+  const tools = new Map<string, number | undefined>();
+  const traceTimes: NativeTraceTime[] = [];
+  const record = (uuid: string, items: NativeHistoryItem[], item: NativeHistoryItem) => {
+    const recordedAt = times.get(uuid);
+    if (recordedAt) traceTimes.push({ turn: turns.length - 1, item: items.length, recordedAt });
+    items.push(item);
+  };
   for (const { session_id, message, type, uuid, parent_tool_use_id, parent_agent_id } of records) {
     if (session_id !== nativeId) throw Error("Claude transcript session identity mismatch");
     if (parent_tool_use_id || parent_agent_id || !row(message)) continue;
     const parts = Array.isArray(message.content) ? message.content.filter(row) : [];
     if (type === "user") {
-      if (parts.some((part) => part.type === "tool_result")) continue;
+      if (parts.some((part) => part.type === "tool_result")) {
+        const items = turns.at(-1)?.items;
+        for (const part of parts) {
+          if (part.type !== "tool_result" || typeof part.tool_use_id !== "string" || !items) continue;
+          const index = tools.get(part.tool_use_id);
+          const item = index === undefined ? undefined : items[index];
+          if (index === undefined || item?.kind !== "tool") continue;
+          items[index] = { ...item, status: part.is_error === true ? "failed" : "returned" };
+          tools.delete(part.tool_use_id);
+        }
+        continue;
+      }
       const input = nativeHistoryText(
         "user",
         typeof message.content === "string"
@@ -188,26 +221,32 @@ function projectTurns(records: SessionMessage[], nativeId: string) {
         parts.some((part) => part.type === "image"),
       );
       if (input) {
-        turns.push({ items: [input] });
+        tools.clear();
+        const items: NativeHistoryItem[] = [];
+        turns.push({ items });
+        record(uuid, items, input);
         evidence.push({ id: uuid, hash: createHash("sha256").update(JSON.stringify(message.content)) });
       }
     } else if (type === "assistant" && turns.length) {
       const items = turns.at(-1)!.items;
       evidence.at(-1)!.hash.update(JSON.stringify(message.content));
       const reply = nativeHistoryText("assistant", message.content);
-      if (reply) items.push(reply);
+      if (reply) record(uuid, items, reply);
       for (const part of parts) {
         if (part.type === "text") {
           const content = nativeHistoryText("assistant", part.text);
-          if (content) items.push(content);
+          if (content) record(uuid, items, content);
         } else if (part.type === "tool_use" || part.type === "server_tool_use") {
           const tool = permittedTool(part.name);
-          if (tool) items.push({ kind: "tool", tool });
+          if (tool) {
+            if (typeof part.id === "string") tools.set(part.id, tools.has(part.id) ? undefined : items.length);
+            record(uuid, items, { kind: "tool", tool });
+          }
         }
       }
     }
   }
-  return { turns, controlTurns: evidence.map(({ id, hash }) => ({ id, digest: hash.digest("hex") })) };
+  return { turns, traceTimes, controlTurns: evidence.map(({ id, hash }) => ({ id, digest: hash.digest("hex") })) };
 }
 
 export class ClaudeNativeHistory implements NativeHistoryReader {
@@ -273,14 +312,16 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       return;
     }
     if (cwd !== session.cwd || nativeId !== session.nativeId) return;
-    const { visible: messages, nativePreferences } = await transcriptErrors(watchPath, () =>
-      getSessionMessages(nativeId),
-    );
+    const {
+      visible: messages,
+      nativePreferences,
+      times,
+    } = await transcriptErrors(watchPath, nativeId, () => getSessionMessages(nativeId));
     if (!messages.length) {
       if (strict && (await lstat(watchPath)).size > 0)
         throw Error("Existing Claude transcript content could not be verified");
       return;
     }
-    return { session, ...projectTurns(messages, nativeId), watchPath, nativePreferences };
+    return { session, ...projectTurns(messages, nativeId, times), watchPath, nativePreferences };
   }
 }
