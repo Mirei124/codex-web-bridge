@@ -39,7 +39,7 @@ import type { NativeSessionsClient } from "../../native-sessions-client";
 import { useNativeThread } from "./thread";
 import { NativeActivity, NativeRunButtons } from "./activity";
 import { ComposerEditor } from "../../components/composer-editor";
-import { useNativeAttachments } from "./attachments";
+import { NativePictureUploadProblem, useNativeAttachments } from "./attachments";
 import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../../components/message-composer";
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { ToolDisclosure } from "../../components/ui/tool-disclosure";
@@ -451,6 +451,7 @@ export function OpenNativeHistory({
                 placeholder="继续这段原生会话…"
                 describedBy={prefix + "-shortcut"}
               />
+              <NativePictureUploadProblem error={thread.pictureIssue} images={attachments.value.images} />
               {attachments.attachments}
               <InputGroupAddon align="block-end" className="justify-end">
                 {attachments.button}

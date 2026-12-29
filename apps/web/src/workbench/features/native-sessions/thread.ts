@@ -1,4 +1,4 @@
-import { uploadNativePictures, type NativeDraftAttachments } from "./attachments";
+import { NativePictureUploadError, uploadNativePictures, type NativeDraftAttachments } from "./attachments";
 import { useEffect, useRef, useState } from "react";
 import {
   parseNativeCommand,
@@ -57,6 +57,7 @@ export function useNativeThread(
   const [activitySupported, setActivitySupported] = useState(true);
   const [failure, setFailure] = useState("");
   const [issue, setIssue] = useState("");
+  const [pictureIssue, setPictureIssue] = useState<NativePictureUploadError>();
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<NativeWireState>();
@@ -206,6 +207,7 @@ export function useNativeThread(
     const current = () => activeRef.current && visibility.current === epoch;
     setBusy(true);
     setIssue("");
+    setPictureIssue(undefined);
     try {
       await action();
     } catch (error) {
@@ -217,7 +219,8 @@ export function useNativeThread(
       )
         setUncertain(attempted);
       if (current()) {
-        setIssue(errorText(error));
+        if (error instanceof NativePictureUploadError) setPictureIssue(error);
+        else setIssue(errorText(error));
         if (status(error) === "offline" || status(error) === "instance-changed") {
           setConnected(false);
           setFailure(errorText(error));
@@ -489,6 +492,7 @@ export function useNativeThread(
     activitySupported,
     failure,
     issue,
+    pictureIssue,
     busy,
     canSend,
     uncertain,

@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { lstat, realpath, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import { crc32 } from "node:zlib";
 import {
   conversationImageByteLimit,
   conversationImageCountLimit,
@@ -28,6 +29,31 @@ const stale = () => new RuntimeServiceError("工作目录或引用路径已变�
 const invalidImage = () => new RuntimeServiceError("图片分片无效、不完整或与原上传不一致。", 400);
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const retention = 24 * 60 * 60 * 1000;
+
+function hasIntactPngChunks(bytes: Buffer) {
+  let hasImageData = false;
+  // The shared upload validator verified the eight-byte PNG signature and the byte limit.
+  for (let offset = 8; offset + 12 <= bytes.length;) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.toString("latin1", offset + 4, offset + 8);
+    const dataEnd = offset + 8 + length;
+    if (dataEnd + 4 > bytes.length) return false;
+    if (offset === 8 ? type !== "IHDR" || length !== 13 : type === "IHDR") return false;
+    if (/^[A-Z]/.test(type) && crc32(bytes.subarray(offset + 4, dataEnd)) !== bytes.readUInt32BE(dataEnd)) return false;
+    if (type === "IDAT" && length > 0) hasImageData = true;
+    // Native uploads may already include trailing padding after a complete PNG.
+    if (type === "IEND") return length === 0 && hasImageData;
+    offset = dataEnd + 4;
+  }
+  return false;
+}
+
+function parseNativeImage(data: string) {
+  const image = parseUploadedImage(data);
+  if (image.mimeType === "image/png" && !hasIntactPngChunks(image.bytes))
+    throw new RuntimeServiceError("图片已损坏或格式无效。", 415);
+  return image;
+}
 
 export class NativeAttachments {
   private nextSweep = 0;
@@ -66,11 +92,12 @@ export class NativeAttachments {
     const before = existing ? readFileSync(destination) : Buffer.alloc(0);
     if (offset < before.length) {
       if (!before.subarray(offset, offset + bytes.length).equals(bytes)) throw invalidImage();
+      if (before.length === total) parseNativeImage(before.toString("base64"));
       return { accepted: true as const };
     }
     if (offset !== before.length) throw invalidImage();
     const next = Buffer.concat([before, bytes]);
-    if (next.length === total) parseUploadedImage(next.toString("base64"));
+    if (next.length === total) parseNativeImage(next.toString("base64"));
     const temporary = join(folder, randomUUID() + ".tmp");
     try {
       writeFileSync(temporary, next, { flag: "wx", mode: 0o600 });
@@ -97,7 +124,7 @@ export class NativeAttachments {
       if (size < 1 || size > conversationImageByteLimit || size !== Number(filename.split(".")[1]))
         throw invalidImage();
       const data = readFileSync(file).toString("base64");
-      return { data, mimeType: parseUploadedImage(data).mimeType };
+      return { data, mimeType: parseNativeImage(data).mimeType };
     });
   }
 

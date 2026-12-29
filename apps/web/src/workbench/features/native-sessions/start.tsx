@@ -12,7 +12,13 @@ import { Button } from "../../components/ui/button";
 import { InputGroupAddon } from "../../components/ui/input-group";
 import { ComposerSendButton, ComposerShortcutHint, MessageComposer } from "../../components/message-composer";
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/composer-editor";
-import { uploadNativePictures, useNativeAttachments, type NativeDraftAttachments } from "./attachments";
+import {
+  NativePictureUploadError,
+  NativePictureUploadProblem,
+  uploadNativePictures,
+  useNativeAttachments,
+  type NativeDraftAttachments,
+} from "./attachments";
 import { FormError, InlineStatus } from "../../components/ui/status";
 import { PanelHeader } from "../../components/ui/panel";
 import { Label } from "../../components/ui/label";
@@ -70,6 +76,7 @@ export function NativeStart({
   const [output, setOutput] = useState("");
   const [pending, setPending] = useState<NativeWirePending[]>([]);
   const [error, setError] = useState("");
+  const [pictureIssue, setPictureIssue] = useState<NativePictureUploadError>();
   const [unknown, setUnknown] = useState(!!saved);
   const [busy, setBusy] = useState(false);
   const [confirmedTurn, setConfirmedTurn] = useState<string>();
@@ -220,6 +227,7 @@ export function NativeStart({
     lock.current = true;
     setBusy(true);
     setError("");
+    setPictureIssue(undefined);
     const first = {
       requestId: randomId(),
       deviceId: identity.deviceId,
@@ -271,7 +279,8 @@ export function NativeStart({
       if (!live.current) return;
       if (uncertain) setUnknown(true);
       else setIntent(undefined);
-      setError(message(failure));
+      if (failure instanceof NativePictureUploadError) setPictureIssue(failure);
+      else setError(message(failure));
     } finally {
       lock.current = false;
       if (live.current) setBusy(false);
@@ -489,6 +498,7 @@ export function NativeStart({
             describedBy={prefix + "-shortcut"}
           />
           {control && <FormError>请先输入普通消息。原生控制命令不能作为第一条消息发送。</FormError>}
+          <NativePictureUploadProblem error={pictureIssue} images={attachments.value.images} />
           {attachments.attachments}
           <InputGroupAddon align="block-end" className="justify-end">
             {attachments.button}

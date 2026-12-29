@@ -161,10 +161,11 @@
 | [NS18 Codex 项目自定义索引](docs/developer/requirements/NS18.md)           | 已关闭 | 可信项目索引、旧关联、四轮往返和换源拒写已核实             |
 | [NS19 macOS Claude 外部占用验证](docs/developer/requirements/NS19.md)      | 延期   | 用户暂缓 Mac 验收，保留占用不确定提示及验证条件            |
 | [NS20 Claude 并发写入后的历史分支](docs/developer/requirements/NS20.md)    | 已关闭 | 并发分支使旧确认失效，双端可核对，继续时由 Claude 选择分支 |
-| [NS21 损坏的图片与原生执行](docs/developer/requirements/NS21.md)           | 待核对 | 图像文件头有效、数据损坏时需确认引擎实际接收的内容         |
+| [NS21 损坏的图片与原生执行](docs/developer/requirements/NS21.md)           | 已关闭 | 截断及关键块 CRC 损坏时整条拒绝并保留草稿，压缩流另见 NS25 |
 | [NS22 原生会话标签的布局恢复](docs/developer/requirements/NS22.md)         | 待核对 | 重启后从目录重新打开，核对只凭身份恢复窗口的范围           |
 | [NS23 原生历史图片回看](docs/developer/requirements/NS23.md)               | 待决策 | 现有历史仅标记图片，待定原生内嵌图片和本地路径的读取范围   |
 | [NS24 原生会话导航名称同步](docs/developer/requirements/NS24.md)           | 待开发 | 已复现打开的标题已更新，左侧目录仍显示旧名称               |
+| [NS25 PNG 内部压缩流损坏](docs/developer/requirements/NS25.md)             | 待核对 | 块长度和 CRC 已重算仍可能漏图，评估有界解码方案            |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

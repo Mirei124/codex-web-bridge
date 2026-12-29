@@ -5,6 +5,8 @@ import { deferred, makeBridge } from "../../test-bridge";
 import { composerText, replaceComposerText } from "../../test-composer";
 import { NativeSessionsClient } from "../../native-sessions-client";
 import { OpenNativeHistory } from "./history";
+import { NativeStart } from "./start";
+import { useState } from "react";
 
 afterEach(cleanup);
 const identity = {
@@ -813,3 +815,96 @@ it.each(["missing", "source-changed"] as const)("keeps the same draft through %s
   fireEvent.click(send);
   await waitFor(() => expect(queued()).toEqual([expect.objectContaining({ input: "仍在等待原件的草稿" })]));
 });
+
+it.each(["start", "enqueue"] as const)(
+  "keeps text and all images when native %s rejects the second image",
+  async (operation) => {
+    const { bridge } = makeBridge();
+    bridge.nativeSession.mockImplementation(async (call) => {
+      if (!("request" in call)) return identity;
+      const request = call.request;
+      switch (request.operation) {
+        case "selectDirectory":
+          return {
+            identity,
+            operation: "selectDirectory",
+            value: { directoryId: identity.instanceId, cwd: "/fixture" },
+          };
+        case "open":
+          return {
+            identity,
+            operation: "open",
+            value: { watchId: "viewer", leaseMs: 90_000, state: { revision: 0, history, queue: [], pending: [] } },
+          };
+        case "uploadImage":
+          if (request.input.data === btoa("bad"))
+            throw Object.assign(Error("private diagnostic must not appear"), { statusCode: 415 });
+          return { identity, operation: "uploadImage", value: { accepted: true } };
+        case "start":
+          return { identity, operation: "start", value: { requestId: request.input.requestId, state: "active" } };
+        case "enqueue":
+          return {
+            identity,
+            operation: "enqueue",
+            value: { requestId: request.input.requestId, state: "queued", associationId: target.associationId },
+          };
+        case "close":
+          return { identity, operation: "close", value: { accepted: true } };
+        default:
+          throw Error("unexpected operation " + request.operation);
+      }
+    });
+    const client = new NativeSessionsClient(bridge);
+    await client.connect();
+    function First() {
+      const [text, setText] = useState("");
+      return (
+        <NativeStart
+          client={client}
+          save={() => {}}
+          engine="claude"
+          cwd="/fixture"
+          directory={null}
+          filters={null}
+          projects={[]}
+          text={text}
+          setText={setText}
+          active
+          onBack={() => {}}
+          onOpen={() => {}}
+        />
+      );
+    }
+    render(operation === "start" ? <First /> : <OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+    const entry = await screen.findByLabelText(operation === "start" ? "第一条原生消息" : "原生消息");
+    const form = screen.getByRole("form", { name: operation === "start" ? "发送原生首消息" : "继续原生会话" });
+    const received = () =>
+      bridge.nativeSession.mock.calls.flatMap(([call]) =>
+        "request" in call && call.request.operation === operation ? [call.request.input] : [],
+      );
+    const good = new File(["valid"], "valid.png", { type: "image/png" });
+    const bad = new File(["bad"], "broken.png", { type: "image/png" });
+    replaceComposerText(entry, "保留的正文");
+    fireEvent.drop(form, { dataTransfer: { files: [good, bad] } });
+    fireEvent.submit(form);
+    expect(await screen.findByText("第 2 张图片已损坏或格式无效，请移除后重新选择。")).toBeVisible();
+    expect(screen.queryByText(/private diagnostic/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /只读核对/ })).not.toBeInTheDocument();
+    expect(composerText(entry)).toBe("保留的正文");
+    expect(screen.getByText("valid.png")).toBeVisible();
+    expect(screen.getByText("broken.png")).toBeVisible();
+    expect(received()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "前移图片 2" }));
+    expect(screen.getByText("第 1 张图片已损坏或格式无效，请移除后重新选择。")).toBeVisible();
+    expect(screen.queryByText(/第 2 张图片已损坏/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "移除图片 1" }));
+    expect(screen.queryByText(/图片已损坏/)).not.toBeInTheDocument();
+    fireEvent.drop(form, { dataTransfer: { files: [new File(["fresh"], "fresh.png", { type: "image/png" })] } });
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(received()).toEqual([
+        expect.objectContaining({ input: "保留的正文", imageIds: [expect.any(String), expect.any(String)] }),
+      ]),
+    );
+  },
+);

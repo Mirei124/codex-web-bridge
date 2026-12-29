@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, expect, it } from "vitest";
@@ -83,4 +83,42 @@ it("preserves the position of repeated selections and rejects stale and linked p
   await mkdir(cwd);
   const replacement = nativeAttachmentScope(cwd, "device");
   await expect(nativeReferenceText(replacement, { scopeId: scope.scopeId, entries: [first] }, body)).rejects.toThrow();
+});
+
+it("rejects damaged native PNGs on final upload and on reading older staged bytes", async () => {
+  const staging = join(directory, "images");
+  const images = new NativeAttachments(
+    staging,
+    () => undefined,
+    () => {},
+  );
+  const dataStart = png.indexOf("IDAT") + 4;
+  const length = png.readUInt32BE(dataStart - 8);
+  const badCrc = Buffer.from(png);
+  badCrc[dataStart + length] ^= 1;
+  const truncated = png.subarray(0, dataStart + Math.floor(length / 2));
+  const params = (bytes: Buffer, id = imageId) => ({
+    engine: "codex" as const,
+    directoryId: imageId,
+    requestId: "mixed",
+    imageId: id,
+    total: bytes.length,
+    offset: 0,
+    data: bytes.toString("base64"),
+  });
+  const validImage = "00000000-0000-4000-8000-000000000002";
+  expect(images.upload("original", params(png, validImage))).toEqual({ accepted: true });
+  for (const bytes of [badCrc, truncated]) {
+    expect(() => images.upload("original", params(bytes))).toThrow(expect.objectContaining({ statusCode: 415 }));
+    expect(images.read("original", "mixed", [validImage])).toEqual([
+      { mimeType: "image/png", data: png.toString("base64") },
+    ]);
+  }
+
+  const [folder] = await readdir(staging);
+  await writeFile(join(staging, folder!, `${imageId}.${badCrc.length}`), badCrc);
+  expect(() => images.upload("original", params(badCrc))).toThrow(expect.objectContaining({ statusCode: 415 }));
+  expect(() => images.read("original", "mixed", [validImage, imageId])).toThrow(
+    expect.objectContaining({ statusCode: 415 }),
+  );
 });

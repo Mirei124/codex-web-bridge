@@ -2,7 +2,7 @@ import { branchPrompt, branchProvider, verifyClaudeBranches } from "./claude-bra
 import { fileURLToPath } from "node:url";
 import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
-import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
+import { inspectDamagedAttachmentRounds, verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -97,7 +97,7 @@ const server = createServer(async (request, response) => {
   });
   emit("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
   const text = branchAnswer ?? `ns07-answer-${requests.length}`;
-  if (!branch && requests.length === 1) {
+  if (!branch && process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE !== "1" && requests.length === 1) {
     emit("content_block_delta", { index: 0, delta: { type: "text_delta", text: `${text} ${key.slice(0, 7)}` } });
     await streaming;
     emit("content_block_delta", { index: 0, delta: { type: "text_delta", text: key.slice(7) } });
@@ -126,7 +126,10 @@ try {
     ALL_PROXY: origin,
     NO_PROXY: "127.0.0.1",
   });
-  if (process.env.CWB_CLAUDE_BRANCH_PROBE === "1") await verifyCompetingSessions();
+  if (process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE === "1") {
+    process.env.ANTHROPIC_API_KEY = key;
+    await inspectDamagedAttachmentRounds(runtime, cwd, "claude", requests);
+  } else if (process.env.CWB_CLAUDE_BRANCH_PROBE === "1") await verifyCompetingSessions();
   else await verifyNativeExecution(origin);
 } finally {
   finishStream();

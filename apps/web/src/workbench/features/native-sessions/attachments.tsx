@@ -55,6 +55,29 @@ type Directory =
   Omit<Extract<Search, { directoryId: string }>, "query"> | Omit<Extract<Search, { associationId: string }>, "query">;
 type PathCandidate = PathReference & { scopeId: string };
 
+export class NativePictureUploadError extends Error {
+  readonly statusCode = 415;
+  constructor(readonly imageId: string) {
+    super("图片已损坏或格式无效，请移除后重新选择。");
+  }
+}
+
+export function NativePictureUploadProblem({
+  error,
+  images,
+}: {
+  error?: NativePictureUploadError;
+  images: readonly DraftImage[];
+}) {
+  if (!error) return null;
+  const index = images.findIndex((image) => image.kind === "upload" && image.id === error.imageId);
+  return index === -1 ? null : (
+    <FormError>
+      第 {index + 1} 张{error.message}
+    </FormError>
+  );
+}
+
 export async function uploadNativePictures(
   client: NativeSessionsClient,
   directory: Directory,
@@ -86,7 +109,11 @@ export async function uploadNativePictures(
           data: data.slice(position, position + urlDataPerChunk),
         },
         "uploadImage",
-      );
+      ).catch((error: unknown) => {
+        if (error && typeof error === "object" && "statusCode" in error && error.statusCode === 415)
+          throw new NativePictureUploadError(image.id);
+        throw error;
+      });
     }
     imageIds.push(image.id);
   }

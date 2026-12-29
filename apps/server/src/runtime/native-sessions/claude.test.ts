@@ -40,16 +40,22 @@ it("refuses unavailable native execution without creating an Agent, conversation
 const linux = process.platform === "linux";
 it.skipIf(!linux || process.env.CWB_CLAUDE_NATIVE_SESSION_PROBE !== "1")(
   "runs and resumes an isolated original Claude session, then releases it to the CLI",
-  () => runNativeClaudeProbe(false),
+  () => runNativeClaudeProbe("normal"),
   60000,
 );
 it.skipIf(!linux || process.env.CWB_CLAUDE_BRANCH_PROBE !== "1")(
   "detects concurrent Claude branches before continuing the queued turn",
-  () => runNativeClaudeProbe(true),
+  () => runNativeClaudeProbe("branches"),
   120000,
 );
 
-async function runNativeClaudeProbe(branches: boolean) {
+it.skipIf(!linux || process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE !== "1")(
+  "rejects damaged PNGs before sending through native Claude",
+  () => runNativeClaudeProbe("images"),
+  30000,
+);
+
+async function runNativeClaudeProbe(mode: "normal" | "branches" | "images") {
   const root = await mkdtemp(join(tmpdir(), "cwb-ns07-native-"));
   try {
     const executable = await resolveClaudeExecutable(process.env.CWB_CLAUDE_EXECUTABLE);
@@ -70,9 +76,10 @@ async function runNativeClaudeProbe(branches: boolean) {
           DISABLE_AUTOUPDATER: "1",
           DISABLE_TELEMETRY: "1",
           CWB_SYNTHETIC_PRIVATE: "isolated test marker",
-          CWB_CLAUDE_BRANCH_PROBE: branches ? "1" : undefined,
+          CWB_NATIVE_DAMAGED_IMAGE_PROBE: mode === "images" ? "1" : undefined,
+          CWB_CLAUDE_BRANCH_PROBE: mode === "branches" ? "1" : undefined,
         },
-        timeout: branches ? 110000 : 55000,
+        timeout: mode === "branches" ? 110000 : mode === "images" ? 25000 : 55000,
       },
     );
     if (stdout) process.stdout.write(stdout);

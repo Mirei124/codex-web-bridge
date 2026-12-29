@@ -1,6 +1,6 @@
 import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
-import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
+import { inspectDamagedAttachmentRounds, verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -112,6 +112,19 @@ stream_max_retries = 0
   assert.notDeepEqual(environment.source, defaultSource);
   assert.equal(environment.env.CODEX_SQLITE_HOME, index);
   assert(!JSON.stringify(environment.source).includes(index));
+  if (process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE === "1")
+    await inspectDamagedAttachmentRounds(runtime, cwd, "codex", requests);
+  else await verifyNativeExecution({ configPath, configuration, environment, index, managed });
+} finally {
+  held?.destroy();
+  await transport?.stop();
+  await runtime.stopOwnedExecutions();
+  store.close();
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+}
+
+async function verifyNativeExecution({ configPath, configuration, environment, index, managed }) {
   await writeFile(join(cwd, "AGENTS.md"), "NS06 original project instruction\n");
   store.createAgent({ id: "ordinary", engine: "codex" });
   store.createConversation({
@@ -423,11 +436,4 @@ stream_max_retries = 0
   assert.equal(untrusted.indexRoot, index);
   assert.deepEqual(untrusted.source, projectTarget.source);
   assert(!(await readdir(managed)).includes("project-forbidden"));
-} finally {
-  held?.destroy();
-  await transport?.stop();
-  await runtime.stopOwnedExecutions();
-  store.close();
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
 }

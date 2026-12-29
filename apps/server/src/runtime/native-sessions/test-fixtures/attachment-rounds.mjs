@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 // Follow the same fixed dispatch and staging path as the desktop and dashboard.
+const validPng =
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGPUilrLgA0wYRUdtBIA8msBQRkkCsEAAAAASUVORK5CYII=";
+
 export async function verifyAttachmentRounds(runtime, cwd, engine, requests) {
-  const data =
-    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGPUilrLgA0wYRUdtBIA8msBQRkkCsEAAAAASUVORK5CYII=";
+  const data = validPng;
   const call = async (operation, input) =>
     (await runtime.nativeTransport.execute({ operation, input, target: runtime.nativeTransport.identity() })).value;
   const { directoryId } = await call("selectDirectory", { path: cwd });
@@ -71,4 +73,91 @@ export async function verifyAttachmentRounds(runtime, cwd, engine, requests) {
   await round("enqueue", text, true);
   const image = await round("start", location, true);
   await round("enqueue", image, false);
+}
+
+export function pngCases() {
+  const valid = Buffer.from(validPng, "base64");
+  const dataStart = valid.indexOf("IDAT") + 4;
+  assert(dataStart > 4);
+  const length = valid.readUInt32BE(dataStart - 8);
+  const badCrc = Buffer.from(valid);
+  badCrc[dataStart + length] ^= 1;
+  return {
+    valid,
+    truncated: valid.subarray(0, dataStart + Math.floor(length / 2)),
+    badCrc,
+  };
+}
+
+/** Exercise the two native send entrances against the same known PNG bytes. */
+export async function inspectDamagedAttachmentRounds(runtime, cwd, engine, requests) {
+  const call = async (operation, input) =>
+    (await runtime.nativeTransport.execute({ operation, input, target: runtime.nativeTransport.identity() })).value;
+  const { directoryId } = await call("selectDirectory", { path: cwd });
+  const starting = { engine, directoryId };
+  let linked;
+  for (const [sample, bytes] of Object.entries(pngCases())) {
+    for (const mode of ["image-only", "with-text"]) {
+      const data = bytes.toString("base64");
+      const requestId = randomUUID();
+      const imageId = randomUUID();
+      const target = mode === "image-only" ? starting : linked;
+      assert(target);
+      const association = "associationId" in target ? target : undefined;
+      const before = requests.length;
+      const upload = () => call("uploadImage", { ...target, requestId, imageId, total: bytes.length, offset: 0, data });
+      const receipt = () => call("executionReceipt", { requestId, engine, ...(association ? { association } : {}) });
+      if (sample !== "valid") {
+        await assert.rejects(upload(), { statusCode: 415 });
+        assert.equal(await receipt(), null);
+        assert.equal(requests.length, before);
+        process.stdout.write(
+          JSON.stringify({ probe: "NS21", engine, sample, mode, upload: 415, modelRequests: 0 }) + "\n",
+        );
+        continue;
+      }
+
+      assert.deepEqual(await upload(), { accepted: true });
+      await call(association ? "enqueue" : "start", {
+        ...target,
+        requestId,
+        ...(association ? { acknowledgeRisk: true } : { projectId: null }),
+        input: association ? "NS21_IMAGE_WITH_TEXT" : "",
+        imageIds: [imageId],
+      });
+      await runtime.nativeExecution.drained();
+      const finished = await receipt();
+      assert.equal(finished?.state, "completed", JSON.stringify(finished));
+      assert.equal(requests.length, before + 1);
+      const recorded = requests.at(-1).body ?? requests.at(-1);
+      const turn = (recorded.input ?? recorded.messages).findLast(
+        ({ role, content }) =>
+          role === "user" &&
+          Array.isArray(content) &&
+          content.some(({ type }) => type === "input_image" || type === "image"),
+      );
+      const images = turn?.content.filter(({ type }) => type === "input_image" || type === "image");
+      assert.equal(images?.length, 1);
+      assert.equal(
+        engine === "codex" ? images[0].image_url : images[0].source.data,
+        engine === "codex" ? `data:image/png;base64,${data}` : data,
+      );
+      assert.equal(
+        turn.content.some(({ text }) => text === "NS21_IMAGE_WITH_TEXT"),
+        !!association,
+      );
+      if (!association) {
+        const { entries } = await call("associations", {});
+        const match = entries.find(({ id }) => id === finished.associationId);
+        assert(match);
+        const { id, deviceId, environmentId } = match;
+        linked = { associationId: id, source: { engine, deviceId, environmentId } };
+      }
+      const history = await call("history", linked);
+      assert(history.cache?.turns.at(-1)?.items.some(({ kind, hasImage }) => kind === "user" && hasImage));
+      process.stdout.write(
+        JSON.stringify({ probe: "NS21", engine, sample, mode, upload: "accepted", modelRequests: 1 }) + "\n",
+      );
+    }
+  }
 }
