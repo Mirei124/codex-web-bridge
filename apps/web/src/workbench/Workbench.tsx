@@ -1,3 +1,5 @@
+import { routeToHash } from "./navigation/routes";
+import { NativeEntryContext, type NativeEntry } from "./features/native-sessions/entry";
 import { Toaster } from "./components/ui/sonner";
 import {
   BlockPageSidebar,
@@ -9,7 +11,7 @@ import { WorkbenchFrame } from "./components/ui/workbench-frame";
 import { EmptyState } from "./components/ui/status";
 import { ResizableNavigation, useChromeViewport } from "./layout/resizable-navigation";
 import { useWorkbenchClients } from "./clients-context";
-import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type DesktopBridge } from "@cwb/desktop-contracts";
 import {
   PrimarySourceChooser,
@@ -78,6 +80,15 @@ function ConnectedWorkbench({
   useChromeViewport(chromeClient);
   const effective = layout.display.effective;
   const railExpanded = effective.railWidth >= 160;
+  const [native, setNative] = useState<{ owner?: string; route: string; entry: NativeEntry }>();
+  const [nativePreview, setNativePreview] = useState(false);
+  const [nativeSidebar, setNativeSidebar] = useState<HTMLElement | null>(null);
+  const nativeRoute = routeToHash(shell.route);
+  const nativeEntry =
+    native?.owner === shell.desktop.instanceId && native?.route === nativeRoute ? native.entry : undefined;
+  useEffect(() => {
+    if (native && !nativeEntry) setNative(undefined);
+  }, [native, nativeEntry]);
   const [collapsed, setCollapsed] = useState<Partial<Record<string, boolean>>>({});
   const [workerSidebar, setWorkerSidebar] = useState<{ owner: string; key?: PageSidebar }>();
   const registerWorkerSidebar = useCallback((owner: string, key?: PageSidebar) => {
@@ -128,23 +139,45 @@ function ConnectedWorkbench({
                 (shell.mode === "browser" && shell.desktop.browserControl === "native") || undefined
               }
               data-rail-expanded={railExpanded}
-              data-navigation-only={effective.workspaceHidden}
+              data-navigation-only={effective.workspaceHidden && !(nativeEntry && nativePreview)}
             >
-              <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
-                <ResizableNavigation client={chromeClient} kind="rail" scope={shell.mode}>
-                  <WorkbenchRail
+              <NativeEntryContext.Provider
+                value={{
+                  entry: nativeEntry,
+                  launch: (entry) => setNative({ owner: shell.desktop.instanceId, route: nativeRoute, entry }),
+                  close: () => setNative(undefined),
+                  sidebar: nativeSidebar ?? undefined,
+                  setPreviewing: setNativePreview,
+                  showPreviewOnly: effective.workspaceHidden && nativePreview,
+                  attachSidebar: setNativeSidebar,
+                }}
+              >
+                <PendingCenter shell={shell} bridge={bridge} clientKind={clientKind}>
+                  <ResizableNavigation client={chromeClient} kind="rail" scope={shell.mode}>
+                    <WorkbenchRail
+                      shell={shell}
+                      bridge={bridge}
+                      clientKind={clientKind}
+                      expanded={railExpanded}
+                      navigation={navigation}
+                    />
+                  </ResizableNavigation>
+                  <ResizableNavigation
+                    client={chromeClient}
+                    kind="sidebar"
+                    scope={shell.mode}
+                    hidden={!!nativeEntry && nativePreview && effective.workspaceHidden}
+                  >
+                    <WorkbenchSidebar shell={shell} />
+                  </ResizableNavigation>
+                  <WorkbenchContent
                     shell={shell}
                     bridge={bridge}
                     clientKind={clientKind}
-                    expanded={railExpanded}
-                    navigation={navigation}
+                    setAppearance={setAppearance}
                   />
-                </ResizableNavigation>
-                <ResizableNavigation client={chromeClient} kind="sidebar" scope={shell.mode}>
-                  <WorkbenchSidebar shell={shell} />
-                </ResizableNavigation>
-                <WorkbenchContent shell={shell} bridge={bridge} clientKind={clientKind} setAppearance={setAppearance} />
-              </PendingCenter>
+                </PendingCenter>
+              </NativeEntryContext.Provider>
             </WorkbenchFrame>
           </PageSidebarContext.Provider>
         </WorkerSidebarRegistration.Provider>

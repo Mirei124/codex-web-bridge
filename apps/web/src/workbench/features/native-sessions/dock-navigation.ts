@@ -1,3 +1,4 @@
+import type { NativeSessionOutputs } from "@cwb/runtime-core";
 import { createContext } from "react";
 import type { WorkbenchRoute } from "../../navigation/routes";
 
@@ -18,24 +19,23 @@ export type NativeImportReturn = {
   cwd: string;
   discoveryId?: string;
   archived?: boolean;
+  savedPage?: { value: NativeSessionOutputs["discover"]; instanceId: string; directoryId?: string; scrollTop: number };
 };
 const imports = new WeakMap<object, Map<string, NativeImportReturn>>();
-function importKey(host?: string, projectId?: string) {
-  return JSON.stringify([host, projectId]);
+function importKey(host?: string, projectId?: string, instanceId?: string) {
+  return JSON.stringify([host, projectId, instanceId]);
 }
 export function rememberNativeImport(
   owner: object,
   host: string | undefined,
   projectId: string | undefined,
   view: NativeImportReturn,
+  instanceId?: string,
 ) {
   let records = imports.get(owner);
   if (!records) imports.set(owner, (records = new Map()));
-  records.set(importKey(host, projectId), view);
+  records.set(importKey(host, projectId, instanceId), view);
 }
-export function nativeImportReturn(owner: object, host?: string, projectId?: string) {
-  return imports.get(owner)?.get(importKey(host, projectId));
-}
-export function clearNativeImportReturn(owner: object, host?: string, projectId?: string) {
-  imports.get(owner)?.delete(importKey(host, projectId));
+export function nativeImportReturn(owner: object, host?: string, projectId?: string, instanceId?: string) {
+  return imports.get(owner)?.get(importKey(host, projectId, instanceId));
 }

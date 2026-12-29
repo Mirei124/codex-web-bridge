@@ -190,15 +190,21 @@ export class NativeSessionsClient {
       if (!cache) return;
       const { session } = cache;
       const fromPrompt = !!session.firstPrompt && session.title === session.firstPrompt;
-      return { text: session.title.slice(0, fromPrompt ? 80 : 300).replace(/\0/g, ""), fromPrompt };
+      return {
+        text: session.title.slice(0, fromPrompt ? 80 : 300).replace(/\0/g, ""),
+        fromPrompt,
+        updatedAt: session.updatedAt,
+      };
     };
     const current = title(value);
     const prior = title(previous);
     if (
-      current?.text &&
+      current &&
+      (current.text || current.updatedAt !== undefined) &&
       (request.operation === "refreshHistory" ||
         current.text !== prior?.text ||
-        current.fromPrompt !== prior?.fromPrompt) &&
+        current.fromPrompt !== prior?.fromPrompt ||
+        current.updatedAt !== prior?.updatedAt) &&
       isNativeSessionResponse(response, request)
     )
       notifyNativeDirectory(this.bridge, {
@@ -207,6 +213,7 @@ export class NativeSessionsClient {
         instanceId: request.target.instanceId,
         title: current.text,
         fromPrompt: current.fromPrompt,
+        updatedAt: current.updatedAt,
       });
   }
 

@@ -1,3 +1,8 @@
+import { NativeEngineIcon } from "./engine-icon";
+import { NativeEntryContext } from "./entry";
+import { MultiFilterBar } from "../../components/multi-filter-bar";
+import { MessagePanel, MessageReading, MessageScroller } from "../../components/ui/message";
+import { createPortal } from "react-dom";
 import { Checkbox } from "../../components/ui/checkbox";
 import { NativeNavigationRow } from "./navigation";
 import { NativeDockNavigation, rememberNativeImport, type NativeImportReturn } from "./dock-navigation";
@@ -22,8 +27,8 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { NativeSelect } from "../../components/ui/native-select";
 import { Label } from "../../components/ui/label";
-import { DetailPane, DetailSplit, useDetailNavigation } from "../../components/ui/detail-split";
-import { ItemButton, ItemContent, ItemTitle, ItemDescription } from "../../components/ui/item";
+import { DetailPane, useDetailNavigation } from "../../components/ui/detail-split";
+import { ItemButton, ItemContent, ItemTitle, ItemDescription, ItemMedia } from "../../components/ui/item";
 import { ConnectionNotice, EmptyState, FormError, ListStatus } from "../../components/ui/status";
 import { FieldDescription } from "../../components/ui/field-description";
 import { NativeSessionsClient } from "../../native-sessions-client";
@@ -56,6 +61,10 @@ export function NativeImport({
   initialProject,
   active = true,
   restored,
+  initialStarting = false,
+  ownerInstance,
+  sidebar,
+  onClose,
 }: {
   bridge: DesktopBridge;
   active?: boolean;
@@ -63,6 +72,10 @@ export function NativeImport({
   initialProject?: Project;
   devices?: DevicesClient;
   restored?: NativeImportReturn;
+  initialStarting?: boolean;
+  ownerInstance?: string;
+  sidebar?: HTMLElement;
+  onClose?(): void;
 }) {
   const prefix = useId();
   const [hosts, setHosts] = useState<RemoteHost[]>();
@@ -70,7 +83,7 @@ export function NativeImport({
   const [engine, setEngine] = useState<NativeSessionEngine>(restored?.engine ?? "codex");
   const [hostError, setHostError] = useState("");
   const [hostRead, setHostRead] = useState(0);
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState(initialStarting);
   const [drafts, setDrafts] = useState<Record<string, { cwd: string; text: string }>>(restored?.drafts ?? {});
   const scopeKey = JSON.stringify([host, engine]);
   const contextualProject = host === (initialHost ?? "") && !initialProject?.archived ? initialProject : undefined;
@@ -97,8 +110,9 @@ export function NativeImport({
   }, [bridge, hostRead]);
   return (
     <section className="flex flex-auto flex-col gap-2 overflow-auto px-3 py-2" aria-label="导入原生会话">
-      {!starting && (
+      {!starting && !sidebar && (
         <PanelHeader
+          back={onClose ? { label: "返回原生会话", onBack: onClose } : undefined}
           actions={
             <Button type="button" size="sm" variant="outline" onClick={() => setStarting(true)}>
               新建原生会话
@@ -120,14 +134,23 @@ export function NativeImport({
         initialFilter={host === restored?.host && engine === restored.engine ? restored : undefined}
         rememberReturn={(view) => {
           const retainedDrafts = starting ? { ...drafts, [scopeKey]: { ...draft, text: "" } } : drafts;
-          rememberNativeImport(bridge, initialHost, initialProject?.id, {
-            ...view,
-            host,
-            engine,
-            drafts: retainedDrafts,
-          });
+          rememberNativeImport(
+            bridge,
+            initialHost,
+            initialProject?.id,
+            {
+              ...view,
+              host,
+              engine,
+              drafts: retainedDrafts,
+            },
+            ownerInstance,
+          );
         }}
-        onImport={() => setStarting(false)}
+        onImport={initialStarting && onClose ? onClose : () => setStarting(false)}
+        startBackLabel={initialStarting ? "返回原生会话" : "返回导入原生会话"}
+        sidebar={sidebar}
+        onClose={onClose}
         host={host || undefined}
         engine={engine}
         filters={
@@ -145,17 +168,38 @@ export function NativeImport({
                 ))}
               </NativeSelect>
             </div>
-            <div className="grid gap-1">
-              <Label htmlFor={prefix + "-engine"}>引擎</Label>
-              <NativeSelect
-                id={prefix + "-engine"}
-                value={engine}
-                onChange={(event) => setEngine(event.currentTarget.value === "claude" ? "claude" : "codex")}
-              >
-                <option value="codex">Codex</option>
-                <option value="claude">Claude</option>
-              </NativeSelect>
-            </div>{" "}
+            {starting ? (
+              <div role="group" aria-label="引擎" className="col-span-2 row-start-1 grid grid-cols-2 gap-2">
+                {(["codex", "claude"] as const).map((choice) => (
+                  <ItemButton
+                    key={choice}
+                    size="compact"
+                    data-selected={engine === choice}
+                    aria-pressed={engine === choice}
+                    onClick={() => setEngine(choice)}
+                  >
+                    <ItemMedia>
+                      <NativeEngineIcon engine={choice} />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{choice === "codex" ? "Codex" : "Claude"}</ItemTitle>
+                    </ItemContent>
+                  </ItemButton>
+                ))}
+              </div>
+            ) : (
+              <div className="grid gap-1">
+                <Label htmlFor={prefix + "-engine"}>引擎</Label>
+                <NativeSelect
+                  id={prefix + "-engine"}
+                  value={engine}
+                  onChange={(event) => setEngine(event.currentTarget.value === "claude" ? "claude" : "codex")}
+                >
+                  <option value="codex">Codex</option>
+                  <option value="claude">Claude</option>
+                </NativeSelect>
+              </div>
+            )}
             {hostError && (
               <>
                 <FormError>{hostError}</FormError>
@@ -183,8 +227,11 @@ function SourceBrowser({
   initialProjectId,
   updateDraft,
   onImport,
+  startBackLabel,
   initialFilter,
   rememberReturn,
+  sidebar,
+  onClose,
 }: {
   bridge: DesktopBridge;
   host?: string;
@@ -197,8 +244,13 @@ function SourceBrowser({
   initialProjectId?: string;
   updateDraft(part: Partial<{ cwd: string; text: string }>): void;
   onImport(): void;
+  startBackLabel: string;
   initialFilter?: NativeImportReturn;
-  rememberReturn(view: Pick<NativeImportReturn, "filter" | "query" | "cwd" | "discoveryId" | "archived">): void;
+  sidebar?: HTMLElement;
+  onClose?(): void;
+  rememberReturn(
+    view: Pick<NativeImportReturn, "filter" | "query" | "cwd" | "discoveryId" | "archived" | "savedPage">,
+  ): void;
 }) {
   const prefix = useId();
   const detail = useDetailNavigation();
@@ -249,6 +301,12 @@ function SourceBrowser({
   const [listBusy, setListBusy] = useState(true);
   const [reload, setReload] = useState(0);
   const [selection, setSelection] = useState<Entry>();
+  const reportPreview = useContext(NativeEntryContext)?.setPreviewing;
+  const previewing = !!selection;
+  useEffect(() => {
+    reportPreview?.(starting || previewing);
+    return () => reportPreview?.(false);
+  }, [reportPreview, starting, previewing]);
   const [opened, setOpened] = useState<Opened>();
   const listHeading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<string | undefined>(initialFilter?.discoveryId);
@@ -264,6 +322,7 @@ function SourceBrowser({
   const generation = useRef(0);
   const loadingPage = useRef(false);
   const directory = useRef<string | undefined>(undefined);
+  const savedPage = useRef(initialFilter?.savedPage);
   useEffect(() => {
     const source = new NativeSessionsClient(bridge, host);
     let live = true;
@@ -321,6 +380,25 @@ function SourceBrowser({
     setListBusy(true);
     setSelection(undefined);
     if (!client) return;
+    const saved = savedPage.current;
+    savedPage.current = undefined;
+    const identity = client.identity();
+    if (
+      saved &&
+      identity?.instanceId === saved.instanceId &&
+      identity.deviceId === saved.value.source.deviceId &&
+      JSON.stringify(filter) === JSON.stringify(initialFilter?.filter) &&
+      !reload
+    ) {
+      directory.current = saved.directoryId;
+      setList(saved.value);
+      setListBusy(false);
+      if (sidebar)
+        sidebar.ownerDocument.defaultView?.requestAnimationFrame(() => {
+          sidebar.scrollTop = saved.scrollTop;
+        });
+      return;
+    }
     void (async () => {
       try {
         const chosen = filter.cwd ? await nativeOutput(client, { path: filter.cwd }, "selectDirectory") : undefined;
@@ -407,9 +485,29 @@ function SourceBrowser({
     setFilter({ query: query.trim(), cwd: cwd.trim() });
   }
   const dockOpen = useContext(NativeDockNavigation);
-  function show(target: Opened) {
+  function storeReturn(value = list) {
+    const identity = client?.identity();
+    rememberReturn({
+      query,
+      cwd,
+      filter,
+      discoveryId: returnTo.current,
+      archived: archivedOnly,
+      savedPage:
+        value && identity
+          ? {
+              value,
+              instanceId: identity.instanceId,
+              directoryId: directory.current,
+              scrollTop: sidebar?.scrollTop ?? 0,
+            }
+          : undefined,
+    });
+  }
+  function show(target: Opened, value = list) {
     const identity = client?.identity();
     if (dockOpen && identity) {
+      storeReturn(value);
       dockOpen(
         {
           kind: "native-conversation",
@@ -417,22 +515,22 @@ function SourceBrowser({
           nativeDeviceId: target.source.deviceId,
           ...(host ? { hostId: host, remoteInstanceId: identity.instanceId } : {}),
         },
-        () => rememberReturn({ query, cwd, filter, discoveryId: returnTo.current, archived: archivedOnly }),
+        () => storeReturn(value),
       );
     } else setOpened(target);
   }
   function open(target: Opened) {
-    show(target);
-    if (selection)
-      setList(
-        (current) =>
-          current && {
-            ...current,
-            entries: current.entries.map((entry) =>
+    const next =
+      list && selection
+        ? {
+            ...list,
+            entries: list.entries.map((entry) =>
               entry.discoveryId === selection.discoveryId ? { ...entry, associationId: target.associationId } : entry,
             ),
-          },
-      );
+          }
+        : list;
+    show(target, next);
+    setList(next);
     setSelection(undefined);
   }
   if (opened && client)
@@ -483,6 +581,7 @@ function SourceBrowser({
             active={active}
             filters={filters}
             onBack={onImport}
+            backLabel={startBackLabel}
             onOpen={(target) => {
               nativeDirectoryChanged(bridge);
               updateDraft({ text: "" });
@@ -522,7 +621,7 @@ function SourceBrowser({
             {filters}
             <ConnectionNotice>{connectError || "正在读取执行设备…"}</ConnectionNotice>
             <Button type="button" size="sm" variant="outline" onClick={onImport}>
-              返回导入原生会话
+              {startBackLabel}
             </Button>
             {connectError && (
               <Button type="button" size="sm" variant="outline" onClick={() => setConnectionRead((value) => value + 1)}>
@@ -533,158 +632,188 @@ function SourceBrowser({
         )}
       </>
     );
-  return (
-    <DetailSplit workspace>
-      <section className="grid content-start gap-2 px-2 py-2" aria-label="原生会话结果">
-        <h2 ref={listHeading} tabIndex={-1}>
+  const results = (
+    <section className="grid content-start gap-2 px-2 py-2" aria-label="原生会话结果">
+      {sidebar && onClose && (
+        <PanelHeader
+          back={{
+            label: "返回原生会话",
+            onBack: () => {
+              storeReturn();
+              onClose();
+            },
+          }}
+        >
+          <h1>导入原生会话</h1>
+        </PanelHeader>
+      )}
+      {!sidebar && (
+        <h2 className="sr-only" ref={listHeading} tabIndex={-1}>
           原生会话列表
         </h2>
-        {filters}
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id={prefix + "-archived"}
-            checked={archivedOnly}
-            onCheckedChange={(value) => {
-              setArchivedOnly(value === true);
-              setSelection(undefined);
-            }}
-          />
-          <Label htmlFor={prefix + "-archived"}>显示已归档的关联会话</Label>
-        </div>
-        <form className="grid gap-2" onSubmit={apply}>
-          <Label htmlFor={prefix + "-query"}>搜索原生会话</Label>
+      )}
+      {filters}
+      <form className="grid gap-2" onSubmit={apply}>
+        <Label className="sr-only" htmlFor={prefix + "-query"}>
+          搜索原生会话
+        </Label>
+        <MultiFilterBar
+          compact
+          label="筛选导入会话"
+          dimensions={[]}
+          expandedContent={
+            <div className="grid w-full gap-2">
+              <Label htmlFor={prefix + "-cwd"}>工作目录筛选</Label>
+              <Input id={prefix + "-cwd"} value={cwd} onChange={(event) => setCwd(event.currentTarget.value)} />
+              <div className="flex flex-wrap gap-2">
+                {((host && devices) || (!host && primaryChooser)) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!client}
+                    onClick={(event) => void chooseDirectory(event.currentTarget)}
+                  >
+                    选择目录
+                  </Button>
+                )}
+                {(cwd || filter.cwd) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setCwd("");
+                      setFilter({ query: query.trim(), cwd: "" });
+                    }}
+                  >
+                    清除目录筛选
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id={prefix + "-archived"}
+                  checked={archivedOnly}
+                  onCheckedChange={(value) => {
+                    setArchivedOnly(value === true);
+                    setSelection(undefined);
+                  }}
+                />
+                <Label htmlFor={prefix + "-archived"}>显示已归档的关联会话</Label>
+              </div>
+            </div>
+          }
+        >
           <Input
             id={prefix + "-query"}
             type="search"
             value={query}
+            placeholder="搜索原生会话"
             onChange={(event) => setQuery(event.currentTarget.value)}
           />
-          <Label htmlFor={prefix + "-cwd"}>工作目录筛选</Label>
-          <Input id={prefix + "-cwd"} value={cwd} onChange={(event) => setCwd(event.currentTarget.value)} />
-          <div className="flex flex-wrap gap-2">
-            {((host && devices) || (!host && primaryChooser)) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!client}
-                onClick={(event) => void chooseDirectory(event.currentTarget)}
-              >
-                选择目录
+          <Button type="submit" size="sm" variant="outline" disabled={!client}>
+            搜索
+          </Button>
+        </MultiFilterBar>
+      </form>
+      {pickerError && <FormError>{pickerError}</FormError>}
+      {pickerDialog}
+      {connectError ? (
+        <>
+          <ConnectionNotice>{connectError}</ConnectionNotice>
+          <Button type="button" size="sm" variant="outline" onClick={() => setConnectionRead((value) => value + 1)}>
+            重新读取设备会话
+          </Button>
+          {offline?.map((entry) => (
+            <FieldDescription key={entry.id}>
+              {entry.nativeId} · {entry.cwd}
+            </FieldDescription>
+          ))}
+        </>
+      ) : archivedOnly ? (
+        <>
+          {archiveError && <FormError>{archiveError}</FormError>}
+          {!archiveError && !archivedEntries && <ListStatus loading empty="没有符合条件的已归档会话。" />}
+          {shownArchived?.map((entry) => (
+            <NativeNavigationRow
+              key={entry.id}
+              entry={entry}
+              onOpen={() =>
+                show({
+                  associationId: entry.id,
+                  source: { engine: entry.engine, deviceId: entry.deviceId, environmentId: entry.environmentId },
+                })
+              }
+            />
+          ))}
+          {shownArchived && !shownArchived.length && <ListStatus loaded empty="没有符合条件的已归档会话。" />}
+        </>
+      ) : (
+        <>
+          {listError && (
+            <>
+              <FormError>{listError}</FormError>
+              <Button type="button" size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
+                重新读取会话
               </Button>
-            )}
-            <Button type="submit" size="sm" variant="outline" disabled={!client}>
-              搜索
+            </>
+          )}
+          {(!list || !list.entries.length) && (
+            <ListStatus
+              loading={listBusy}
+              failed={!!listError}
+              loaded={!!list}
+              empty={list?.nextCursor ? "这批会话中没有匹配项，可继续加载。" : "没有符合条件的原生会话。"}
+            />
+          )}
+          {list?.entries.length ? (
+            <ul className="grid gap-1">
+              {list.entries.map((entry) => (
+                <li key={entry.discoveryId}>
+                  <ItemButton
+                    ref={(button) => {
+                      if (button) resultButtons.current.set(entry.discoveryId, button);
+                      else resultButtons.current.delete(entry.discoveryId);
+                    }}
+                    aria-pressed={selection?.discoveryId === entry.discoveryId}
+                    onClick={(event) => {
+                      returnTo.current = entry.discoveryId;
+                      if (entry.associationId) {
+                        detail.open(event.currentTarget);
+                        setSelection(undefined);
+                        show({ associationId: entry.associationId, source: list.source });
+                      } else {
+                        setSelection(entry);
+                        detail.open(event.currentTarget);
+                      }
+                    }}
+                  >
+                    <ItemContent>
+                      <ItemTitle>{entry.title || "未命名原生会话"}</ItemTitle>
+                      <ItemDescription>
+                        {entry.associationId ? "已导入 · " : ""}
+                        {entry.cwd}
+                      </ItemDescription>
+                    </ItemContent>
+                  </ItemButton>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {list?.nextCursor && (
+            <Button type="button" size="sm" variant="outline" disabled={listBusy} onClick={() => void loadMore()}>
+              加载更多会话
             </Button>
-            {(cwd || filter.cwd) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setCwd("");
-                  setFilter({ query: query.trim(), cwd: "" });
-                }}
-              >
-                清除目录筛选
-              </Button>
-            )}
-          </div>
-        </form>
-        {pickerError && <FormError>{pickerError}</FormError>}
-        {pickerDialog}
-        {connectError ? (
-          <>
-            <ConnectionNotice>{connectError}</ConnectionNotice>
-            <Button type="button" size="sm" variant="outline" onClick={() => setConnectionRead((value) => value + 1)}>
-              重新读取设备会话
-            </Button>
-            {offline?.map((entry) => (
-              <FieldDescription key={entry.id}>
-                {entry.nativeId} · {entry.cwd}
-              </FieldDescription>
-            ))}
-          </>
-        ) : archivedOnly ? (
-          <>
-            {archiveError && <FormError>{archiveError}</FormError>}
-            {!archiveError && !archivedEntries && <ListStatus loading empty="没有符合条件的已归档会话。" />}
-            {shownArchived?.map((entry) => (
-              <NativeNavigationRow
-                key={entry.id}
-                entry={entry}
-                onOpen={() =>
-                  show({
-                    associationId: entry.id,
-                    source: { engine: entry.engine, deviceId: entry.deviceId, environmentId: entry.environmentId },
-                  })
-                }
-              />
-            ))}
-            {shownArchived && !shownArchived.length && <ListStatus loaded empty="没有符合条件的已归档会话。" />}
-          </>
-        ) : (
-          <>
-            {listError && (
-              <>
-                <FormError>{listError}</FormError>
-                <Button type="button" size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
-                  重新读取会话
-                </Button>
-              </>
-            )}
-            {(!list || !list.entries.length) && (
-              <ListStatus
-                loading={listBusy}
-                failed={!!listError}
-                loaded={!!list}
-                empty={list?.nextCursor ? "这批会话中没有匹配项，可继续加载。" : "没有符合条件的原生会话。"}
-              />
-            )}
-            {list?.entries.length ? (
-              <ul className="grid gap-1">
-                {list.entries.map((entry) => (
-                  <li key={entry.discoveryId}>
-                    <ItemButton
-                      ref={(button) => {
-                        if (button) resultButtons.current.set(entry.discoveryId, button);
-                        else resultButtons.current.delete(entry.discoveryId);
-                      }}
-                      aria-pressed={selection?.discoveryId === entry.discoveryId}
-                      onClick={(event) => {
-                        returnTo.current = entry.discoveryId;
-                        if (entry.associationId) {
-                          detail.open(event.currentTarget);
-                          setSelection(undefined);
-                          show({ associationId: entry.associationId, source: list.source });
-                        } else {
-                          setSelection(entry);
-                          detail.open(event.currentTarget);
-                        }
-                      }}
-                    >
-                      <ItemContent>
-                        <ItemTitle>{entry.title || "未命名原生会话"}</ItemTitle>
-                        <ItemDescription>
-                          {entry.associationId ? "已导入 · " : ""}
-                          {entry.cwd}
-                        </ItemDescription>
-                      </ItemContent>
-                    </ItemButton>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {list?.nextCursor && (
-              <Button type="button" size="sm" variant="outline" disabled={listBusy} onClick={() => void loadMore()}>
-                加载更多会话
-              </Button>
-            )}
-          </>
-        )}
-      </section>
-      {selection && list && client ? (
-        <DetailPane ref={detail.pane} aria-label="原生会话预览">
+          )}
+        </>
+      )}
+    </section>
+  );
+  const preview =
+    selection && list && client ? (
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
+        <DetailPane className="flex flex-col" ref={detail.pane} aria-label="原生会话预览">
           <Preview
             key={selection.discoveryId}
             bridge={bridge}
@@ -704,12 +833,21 @@ function SourceBrowser({
             }}
           />
         </DetailPane>
-      ) : (
-        <DetailPane className="hidden @min-detail-workspace/detail-split:block" ref={detail.pane}>
-          <EmptyState title={<h2>选择原生会话以预览</h2>} />
-        </DetailPane>
-      )}
-    </DetailSplit>
+      </div>
+    ) : (
+      <DetailPane className="flex-1" ref={detail.pane}>
+        <EmptyState title={<h2>选择原生会话以预览</h2>} />
+      </DetailPane>
+    );
+  return sidebar ? (
+    <>
+      {createPortal(results, sidebar)}
+      {preview}
+    </>
+  ) : selection && list && client ? (
+    preview
+  ) : (
+    results
   );
 }
 
@@ -895,70 +1033,83 @@ function Preview({
         <h2 ref={titleRef} tabIndex={-1}>
           {entry.title || "未命名原生会话"}
         </h2>
+        <FieldDescription>只读预览</FieldDescription>
         <FieldDescription>{entry.cwd}</FieldDescription>
       </PanelHeader>
-      <div className="grid gap-2 px-2 py-2">
-        {preview?.before && (
-          <Button
-            ref={earlierButton}
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-disabled={pending}
-            onClick={() => void earlier()}
-          >
-            加载更早消息
-          </Button>
-        )}
-        <Label htmlFor={projectLabel}>项目归属</Label>
-        <NativeSelect
-          id={projectLabel}
-          value={intent?.projectId ?? projectId}
-          disabled={!projects || !!intent || submitting}
-          onChange={(event) => setProject(event.currentTarget.value)}
-        >
-          <option value="">不指定项目</option>
-          {projects?.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </NativeSelect>
-        {projectError && <FieldDescription>{projectError}</FieldDescription>}
-        {error && <FormError>{error}</FormError>}
-        <div className="flex flex-wrap gap-2">
-          {intent ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={submitting}
-              onClick={() => void importOrCheck(true)}
-            >
-              只读核对原导入
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              disabled={!preview || !projects || pending || submitting}
-              onClick={() => void importOrCheck(false)}
-            >
-              导入并打开
-            </Button>
-          )}
-          {error && !preview && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
-              重新读取预览
-            </Button>
-          )}
-        </div>
+      <MessagePanel>
+        <MessageScroller aria-label="原生会话只读预览">
+          <MessageReading>
+            {preview?.before && (
+              <Button
+                ref={earlierButton}
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-disabled={pending}
+                onClick={() => void earlier()}
+              >
+                加载更早消息
+              </Button>
+            )}
+
+            {preview ? (
+              <NativeHistoryMessages turns={preview.turns} region={history} />
+            ) : (
+              <ListStatus loading={pending} failed={!!error} empty="此会话没有可预览的历史。" />
+            )}
+          </MessageReading>
+        </MessageScroller>
+      </MessagePanel>
+      <div className="shrink-0 py-2">
+        <MessageReading>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor={projectLabel}>项目归属</Label>
+            <div className="min-w-40 flex-1">
+              {" "}
+              <NativeSelect
+                id={projectLabel}
+                value={intent?.projectId ?? projectId}
+                disabled={!projects || !!intent || submitting}
+                onChange={(event) => setProject(event.currentTarget.value)}
+              >
+                <option value="">不指定项目</option>
+                {projects?.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            {intent ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={submitting}
+                onClick={() => void importOrCheck(true)}
+              >
+                只读核对原导入
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!preview || !projects || pending || submitting}
+                onClick={() => void importOrCheck(false)}
+              >
+                导入并打开
+              </Button>
+            )}
+            {error && !preview && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setReload((value) => value + 1)}>
+                重新读取预览
+              </Button>
+            )}
+          </div>
+          {projectError && <FieldDescription>{projectError}</FieldDescription>}
+          {error && <FormError>{error}</FormError>}
+        </MessageReading>
       </div>
-      {preview ? (
-        <NativeHistoryMessages turns={preview.turns} region={history} />
-      ) : (
-        <ListStatus loading={pending} failed={!!error} empty="此会话没有可预览的历史。" />
-      )}
     </>
   );
 }

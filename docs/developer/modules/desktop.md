@@ -1,6 +1,6 @@
 # 桌面窗口与工作台
 
-> 状态：现行 | 最后核对：2026-12-29
+> 状态：现行 | 最后核对：2026-12-30
 >
 > 对应代码：`scripts/desktop/brand.mjs`, `scripts/desktop/package-dmg.mjs`, `scripts/desktop/build-appimage.mjs`, `apps/desktop/src/packaged-resources.ts`, `apps/web/src/workbench/components/ui/workbench-frame.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/components/ui/dropdown-menu.tsx`, `apps/web/src/workbench/components/ui/management.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/status.tsx`, `apps/web/src/workbench/components/ui/source-picker.tsx`, `apps/web/src/workbench/features/primary-sources.tsx`, `packages/workbench-host/src/primary-sources.ts`, `apps/web/src/workbench/components/ui/field.tsx`, `apps/web/src/workbench/components/ui/switch.tsx`, `apps/web/src/workbench/components/ui/native-select.tsx`, `apps/web/src/workbench/features/preferences/page.tsx`, `apps/web/src/workbench/features/notifications/preferences.tsx`, `apps/web/src/workbench/features/notifications/use-notifications.ts`, `apps/web/src/workbench/features/notifications/group-completions.ts`, `apps/web/src/workbench/components/ui/panel.tsx`, `apps/web/src/workbench/components/ui/back-button.tsx`, `apps/web/src/workbench/workbench-sidebar.tsx`, `apps/web/src/workbench/navigation/filter-bar.tsx`, `apps/web/src/workbench/components/multi-filter-bar.tsx`, `apps/web/src/workbench/navigation/quick-navigation.tsx`, `apps/web/src/workbench/navigation/quick-navigation-shortcut.ts`, `apps/web/src/workbench/components/ui/dialog.tsx`, `apps/desktop/src/launch-path.ts`, `apps/web/src/workbench/workbench-rail.tsx`, `apps/web/src/workbench/layout/conversation-dock-view.tsx`, `apps/web/src/workbench/layout/flexlayout.module.css`, `apps/desktop/src/client-settings.ts`, `apps/web/src/workbench/components/appearance.ts`, `apps/web/src/workbench/workbench-content.tsx`, `apps/web/src/workbench/layout`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/workbench/features/preferences/client.ts`, `apps/web/src/workbench/features/local-server`, `apps/desktop/src/local-server`, `apps/desktop/src/runtime-session.ts`, `apps/desktop/src/primary-session.ts`, `apps/desktop/src/window-theme.ts`, `apps/desktop/src/workbench-window.ts`, `apps/desktop/src/dock-windows.ts`, `apps/web/src/workbench/components/design-provider.tsx`
 >
@@ -34,7 +34,7 @@
 
 [通知投递](../../../apps/web/src/workbench/features/notifications/use-notifications.ts)同时服务 Electron 和 Dashboard。执行完成提醒先看本客户端的开关，再对群专用会话核对[主服务的免打扰偏好](group.md#群列表与已读位置)。审批、提问和浏览器接管沿用各自的待办与通知规则。群归档只影响常用列表。
 
-新会话页和首次使用页可进入[原生 CLI 会话导入](native-sessions.md#在工作台导入和查看)和[原生会话首发](native-sessions.md#新建与导航)。预览、关联和新建都使用执行设备的原生环境。已关联条目进入项目、对话与 Agent 三视图，虚拟引擎分组不创建 Agent。
+会话侧栏的「原生」提供[导入终端历史](native-sessions.md#在工作台导入和查看)和[新建原生会话](native-sessions.md#新建与导航)两个入口。两者都使用执行设备的原生环境，无需先创建 Agent。
 
 ### 选择执行设备上的来源
 
@@ -64,7 +64,9 @@ Linux [主窗口](../../../apps/desktop/src/main.ts)先安装应用菜单并隐�
 
 [分隔线](../../../apps/web/src/workbench/layout/resizable-navigation.tsx)可拖动，也支持左右方向键与 Home、End。各页面都可直接拖动。分隔线在按下时捕获指针，原生网页需要让出显示区域时，[布局客户端](../../../apps/web/src/workbench/layout/chrome-client.ts)先等待遮挡确认。等待期间只记录最后的目标宽度，松手后自动提交并恢复展示，取消时放弃未提交的宽度。原生布局的保存回执不确定时，网页继续隐藏。仅出错时显示「读取当前布局」操作，从主进程重新核对，不重放原写入。[主进程布局对象](../../../apps/desktop/src/browser/chrome-layout.ts)在当前展示周期内保存宽度，重启时从默认值开始。消息菜单在打开时按触发元素所属文档定位，避免移出标签后菜单仍留在主窗口。
 
-「项目」「对话」「Agent」切换同一侧栏的结果列表。各视图共用标题、数量、右侧操作与[双行条目](../../../apps/web/src/workbench/navigation/row.tsx)。标题数量依次代表筛选后的项目数、普通会话数、Agent 组数。项目数不包含「未指定项目」里的会话。加号分别进入项目创建、新会话和 Agent 创建流程。
+「项目」「对话」「Agent」「原生」切换同一侧栏的结果列表。各视图共用标题、数量、右侧操作与[双行条目](../../../apps/web/src/workbench/navigation/row.tsx)。标题数量分别统计筛选后的项目、两类会话的合计、Agent 组或原生会话。项目数不包含「未指定项目」里的会话。加号对应新建项目、普通会话、Agent 或原生会话。
+
+普通会话按消息活动序号排序。混排时用普通会话最近一次执行开始时间与[原生目录的更新时间](native-sessions.md#新建与导航)比较。这个时间用于决定插入位置，可能早于实际回复时间。
 
 筛选条件按视图与执行服务实例隔离，同一视图收起筛选或切换分类后仍保留选择。「对话」和「Agent」使用相同的 Agent、所属项目维度，重置只影响当前列表。已打开会话和正在执行的任务不依赖筛选结果。「Agent」按最近活动排列成员及其普通会话，无筛选时没有会话的 Agent 排在最后。指定筛选条件后只显示包含匹配会话的组。内部群成员会话不参与普通列表。
 

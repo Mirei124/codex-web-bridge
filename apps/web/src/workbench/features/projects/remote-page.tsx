@@ -1,3 +1,5 @@
+import { NativeEntryContext } from "../native-sessions/entry";
+import { useContext } from "react";
 import { filterNativeEntries, NativeNavigationRow } from "../native-sessions/navigation";
 import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import { Folder } from "lucide-react";
@@ -79,6 +81,7 @@ export function RemoteProjects({
   onClose(): void;
   onPicking(value: boolean): void;
 }) {
+  const nativeEntry = useContext(NativeEntryContext);
   const adapter = useMemo(
     () => new RemoteProjectsAdapter(devices, workspace.target),
     [devices, workspace.target.hostId, workspace.target.instanceId],
@@ -394,6 +397,9 @@ export function RemoteProjects({
                 setDraftKey(client.editDraft(project));
                 setMode("editor");
               }}
+              onNewNativeConversation={() =>
+                nativeEntry?.launch({ kind: "start", hostId: workspace.target.hostId, project })
+              }
               onNewConversation={() => {
                 if (onStartConversation) {
                   onStartConversation(project);

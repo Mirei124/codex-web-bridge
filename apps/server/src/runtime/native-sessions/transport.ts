@@ -157,7 +157,7 @@ export class NativeSessionTransport {
         const links = runtime.nativeSessions
           .list(request.input.source)
           .filter((link) => Boolean(ledger.archiveScope(link.id)) === Boolean(request.input.archived));
-        return { entries: ledger.directory(links) };
+        return { entries: ledger.directory(links, request.input.includeActivity) };
       }
       case "unlinkState": {
         const { source, associationId } = request.input;

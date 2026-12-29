@@ -919,11 +919,13 @@ it("opens native discovery from the existing draft and returns to the same unsen
   render(<Workbench bridge={bridge} />);
   const editor = await screen.findByLabelText("第一条消息");
   replaceComposerText(editor, "原有草稿");
-  const native = screen.getByRole("tab", { name: "原生会话" });
-  fireEvent.keyDown(native, { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("tab", { name: "原生" }), { key: "Enter" });
+  fireEvent.click(
+    await within(screen.getByRole("tabpanel", { name: "原生" })).findByRole("button", { name: "导入原生会话" }),
+  );
   expect(await screen.findByRole("heading", { name: "导入原生会话" })).toBeVisible();
   expect(screen.queryByRole("form", { name: "开始新会话" })).not.toBeInTheDocument();
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Agent 会话" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "返回原生会话" }));
   expect(composerText(screen.getByLabelText("第一条消息"))).toBe("原有草稿");
   expect(bridge.startConversation).not.toHaveBeenCalled();
 });

@@ -43,9 +43,9 @@ it("opens the native browser on the actual first screen without any Agent", asyn
   const { bridge } = makeBridge(emptySnapshot());
   render(<Workbench bridge={bridge} />);
   await screen.findByRole("button", { name: "创建第一个 Agent" });
-  fireEvent.keyDown(await screen.findByRole("tab", { name: "原生会话" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("button", { name: "导入原生会话" }));
   expect(await screen.findByRole("heading", { name: "导入原生会话" })).toBeVisible();
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Agent 会话" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "返回原生会话" }));
   expect(await screen.findByRole("button", { name: "创建第一个 Agent" })).toBeVisible();
 });
 
@@ -265,9 +265,7 @@ it("reaches native first-send from a real project with no configured Agent", asy
   fireEvent.click(await screen.findByRole("button", { name: project.name }));
   const start = await screen.findByRole("button", { name: "项目中新建会话" });
   expect(start).toBeEnabled();
-  fireEvent.click(start);
-  fireEvent.keyDown(await screen.findByRole("tab", { name: "原生会话" }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("button", { name: "新建原生会话" }));
+  fireEvent.click(await screen.findByRole("button", { name: "项目中新建原生会话" }));
   expect(await screen.findByLabelText("第一条原生消息")).toBeVisible();
   expect(screen.getByLabelText("原生工作目录")).toHaveValue(project.cwd);
   await waitFor(() => expect(screen.getByRole("combobox", { name: "项目归属" })).toHaveValue(project.id));

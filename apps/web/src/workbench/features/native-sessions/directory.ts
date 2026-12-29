@@ -11,6 +11,7 @@ import { nativeOutput } from "./protocol";
 
 export const nativeDirectoryChanged = notifyNativeDirectory;
 
+const emptyDirectory: readonly NativeSessionDirectoryEntry[] = [];
 type NativeDirectoryResult = readonly NativeSessionDirectoryEntry[] | undefined;
 type Read = { result: Promise<NativeDirectoryResult>; revision?: symbol; next?: Promise<NativeDirectoryResult> };
 const inFlight = new WeakMap<DesktopBridge, Map<string, Read>>();
@@ -19,10 +20,11 @@ export function readNativeDirectory(
   bridge: DesktopBridge,
   { hostId, instanceId }: NativeDirectoryScope,
   revision?: symbol,
+  archived = false,
 ) {
   const reads = inFlight.get(bridge) ?? new Map<string, Read>();
   inFlight.set(bridge, reads);
-  const key = JSON.stringify([hostId, instanceId]);
+  const key = JSON.stringify([hostId, instanceId, archived]);
   const start = () => {
     const client = new NativeSessionsClient(bridge, hostId);
     const pending: Read = {
@@ -31,8 +33,11 @@ export function readNativeDirectory(
         await client.connect(instanceId);
         const identity = client.identity();
         if (!identity || (instanceId && identity.instanceId !== instanceId)) return;
-        const { entries } = await nativeOutput(client, {}, "directory").catch(() =>
-          nativeOutput(client, {}, "associations"),
+        const filter = archived ? { archived: true as const } : {};
+        const { entries } = await nativeOutput(client, { ...filter, includeActivity: true }, "directory").catch(() =>
+          nativeOutput(client, filter, "directory").catch(() =>
+            archived ? { entries: [] } : nativeOutput(client, {}, "associations"),
+          ),
         );
         return entries;
       })().finally(() => {
@@ -51,8 +56,15 @@ export function readNativeDirectory(
   return pending.next;
 }
 
-export function useNativeDirectory(bridge: DesktopBridge, enabled: boolean, instanceId?: string, hostId?: string) {
-  const key = JSON.stringify([hostId, instanceId, enabled]);
+export function useNativeDirectory(
+  bridge: DesktopBridge,
+  enabled: boolean,
+  instanceId?: string,
+  hostId?: string,
+  archived = false,
+  online = true,
+) {
+  const key = JSON.stringify([hostId, instanceId, enabled, archived, online]);
   const [result, setResult] = useState<{ key: string; entries: readonly NativeSessionDirectoryEntry[] }>();
   useEffect(() => {
     if (!enabled || (!instanceId && !hostId)) return;
@@ -64,10 +76,10 @@ export function useNativeDirectory(bridge: DesktopBridge, enabled: boolean, inst
       reading = true;
       const ticket = ++revision;
       void (async () => {
-        let entries = await readNativeDirectory(bridge, scope, change);
+        let entries = online ? await readNativeDirectory(bridge, scope, change, archived) : undefined;
         if (ticket !== revision) return;
         known = entries;
-        if (!entries && hostId) {
+        if (!entries && hostId && !archived) {
           const value = await bridge.nativeSession({ hostId, offlineDirectory: true, instanceId });
           if ("operation" in value && value.operation === "offlineAssociations") entries = value.value.entries;
         }
@@ -92,6 +104,6 @@ export function useNativeDirectory(bridge: DesktopBridge, enabled: boolean, inst
       revision++;
       unsubscribe();
     };
-  }, [bridge, enabled, hostId, instanceId, key]);
-  return result?.key === key ? result.entries : [];
+  }, [archived, bridge, enabled, hostId, instanceId, key, online]);
+  return result?.key === key ? result.entries : emptyDirectory;
 }

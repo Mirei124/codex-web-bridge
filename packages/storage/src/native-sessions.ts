@@ -69,6 +69,10 @@ export class NativeSessionLedger {
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         title TEXT NOT NULL, from_prompt INTEGER NOT NULL CHECK(from_prompt IN (0, 1))
       );
+      CREATE TABLE IF NOT EXISTS runtime_native_session_activity(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        updated_at INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS runtime_native_session_indices(
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         fingerprint TEXT NOT NULL
@@ -148,13 +152,21 @@ export class NativeSessionLedger {
       .prepare(`SELECT ${associationFields} FROM runtime_native_sessions WHERE device_id=? ORDER BY rowid`)
       .all(deviceId) as NativeSessionAssociation[];
   }
-  directory(entries: readonly NativeSessionAssociation[]): NativeSessionDirectoryEntry[] {
+  directory(entries: readonly NativeSessionAssociation[], includeActivity = false): NativeSessionDirectoryEntry[] {
     const read = this.db.prepare(
       "SELECT title, from_prompt AS fromPrompt FROM runtime_native_session_titles WHERE association_id=?",
     );
+    const activity =
+      includeActivity &&
+      this.db.prepare("SELECT updated_at AS updatedAt FROM runtime_native_session_activity WHERE association_id=?");
     return entries.map((entry) => {
+      const { updatedAt } = ((activity ? activity.get(entry.id) : undefined) as { updatedAt?: number }) ?? {};
       const row = read.get(entry.id) as { title: string; fromPrompt: number } | undefined;
-      return row ? { ...entry, title: row.title, ...(row.fromPrompt ? { titleFromPrompt: true } : {}) } : entry;
+      return {
+        ...entry,
+        ...(row ? { title: row.title, ...(row.fromPrompt ? { titleFromPrompt: true as const } : {}) } : {}),
+        ...(updatedAt === undefined ? {} : { updatedAt }),
+      };
     });
   }
   archiveScope(associationId: string): NativeArchiveScope | undefined {
@@ -184,6 +196,17 @@ export class NativeSessionLedger {
     const association = this.db.prepare("SELECT engine FROM runtime_native_sessions WHERE id=?").get(associationId) as
       Pick<NativeSessionAssociation, "engine"> | undefined;
     if (association?.engine === "codex") this.updateArchive(associationId, session.archived ? "native" : undefined);
+    const { updatedAt } = session;
+    if (updatedAt !== undefined && Number.isSafeInteger(updatedAt) && updatedAt >= 0)
+      this.db
+        .prepare(
+          `
+        INSERT INTO runtime_native_session_activity(association_id,updated_at) VALUES(?,?)
+        ON CONFLICT(association_id) DO UPDATE SET updated_at=excluded.updated_at WHERE updated_at<>excluded.updated_at
+      `,
+        )
+        .run(associationId, updatedAt);
+    else this.db.prepare("DELETE FROM runtime_native_session_activity WHERE association_id=?").run(associationId);
     const fromPrompt = !!session.firstPrompt && session.title === session.firstPrompt;
     const title = session.title.slice(0, fromPrompt ? 80 : 300).replace(/\0/g, "");
     if (!title) return;
@@ -312,7 +335,18 @@ export class NativeSessionLedger {
     deviceId: string,
     instanceId: string,
     entries: readonly NativeSessionDirectoryEntry[],
+    includesActivity = false,
   ) {
+    const previous = includesActivity
+      ? new Map<string, number>()
+      : new Map(
+          this.remoteNativeDirectory(hostId, deviceId, instanceId)
+            .filter((entry) => entry.updatedAt !== undefined)
+            .map((entry) => [
+              JSON.stringify([entry.id, entry.engine, entry.environmentId, entry.nativeId]),
+              entry.updatedAt!,
+            ]),
+        );
     this.db
       .prepare(
         `
@@ -325,9 +359,16 @@ export class NativeSessionLedger {
         deviceId,
         instanceId,
         JSON.stringify(
-          entries.map(({ title, titleFromPrompt, ...entry }) =>
-            title && !titleFromPrompt ? { ...entry, title } : entry,
-          ),
+          entries.map(({ title, titleFromPrompt, ...entry }) => {
+            const updatedAt =
+              entry.updatedAt ??
+              previous.get(JSON.stringify([entry.id, entry.engine, entry.environmentId, entry.nativeId]));
+            return {
+              ...entry,
+              ...(title && !titleFromPrompt ? { title } : {}),
+              ...(updatedAt !== undefined ? { updatedAt } : {}),
+            };
+          }),
         ),
       );
   }

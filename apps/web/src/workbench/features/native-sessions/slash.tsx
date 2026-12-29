@@ -1,3 +1,6 @@
+import { Settings } from "lucide-react";
+import { Slider } from "../../components/ui/slider";
+import { IconButton } from "../../components/ui/icon-button";
 import type { NativeDraftAttachments } from "./attachments";
 import { Input } from "../../components/ui/input";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -309,7 +312,7 @@ export function useNativeSlash({
       if (command.type === "skills" && result.skills && catalog) setCatalog({ ...catalog, skills: result.skills });
       if (attempted && ["accepted", "unknown", "unconfirmed"].includes(result.state)) thread.setUncertain(attempted);
       if (command.type === "compact" && result.state === "accepted") setCompact(requestId);
-      setResult(result);
+      setResult(result.state === "prepare-next" ? undefined : result);
       clearText(text);
     }, attempted);
   }
@@ -520,6 +523,19 @@ export function useNativeSlash({
       editor.current?.focus();
     },
     execute,
+    inspectSettings: () =>
+      revision === undefined
+        ? Promise.resolve(undefined)
+        : nativeOutput(
+            client,
+            {
+              ...target,
+              revision,
+              requestId: randomId(),
+              command: { type: "permission" },
+            },
+            "command",
+          ),
     clearPrepared: () => save(),
     dismissResult: () => setResult(undefined),
   };
@@ -634,38 +650,7 @@ export function NativeCommandFeedback({
             />
           )}
           {result.state === "permission" && (
-            <div className="grid gap-2">
-              <Label htmlFor={prefix + "-permission"}>选择原生权限</Label>
-              <NativeSelect
-                id={prefix + "-permission"}
-                value=""
-                onChange={(event) => {
-                  const selected = event.currentTarget.value;
-                  if (!selected) return;
-                  const parsed = parseNativeCommand(`/permission ${selected}`);
-                  if (parsed.kind === "control") slash.execute(parsed.command);
-                }}
-              >
-                <option value="">选择模式</option>
-                {engine === "codex" ? (
-                  <>
-                    <option value="read-only">只读</option>
-                    <option value="workspace-write">工作区写入</option>
-                    <option value="full-access">完全访问</option>
-                    <option value="on-request">审批 · 按要求</option>
-                    <option value="never">审批 · 从不</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="default">默认权限</option>
-                    <option value="plan">规划</option>
-                    <option value="acceptEdits">接受编辑</option>
-                    <option value="dontAsk">不询问</option>
-                    <option value="bypassPermissions">跳过权限检查</option>
-                  </>
-                )}
-              </NativeSelect>
-            </div>
+            <NativePermissionChoice prefix={prefix} engine={engine} apply={slash.execute} />
           )}
           <ConfirmationActions>
             <Button type="button" variant="outline" size="sm" onClick={slash.dismissResult}>
@@ -678,18 +663,173 @@ export function NativeCommandFeedback({
   );
 }
 
-function NativeModelChoice({
+function NativePermissionChoice({
   prefix,
   engine,
   apply,
+  staged = false,
 }: {
   prefix: string;
   engine: NativeSessionCacheTarget["source"]["engine"];
   apply(command: NativeSlashCommand): void;
+  staged?: boolean;
+}) {
+  const [value, setValue] = useState("");
+  const submit = (selected: string) => {
+    const parsed = parseNativeCommand(`/permission ${selected}`);
+    if (parsed.kind === "control") apply(parsed.command);
+  };
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={prefix + "-permission"}>选择原生权限</Label>
+      <NativeSelect
+        id={prefix + "-permission"}
+        value={staged ? value : ""}
+        onChange={(event) => {
+          const selected = event.currentTarget.value;
+          if (!selected) return;
+          if (staged) setValue(selected);
+          else submit(selected);
+        }}
+      >
+        <option value="">选择模式</option>
+        {engine === "codex" ? (
+          <>
+            <option value="read-only">只读</option>
+            <option value="workspace-write">工作区写入</option>
+            <option value="full-access">完全访问</option>
+            <option value="on-request">审批 · 按要求</option>
+            <option value="never">审批 · 从不</option>
+          </>
+        ) : (
+          <>
+            <option value="default">默认权限</option>
+            <option value="plan">规划</option>
+            <option value="acceptEdits">接受编辑</option>
+            <option value="dontAsk">不询问</option>
+            <option value="bypassPermissions">跳过权限检查</option>
+          </>
+        )}
+      </NativeSelect>
+      {staged && (
+        <Button type="button" size="sm" disabled={!value} onClick={() => submit(value)}>
+          应用权限
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function NativeComposerSettings({
+  engine,
+  slash,
+  disabled,
+  prefix,
+}: {
+  engine: NativeSessionCacheTarget["source"]["engine"];
+  slash: ReturnType<typeof useNativeSlash>;
+  disabled: boolean;
+  prefix: string;
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement>();
+  const [reset, setReset] = useState(0);
+  useEffect(() => {
+    if (disabled) setAnchor(undefined);
+  }, [disabled]);
+  const [settings, setSettings] = useState<NativeCommandWireResult>();
+  const read = useRef(slash.inspectSettings);
+  read.current = slash.inspectSettings;
+  useEffect(() => {
+    if (!anchor || disabled) return;
+    let live = true;
+    setSettings(undefined);
+    void read
+      .current()
+      .then((result) => {
+        if (live) setSettings(result);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [anchor, disabled]);
+  const latest = settings?.settings?.session;
+  const apply = (command: NativeSlashCommand) => {
+    setAnchor(undefined);
+    slash.execute(command);
+  };
+  return (
+    <>
+      <IconButton
+        label="原生会话设置"
+        icon={<Settings aria-hidden />}
+        variant="ghost"
+        size="icon-sm"
+        disabled={disabled}
+        aria-expanded={!!anchor}
+        onClick={(event) => {
+          if (anchor) setAnchor(undefined);
+          else setAnchor(event.currentTarget);
+        }}
+      />
+      {anchor && !disabled && (
+        <ComposerFloating anchor={anchor} close={() => setAnchor(undefined)}>
+          <FloatingPanelBody role="group" aria-label="原生会话设置">
+            {latest?.model && (
+              <FieldDescription>
+                当前模型 · {latest.model}
+                {latest.effort ? ` · ${latest.effort}` : ""}
+              </FieldDescription>
+            )}
+            <FieldDescription>
+              当前权限 ·{" "}
+              {[settings?.activeMode, latest?.sandbox, latest?.approvalPolicy].filter(Boolean).join(" · ") ||
+                "暂未核实"}
+            </FieldDescription>
+            <NativeModelChoice key={reset} prefix={prefix} engine={engine} apply={apply} slider />
+            <NativePermissionChoice key={`permission-${reset}`} prefix={prefix} engine={engine} apply={apply} staged />
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setReset((value) => value + 1);
+              }}
+            >
+              重置本次选择
+            </Button>
+            {slash.prepared && (
+              <Button type="button" size="sm" variant="outline" onClick={slash.clearPrepared}>
+                取消下条消息设置
+              </Button>
+            )}
+          </FloatingPanelBody>
+        </ComposerFloating>
+      )}
+    </>
+  );
+}
+
+function NativeModelChoice({
+  prefix,
+  engine,
+  apply,
+  slider,
+}: {
+  prefix: string;
+  engine: NativeSessionCacheTarget["source"]["engine"];
+  apply(command: NativeSlashCommand): void;
+  slider?: boolean;
 }) {
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const name = model.trim();
+  const efforts = [
+    "",
+    ...["none", "minimal", "low", "medium", "high", "xhigh", "max"].filter((value) =>
+      nativeReasoningEffort(engine, value),
+    ),
+  ];
   const allowed = !name || !!nativePreferenceName(name);
   return (
     <div className="grid gap-2">
@@ -701,16 +841,28 @@ function NativeModelChoice({
         onChange={(event) => setModel(event.currentTarget.value)}
       />
       <Label htmlFor={prefix + "-effort"}>原生推理等级</Label>
-      <NativeSelect id={prefix + "-effort"} value={effort} onChange={(event) => setEffort(event.currentTarget.value)}>
-        <option value="">沿用当前等级</option>
-        {["none", "minimal", "low", "medium", "high", "xhigh", "max"]
-          .filter((value) => nativeReasoningEffort(engine, value))
-          .map((value) => (
+      {slider ? (
+        <>
+          <FieldDescription>{effort || "沿用当前等级"}</FieldDescription>
+          <Slider
+            label="原生推理等级"
+            valueText={effort || "沿用当前等级"}
+            value={[Math.max(0, efforts.indexOf(effort))]}
+            min={0}
+            max={efforts.length - 1}
+            step={1}
+            onValueChange={([index]) => setEffort(efforts[index] ?? "")}
+          />
+        </>
+      ) : (
+        <NativeSelect id={prefix + "-effort"} value={effort} onChange={(event) => setEffort(event.currentTarget.value)}>
+          {efforts.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {value || "沿用当前等级"}
             </option>
           ))}
-      </NativeSelect>
+        </NativeSelect>
+      )}
       {!allowed && <FieldDescription>模型 ID 格式无效。</FieldDescription>}
       <ConfirmationActions>
         <Button

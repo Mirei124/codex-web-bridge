@@ -1,6 +1,6 @@
 # 远端执行设备与 Worker
 
-> 状态：现行 | 最后核对：2026-12-29
+> 状态：现行 | 最后核对：2026-12-30
 >
 > 对应代码：`apps/web/src/workbench/features/devices-page.tsx`, `apps/web/src/workbench/components/ui/detail-split.tsx`, `apps/web/src/workbench/components/ui/table.tsx`, `apps/web/src/workbench/features/devices/direct-form.tsx`, `apps/web/src/workbench/features/devices/host-form.tsx`, `apps/web/src/workbench/features/devices/install-page.tsx`, `apps/web/src/workbench/features/devices/lifecycle-dialog.tsx`, `apps/web/src/workbench/features/devices/device-history.tsx`, `apps/web/src/workbench/features/devices/workspace.tsx`, `apps/web/src/workbench/features/devices/client.ts`, `apps/web/src/workbench/features/devices/directory-picker.tsx`, `apps/web/src/workbench/features/devices/source-scope.ts`, `apps/web/src/workbench/features/engine-configurations/source-picker.tsx`, `apps/web/src/workbench/features/devices/workspace-model.ts`, `apps/web/src/workbench/features/agent-settings-directory.tsx`, `apps/server/src/runtime/remotes/service.ts`, `apps/server/src/runtime/groups/remote.ts`, `apps/server/src/runtime/groups/worker-api.ts`, `apps/server/src/runtime/remotes/api.ts`
 >
@@ -54,7 +54,7 @@ Worker 记下的[全员提及](group.md#全员提及)需要主服务确认。主
 
 [远端服务](../../../apps/server/src/runtime/remotes/service.ts)不把旧 Worker 的能力缺失解释为空列表。设备不支持、离线、实例变化、写入结果未知分别处理。不从主服务查找同名原生 ID。出现失联或迟到回执，先查[原请求的结果](native-sessions.md#原生会话协议)。
 
-主服务的[离线目录](../../../packages/storage/src/native-sessions.ts)只保留已关联的条目，可含原生标题。由首句生成的显示标题在保存前去除，正文由执行设备保存。[在线列表与项目移动](native-sessions.md#新建与导航)使用所选 Worker 的目录和项目。冷启动读取 `GET /remote-hosts/:id/runtime/native-sessions/directory`，可带 `instanceId`。打开过的正文只留在当前窗口内存，重启后须重新连接执行设备才能读取。
+主服务的[离线目录](../../../packages/storage/src/native-sessions.ts)只保留已关联的条目，可含原生标题与最近一次核实的活动时间。请求 `directory` 时传 `includeActivity: true` 可更新或清除时间。未请求时间的常规刷新只在同一登记、设备、实例和原生关联仍匹配时沿用旧时间。由首句生成的显示标题在保存前去除，正文由执行设备保存。[在线列表与项目移动](native-sessions.md#新建与导航)使用所选 Worker 的目录和项目。冷启动读取 `GET /remote-hosts/:id/runtime/native-sessions/directory`，可带 `instanceId`。打开过的正文只留在当前窗口内存，重启后须重新连接执行设备才能读取。
 
 ## 远端 Agent 管理
 

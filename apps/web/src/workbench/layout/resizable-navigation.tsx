@@ -18,11 +18,13 @@ export function ResizableNavigation({
   kind,
   scope,
   children,
+  hidden = false,
 }: {
   client: ChromeLayoutClient;
   kind: "rail" | "sidebar";
   scope?: string;
   children: ReactNode;
+  hidden?: boolean;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot),
     effective = state.display.effective;
@@ -94,7 +96,7 @@ export function ResizableNavigation({
     <aside
       className="chrome-navigation-frame flex h-full min-h-0 min-w-0"
       aria-label={kind === "rail" ? "功能与外观" : "工作区导航"}
-      hidden={kind === "sidebar" && effective.sidebarCollapsed}
+      hidden={hidden || (kind === "sidebar" && effective.sidebarCollapsed)}
       style={{ width: layoutWidth, flex: `0 0 ${layoutWidth}px` }}
     >
       <div className={`chrome-${kind} relative flex h-full min-h-0 min-w-0`} style={{ width: layoutWidth }}>

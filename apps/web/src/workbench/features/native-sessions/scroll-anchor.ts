@@ -9,7 +9,7 @@ export function useNativeHistoryAnchor(history: RefObject<HTMLDivElement | null>
   }, [displayed]);
   return () => {
     const region = history.current;
-    const element = region?.parentElement;
+    const element = region;
     const win = region?.ownerDocument.defaultView;
     if (!region || !element || !win) return;
     for (let scroller: HTMLElement | null = element; scroller; scroller = scroller.parentElement) {

@@ -278,6 +278,7 @@ export const workbenchOperations = {
     | "onClientNotificationClick"
     | "showClientNotification"
     | "copyWorkbenchText"
+    | "openNativeSessionDirectory"
     | "desktopClientSettings"
     | "changeDesktopClientSettings"
   >,

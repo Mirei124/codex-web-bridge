@@ -1,12 +1,14 @@
 # Electron IPC 通道
 
-> 状态：现行 | 最后核对：2026-12-29
+> 状态：现行 | 最后核对：2026-12-30
 >
 > 对应代码：`apps/desktop/src/preload.ts`, `apps/desktop/src/main.ts`, `packages/desktop-contracts/src/index.ts`, `packages/workbench-host/src/group-policy.ts`, `packages/workbench-host/src/broker.ts`
 >
 > 历史记录：[桌面运行时检查点](../archive/implementation/desktop-runtime.md)
 
 ## 请求与返回
+
+`workbench:open-native-session-directory` 仅供连接本机主服务的 Electron 使用。渲染器提交原生会话关联 ID，宿主从当前服务读取关联和工作区范围，核实目录与服务实例后才调用系统文件管理器。调用方不能指定文件路径。
 
 `workbench:setup-agent` 和 `workbench:agent-setup-receipt` 的成功[创建回执](../../../packages/runtime-core/src/agent-setup.ts)可带 `resourceWarning`。`skippedSkills`、`duplicateSkills`、`skippedMcp` 分别是不可用 Skill、同名冲突 Skill 与不可用 MCP 的条目数。可选 `limit` 为 `tool-count` 或 `skill-budget`，见[默认工具规则](resources.md#创建时的选择)。旧回执缺少此字段仍可核对。
 
@@ -26,6 +28,7 @@
 | `workbench:change-desktop-client-settings`                 | [changeDesktopClientSettings](../../../packages/desktop-contracts/src/client-settings.ts) · `input: DesktopClientSettingsChange → Promise<DesktopClientSettings>`                                                                                                                                                                  | [main](../../../apps/desktop/src/main.ts)                                                  |
 | `workbench:mark-conversation-read`                         | [markConversationRead](../../../packages/desktop-contracts/src/index.ts) · `input: MarkConversationRead & { target?: RemoteTarget } → Promise<void>`                                                                                                                                                                               | [broker](../../../packages/workbench-host/src/broker.ts)                                   |
 | `workbench:native-session`                                 | [nativeSession](../../../packages/desktop-contracts/src/index.ts) · `input: NativeSessionBridgeInput → Promise<NativeSessionBridgeResult>`                                                                                                                                                                                         | [broker](../../../packages/workbench-host/src/broker.ts)                                   |
+| `workbench:open-native-session-directory`                  | [openNativeSessionDirectory](../../../packages/desktop-contracts/src/index.ts) · `associationId: string → Promise<void>`                                                                                                                                                                                                           | [broker](../../../packages/workbench-host/src/broker.ts)                                   |
 | `workbench:primary-source-list`                            | [primarySourceList](../../../packages/desktop-contracts/src/primary-sources.ts) · `input: { purpose: PrimarySourcePurpose; path?: string; cursor?: string; } → Promise<PrimarySourceListing>`                                                                                                                                      | [broker](../../../packages/workbench-host/src/broker.ts)                                   |
 | `workbench:select-primary-source`                          | [selectPrimarySource](../../../packages/desktop-contracts/src/primary-sources.ts) · `input: { purpose: PrimarySourcePurpose; path: string; } → Promise<{ instanceId: string; purpose: PrimarySourcePurpose; path: string }>`                                                                                                       | [broker](../../../packages/workbench-host/src/broker.ts)                                   |
 | `workbench:workspace-events`                               | [workspaceEvents](../../../packages/desktop-contracts/src/workspaces.ts) · `input: WorkspaceReadTarget & { after: number; limit?: number } → Promise<WorkspaceEvents>`                                                                                                                                                             | [broker](../../../packages/workbench-host/src/broker.ts)                                   |

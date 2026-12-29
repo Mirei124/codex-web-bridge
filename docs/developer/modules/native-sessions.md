@@ -1,6 +1,6 @@
 # 原生 CLI 会话
 
-> 状态：现行 | 最后核对：2026-12-29
+> 状态：现行 | 最后核对：2026-12-30
 >
 > 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `apps/web/src/workbench/features/native-sessions`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/native-index.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/native-branches.ts`, `packages/claude-runtime/src/local-claude.ts`
 >
@@ -22,7 +22,7 @@
 
 ## 在工作台导入和查看
 
-新会话页的[模式切换](../../../apps/web/src/workbench/features/native-sessions/mode.tsx)复用工作台标签。首次使用从[欢迎页所在的主区](../../../apps/web/src/workbench/workbench-content.tsx)进入，已有 Agent 从[新会话](../../../apps/web/src/workbench/features/quick-conversation/page.tsx)进入。[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)带入当前 Worker。默认展示 Agent 会话，切到原生模式时保留草稿。进入预览不需要创建 Agent 或导入登录配置。
+[会话侧栏](../../../apps/web/src/workbench/workbench-sidebar.tsx)的「原生」独立于普通新会话。导入时，左侧临时展示历史列表，工作台中间只读预览，项目选择和确认放在预览底部。[设备工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)带入当前 Worker。进入预览不需要创建 Agent 或导入登录配置。
 
 [导入页](../../../apps/web/src/workbench/features/native-sessions/import.tsx)按所选设备和引擎读取顶层会话及当前设备的项目。切换来源时丢弃旧结果。搜索匹配标题、首条输入预览和目录。目录筛选在执行设备上确认，精确匹配工作目录。列表按游标继续，预览按 `before` 向前读。仅有一个未归档项目的目录与会话目录相等时自动选择，允许覆盖或不指定。
 
@@ -40,15 +40,15 @@
 
 [首发页](../../../apps/web/src/workbench/features/native-sessions/start.tsx)复用导入页的设备和引擎选择。从未归档项目进入时，只在所属设备预填该项目和默认目录。同目录多项目沿用点入的项目。导入旧会话仍独立匹配原始目录。首次发送文字、图片或工作目录引用才开始原生执行。此时尚无原生 ID，不能预先建托管会话。发起请求后跟踪原请求 ID，关联建立前用 `stopNew`，建立后用目标关联停止。离线或结果未知时只查回执，不能构造第二次发送。执行中出现的审批和提问走原生响应。首轮结束后可读同一原生历史。首发不处理已知的控制命令。
 
-[列表](../../../apps/web/src/workbench/features/native-sessions/directory.ts)通过 `directory` 读取已关联条目。它沿用 `associations` 的来源校验，附加可选标题。执行设备在同步历史缓存时维护 `runtime_native_session_titles`，列表读取不重新发现 CLI 历史或加载所有正文。旧关联在同步前可能只有引擎与 ID。标题来自原生记录，若采用首句则标记 `titleFromPrompt`，不额外调用模型。
+[列表](../../../apps/web/src/workbench/features/native-sessions/directory.ts)通过 `directory` 读取已关联条目。它沿用 `associations` 的来源校验，附加可选标题。传 `includeActivity: true` 时还可以返回引擎记录的 `updatedAt`，单位为毫秒。执行设备在同步历史缓存时维护 `runtime_native_session_titles` 和 `runtime_native_session_activity`，列表读取不重新发现 CLI 历史或加载所有正文。旧关联在同步前可能只有引擎与 ID。引擎未提供时间时不以查看时间补齐。标题来自原生记录，若采用首句则标记 `titleFromPrompt`，不额外调用模型。
 
-[导航行与分组](../../../apps/web/src/workbench/features/native-sessions/navigation.tsx)复用已有列表。项目和对话按原生关联显示，Agent 视图的 Codex、Claude 分类只是分组。指定某个托管 Agent 的筛选会排除原生会话。主服务和设备工作区各自列出所属设备的关联。打开时按设备、实例及关联核对，不能用相同的标题或原生 ID 替代。
+[原生条目](../../../apps/web/src/workbench/features/native-sessions/navigation.tsx)使用同一套双行列表。项目保留原生关联，对话混排两类会话，Agent 只显示托管助手及其会话。指定某个托管 Agent 的筛选会排除原生会话。「原生」汇总主服务及各 Worker 已关联的会话。打开时按设备、实例及关联核对，不能用相同的标题或原生 ID 替代。
 
-从列表进入[原生工作区](../../../apps/web/src/workbench/features/native-sessions/workspace.tsx)后可改同一设备上的项目归属。`move` 提交预期修订号和请求 ID，成功后重读关联并更新列表。结果不明通过 `associationReceipt` 核对，版本冲突要检查最新归属。移动不改变引擎、原生 ID 或目录。
+从列表进入[原生工作区](../../../apps/web/src/workbench/features/native-sessions/workspace.tsx)后，可在更多菜单里改同一设备上的项目归属。`move` 提交预期修订号和请求 ID，成功后重读关联并更新列表。结果不明通过 `associationReceipt` 核对，版本冲突要检查最新归属。移动不改变引擎、原生 ID 或目录。
 
 ### 导航名称同步
 
-终端改名后，栖台先从已打开会话的历史监听中核对新名称。[窗口客户端](../../../apps/web/src/workbench/native-sessions-client.ts)只用已就绪且属于当前连接的历史判断目录是否需要更新。[导航订阅](../../../apps/web/src/workbench/native-directory-events.ts)按桥接对象、Worker 登记、实例和关联来源区分更新。[工作区搜索](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)打开期间也使用同一来源的更新。搜索词和输入框草稿不参与目录读取。
+终端改名后，栖台先从已打开会话的历史监听中核对新名称。[窗口客户端](../../../apps/web/src/workbench/native-sessions-client.ts)仅依据当前连接已就绪的历史比较标题、首句来源和最近活动时间，避免同名会话新增消息后列表顺序滞后。[导航订阅](../../../apps/web/src/workbench/native-directory-events.ts)按桥接对象、Worker 登记、实例和关联来源区分更新。[工作区搜索](../../../apps/web/src/workbench/navigation/quick-navigation.tsx)打开期间也使用同一来源的更新。搜索词和输入框草稿不参与目录读取。
 
 目录标题由[执行设备](../../../packages/storage/src/native-sessions.ts)维护。普通标题最多 300 个 UTF-16 码元，来自首句的标题最多 80 个，主服务保存离线 Worker 目录时仍去掉首句标题。历史页上的短标题只供展示，列表重新读取对应设备的目录，避免把截断的标签名称或远端首句写回主服务。服务未提供名称时沿用引擎和原生 ID 提示。
 
@@ -77,7 +77,7 @@
 
 ### 原生历史图片回看
 
-[已关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)在对话和轨迹中共用消息渲染。回看范围限当前历史中用户输入的内嵌图片。导入预览只保留标记。不能从正文猜路径、打开图片网址，或从工具结果及其他分支补图。这样不会把后来替换的文件当作当时的附件，也不会在点开对话时联系外部图片服务。
+[已关联历史](../../../apps/web/src/workbench/features/native-sessions/history.tsx)的对话气泡与轨迹详情共用图片查看入口。回看范围限当前历史中用户输入的内嵌图片。导入预览只保留标记。不能从正文猜路径、打开图片网址，或从工具结果及其他分支补图。这样不会把后来替换的文件当作当时的附件，也不会在点开对话时联系外部图片服务。
 
 [执行设备](../../../apps/server/src/runtime/native-sessions/transport.ts)提供两种只读操作。调用沿用原生会话的实例和来源校验。接口不接收文件路径、网址或任意原生会话 ID。
 
@@ -96,7 +96,7 @@
 
 从桌面布局恢复时，[工作台](../../../apps/web/src/workbench/workbench-content.tsx)只使用当前主服务或原登记连接上已连通的 Worker 实例。[原生会话页](../../../apps/web/src/workbench/features/native-sessions/workspace.tsx)重新获取连接凭据，核对持久设备 ID 后，才从当前设备的关联列表及归档列表查找原关联。即使 CLI 会话 ID 相同，解除后重建的关联也不能代替原关联。核对失败不打开历史。离线时保留标签占位，不发起设备连接。恢复后已打开的正文仍遵守原有断线可读规则，不能用恢复布局继续暂停的队列或恢复临时权限。
 
-[对话与轨迹](../../../apps/web/src/workbench/features/native-sessions/history.tsx)共享已读取的历史，按用户输入分轮。原生记录能识别的消息、图片标记和工具按原顺序展示。Claude 用同轮调用 ID 对应返回，标明失败或已返回结果。后者仅代表存在匹配结果，不证明操作成功。未配对的调用不补状态。Codex 展示可核实的工具类别和状态。工具参数、原始输出和内部 ID 不进入常规历史。切到轨迹不向模型发消息。
+[对话与轨迹](../../../apps/web/src/workbench/features/native-sessions/history.tsx)共享已读取的历史，按用户输入分轮。对话使用普通会话的消息操作和工具折叠。轨迹按原顺序列出用户、模型和工具事件，选中后展示详情。时间图仅定位当前展示范围内有可核实时间的记录，缺少时间不会移除事件。Claude 用同轮调用 ID 对应返回，标明失败或已返回结果。后者仅代表存在匹配结果，不证明操作成功。未配对的调用不补状态。Codex 展示可核实的工具类别和状态。工具参数、原始输出和内部 ID 不进入常规历史。切到轨迹不向模型发消息。
 
 ### 时间来源
 
@@ -133,7 +133,7 @@
 
 - [Codex](../../../packages/codex-runtime/src/native-history.ts) 的 `thread/name/set` 自身不阻止其他进程改名。同一独立进程先恢复并核对目标，再持锁改名或执行 `thread/archive`。取消归档使用 `thread/unarchive` 自身的写锁检查。实测 0.180.0 归档和恢复都会影响原生子线程，含此前单独归档的子线程，独立分叉不随动。已归档记录须先取消归档。
 - [Claude Code](../../../packages/claude-runtime/src/native-history.ts) 用 SDK 的 `renameSession` 在原始目录改名。明确占用时拒绝，无法确认外部占用时须单独接受当次风险。SDK 没有对应的归档接口，栖台仅通过执行设备的 `runtime_native_session_archives` 保存整理状态，不操作原生文件。
-- [更多操作](../../../apps/web/src/workbench/features/native-sessions/management-menu.tsx)收到 `accepted` 后只查询处理结果。按原关联及请求 ID 查询 `managementReceipt`，实际回读与目标一致后才确认。回执未知时只核对原请求，不再次执行写操作。手动核对使用[单独的只读连接](../../../apps/web/src/workbench/native-sessions-client.ts)，核对原设备及实例，不能替换当前窗口的会话监听。未决请求只保留在当前窗口，关窗后可通过目录及原生历史检查实际结果。正常 `directory` 排除已归档项，传 `archived: true` 只列归档关联。[导入页](../../../apps/web/src/workbench/features/native-sessions/import.tsx)可选择归档列表。归档后停止编辑和发送，变更类斜杠命令也不可用，恢复后可继续对话。回执确认后从原实例核实最新修订、标题及归档状态。历史监听尚未追上时，[对话及标签标题](../../../apps/web/src/workbench/features/native-sessions/history.tsx)优先使用本次回读值，后续历史版本仍可反映终端改名。
+- [更多操作](../../../apps/web/src/workbench/features/native-sessions/management-menu.tsx)收到 `accepted` 后只查询处理结果。按原关联及请求 ID 查询 `managementReceipt`，实际回读与目标一致后才确认。回执未知时只核对原请求，不再次执行写操作。手动核对使用[单独的只读连接](../../../apps/web/src/workbench/native-sessions-client.ts)，核对原设备及实例，不能替换当前窗口的会话监听。未决请求只保留在当前窗口，关窗后可通过目录及原生历史检查实际结果。正常 `directory` 排除已归档项，传 `archived: true` 只列归档关联。「原生」的筛选和[导入页](../../../apps/web/src/workbench/features/native-sessions/import.tsx)都可以显示已归档的关联。离线目录不补查归档。归档后停止编辑和发送，变更类斜杠命令也不可用，恢复后可继续对话。回执确认后从原实例核实最新修订、标题及归档状态。历史监听尚未追上时，[对话及标签标题](../../../apps/web/src/workbench/features/native-sessions/history.tsx)优先使用本次回读值，后续历史版本仍可反映终端改名。
 - [解除关联](../../../apps/server/src/runtime/native-sessions/service.ts)先用 `unlinkState` 核对关联修订、在途状态和未发清单，再调用 `remove`。这项清理只需要执行设备能核对关联，不依赖历史文件仍存在。有未发消息时，`queuedRequestIds` 必须与执行设备当前清单一致。执行和审批未结束时拒绝解除。确认后取消未发项，释放本关联暂存图片、历史缓存及监听，保留原生会话。原请求回执不代表重新导入的关联。
 - [恢复命令](../../../packages/runtime-core/src/native-sessions.ts)将工作目录与会话 ID 作为独立的 shell 字面值。只有成功进入原目录才执行恢复。不传模型、权限或工作台配置。无法安全生成单行命令时不提供命令。
 
@@ -276,6 +276,8 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 
 Claude 空闲时未发出的权限或模型选择只存在当前窗口内，按设备、实例、原生来源和关联隔离。关联修订号不符时不沿用。下一条手动发送或显式 Skill 使用该选择，排队中的旧消息不变。手动刷新配置时，来源变更要单独确认，重新打开页面不等于同意变更。
 
+输入框旁的[设置浮层](../../../apps/web/src/workbench/features/native-sessions/slash.tsx)与斜杠命令共用 `command` 操作，图形设置提交类型化的模型或权限选择。打开浮层只读查询，不把命令写到输入框或发送给模型。「重置本次选择」清除浮层内的修改。已准备好的单次选择需显式取消。图形入口与斜杠命令沿用相同的来源核对、权限确认和回执规则。
+
 ## 斜杠命令的服务端入口
 
 [共享解析器](../../../packages/runtime-core/src/native-commands.ts)只判断意图，执行设备通过 [nativeCommands](../../../apps/server/src/runtime/native-sessions/commands.ts) 处理。只针对原生会话，界面接线状态见 [NS10](../requirements/NS10.md)。
@@ -319,7 +321,7 @@ Claude 空闲时未发出的权限或模型选择只存在当前窗口内，按�
 
 `history` 读取缓存，`refreshHistory` 与原生来源同步。打开已关联会话时，`open` 返回初始状态、`watchId` 与有效期。用 `watch` 按 `after` 序号短查询并续期。已有会话可传 `includeActivity: true`，让同一响应的 `activity` 返回队列、待处理项及暂停状态。此读取不重新启动 CLI 或传输整段原生历史，省略该字段时维持原事件响应。事件只在执行设备内存中短期保留，`gap: true` 需要重读状态和历史。窗口不再查看时调用 `close`，断线后服务会回收过期监听。关闭监听不取消执行。
 
-远端请求需要[本次连接的标识](remote-worker.md#远端原生-cli-会话)。窗口客户端按设备、实例、引擎、原生环境和关联区分已读正文。断线只保留本窗口已加载的内容，释放窗口时清空。主服务的离线目录包含关联标识、原生 ID、来源、工作目录、项目和版本，可保留原生标题。写入时去掉标为首句生成的标题，不保存远端首句、历史或工具记录。目录反映最近一次成功同步，网络中断时可能滞后。重连后先核对来源和最新状态，结果未知时查回执，不自动重发。
+远端请求需要[本次连接的标识](remote-worker.md#远端原生-cli-会话)。窗口客户端按设备、实例、引擎、原生环境和关联区分已读正文。断线只保留本窗口已加载的内容，释放窗口时清空。主服务的离线目录包含关联标识、原生 ID、来源、工作目录、项目和版本，可保留原生标题及最近一次核实的活动时间。写入时去掉标为首句生成的标题，不保存远端首句、历史或工具记录。目录反映最近一次成功同步，网络中断时可能滞后。重连后先核对来源和最新状态，结果未知时查回执，不自动重发。
 
 ### 原生提问和审批
 

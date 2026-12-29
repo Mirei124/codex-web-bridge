@@ -1,4 +1,6 @@
-import { isNativeSessionBridgeInput } from "@cwb/runtime-core";
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { isNativeBridgeCapability, isNativeSessionBridgeInput, nativeHistoryId } from "@cwb/runtime-core";
 import { agentMemoryUndoInput } from "./remote-agent-documents-policy.js";
 import { isConversationProjectInput } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
@@ -282,6 +284,50 @@ export function createWorkbenchBroker(options: {
     if (!hasLocalPrimaryServer(current) || current.instanceId !== state.instanceId)
       throw Object.assign(Error("执行设备已切换，请重新打开资源库。"), { statusCode: 409 });
     await options.openSkillFolder(source.canonicalRoot);
+  });
+  handle("workbench:open-native-session-directory", async (associationId) => {
+    const state = host.state();
+    if (!nativeHistoryId(associationId)) throw Object.assign(Error("原生会话关联无效。"), { statusCode: 400 });
+    const openFolder = options.openSkillFolder;
+    if (!hasLocalPrimaryServer(state) || !openFolder || !state.instanceId)
+      throw Object.assign(Error("仅会话所属的本机 Electron 可打开工作目录。"), { statusCode: 403 });
+    const capability = await host.nativeSession({ capability: true, instanceId: state.instanceId });
+    if (!isNativeBridgeCapability(capability) || capability.instanceId !== state.instanceId)
+      throw Object.assign(Error("原生会话来源不可核实。"), { statusCode: 409 });
+    const target = { version: capability.version, deviceId: capability.deviceId, instanceId: capability.instanceId };
+    const directory = await host.nativeSession({ request: { target, operation: "associations", input: {} } });
+    const link =
+      "operation" in directory && directory.operation === "associations"
+        ? directory.value.entries.find((entry) => entry.id === associationId && entry.deviceId === target.deviceId)
+        : undefined;
+    if (!link) throw Object.assign(Error("当前设备没有此原生会话关联。"), { statusCode: 404 });
+    const checked = await host.nativeSession({
+      request: {
+        target,
+        operation: "workspaceRead",
+        input: {
+          associationId,
+          source: { engine: link.engine, deviceId: link.deviceId, environmentId: link.environmentId },
+          read: { kind: "scope" },
+        },
+      },
+    });
+    const cwd =
+      "operation" in checked && checked.operation === "workspaceRead" && checked.value.kind === "scope"
+        ? checked.value.result.cwd
+        : undefined;
+    if (
+      !cwd ||
+      cwd !== link.cwd ||
+      !isAbsolute(cwd) ||
+      (await realpath(cwd)) !== cwd ||
+      !(await stat(cwd)).isDirectory()
+    )
+      throw Object.assign(Error("无法核实原生会话工作目录。"), { statusCode: 409 });
+    const current = host.state();
+    if (!hasLocalPrimaryServer(current) || current.instanceId !== state.instanceId)
+      throw Object.assign(Error("执行设备已切换，请重新核对会话。"), { statusCode: 409 });
+    await openFolder(cwd);
   });
   handle("workbench:skill-source", (value) => host.skillSource(engineConfigurationId(value)));
   handle("workbench:create-skill-resource", (value) =>

@@ -57,6 +57,8 @@ export function NativeManagementMenu({
   onRefreshConfiguration,
   onChanged,
   onRemoved,
+  onMoveProject,
+  onOpenDirectory,
   deviceLabel,
 }: {
   bridge: DesktopBridge;
@@ -67,6 +69,8 @@ export function NativeManagementMenu({
   onRefreshConfiguration(): void;
   onChanged(state: NativeManagementState): void;
   onRemoved(): void;
+  onMoveProject?(): void;
+  onOpenDirectory?(): void;
   deviceLabel?: string;
 }) {
   const [action, setAction] = useState<Action>();
@@ -286,6 +290,8 @@ export function NativeManagementMenu({
           <IconButton ref={trigger} label="原生会话更多操作" icon={<Ellipsis />} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {onOpenDirectory && <DropdownMenuItem onSelect={onOpenDirectory}>打开工作目录</DropdownMenuItem>}
+          {onMoveProject && <DropdownMenuItem onSelect={onMoveProject}>项目归属</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => void open("rename")}>重命名</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void open("archive")}>归档或恢复</DropdownMenuItem>
           <DropdownMenuItem onSelect={onRefresh}>刷新原生历史</DropdownMenuItem>

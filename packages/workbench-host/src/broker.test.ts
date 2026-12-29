@@ -476,3 +476,60 @@ it("checks native session operations before fixed forwarding and does not replay
     broker.close();
   }
 });
+
+it("opens only the current primary association's verified native workspace", async () => {
+  const host = new Host();
+  const state = vi.spyOn(host, "state");
+  const open = vi.fn(async () => {});
+  const broker = createWorkbenchBroker({ host, openSkillFolder: open, quit: vi.fn() });
+  const action = broker.actions.get("workbench:open-native-session-directory")!;
+  const id = "00000000-0000-4000-8000-000000000001";
+  const identity = {
+    version: 1,
+    deviceId: "00000000-0000-4000-8000-000000000002",
+    instanceId: "00000000-0000-4000-8000-000000000003",
+  } as const;
+  const { mkdtemp, realpath, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const temporary = await mkdtemp(join(tmpdir(), "native-folder-"));
+  const cwd = await realpath(temporary);
+  const source = { deviceId: identity.deviceId, engine: "codex", environmentId: "a".repeat(64) } as const;
+  const entry = { ...source, id, cwd, nativeId: id, revision: 0, projectId: null };
+  const scope = { conversationId: id, cwd, root: cwd, scopeId: "b".repeat(64) };
+  try {
+    await expect(action(id)).rejects.toMatchObject({ statusCode: 403 });
+    expect(host.request).not.toHaveBeenCalled();
+    state.mockReturnValue({
+      status: "ready",
+      ownership: "attached",
+      browserControl: "native",
+      instanceId: identity.instanceId,
+    });
+    await expect(action({ associationId: id, cwd })).rejects.toMatchObject({ statusCode: 400 });
+    host.request
+      .mockResolvedValueOnce(identity)
+      .mockResolvedValueOnce({ identity, operation: "associations", value: { entries: [entry] } })
+      .mockResolvedValueOnce({ identity, operation: "workspaceRead", value: { kind: "scope", result: scope } });
+    await action(id);
+    expect(host.request).toHaveBeenLastCalledWith("POST", "/native-sessions", {
+      target: identity,
+      operation: "workspaceRead",
+      input: { associationId: id, source, read: { kind: "scope" } },
+    });
+    expect(open).toHaveBeenCalledExactlyOnceWith(cwd);
+    host.request
+      .mockResolvedValueOnce(identity)
+      .mockResolvedValueOnce({ identity, operation: "associations", value: { entries: [entry] } })
+      .mockResolvedValueOnce({
+        identity,
+        operation: "workspaceRead",
+        value: { kind: "scope", result: { ...scope, cwd: tmpdir() } },
+      });
+    await expect(action(id)).rejects.toMatchObject({ statusCode: 409 });
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally {
+    broker.close();
+    await rm(temporary, { recursive: true, force: true });
+  }
+});

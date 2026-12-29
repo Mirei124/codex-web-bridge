@@ -16,7 +16,7 @@ export function MessageActions({
 }: {
   text: string;
   label: string;
-  quote(text: string): void;
+  quote?(text: string): void;
   trace?(): void;
   children: ReactNode;
   bubble?: boolean;
@@ -120,16 +120,18 @@ export function MessageActions({
         >
           复制
         </ContextMenuItem>
-        <ContextMenuItem
-          aria-label={`引用${label}`}
-          onSelect={() => {
-            selectedOtherTarget.current = true;
-            quote(text);
-            report("已引用到草稿，尚未发送");
-          }}
-        >
-          引用到输入框
-        </ContextMenuItem>
+        {quote && (
+          <ContextMenuItem
+            aria-label={`引用${label}`}
+            onSelect={() => {
+              selectedOtherTarget.current = true;
+              quote(text);
+              report("已引用到草稿，尚未发送");
+            }}
+          >
+            引用到输入框
+          </ContextMenuItem>
+        )}
         {trace && (
           <ContextMenuItem
             onSelect={() => {

@@ -35,6 +35,7 @@ it("retains an explicitly selected initial project tab while the first snapshot 
   render(<Workbench bridge={bridge} />);
   const list = within(await screen.findByRole("tablist", { name: "会话导航分类" }));
   const projects = list.getByRole("tab", { name: "项目" });
+  expect(list.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["项目", "对话", "Agent", "原生"]);
   expect(projects).toHaveAttribute("aria-selected", "true");
   fireEvent.mouseDown(projects, { button: 0, ctrlKey: false });
   pending.resolve(snapshot);

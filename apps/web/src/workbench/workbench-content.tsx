@@ -1,8 +1,10 @@
+import { nativeImportReturn } from "./features/native-sessions/dock-navigation";
+import { NativeEntryContext } from "./features/native-sessions/entry";
+import { NativeImport } from "./features/native-sessions/import";
 import type { WorkbenchRoute } from "./navigation/routes";
 import { NativeDockNavigation, nativeConversationKey } from "./features/native-sessions/dock-navigation";
 import { NativeWorkspace } from "./features/native-sessions/workspace";
 import { useNativeDirectory } from "./features/native-sessions/directory";
-import { NewConversationMode } from "./features/native-sessions/mode";
 import { agentSettingsKey } from "./features/agent-profile-drafts";
 import { presentationClasses } from "./components/ui/color-classes";
 import { WorkbenchMain } from "./components/ui/workbench-frame";
@@ -28,6 +30,7 @@ import {
   useRef,
   useCallback,
   useState,
+  useContext,
   useSyncExternalStore,
   type ComponentProps,
   type ComponentType,
@@ -145,6 +148,7 @@ export function WorkbenchContent({
   clientKind: "electron" | "dashboard";
   setAppearance: ReturnType<typeof useAppearanceSettings>["setAppearance"];
 }) {
+  const nativeEntry = useContext(NativeEntryContext);
   const {
     quickDraftKey,
     directoryDraft,
@@ -269,6 +273,7 @@ export function WorkbenchContent({
           navigate({ kind: "project-editor", ...context, projectId: target.id });
         }}
         onNewConversation={() => beginProjectConversation(target)}
+        onNewNativeConversation={() => nativeEntry?.launch({ kind: "start", project: target })}
         onConversation={openConversation}
       />
     );
@@ -478,6 +483,7 @@ export function WorkbenchContent({
           }}
           deviceLabel={route.hostId ? devicesState.hosts.find((host) => host.id === route.hostId)?.name : "主 Server"}
           instanceId={instance}
+          localDirectory={clientKind === "electron" && hasLocalPrimaryServer(desktop)}
           restored={surface.restoredNative}
           devices={ready ? devicesClient : undefined}
           hostId={route.hostId}
@@ -647,198 +653,243 @@ export function WorkbenchContent({
   }
   const content = (
     <WorkbenchMain>
-      {pendingCenter.count > 0 && (
-        <header
-          className={`flex flex-none justify-end px-3 py-0.5 ${presentationClasses.dividerBottom}`}
-          aria-label="工作台顶栏"
-        >
-          <PendingCenterButton />
-        </header>
+      {nativeEntry?.entry && (
+        <NativeImport
+          key={JSON.stringify([
+            desktop.instanceId,
+            nativeEntry.entry.kind,
+            nativeEntry.entry.hostId,
+            nativeEntry.entry.project?.id,
+          ])}
+          bridge={bridge}
+          devices={devicesClient}
+          initialHost={nativeEntry.entry.hostId}
+          initialProject={nativeEntry.entry.project}
+          initialStarting={nativeEntry.entry.kind === "start"}
+          ownerInstance={desktop.instanceId}
+          restored={nativeImportReturn(
+            bridge,
+            nativeEntry.entry.hostId,
+            nativeEntry.entry.project?.id,
+            desktop.instanceId,
+          )}
+          sidebar={nativeEntry.sidebar}
+          onClose={nativeEntry.close}
+        />
       )}
-      <ExecutionOptionsArchives />
-      <CronSourceNavigation.Provider
-        value={(runId) => {
-          setFocusedCronRun(runId);
-          navigate({ kind: "cron", ...context });
-        }}
-      >
-        <PrimaryDock shell={shell} bridge={bridge} renderSurface={renderSurface} />
-      </CronSourceNavigation.Provider>
-      {navigationError && <ConnectionNotice role="alert">{navigationError}</ConnectionNotice>}
-      {(desktop.message || error || snapshot?.healthy === false) && (
-        <ConnectionNotice role="alert">
-          {desktop.message ?? error ?? "本机服务需要检查，暂时不能开始新的执行。请重新启动后核对状态。"}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
+      <div hidden={!!nativeEntry?.entry} className={nativeEntry?.entry ? "hidden" : "contents"}>
+        {pendingCenter.count > 0 && (
+          <header
+            className={`flex flex-none justify-end px-3 py-0.5 ${presentationClasses.dividerBottom}`}
+            aria-label="工作台顶栏"
+          >
+            <PendingCenterButton />
+          </header>
+        )}
+        <ExecutionOptionsArchives />
+        <CronSourceNavigation.Provider
+          value={(runId) => {
+            setFocusedCronRun(runId);
+            navigate({ kind: "cron", ...context });
+          }}
+        >
+          <PrimaryDock shell={shell} bridge={bridge} renderSurface={renderSurface} />
+        </CronSourceNavigation.Provider>
+        {navigationError && <ConnectionNotice role="alert">{navigationError}</ConnectionNotice>}
+        {(desktop.message || error || snapshot?.healthy === false) && (
+          <ConnectionNotice role="alert">
+            {desktop.message ?? error ?? "本机服务需要检查，暂时不能开始新的执行。请重新启动后核对状态。"}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
 
-            onClick={() => {
+              onClick={() => {
+                void refresh();
+              }}
+            >
+              检查连接
+            </Button>
+          </ConnectionNotice>
+        )}
+        {!desktop.instanceId && renderManagement(mode)}
+        {clientKind === "electron" && mode === "local-server" && (
+          <LocalServerPage desktop={desktop} active onBack={() => page("preferences")} />
+        )}
+        <EngineConfigurations
+          back={engineBack}
+          active={mode === "engine-configurations"}
+          ready={ready}
+          onChanged={configurationChanged}
+          nativeDefaults={preferencesState.nativeDefaults}
+          authorizeSource={(input) => bridge.selectPrimarySource(input)}
+        />
+        {mode === "preferences" ||
+        mode === "agent-settings" ||
+        mode === "groups" ||
+        mode === "local-server" ||
+        mode === "devices" ||
+        mode === "resources" ||
+        mode === "cron" ||
+        mode === "engine-configurations" ||
+        mode === "knowledge" ? null : mode === "browser" ? (
+          !desktop.instanceId ? (
+            renderBrowser(desktop.browserControl === "native")
+          ) : null
+        ) : route.kind === "native-conversation" ? null : mode === "project-editor" && projectDraftKey ? (
+          <ProjectEditor
+            draftKey={projectDraftKey}
+            backLabel={selectedProject ? "返回项目" : "返回工作台"}
+            agents={snapshot?.agents}
+            bridge={bridge}
+            ready={ready}
+            onCancel={() =>
+              navigate(
+                selectedProject
+                  ? { kind: "project", projectId: selectedProject, agentId: selectedAgent }
+                  : { kind: "welcome", agentId: selectedAgent },
+              )
+            }
+            onSaved={(value) => {
+              if (!currentNavigation()) return;
+              navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
               void refresh();
             }}
-          >
-            检查连接
-          </Button>
-        </ConnectionNotice>
-      )}
-      {!desktop.instanceId && renderManagement(mode)}
-      {clientKind === "electron" && mode === "local-server" && (
-        <LocalServerPage desktop={desktop} active onBack={() => page("preferences")} />
-      )}
-      <EngineConfigurations
-        back={engineBack}
-        active={mode === "engine-configurations"}
-        ready={ready}
-        onChanged={configurationChanged}
-        nativeDefaults={preferencesState.nativeDefaults}
-        authorizeSource={(input) => bridge.selectPrimarySource(input)}
-      />
-      {mode === "preferences" ||
-      mode === "agent-settings" ||
-      mode === "groups" ||
-      mode === "local-server" ||
-      mode === "devices" ||
-      mode === "resources" ||
-      mode === "cron" ||
-      mode === "engine-configurations" ||
-      mode === "knowledge" ? null : mode === "browser" ? (
-        !desktop.instanceId ? (
-          renderBrowser(desktop.browserControl === "native")
-        ) : null
-      ) : route.kind === "native-conversation" ? null : mode === "project-editor" && projectDraftKey ? (
-        <ProjectEditor
-          draftKey={projectDraftKey}
-          backLabel={selectedProject ? "返回项目" : "返回工作台"}
-          agents={snapshot?.agents}
-          bridge={bridge}
-          ready={ready}
-          onCancel={() =>
-            navigate(
-              selectedProject
-                ? { kind: "project", projectId: selectedProject, agentId: selectedAgent }
-                : { kind: "welcome", agentId: selectedAgent },
-            )
-          }
-          onSaved={(value) => {
-            if (!currentNavigation()) return;
-            navigate({ kind: "project", projectId: value.id, agentId: selectedAgent });
-            void refresh();
-          }}
-        />
-      ) : mode === "project-conversation" && project && quickDraftKey ? (
-        <QuickConversation
-          draftKey={quickDraftKey}
-          snapshot={snapshot}
-          ready={ready}
-          onCancel={() =>
-            selectedProject && navigate({ kind: "project", projectId: selectedProject, agentId: selectedAgent })
-          }
-          onCreated={(value) => {
-            if (!currentNavigation()) return;
-            openConversation(value);
-            void refresh();
-          }}
-          onConfigure={(id) => {
-            navigate({ kind: "agent-configuration", ...context, agentId: id });
-          }}
-          onReloadDefaults={() => preferencesClient.readDefaults()}
-        />
-      ) : mode === "project" && desktop.instanceId ? null : (mode === "project" ||
-          (mode === "project-conversation" && !quickDraftKey)) &&
-        project ? (
-        renderProject(project)
-      ) : mode === "agent-configuration" && agent ? (
-        !desktop.instanceId ? (
-          renderAgent(agent)
-        ) : null
-      ) : mode === "create-agent" ? (
-        <CreateAgent
-          bridge={bridge}
-          engines={snapshot?.engines ?? []}
-          firstAgent={snapshot ? snapshot.agents.length === 0 : undefined}
-          backLabel={shell.agentSetupFromSettings ? "返回 Agent 设置" : "返回工作台"}
-          onCancel={() => page(shell.agentSetupFromSettings ? "agent-settings" : "welcome")}
-          onConfigure={() => {
-            engineConfigurationsClient.patch("tab", "import");
-            void openEngineSettings({ label: "返回新建 Agent", onBack: () => void page("create-agent") });
-          }}
-          onCreated={(value, receipt) => {
-            if (!currentNavigation()) return;
-            const current = capture();
-            void (async () => {
-              await Promise.all([refresh(), preferencesClient.refresh()]);
-              if (!current()) return;
-              const defaults = preferencesClient.getState().value;
-              if (receipt.configurationId && defaults) {
-                const key = quickClient.begin(`private:${value.id}`, value.id, defaults);
-                consumeSetupDraft(key);
-                navigate({ kind: "create-conversation", agentId: value.id });
-              } else navigate({ kind: "agent-configuration", agentId: value.id });
-            })().catch((failure) => {
-              if (!current()) return;
-              setNavigationError(errorMessage(failure, "Agent 已创建，读取后续状态失败，请核对。"));
-              navigate({ kind: "agent-configuration", agentId: value.id });
-            });
-          }}
-        />
-      ) : (mode === "create-conversation" && quickDraftKey) || directoryDraft ? (
-        <QuickConversation
-          draftKey={directoryDraft?.key ?? quickDraftKey!}
-          snapshot={snapshot}
-          ready={ready}
-          onCancel={() => {
-            if (directoryDraft?.sourceConversationId)
-              navigate({ kind: "conversation", conversationId: directoryDraft.sourceConversationId });
-            else page("welcome");
-          }}
-          onCreated={(value) => {
-            if (!currentNavigation()) return;
-            openConversation(value);
-            void refresh();
-          }}
-          onConfigure={(id) => {
-            navigate({ kind: "agent-configuration", ...context, agentId: id });
-          }}
-          onRepairEngine={() => page("devices")}
-          onReloadDefaults={() => preferencesClient.readDefaults()}
-        />
-      ) : mode === "conversation" && conversation && agent ? null : homeDraftKey &&
-        homeAgent &&
-        primaryPreferences &&
-        (ready || shell.quickState.drafts.has(homeDraftKey)) ? (
-        <HomeConversation
-          key={`${desktop.instanceId}:${homeDraftKey}`}
-          defaults={primaryPreferences}
-          consumeSetupDraft={consumeSetupDraft}
-          agentId={homeAgent.id}
-          draftKey={homeDraftKey}
-          snapshot={snapshot}
-          ready={ready}
-          onCreated={(value) => {
-            if (!currentNavigation()) return;
-            openConversation(value);
-            void refresh();
-          }}
-          onConfigure={(id) => navigate({ kind: "agent-configuration", ...context, agentId: id })}
-          onRepairEngine={() => page("devices")}
-          onReloadDefaults={() => preferencesClient.readDefaults()}
-        />
-      ) : (
-        <NewConversationMode key={desktop.instanceId} bridge={bridge} devices={devicesClient}>
-          {() => (
+          />
+        ) : mode === "project-conversation" && project && quickDraftKey ? (
+          <QuickConversation
+            draftKey={quickDraftKey}
+            snapshot={snapshot}
+            ready={ready}
+            onCancel={() =>
+              selectedProject && navigate({ kind: "project", projectId: selectedProject, agentId: selectedAgent })
+            }
+            onCreated={(value) => {
+              if (!currentNavigation()) return;
+              openConversation(value);
+              void refresh();
+            }}
+            onConfigure={(id) => {
+              navigate({ kind: "agent-configuration", ...context, agentId: id });
+            }}
+            onReloadDefaults={() => preferencesClient.readDefaults()}
+          />
+        ) : mode === "project" && desktop.instanceId ? null : (mode === "project" ||
+            (mode === "project-conversation" && !quickDraftKey)) &&
+          project ? (
+          renderProject(project)
+        ) : mode === "agent-configuration" && agent ? (
+          !desktop.instanceId ? (
+            renderAgent(agent)
+          ) : null
+        ) : mode === "create-agent" ? (
+          <CreateAgent
+            bridge={bridge}
+            engines={snapshot?.engines ?? []}
+            firstAgent={snapshot ? snapshot.agents.length === 0 : undefined}
+            backLabel={shell.agentSetupFromSettings ? "返回 Agent 设置" : "返回工作台"}
+            onCancel={() => page(shell.agentSetupFromSettings ? "agent-settings" : "welcome")}
+            onConfigure={() => {
+              engineConfigurationsClient.patch("tab", "import");
+              void openEngineSettings({ label: "返回新建 Agent", onBack: () => void page("create-agent") });
+            }}
+            onCreated={(value, receipt) => {
+              if (!currentNavigation()) return;
+              const current = capture();
+              void (async () => {
+                await Promise.all([refresh(), preferencesClient.refresh()]);
+                if (!current()) return;
+                const defaults = preferencesClient.getState().value;
+                if (receipt.configurationId && defaults) {
+                  const key = quickClient.begin(`private:${value.id}`, value.id, defaults);
+                  consumeSetupDraft(key);
+                  navigate({ kind: "create-conversation", agentId: value.id });
+                } else navigate({ kind: "agent-configuration", agentId: value.id });
+              })().catch((failure) => {
+                if (!current()) return;
+                setNavigationError(errorMessage(failure, "Agent 已创建，读取后续状态失败，请核对。"));
+                navigate({ kind: "agent-configuration", agentId: value.id });
+              });
+            }}
+          />
+        ) : (mode === "create-conversation" && quickDraftKey) || directoryDraft ? (
+          <QuickConversation
+            draftKey={directoryDraft?.key ?? quickDraftKey!}
+            snapshot={snapshot}
+            ready={ready}
+            onCancel={() => {
+              if (directoryDraft?.sourceConversationId)
+                navigate({ kind: "conversation", conversationId: directoryDraft.sourceConversationId });
+              else page("welcome");
+            }}
+            onCreated={(value) => {
+              if (!currentNavigation()) return;
+              openConversation(value);
+              void refresh();
+            }}
+            onConfigure={(id) => {
+              navigate({ kind: "agent-configuration", ...context, agentId: id });
+            }}
+            onRepairEngine={() => page("devices")}
+            onReloadDefaults={() => preferencesClient.readDefaults()}
+          />
+        ) : mode === "conversation" && conversation && agent ? null : homeDraftKey &&
+          homeAgent &&
+          primaryPreferences &&
+          (ready || shell.quickState.drafts.has(homeDraftKey)) ? (
+          <HomeConversation
+            key={`${desktop.instanceId}:${homeDraftKey}`}
+            defaults={primaryPreferences}
+            consumeSetupDraft={consumeSetupDraft}
+            agentId={homeAgent.id}
+            draftKey={homeDraftKey}
+            snapshot={snapshot}
+            ready={ready}
+            onCreated={(value) => {
+              if (!currentNavigation()) return;
+              openConversation(value);
+              void refresh();
+            }}
+            onConfigure={(id) => navigate({ kind: "agent-configuration", ...context, agentId: id })}
+            onRepairEngine={() => page("devices")}
+            onReloadDefaults={() => preferencesClient.readDefaults()}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap justify-center gap-2 px-3 pt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!ready}
+                onClick={() => nativeEntry?.launch({ kind: "import", project })}
+              >
+                导入原生会话
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!ready}
+                onClick={() => nativeEntry?.launch({ kind: "start", project })}
+              >
+                新建原生会话
+              </Button>
+            </div>
             <WelcomeRoute
               shell={shell}
               draft={setupText}
               setDraft={(text) => setSetupDraft({ owner: desktop.instanceId, text })}
             />
-          )}
-        </NewConversationMode>
-      )}
+          </>
+        )}
+      </div>
     </WorkbenchMain>
   );
   return (
     <NativeDockNavigation.Provider
       value={(target, restoreImport) => {
+        nativeEntry?.close();
         const key = nativeConversationKey(target);
         if (route.kind !== "native-conversation") nativeOrigins.current.set(key, { route, restoreImport });
         navigate(target);

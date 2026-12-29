@@ -51,6 +51,7 @@ export function NativeStart({
   setText,
   active,
   onBack,
+  backLabel = "返回导入原生会话",
   onOpen,
 }: {
   client: NativeSessionsClient;
@@ -66,6 +67,7 @@ export function NativeStart({
   setText(text: string): void;
   active: boolean;
   onBack(): void;
+  backLabel?: string;
   onOpen(target: NativeSessionCacheTarget): void;
 }) {
   const prefix = useId();
@@ -358,10 +360,10 @@ export function NativeStart({
 
   return (
     <section className="flex flex-auto flex-col gap-2 overflow-auto" aria-label="新建原生会话">
-      <PanelHeader back={{ label: "返回导入原生会话", onBack }}>
+      <PanelHeader back={{ label: backLabel, onBack }}>
         <h2>新建原生会话</h2>
       </PanelHeader>
-      <div className="mx-auto grid w-full max-w-conversation-reading gap-2 px-3 py-2">
+      <div className="mx-auto grid w-full max-w-conversation-reading flex-1 content-center gap-2 px-3 py-2">
         {filters}
         <fieldset disabled={!!intent || busy} className="grid gap-2">
           {directory}

@@ -275,6 +275,7 @@ export function ProjectPage({
   ready,
   onEdit,
   onNewConversation,
+  onNewNativeConversation,
   canResumeDraft = false,
   takeovers = [],
   onConversation,
@@ -293,6 +294,7 @@ export function ProjectPage({
   ready: boolean;
   onEdit: () => void;
   onNewConversation: () => void;
+  onNewNativeConversation?(): void;
   canResumeDraft?: boolean;
   takeovers?: readonly BrowserTakeoverRequest[];
   onConversation: (conversation: Conversation) => void;
@@ -348,6 +350,11 @@ export function ProjectPage({
               onClick={onNewConversation}
             >
               {project.archived ? "继续已有草稿" : "项目中新建会话"}
+            </Button>
+          )}
+          {onNewNativeConversation && !project.archived && (
+            <Button type="button" variant="outline" disabled={!ready} onClick={onNewNativeConversation}>
+              项目中新建原生会话
             </Button>
           )}
           <Button

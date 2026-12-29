@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogTitle } from "../../components/ui/dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import type { DesktopBridge } from "@cwb/desktop-contracts";
 import type { NativeSessionDirectoryEntry, NativeSessionSource, Project } from "@cwb/runtime-core";
@@ -24,6 +25,7 @@ export function NativeWorkspace({
   associationId,
   hostId,
   projectCatalog,
+  localDirectory = false,
   active = true,
   dark = false,
   onTitle,
@@ -38,6 +40,7 @@ export function NativeWorkspace({
   deviceId: string;
   associationId: string;
   hostId?: string;
+  localDirectory?: boolean;
   projectCatalog?: readonly Project[];
   active?: boolean;
   dark?: boolean;
@@ -151,6 +154,7 @@ export function NativeWorkspace({
       active={active}
       projects={projectCatalog ?? projects}
       projectError={projectError}
+      canOpenDirectory={localDirectory && !hostId && !!bridge.openNativeSessionDirectory}
       retryProjects={() => setProjectRead((value) => value + 1)}
       bridge={bridge}
       dark={dark}
@@ -169,6 +173,7 @@ function NativeWorkspaceContent({
   client,
   entry,
   active,
+  canOpenDirectory,
   projects,
   projectError,
   retryProjects,
@@ -185,6 +190,7 @@ function NativeWorkspaceContent({
   client: NativeSessionsClient;
   entry: NativeSessionDirectoryEntry;
   active: boolean;
+  canOpenDirectory: boolean;
   projects?: readonly Project[];
   projectError: string;
   retryProjects(): void;
@@ -198,6 +204,7 @@ function NativeWorkspaceContent({
   onArchived(archived: boolean): void;
   onChanged(entry: NativeSessionDirectoryEntry): void;
 }) {
+  const [movingProject, setMovingProject] = useState(false);
   const label = useId();
   const [project, setProject] = useState<string>();
   const [pending, setPending] = useState<{ requestId: string; expectedRevision: number; projectId: string | null }>();
@@ -245,6 +252,7 @@ function NativeWorkspaceContent({
       onChanged({ ...entry, ...current });
       setProject(undefined);
       setPending(undefined);
+      setMovingProject(false);
       nativeDirectoryChanged(bridge);
     } catch (error) {
       const status = error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined;
@@ -273,6 +281,8 @@ function NativeWorkspaceContent({
           revision: entry.revision,
           deviceLabel,
           onRemoved,
+          onMoveProject: () => setMovingProject(true),
+          onOpenDirectory: canOpenDirectory ? () => bridge.openNativeSessionDirectory!(entry.id) : undefined,
           onChanged: (state) => {
             onArchived(state.archived);
             onChanged({ ...entry, title: state.title, revision: state.revision });
@@ -282,7 +292,10 @@ function NativeWorkspaceContent({
         active={active}
         onBack={onBack}
         backLabel="返回原位置"
-        actions={
+      />
+      <Dialog open={movingProject} onOpenChange={setMovingProject}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>项目归属</DialogTitle>
           <div className="flex flex-wrap items-center gap-2">
             <Label htmlFor={label}>项目归属</Label>
             <NativeSelect
@@ -325,8 +338,8 @@ function NativeWorkspaceContent({
             {!projects && !projectError && <span role="status">正在读取项目…</span>}
             {error && <FormError>{error}</FormError>}
           </div>
-        }
-      />
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

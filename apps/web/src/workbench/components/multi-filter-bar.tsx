@@ -33,6 +33,7 @@ export function MultiFilterBar({
   children,
   renderHeader,
   collapsedContent,
+  expandedContent,
   preparePresentation,
 }: {
   dimensions: readonly FilterDimension[];
@@ -45,6 +46,7 @@ export function MultiFilterBar({
   children?: React.ReactNode;
   renderHeader?: (trigger: React.ReactNode) => React.ReactNode;
   collapsedContent?: React.ReactNode;
+  expandedContent?: React.ReactNode;
   preparePresentation?: () => Promise<() => void>;
 }) {
   const id = useId();
@@ -161,6 +163,7 @@ export function MultiFilterBar({
               </DropdownMenuContent>
             </DropdownMenu>
           ))}
+        {open && expandedContent}
         {(!clearInHeader || renderHeader) && reset}
       </div>
       {!open && collapsedContent}

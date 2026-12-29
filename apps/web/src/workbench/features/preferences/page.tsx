@@ -1,3 +1,5 @@
+import engineIconLicense from "../native-sessions/assets/LICENSE?raw";
+import { TraceDisclosure, TraceDisclosureTrigger, TraceTextBlock } from "../../components/ui/trace";
 import { workbenchName } from "@cwb/desktop-contracts";
 import { FormError, ListStatus } from "../../components/ui/status";
 import { Switch } from "../../components/ui/switch";
@@ -549,6 +551,10 @@ export function ConnectedPreferencesPage({
                   ) : null}
                   <p>{workbenchName} 源代码采用 MIT 许可。</p>
                   <AgentAvatarAttribution openPreviewAddress={desktopBridge?.openPreviewAddress} />
+                  <TraceDisclosure>
+                    <TraceDisclosureTrigger>引擎图标 · Antumi · Apache 2.0</TraceDisclosureTrigger>
+                    <TraceTextBlock>{engineIconLicense}</TraceTextBlock>
+                  </TraceDisclosure>
                 </section>
               )}
             </ManagementContent>

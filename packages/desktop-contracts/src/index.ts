@@ -225,6 +225,7 @@ export interface DesktopBridge
   chooseSkillDirectory(): Promise<string | undefined>;
   skillResources(): Promise<SkillResourceSummary[]>;
   openSkillFolder(id: string): Promise<void>;
+  openNativeSessionDirectory?(associationId: string): Promise<void>;
   openPreviewAddress?(input: PreviewAddressInput): Promise<void>;
   skillSource(id: string): Promise<SkillSourceInspection>;
   createSkillResource(input: SkillResourceInput): Promise<SkillResourceSummary>;

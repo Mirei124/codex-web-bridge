@@ -154,6 +154,7 @@ interface RemoteOptions {
     deviceId: string,
     instanceId: string,
     entries: readonly NativeSessionDirectoryEntry[],
+    includesActivity?: boolean,
   ) => void;
 }
 /** Server-side only: public state never includes SSH credentials, bearer tokens. */
@@ -1395,7 +1396,13 @@ export class RemoteHostService {
       directoryRead &&
       directoryRead > native.directorySaved
     ) {
-      this.options.saveNativeDirectory?.(hostId, safe.identity.deviceId, safe.identity.instanceId, safe.value.entries);
+      this.options.saveNativeDirectory?.(
+        hostId,
+        safe.identity.deviceId,
+        safe.identity.instanceId,
+        safe.value.entries,
+        request.operation === "directory" && request.input.includeActivity === true,
+      );
       native.directorySaved = directoryRead;
     }
     if (

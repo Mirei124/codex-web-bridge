@@ -253,7 +253,7 @@ export class NativeSessionCacheService {
 
   private publish(tracking: Tracking, view: NativeSessionCacheView) {
     if (!tracking.listeners.size) return;
-    const signature = JSON.stringify([view.state, view.watching, view.cache?.version]);
+    const signature = JSON.stringify([view.state, view.watching, view.cache?.version, view.cache?.session.updatedAt]);
     if (tracking.lastPublished === signature) return;
     tracking.lastPublished = signature;
     for (const listener of tracking.listeners.values()) {
@@ -311,7 +311,11 @@ export class NativeSessionCacheService {
           const body = displayRecords(records);
           const version = nativeCacheVersion(body);
           const sameTiming = JSON.stringify(previous.cache?.traceTimes) === JSON.stringify(body.traceTimes);
-          if (previous.cache?.version === version && sameTiming)
+          if (
+            previous.cache?.version === version &&
+            sameTiming &&
+            previous.cache.session.updatedAt === body.session.updatedAt
+          )
             this.options.write(() => this.options.ledger.reconcileDirectoryTitle(associationId, body.session));
           else if (
             !this.options.write(() =>

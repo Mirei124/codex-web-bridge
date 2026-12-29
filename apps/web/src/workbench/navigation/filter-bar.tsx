@@ -17,6 +17,8 @@ export function NavigationFilterBar({
   renderHeader,
   collapsedContent,
   projectDevice,
+  customDimensions,
+  customFiltered,
 }: {
   active?: boolean;
   triggerId?: string;
@@ -32,6 +34,8 @@ export function NavigationFilterBar({
   renderHeader?: (trigger: React.ReactNode) => React.ReactNode;
   collapsedContent?: React.ReactNode;
   projectDevice?: FilterDimension;
+  customDimensions?: readonly FilterDimension[];
+  customFiltered?: boolean;
 }) {
   if (!active) return renderHeader ? renderHeader(null) : (children ?? null);
   const dimensions: FilterDimension[] = [];
@@ -89,9 +93,10 @@ export function NavigationFilterBar({
   }
   return (
     <MultiFilterBar
-      dimensions={dimensions}
+      dimensions={customDimensions ?? dimensions}
       clear={
         compact &&
+        !customFiltered &&
         !filters.search.trim() &&
         !(scope !== "projects" && (filters.agentIds.length || filters.projectIds.length)) &&
         !(scope !== "conversations" && (filters.projectGroups.length || filters.projectStatuses.join(",") !== "active"))

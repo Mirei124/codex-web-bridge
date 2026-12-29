@@ -77,6 +77,12 @@ export function connectDesktopBridge(
         }
       : {}),
     openSkillFolder: (...args) => unwrap(wire.openSkillFolder(...args)),
+    ...(client === "electron" && wire.openNativeSessionDirectory
+      ? {
+          openNativeSessionDirectory: (associationId: string) =>
+            unwrap(wire.openNativeSessionDirectory!(associationId)),
+        }
+      : {}),
     skillSource: (...args) => unwrap(wire.skillSource(...args)),
     createSkillResource: (...args) => unwrap(wire.createSkillResource(...args)),
     updateSkillResource: (...args) => unwrap(wire.updateSkillResource(...args)),

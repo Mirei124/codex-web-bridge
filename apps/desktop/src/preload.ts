@@ -178,6 +178,7 @@ const bridge: DesktopBridgeWire = {
   skillResources: () => invoke("workbench:skill-resources"),
   openPreviewAddress: (input) => invoke("workbench:open-preview-address", input),
   openSkillFolder: (id) => invoke("workbench:open-skill-folder", id),
+  openNativeSessionDirectory: (id) => invoke("workbench:open-native-session-directory", id),
   skillSource: (id) => invoke("workbench:skill-source", id),
   createSkillResource: (input) => invoke("workbench:create-skill-resource", input),
   updateSkillResource: (input) => invoke("workbench:update-skill-resource", input),

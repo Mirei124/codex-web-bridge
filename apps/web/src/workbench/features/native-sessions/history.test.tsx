@@ -34,6 +34,16 @@ it("sends continuation to the original association and keeps control-looking mes
       case "resolveInput":
         return { identity, operation: "resolveInput", value: parseNativeCommand(input.request.input.text) };
       case "command":
+        if (input.request.input.command.type === "permission") {
+          return {
+            identity,
+            operation: "command",
+            value: {
+              state: "permission",
+              settings: { revision: 0, defaultsStatus: "confirmed", session: { model: "claude-test" } },
+            },
+          };
+        }
         return {
           identity,
           operation: "command",
@@ -69,6 +79,14 @@ it("sends continuation to the original association and keeps control-looking mes
     bridge.nativeSession.mock.calls.flatMap(([value]) =>
       "request" in value && value.request.operation === "enqueue" ? [value.request] : [],
     );
+  const settings = screen.getByRole("button", { name: "原生会话设置" });
+  fireEvent.click(settings);
+  await screen.findByText(/当前模型 · claude-test/);
+  expect(screen.getAllByRole("textbox", { name: "原生模型 ID" })).toHaveLength(1);
+  expect(
+    bridge.nativeSession.mock.calls.filter(([input]) => "request" in input && input.request.operation === "command"),
+  ).toHaveLength(1);
+  fireEvent.click(settings);
   replaceComposerText(entry, "/status");
   submit();
   expect(await screen.findByText(/等待 0.*执行 0/)).toBeVisible();
@@ -642,22 +660,34 @@ it("shows the actual ordered native turn in the trace view, including image and 
   replaceComposerText(draft, "未发送的草稿");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "轨迹" }), { button: 0 });
   const trace = within(await screen.findByRole("tabpanel", { name: "轨迹" }));
-  expect(trace.getByRole("heading", { name: "第 11 轮" })).toBeVisible();
+  expect(trace.getByRole("button", { name: "第 11 轮 · 轮次 · 第 11 轮" })).toBeVisible();
   expect(trace.queryByText("早期记录 0")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "加载更早消息" }));
-  expect(trace.getByText("早期记录 0")).toBeVisible();
-  expect(trace.getByText("这轮没有工具")).toBeVisible();
-  expect(trace.getByText("照常有回复")).toBeVisible();
-  expect(trace.getByText("〔图片〕")).toBeVisible();
-  const tools = trace.getAllByText("Read");
-  fireEvent.click(tools[0]!.closest("summary")!);
-  fireEvent.click(tools[1]!.closest("summary")!);
-  expect(trace.getByText("失败")).toBeVisible();
-  expect(await trace.findByText(/轮次开始/)).toBeVisible();
-  expect(trace.getByText(/记录时间/)).toBeVisible();
-  expect(trace.getByText(/53 ms/)).toBeVisible();
-  expect(trace.getByText("原生记录未提供更多详情。")).toBeVisible();
-  expect(trace.getByText("末尾回复")).toBeVisible();
+  const events = trace.getAllByRole("button").filter((row) => row.getAttribute("data-slot") === "trace-event-row");
+  expect(events.map((row) => row.textContent)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining("早期记录 0"),
+      expect.stringContaining("这轮没有工具"),
+      expect.stringContaining("照常有回复"),
+      expect.stringContaining("末尾回复"),
+    ]),
+  );
+  const openEvent = (name: string) => {
+    fireEvent.click(trace.getByRole("button", { name }));
+    return within(trace.getByRole("complementary", { name: "原生事件详情" }));
+  };
+  expect(openEvent("第 12 轮 · 轮次 · 第 12 轮").getByText(/轮次开始/)).toBeVisible();
+  const picture = openEvent("第 12 轮 · 用户 · 截图");
+  expect(picture.getByText(/记录时间/)).toBeVisible();
+  expect(picture.getByText("〔图片〕")).toBeVisible();
+  const tools = trace.getAllByRole("button", { name: "第 12 轮 · 工具 · Read" });
+  fireEvent.click(tools[0]!);
+  const detail = within(trace.getByRole("complementary", { name: "原生事件详情" }));
+  expect(detail.getByText("失败")).toBeVisible();
+  expect(detail.getByText(/原生工具耗时 · 53 ms/)).toBeVisible();
+  fireEvent.click(tools[1]!);
+  expect(detail.getByText("原生记录未提供更多详情。")).toBeVisible();
+  expect(openEvent("第 12 轮 · 模型 · 末尾回复").getByText("末尾回复")).toBeVisible();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "对话" }), { button: 0 });
   expect(composerText(await screen.findByLabelText("原生消息"))).toBe("未发送的草稿");
   const chat = within(screen.getByRole("tabpanel", { name: "对话" }));
@@ -752,7 +782,7 @@ it("explains how to restore an archived association and keeps its draft read-onl
   expect(screen.getByRole("heading", { name: "CLI 反改" })).toBeVisible();
   expect(onTitle).toHaveBeenLastCalledWith("CLI 反改");
   expect(await screen.findByRole("heading", { name: "CLI 最新标题" }, { timeout: 3000 })).toBeVisible();
-  expect(onTitle).toHaveBeenLastCalledWith("CLI 最新标题");
+  await waitFor(() => expect(onTitle).toHaveBeenLastCalledWith("CLI 最新标题"));
   expect(composerText(entry)).toBe("/model");
   expect(
     bridge.nativeSession.mock.calls.some(([call]) => "request" in call && call.request.operation === "command"),

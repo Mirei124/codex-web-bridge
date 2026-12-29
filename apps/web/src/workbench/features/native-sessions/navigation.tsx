@@ -1,4 +1,4 @@
-import { CodeXml, Terminal } from "lucide-react";
+import { NativeEngineIcon } from "./engine-icon";
 import type { NativeSessionDirectoryEntry } from "@cwb/runtime-core";
 import { NavigationRow } from "../../navigation/row";
 import { ItemMedia } from "../../components/ui/item";
@@ -26,47 +26,34 @@ export function NativeNavigationRow({
   entry,
   onOpen,
   selected,
+  sourceLabel,
+  offline,
+  disabled,
 }: {
   entry: NativeSessionDirectoryEntry;
   onOpen(entry: NativeSessionDirectoryEntry): void;
   selected?: boolean;
+  sourceLabel?: string;
+  offline?: boolean;
+  disabled?: boolean;
 }) {
   const title = nativeTitle(entry);
   return (
     <NavigationRow
       data-navigation-row="native-conversation"
+      disabled={disabled}
       aria-label={title}
       aria-current={selected ? "page" : undefined}
-      icon={<ItemMedia>{entry.engine === "codex" ? <Terminal aria-hidden /> : <CodeXml aria-hidden />}</ItemMedia>}
+      icon={
+        <ItemMedia>
+          <NativeEngineIcon engine={entry.engine} />
+        </ItemMedia>
+      }
       primary={title}
-      secondary={`${engineName(entry.engine)} · 原生 · ${entry.cwd}`}
+      secondary={[engineName(entry.engine), sourceLabel, offline ? "离线" : undefined, entry.cwd]
+        .filter(Boolean)
+        .join(" · ")}
       onClick={() => onOpen(entry)}
     />
-  );
-}
-
-export function NativeNavigationGroups({
-  entries,
-  onOpen,
-  selected,
-}: {
-  entries: readonly NativeSessionDirectoryEntry[];
-  onOpen(entry: NativeSessionDirectoryEntry): void;
-  selected?(entry: NativeSessionDirectoryEntry): boolean;
-}) {
-  return (
-    <>
-      {(["codex", "claude"] as const).map((engine) => {
-        const sessions = entries.filter((entry) => entry.engine === engine);
-        return sessions.length ? (
-          <section key={engine} aria-label={`${engineName(engine)} 原生会话`}>
-            <h3>{engineName(engine)} · 原生会话</h3>
-            {sessions.map((entry) => (
-              <NativeNavigationRow key={entry.id} entry={entry} onOpen={onOpen} selected={selected?.(entry)} />
-            ))}
-          </section>
-        ) : null;
-      })}
-    </>
   );
 }

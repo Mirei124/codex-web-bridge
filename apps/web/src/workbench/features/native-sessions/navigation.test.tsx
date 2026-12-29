@@ -95,7 +95,7 @@ it("moves a Worker association with the same-instance project catalog and shows 
         throw Error("unexpected " + request.operation);
     }
   });
-  render(
+  const view = render(
     <NativeWorkspace
       hostId="worker"
       bridge={bridge}
@@ -108,11 +108,16 @@ it("moves a Worker association with the same-instance project catalog and shows 
       ]}
     />,
   );
+  fireEvent.keyDown(await screen.findByRole("button", { name: "原生会话更多操作" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "项目归属" }));
   const project = await screen.findByRole("combobox", { name: "项目归属" });
   fireEvent.change(project, { target: { value: "worker-project" } });
   fireEvent.click(screen.getByRole("button", { name: "保存项目归属" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "保存项目归属" })).toBeDisabled());
-  expect(project).toHaveValue("worker-project");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "项目归属" })).not.toBeInTheDocument());
+  fireEvent.keyDown(screen.getByRole("button", { name: "原生会话更多操作" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "项目归属" }));
+  expect(await screen.findByRole("combobox", { name: "项目归属" })).toHaveValue("worker-project");
+  await act(async () => view.unmount());
   expect(bridge.remoteProjects).not.toHaveBeenCalled();
   expect(
     bridge.nativeSession.mock.calls.filter(([input]) => "request" in input && input.request.operation === "move"),

@@ -3,7 +3,8 @@ import type { NativeSessionCacheTarget, NativeSessionDirectoryEntry } from "@cwb
 
 type Owner = Pick<DesktopBridge, "nativeSession">;
 export type NativeDirectoryScope = { hostId?: string; instanceId?: string };
-type TitleUpdate = NativeDirectoryScope & NativeSessionCacheTarget & { title: string; fromPrompt: boolean };
+type TitleUpdate = NativeDirectoryScope &
+  NativeSessionCacheTarget & { title: string; fromPrompt: boolean; updatedAt?: number };
 type Listener = (revision: symbol, update?: TitleUpdate) => void;
 const listeners = new WeakMap<Owner, Set<Listener>>();
 
@@ -27,7 +28,7 @@ export function subscribeNativeDirectory(
       return;
     }
     if (scope.hostId !== update.hostId || scope.instanceId !== update.instanceId) return;
-    const { source, associationId, title, fromPrompt } = update;
+    const { source, associationId, title, fromPrompt, updatedAt } = update;
     const rows = entries();
     const entry = rows?.find(
       (row) =>
@@ -36,7 +37,14 @@ export function subscribeNativeDirectory(
         row.environmentId === source.environmentId &&
         row.deviceId === source.deviceId,
     );
-    if (!rows || (entry && (reading() || entry.title !== title || !!entry.titleFromPrompt !== fromPrompt)))
+    if (
+      !rows ||
+      (entry &&
+        (reading() ||
+          entry.title !== title ||
+          !!entry.titleFromPrompt !== fromPrompt ||
+          (updatedAt !== undefined && entry.updatedAt !== updatedAt)))
+    )
       refresh(revision);
   };
   updates.add(notify);

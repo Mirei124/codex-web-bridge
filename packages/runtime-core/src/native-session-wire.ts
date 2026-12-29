@@ -90,7 +90,7 @@ export type NativeSessionInputs = {
   discover: Engine & { directoryId?: string; query?: string; archived?: boolean; limit?: number; cursor?: string };
   preview: Discovery & { before?: string };
   associations: { source?: NativeSessionSource };
-  directory: { source?: NativeSessionSource; archived?: true };
+  directory: { source?: NativeSessionSource; archived?: true; includeActivity?: true };
   offlineAssociations: { source?: NativeSessionSource };
   associate: Discovery & Identifier & { projectId: string | null };
   move: NativeSessionMutation & { projectId: string | null };
@@ -238,7 +238,11 @@ export type NativeCommandWireResult = {
   nativeTurnId?: string;
   receipt?: NativeWireReceipt;
 };
-export type NativeSessionDirectoryEntry = NativeSessionAssociation & { title?: string; titleFromPrompt?: true };
+export type NativeSessionDirectoryEntry = NativeSessionAssociation & {
+  title?: string;
+  titleFromPrompt?: true;
+  updatedAt?: number;
+};
 
 export type NativeSessionOutputs = {
   selectDirectory: { directoryId: string; cwd: string };
@@ -499,7 +503,7 @@ const checks: Record<NativeSessionOperation, Check> = {
   ),
   preview: shape({ discoveryId: nativeHistoryId }, { before: match(/^\d{1,8}\.[a-f0-9]{64}$/) }),
   associations: shape({}, { source }),
-  directory: shape({}, { source, archived: yes }),
+  directory: shape({}, { source, archived: yes, includeActivity: yes }),
   offlineAssociations: shape({}, { source }),
   associate: shape({ discoveryId: nativeHistoryId, requestId: id, projectId: nullableId }),
   move: shape({ ...mutation, projectId: nullableId }),
@@ -645,7 +649,7 @@ const directoryEntry = shape(
     projectId: nullableId,
     revision: count,
   },
-  { title: text(300), titleFromPrompt: yes },
+  { title: text(300), titleFromPrompt: yes, updatedAt: count },
 );
 const oneOf =
   (...values: string[]): Check =>

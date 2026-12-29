@@ -1,4 +1,3 @@
-import { NewConversationMode } from "../native-sessions/mode";
 import { ComposerMentionFloating } from "../../components/composer-floating";
 import { PathMentionResults, PathReferenceBlocks, usePathMention } from "../path-references/mention";
 import type { ComposerEditorHandle } from "../../components/composer-editor";
@@ -511,35 +510,22 @@ export function QuickConversation({
 export function ConnectedQuickConversation(
   props: Omit<import("react").ComponentProps<typeof QuickConversation>, "client">,
 ) {
-  const { quickClient, devicesClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
-  const projectId = quickClient.getState().drafts.get(props.draftKey)?.projectId;
-  const initialProject = props.snapshot?.projects?.find((project) => project.id === projectId);
+  const { quickClient, browserClient, executionPreferencesSources } = useWorkbenchClients();
   return (
-    <NewConversationMode
-      key={JSON.stringify([quickClient.instanceId, props.draftKey])}
-      devices={devicesClient}
-      initialProject={initialProject}
-      bridge={devicesClient.bridge}
-      active={props.active}
-    >
-      {(active) => (
-        <QuickConversation
-          {...props}
-          active={active}
-          client={quickClient}
-          optionsClient={
-            quickClient.instanceId
-              ? executionPreferencesSources.get({
-                  kind: "primary",
-                  instanceId: quickClient.instanceId,
-                  label: "主 Server",
-                })
-              : undefined
-          }
-          executionDeviceLabel="主 Server"
-          preparePresentation={() => browserClient.coverPresentation()}
-        />
-      )}
-    </NewConversationMode>
+    <QuickConversation
+      {...props}
+      client={quickClient}
+      optionsClient={
+        quickClient.instanceId
+          ? executionPreferencesSources.get({
+              kind: "primary",
+              instanceId: quickClient.instanceId,
+              label: "主 Server",
+            })
+          : undefined
+      }
+      executionDeviceLabel="主 Server"
+      preparePresentation={() => browserClient.coverPresentation()}
+    />
   );
 }
