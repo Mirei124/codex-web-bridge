@@ -13,6 +13,10 @@ if (action === "read") {
     sessions: await listSessions({ dir: cwd, includeWorktrees: false }),
     messages: await getSessionMessages(sessionId, { dir: cwd }),
   });
+} else if (action === "history") {
+  const { ClaudeNativeHistory } = await import("../../src/native-history.ts");
+  const history = new ClaudeNativeHistory(process.env.CLAUDE_CONFIG_DIR);
+  log({ listed: await history.list({ cwd, archived: false, limit: 10 }), preview: await history.read(sessionId, cwd) });
 } else if (action === "resume" || action === "observe") {
   let authorize;
   const admitted = new Promise((resolve) => (authorize = resolve));

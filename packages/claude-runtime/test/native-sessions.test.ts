@@ -283,6 +283,14 @@ it.skipIf(!enabled)(
       expect(last.init).toMatchObject({ session_id: sessionId, cwd, model, permissionMode: "default" });
       expect(last.complete).toMatchObject({ session_id: sessionId, result: answers[2] });
       await read(3);
+      const history = JSON.parse(await run(process.execPath, [worker, "history", executable, cwd, sessionId], clean));
+      expect(history.listed.entries).toMatchObject([{ nativeId: sessionId, cwd, firstPrompt: prompts[0] }]);
+      expect(history.preview.turns.map(({ items }: { items: unknown[] }) => items)).toEqual(
+        prompts.map((prompt, index) => [
+          { kind: "user", text: prompt },
+          { kind: "assistant", text: answers[index] },
+        ]),
+      );
       expect(rejected).toEqual([]);
       accepted.forEach((request, index) => {
         expect(request.model).toBe(model);

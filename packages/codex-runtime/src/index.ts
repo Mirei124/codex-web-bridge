@@ -7,3 +7,5 @@ export type {
   CodexSessionStore,
   NativeRequestTarget,
 } from "./local-codex.js";
+
+export { CodexNativeHistory } from "./native-history.js";

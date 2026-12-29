@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions/service.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/claude-runtime/src/native-history.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
@@ -21,3 +21,21 @@
 `associate`、`move` 和 `remove` 将变更与请求回执放入同一事务。移动及解除必须指定关联 ID 和预期修订号。解除不操作原生文件，重新关联分配新 ID，防止迟到的旧操作影响新关联。
 
 `runtime_native_session_mutations` 仅保留请求 ID、请求摘要、操作类型、关联 ID 和当时的修订号。同一请求重放返回原回执，复用请求 ID 改参数会被拒绝。`receipt` 不能用来判断关联现在是否存在。回归见[服务测试](../../../apps/server/src/runtime/native-sessions/service.test.ts)。
+
+## 只读发现与导入
+
+[NativeHistoryService](../../../apps/server/src/runtime/native-sessions/history.ts) 在执行端按需读取。启动服务不枚举历史。调用方不指定历史文件。设备内用引擎、原生根目录的规范路径和目录 inode 的摘要区分环境，禁止使用栖台托管目录。根目录整体替换后即使路径相同，inode 改变也需要重新发现。已绑定到托管会话的同引擎原生 ID 也被过滤，另一引擎同名 ID 不受影响。
+
+- `list` 按引擎、归档状态、工作目录和关键词筛选。匹配名称、首条输入预览或目录，无全文索引。默认每页 20 条，可选 1 到 40 条。有 `nextCursor` 时仍可继续查询，即使当前页筛选后为空。游标只在本实例有效，绑定查询条件，过期或被淘汰后从头查询。已关联的条目带 `associationId`。
+- `preview` 按来源、原生 ID 和目录重读，默认返回最后 10 轮，页内从早到晚。每条人类输入开始一轮，工具结果不另起一轮。`before` 对应更早的历史片段，片段内容变化时要求重新预览。服务返回用户与助手文字及工具摘要，不把完整协议对象传出去。单个文本项只保留前 64,000 个 UTF-16 码元，超长时标记 `truncated`。图片只标记存在，纯图片显示占位。每次翻页都需重新读取来源，长历史存在额外开销。
+- `associate` 重新核对来源和原始目录后才交给关联服务。预览本身不建立关联。原生记录无法核实时不允许拿服务进程目录替代。
+
+[Codex](../../../packages/codex-runtime/src/native-history.ts) 在独立的 stdio app-server 上调用 `thread/list` 与 `thread/read`，包含 `cli`、`exec`、`appServer` 来源，仅允许当前原生根下的活动或归档记录。读取不调用 `thread/resume`，不会试图抢占终端持有的写锁。只读流程不发起模型回合。独立 CLI 自身启动时仍可能尝试联网，不能当作离线隔离措施。
+
+[Claude](../../../packages/claude-runtime/src/native-history.ts) 使用 SDK 的 `listSessions`、`getSessionInfo` 和 `getSessionMessages`，包含非交互记录。指定目录后不扩大到其他工作树。原生列表没有独立的归档来源。SDK 可能只返回标题信息，预览与关联重新核对实际记录，不用调用者提供的目录补齐缺失字段。读取使用执行设备自身的配置环境，不修改服务进程环境。
+
+## 读取失败怎么判断
+
+入口要求当前设备上有已配置的可执行 CLI。Codex 使用 `CODEX_HOME` 或用户主目录的 `.codex`，Claude 使用 `CLAUDE_CONFIG_DIR` 或用户主目录的 `.claude`。原生根目录尚不存在时列表为空。列表摘要和可读正文是两个条件，Codex 的索引可能仍包含已不可读文件的标题和摘要，预览与关联都需要重新核实正文。
+
+内部 `RuntimeServiceError` 的 `statusCode` 用于区分无可执行程序（503）、无读取权限（403）、找不到对应来源记录（404）、来源或分页状态改变（409）、参数错误（400）和引擎读取异常（422）。受限的链接目录也可能返回 403。测试入口见[服务端隔离用例](../../../apps/server/src/runtime/native-sessions/history.test.ts)和[两套原生引擎试验](engines.md#原生会话互操作验证)。

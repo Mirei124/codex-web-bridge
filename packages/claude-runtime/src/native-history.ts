@@ -1,0 +1,144 @@
+import {
+  getSessionInfo,
+  getSessionMessages,
+  listSessions,
+  type SDKSessionInfo,
+  type SessionMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import { access, lstat, readdir, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import {
+  nativeHistoryId,
+  nativeHistoryLabel,
+  nativeHistoryText,
+  type NativeHistoryItem,
+  type NativeHistoryReader,
+  type NativeHistorySummary,
+} from "@cwb/runtime-core";
+
+export const claudeNativeHistoryHome = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+type Row = Record<string, unknown>;
+const row = (value: unknown): value is Row => !!value && typeof value === "object" && !Array.isArray(value);
+const restricted = () => Object.assign(Error("Claude history layout is not a regular local store"), { code: "EACCES" });
+const permittedTool = (value: unknown) => nativeHistoryLabel(value, 100);
+
+function summary(value: SDKSessionInfo): NativeHistorySummary | undefined {
+  if (
+    !nativeHistoryId(value.sessionId) ||
+    typeof value.cwd !== "string" ||
+    !isAbsolute(value.cwd) ||
+    value.cwd.length > 4096 ||
+    /[\0\r\n]/.test(value.cwd)
+  )
+    return;
+  const firstPrompt = nativeHistoryLabel(value.firstPrompt);
+  return {
+    nativeId: value.sessionId,
+    cwd: value.cwd,
+    firstPrompt,
+    title: nativeHistoryLabel(value.customTitle) || firstPrompt || "未命名会话",
+    archived: false,
+    ...(Number.isSafeInteger(value.lastModified) ? { updatedAt: value.lastModified } : {}),
+  };
+}
+
+function projectTurns(records: SessionMessage[], nativeId: string) {
+  const turns: Array<{ items: NativeHistoryItem[] }> = [];
+  for (const { session_id, message, type, parent_tool_use_id, parent_agent_id } of records) {
+    if (session_id !== nativeId) throw Error("Claude transcript session identity mismatch");
+    if (parent_tool_use_id || parent_agent_id || !row(message)) continue;
+    const parts = Array.isArray(message.content) ? message.content.filter(row) : [];
+    if (type === "user") {
+      if (parts.some((part) => part.type === "tool_result")) continue;
+      const input = nativeHistoryText(
+        "user",
+        typeof message.content === "string"
+          ? message.content
+          : parts
+              .filter((part) => part.type === "text")
+              .map(({ text }) => text)
+              .join("\n"),
+        parts.some((part) => part.type === "image"),
+      );
+      if (input) turns.push({ items: [input] });
+    } else if (type === "assistant" && turns.length) {
+      const items = turns.at(-1)!.items;
+      const reply = nativeHistoryText("assistant", message.content);
+      if (reply) items.push(reply);
+      for (const part of parts) {
+        if (part.type === "text") {
+          const content = nativeHistoryText("assistant", part.text);
+          if (content) items.push(content);
+        } else if (part.type === "tool_use" || part.type === "server_tool_use") {
+          const tool = permittedTool(part.name);
+          if (tool) items.push({ kind: "tool", tool });
+        }
+      }
+    }
+  }
+  return turns;
+}
+
+export class ClaudeNativeHistory implements NativeHistoryReader {
+  private readonly home: string;
+  constructor(home: string) {
+    this.home = home;
+  }
+
+  private async assertLocalStore(nativeId?: string) {
+    if ((await realpath(claudeNativeHistoryHome())) !== this.home) throw Error("Claude history environment changed");
+    const projects = join(this.home, "projects");
+    const visible = await lstat(projects).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return;
+      throw error;
+    });
+    if (!visible) return false;
+    if (!visible.isDirectory()) throw restricted();
+    let matches = 0;
+    // The SDK follows transcript file paths. Check its native directory layout before asking it to read.
+    for (const folder of await readdir(projects, { withFileTypes: true })) {
+      if (folder.isSymbolicLink()) throw restricted();
+      if (!folder.isDirectory()) continue;
+      for (const item of await readdir(join(projects, folder.name), { withFileTypes: true })) {
+        if (!item.name.endsWith(".jsonl") || !nativeHistoryId(item.name.slice(0, -6))) continue;
+        if (!item.isFile()) throw restricted();
+        if (nativeId && item.name === `${nativeId}.jsonl`) {
+          if (++matches > 1) throw Error("Claude transcript identity is duplicated in the native store");
+          await access(join(projects, folder.name, item.name), constants.R_OK);
+        }
+      }
+    }
+    return nativeId ? matches === 1 : true;
+  }
+
+  async list({ cwd, archived, limit, cursor }: Parameters<NativeHistoryReader["list"]>[0]) {
+    if (archived || !(await this.assertLocalStore())) return { entries: [] };
+    const offset = cursor === undefined ? 0 : Number(cursor);
+    if (!Number.isSafeInteger(offset) || offset < 0) throw Error("Invalid Claude history pagination cursor");
+    const result = await listSessions({
+      includeWorktrees: false,
+      includeProgrammatic: true,
+      limit: limit + 1,
+      offset,
+    });
+    return {
+      entries: result.slice(0, limit).flatMap((value) => {
+        const entry = summary(value);
+        return entry && (!cwd || entry.cwd === cwd) ? [entry] : [];
+      }),
+      ...(result.length > limit ? { nextCursor: String(offset + limit) } : {}),
+    };
+  }
+
+  async read(nativeId: string, cwd: string) {
+    if (!nativeHistoryId(nativeId) || !(await this.assertLocalStore(nativeId))) return;
+    const info = await getSessionInfo(nativeId);
+    const session = info && summary(info);
+    if (!session || cwd !== session.cwd || nativeId !== session.nativeId) return;
+    const messages = await getSessionMessages(nativeId);
+    if (!messages.length) return;
+    return { session, turns: projectTurns(messages, nativeId) };
+  }
+}

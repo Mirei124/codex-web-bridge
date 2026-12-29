@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { CodexClient, CodexRpcError, type RpcNotification } from "@cwb/codex-client";
 import { expect, it } from "vitest";
+import { CodexNativeHistory } from "../src/native-history.js";
 import { resolveCodexExecutable, StdioCodexTransport } from "../src/stdio-transport.js";
 
 const enabled = process.env.CWB_CODEX_NATIVE_SESSION_PROBE === "1";
@@ -266,6 +267,18 @@ stream_max_retries = 0
       const final = await open();
       await read(final.client, 3);
       await close(final);
+      const history = new CodexNativeHistory({ executable, cwd, home: codexHome, environment: env });
+      const listedHistory = await history.list({ cwd, archived: false, limit: 10 });
+      expect(listedHistory.entries).toMatchObject([
+        { nativeId: threadId, cwd, firstPrompt: questions[0], provider: "ns01" },
+      ]);
+      const viewed = await history.read(threadId, cwd);
+      expect(viewed?.turns.map(({ items }) => items)).toEqual(
+        questions.map((question, index) => [
+          { kind: "user", text: question },
+          { kind: "assistant", text: answers[index] },
+        ]),
+      );
 
       expect(errors).toEqual([]);
       expect(requests).toHaveLength(3);

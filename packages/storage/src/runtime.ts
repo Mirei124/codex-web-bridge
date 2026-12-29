@@ -921,6 +921,17 @@ export class RuntimeStorage {
       return this.event({ type: "execution.output", conversationId: execution.conversationId, executionId: id, text });
     });
   }
+  managedNativeSessionIds(engine: import("@cwb/runtime-core").NativeSessionEngine): string[] {
+    const rows = this.storage.db
+      .prepare(
+        `
+      SELECT c.native_thread_id AS id FROM runtime_conversations c JOIN runtime_agents a ON a.id=c.agent_id
+      WHERE c.native_thread_id IS NOT NULL AND json_extract(a.payload,'$.engine')=?
+    `,
+      )
+      .all(engine) as { id: string }[];
+    return rows.map(({ id }) => id);
+  }
   nativeThreadId(id: string): string | undefined {
     const row = this.storage.db
       .prepare("SELECT native_thread_id AS id FROM runtime_conversations WHERE id=?")

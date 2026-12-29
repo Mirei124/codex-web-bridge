@@ -1,0 +1,119 @@
+import { execFile } from "node:child_process";
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "../service.js";
+
+it("registers read-only native history without requiring an engine at startup", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cwb-ns04-"));
+  const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+  const service = new RuntimeService({ store, agentDataDirectory: join(root, "agents") });
+  try {
+    await expect(service.nativeHistory.list({ engine: "codex" })).rejects.toMatchObject({ statusCode: 503 });
+    await expect(service.nativeHistory.list({ engine: "codex", limit: 0 })).rejects.toMatchObject({ statusCode: 400 });
+    expect(service.nativeSessions.list()).toEqual([]);
+    expect(store.conversations()).toEqual([]);
+  } finally {
+    await service.stopOwnedExecutions();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("reads and links scoped native Claude sessions using a separate process with isolated SDK environment", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "cwb-ns04-history-")));
+  const claude = join(root, "claude");
+  const folder = join(claude, "projects", "fixture");
+  const cwd = join(root, "workspace");
+  const other = join(root, "other");
+  const primary = randomUUID(),
+    malformed = randomUUID(),
+    missingCwd = randomUUID(),
+    alias = randomUUID();
+  try {
+    await Promise.all([folder, cwd, other, join(root, "owned")].map((path) => mkdir(path, { recursive: true })));
+    const makeHistory = async (filename: string, sessionId: string, actualCwd?: string, count = 1) => {
+      const items: string[] = [];
+      let parentUuid: string | null = null;
+      const add = (type: "user" | "assistant", content: unknown) => {
+        const uuid = randomUUID();
+        const message = {
+          role: type,
+          content,
+          ...(type === "assistant" ? { id: uuid, type: "message", model: "fixture" } : {}),
+        };
+        items.push(
+          JSON.stringify({
+            type,
+            uuid,
+            parentUuid,
+            sessionId,
+            ...(actualCwd ? { cwd: actualCwd } : {}),
+            timestamp: "2026-12-29T00:00:00.000Z",
+            version: "2.1.358",
+            isSidechain: false,
+            message,
+          }),
+        );
+        parentUuid = uuid;
+        return uuid;
+      };
+      for (let turn = 0; turn < count; turn++) {
+        add(
+          "user",
+          count > 1 && turn === 0
+            ? [{ type: "image", source: { type: "base64", media_type: "image/png", data: "hidden-image-blob" } }]
+            : `same title ${turn}`,
+        );
+        if (turn === 1) {
+          const id = "toolu_fixture";
+          add("assistant", [{ type: "tool_use", id, name: "Read", input: { path: "hidden-tool-argument" } }]);
+          add("user", [{ type: "tool_result", tool_use_id: id, content: "hidden-tool-output" }]);
+        }
+        add("assistant", [{ type: "text", text: `response ${turn}${turn === 1 ? "x".repeat(65_000) : ""}` }]);
+      }
+      await writeFile(join(folder, `${filename}.jsonl`), items.join("\n") + "\n", { mode: 0o600 });
+    };
+    await makeHistory(primary, primary, cwd, 12);
+    const second = randomUUID();
+    await makeHistory(second, second, cwd);
+    const sibling = randomUUID();
+    await makeHistory(sibling, sibling, other);
+    await makeHistory(malformed, randomUUID(), cwd);
+    await makeHistory(missingCwd, missingCwd);
+    // Keep the malformed transcript out of the keyword fixture without tampering with its identity.
+    const badPath = join(folder, `${malformed}.jsonl`);
+    await writeFile(badPath, (await readFile(badPath, "utf8")).replaceAll("same title", "different corrupt title"), {
+      mode: 0o600,
+    });
+    const helper = fileURLToPath(new URL("./test-fixtures/history-probe.mjs", import.meta.url));
+    await promisify(execFile)(
+      process.execPath,
+      [
+        "--import",
+        createRequire(import.meta.url).resolve("tsx"),
+        helper,
+        root,
+        cwd,
+        other,
+        primary,
+        malformed,
+        missingCwd,
+        alias,
+      ],
+      {
+        cwd: root,
+        env: { HOME: root, CLAUDE_CONFIG_DIR: claude, PATH: "/usr/bin:/bin" },
+        timeout: 10_000,
+      },
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

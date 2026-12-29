@@ -144,8 +144,8 @@
 | [NS01 Codex 双向恢复验证](docs/developer/requirements/NS01.md)             | 已关闭 | 独立进程三轮通过，后台持锁只读               |
 | [NS02 Claude 双向恢复验证](docs/developer/requirements/NS02.md)            | 已关闭 | 真实终端三轮通过，临时权限不跨进程           |
 | [NS03 关联模型与运行时隔离](docs/developer/requirements/NS03.md)           | 已关闭 | 主服务和 Worker 独立关联，旧库重启及重放通过 |
-| [NS04 原生历史发现与读取](docs/developer/requirements/NS04.md)             | 开发中 | 只读发现、筛选和最近十轮预览                 |
-| [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 待开发 | 原生历史优先                                 |
+| [NS04 原生历史发现与读取](docs/developer/requirements/NS04.md)             | 已关闭 | 独立进程持锁可读，按十轮分页与显式关联通过   |
+| [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 开发中 | 按关联缓存，监听打开的历史                   |
 | [NS06 Codex 原生执行](docs/developer/requirements/NS06.md)                 | 待开发 | 原生 Codex 执行                              |
 | [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 待开发 | 原生 Claude 执行                             |
 | [NS08 占用检测与执行控制](docs/developer/requirements/NS08.md)             | 待开发 | 并发、排队和中断                             |

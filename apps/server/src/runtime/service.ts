@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeHistoryService } from "./native-sessions/history.js";
 import { NativeSessionService } from "./native-sessions/service.js";
 import { ConversationExecutionPreferencesService } from "./execution-preferences/service.js";
 import { ConversationTitles } from "./conversation-titles.js";
@@ -122,6 +123,7 @@ export class RuntimeService {
   readonly knowledgeTools: KnowledgeTools;
   readonly projects: ProjectService;
   readonly nativeSessions: NativeSessionService;
+  readonly nativeHistory: NativeHistoryService;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -228,6 +230,14 @@ export class RuntimeService {
       project: (id) => this.projects.read(id),
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
+    });
+    this.nativeHistory = new NativeHistoryService({
+      instanceId: this.instanceId,
+      links: this.nativeSessions,
+      cwd: resolve(options.agentDataDirectory, ".."),
+      managedRoots: [this.codexHomeDirectory, this.claudeHomeDirectory],
+      executable: (engine) => programs.executable(engine),
+      managedNativeIds: (engine) => new Set(this.store.managedNativeSessionIds(engine)),
     });
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),

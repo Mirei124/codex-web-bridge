@@ -3,3 +3,5 @@ export type { LocalClaudeOptions, ClaudeRequestTarget, ClaudePendingRequest } fr
 export type { ClaudeLaunchOptions } from "./environment.js";
 
 export { resolveClaudeExecutable } from "./executable.js";
+
+export { ClaudeNativeHistory, claudeNativeHistoryHome } from "./native-history.js";
