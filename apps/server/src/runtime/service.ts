@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeCommands } from "./native-sessions/commands.js";
 import { NativeSessionPreferences } from "./native-sessions/preferences.js";
 import { NativeExecutionControl } from "./native-sessions/control.js";
 import { NativeSessionExecutionService } from "./native-sessions/execution.js";
@@ -133,6 +134,7 @@ export class RuntimeService {
   readonly nativeClaude: NativeSessionExecutionService;
   readonly nativeExecution: NativeExecutionControl;
   readonly nativePreferences: NativeSessionPreferences;
+  readonly nativeCommands: NativeCommands;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -244,6 +246,8 @@ export class RuntimeService {
       },
       onRemove: (id, association) => {
         this.nativeSessionCache.releaseAssociation(id);
+        this.nativeHistory.releaseSkills(id);
+        this.nativeCommands.release(id);
         if (association) this.nativeExecution.releaseAssociation(association);
       },
       assertWritable: () => this.assertWritable(),
@@ -290,6 +294,14 @@ export class RuntimeService {
       ledger: this.store.nativeSessions,
       write: (operation) => this.write(operation),
       assertWritable: () => this.assertWritable(),
+    });
+    this.nativeCommands = new NativeCommands({
+      links: this.nativeSessions,
+      control: this.nativeExecution,
+      preferences: this.nativePreferences,
+      history: this.nativeHistory,
+      ledger: this.store.nativeSessions,
+      write: (operation) => this.write(operation),
     });
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),

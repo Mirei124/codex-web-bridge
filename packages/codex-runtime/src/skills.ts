@@ -1,6 +1,7 @@
+import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import type { CodexClient, Json } from "@cwb/codex-client";
-import { EngineFailure, type NativeSkill } from "@cwb/runtime-core";
+import { EngineFailure, nativePreferenceName, type NativeSkill } from "@cwb/runtime-core";
 
 /** Native host discovery remains enabled, with an explicit per-thread path allowlist. */
 export async function skillThreadConfiguration(
@@ -32,4 +33,41 @@ export async function skillThreadConfiguration(
     catalog.map((item) => [item.path, { path: item.path, enabled: paths.has(item.path) }]),
   );
   return { skills: { bundled: { enabled: false }, config: Object.values(entries) } };
+}
+
+export interface CodexSkillCandidate {
+  readonly name: string;
+  readonly path: string;
+  readonly scope?: string;
+  readonly stamp: string;
+}
+
+export async function listCodexNativeSkills(client: CodexClient, cwd: string): Promise<CodexSkillCandidate[]> {
+  const result = await client.request<{ data?: { cwd?: unknown; skills?: unknown }[] }>("skills/list", {
+    cwds: [cwd],
+    forceReload: true,
+  });
+  const entry = result.data?.length === 1 ? result.data[0] : undefined;
+  if (!entry || entry.cwd !== cwd || !Array.isArray(entry.skills))
+    throw new EngineFailure("无法核对当前目录的原生 Skill。");
+  const resultEntries = await Promise.all(
+    entry.skills
+      .slice(0, 300)
+      .map(async (skill: { name?: unknown; path?: unknown; scope?: unknown; enabled?: unknown }) => {
+        const name = nativePreferenceName(skill?.name);
+        if (!name || typeof skill.path !== "string" || !isAbsolute(skill.path) || skill.enabled === false) return;
+        const file = await stat(skill.path, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
+          throw error;
+        });
+        if (!file?.isFile()) return;
+        return {
+          name,
+          path: skill.path,
+          scope: nativePreferenceName(skill.scope),
+          stamp: [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(":"),
+        };
+      }),
+  );
+  return resultEntries.filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== undefined);
 }

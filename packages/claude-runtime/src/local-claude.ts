@@ -1,3 +1,4 @@
+import { listClaudeNativeSkills, type ClaudeSkillCandidate } from "./native-commands.js";
 import { ClaudeTraceCollector, claudeToolResultOutcome } from "./traces.js";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
@@ -10,6 +11,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   EngineFailure,
+  NativeSkillUnavailable,
   nativeClaudePermission,
   nativePreferenceName,
   nativeProviderName,
@@ -80,6 +82,7 @@ export interface ClaudeNativeOptions extends Omit<
   onThreadReady(thread: { nativeId: string; cwd: string }, ownedPid?: number): Promise<void>;
   onPermission?(mode: NativeClaudePermission): void;
   onNativeSettings?(settings: NativeModelPreferences): void;
+  onNativeSkills?(skills: ClaudeSkillCandidate[]): void;
 }
 
 interface ClaudeAttempt {
@@ -94,6 +97,7 @@ interface ClaudeAttempt {
   preferences?: NativeModelPreferences;
   explicitlySelected?: boolean;
   permissionMode?: NativeClaudePermission;
+  skill?: ClaudeSkillCandidate;
 }
 interface Pending {
   request: ClaudePendingRequest;
@@ -107,6 +111,7 @@ interface Active {
   pending: Map<string, Pending>;
   finishing: boolean;
   setPermission?(mode: NativeClaudePermission): Promise<ClaudePermissionResult>;
+  inspectMcp?(): Promise<{ name: string; status: string }[]>;
   cancel(): Promise<void>;
 }
 function deferred<T>() {
@@ -247,6 +252,12 @@ export class LocalClaudeAdapter implements NativeAdapter {
     pending.submitted = true;
     pending.resolve({ behavior: "allow", updatedInput: { ...pending.input, answers: native } });
   }
+  nativeMcp(executionId: string) {
+    const active = this.active.get(executionId);
+    if (this.options.purpose !== "native" || !active?.inspectMcp || active.finishing) return;
+    return active.inspectMcp();
+  }
+
   setNativePermission(
     executionId: string,
     nativeTurnId: string,
@@ -280,6 +291,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
       preferences?: NativeModelPreferences;
       explicitlySelected?: boolean;
       permissionMode?: NativeClaudePermission;
+      skill?: ClaudeSkillCandidate;
     },
     emitOutput: (delta: string) => void,
   ) {
@@ -376,7 +388,11 @@ export class LocalClaudeAdapter implements NativeAdapter {
       }
     };
     const safeFailure = (failure: unknown) => {
-      if (failure instanceof ClaudeNativeAuthenticationError || failure instanceof ClaudeNativePreferencesRejected)
+      if (
+        failure instanceof ClaudeNativeAuthenticationError ||
+        failure instanceof ClaudeNativePreferencesRejected ||
+        failure instanceof NativeSkillUnavailable
+      )
         return failure;
       const message = native
         ? "原生 Claude 未完成本轮，请核对原始会话与原生配置。"
@@ -453,6 +469,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
         if (cancelled || closed) return;
         if (!native) this.options.beforeTurn?.(id);
         const admission = deferred<void>();
+        let promptText = request.text;
         releasePrompt = admission.resolve;
         async function* prompt(): AsyncGenerator<SDKUserMessage> {
           await admission.promise;
@@ -467,13 +484,13 @@ export class LocalClaudeAdapter implements NativeAdapter {
               role: "user",
               content: images?.length
                 ? [
-                    ...(request.text ? [{ type: "text" as const, text: request.text }] : []),
+                    ...(promptText ? [{ type: "text" as const, text: promptText }] : []),
                     ...images.map(({ mimeType, data }) => ({
                       type: "image" as const,
                       source: { type: "base64" as const, media_type: mimeType, data },
                     })),
                   ]
-                : request.text,
+                : promptText,
             },
           };
         }
@@ -611,6 +628,28 @@ export class LocalClaudeAdapter implements NativeAdapter {
             }
           }
           if (cancelled || closed || active.finishing) return;
+          const commands = request.skill ? await handle.supportedCommands() : (resolved.commands ?? []);
+          const skills = listClaudeNativeSkills(commands);
+          native.onNativeSkills?.(skills);
+          if (request.skill) {
+            const candidates = commands.filter(({ name }) => name === request.skill!.name);
+            if (
+              candidates.length !== 1 ||
+              !skills.some(({ name, scope }) => name === request.skill!.name && scope === request.skill!.scope)
+            )
+              throw new NativeSkillUnavailable();
+            promptText = `/${request.skill.name}${request.text ? " " + request.text : ""}`;
+          }
+          active.inspectMcp = async () =>
+            (await handle!.mcpServerStatus())
+              .flatMap((item) => {
+                const name = nativePreferenceName(item.name);
+                const status = ["connected", "failed", "needs-auth", "pending", "disabled"].find(
+                  (value) => value === item.status,
+                );
+                return name ? [{ name, status: status ?? "unconfirmed" }] : [];
+              })
+              .slice(0, 100);
           if (request.permissionMode) {
             try {
               await handle.setPermissionMode(request.permissionMode);

@@ -15,3 +15,5 @@ export type { ClaudeLaunchOptions } from "./environment.js";
 export { resolveClaudeExecutable } from "./executable.js";
 
 export { ClaudeNativeHistory, claudeNativeHistoryHome, readClaudeNativeDefaults } from "./native-history.js";
+
+export type { ClaudeSkillCandidate } from "./native-commands.js";

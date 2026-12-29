@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { NativeSessionLedger, NativeExecutionRequest, NativeQueuePause } from "@cwb/storage/runtime";
 import {
   nativeClaudePermission,
+  parseNativeCommand,
   nativePreferenceName,
   nativeReasoningEffort,
   type NativeClaudePermission,
@@ -36,7 +37,7 @@ type Send = {
   permissionMode?: NativeClaudePermission;
   confirmDangerous?: true;
 };
-type Queued = Send & NativeSessionCacheTarget & { acknowledgeRisk?: boolean };
+type Queued = Send & NativeSessionCacheTarget & { acknowledgeRisk?: boolean; skillId?: string };
 type New = Send & { engine: NativeSessionEngine; cwd: string; projectId: string | null };
 type Address = NativeSessionCacheTarget & { requestId: string };
 type TurnAddress = Address & { nativeTurnId: string };
@@ -56,7 +57,7 @@ const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(va
 const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 const conflict = (message: string) => new RuntimeServiceError(message, 409);
 const bad = (message: string) => new RuntimeServiceError(message, 400);
-interface ControlReceipt {
+export interface ControlReceipt {
   requestId: string;
   state: NativeExecutionRequest["state"];
   associationId?: string;
@@ -101,7 +102,7 @@ export class NativeExecutionControl {
   private sealed = false;
   private readonly oneTimeModes = new Map<string, { associationId: string; mode: NativeClaudePermission }>();
   private readonly pendingReads = new Map<string, ReturnType<NativeExecutionControl["refreshHistory"]>>();
-  private readonly exclusive = new Map<string, Promise<unknown>>();
+  private readonly exclusive = new Map<string, { operation: Promise<unknown>; controller: AbortController }>();
   private readonly starting = new Set<Promise<void>>();
   private readonly repump = new Set<string>();
   private readonly pumping = new Map<string, Promise<void>>();
@@ -181,22 +182,12 @@ export class NativeExecutionControl {
     return receipt(this.options.ledger.executionRequest(requestId)!);
   }
 
+  replayQueued(input: Queued): ControlReceipt | undefined {
+    return this.prior(input.requestId, this.queuedIntent(input).fingerprint);
+  }
+
   enqueue(input: Queued): ControlReceipt {
-    this.validate(input);
-    if (input.acknowledgeRisk !== undefined && typeof input.acknowledgeRisk !== "boolean")
-      throw bad("原生会话风险确认参数无效。");
-    const link = this.options.links.read(input.source, input.associationId);
-    const preferences = this.choice(link.engine, input.preferences);
-    if (link.engine === "codex" && preferences) throw bad("请先更新当前 Codex 原生会话的模型与推理档位。");
-    const permissionMode = this.permission(link.engine, input.permissionMode, input.confirmDangerous);
-    const fingerprint = digest([
-      "continue",
-      fixedTarget(link),
-      input.input,
-      input.acknowledgeRisk === true,
-      preferences,
-      permissionMode,
-    ]);
+    const { link, preferences, permissionMode, fingerprint } = this.queuedIntent(input);
     const previous = this.prior(input.requestId, fingerprint);
     if (previous) return previous;
     this.assertWritable();
@@ -210,10 +201,11 @@ export class NativeExecutionControl {
           fingerprint,
           state: "queued",
         });
-        if (preferences || permissionMode)
+        if (preferences || permissionMode || input.skillId)
           this.options.ledger.saveExecutionChoice(input.requestId, {
             ...preferences,
             ...(permissionMode ? { needsPermission: true } : {}),
+            ...(input.skillId ? { skillId: input.skillId } : {}),
           });
       }),
     );
@@ -422,11 +414,43 @@ export class NativeExecutionControl {
     return receipt(this.options.ledger.executionRequest(input.operationId)!);
   }
 
+  completeCommand(input: Address, result: NativeTurnResult) {
+    this.options.write(() =>
+      this.options.ledger.atomic(() => {
+        this.options.ledger.settleExecutionRequest(input.requestId, result);
+        if (result.state === "unknown")
+          this.options.ledger.saveExecutionCheckpoint(input.associationId, { baseline: null, pause: "unknown" });
+      }),
+    );
+  }
+
+  commandStatus(target: NativeSessionCacheTarget) {
+    const { id } = this.options.links.read(target.source, target.associationId);
+    const rows = this.options.ledger.executionQueue(id);
+    const actualPermission = rows.map(({ requestId }) => this.live.get(requestId)?.permission).find(Boolean);
+    const counts = { queued: 0, active: 0, unknown: 0, pending: 0 };
+    for (const row of rows) {
+      if (row.state === "queued" || row.state === "active" || row.state === "unknown") counts[row.state]++;
+      counts.pending += this.live.get(row.requestId)?.requests.size ?? 0;
+    }
+    return {
+      ...counts,
+      actualPermission,
+      historyState: this.options.cache.read(target).state,
+      pause: this.options.ledger.executionCheckpoint(id)?.pause ?? undefined,
+    };
+  }
+
+  claudeMcp(target: NativeSessionCacheTarget) {
+    const link = this.options.links.read(target.source, target.associationId);
+    return this.options.drivers.claude.nativeMcp(link.id);
+  }
+
   hasExclusive(associationId: string) {
     return this.exclusive.has(associationId);
   }
 
-  exclusiveIdle<T>(target: NativeSessionCacheTarget, operation: () => Promise<T>): Promise<T> {
+  exclusiveIdle<T>(target: NativeSessionCacheTarget, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
     this.assertWritable();
     const link = this.options.links.read(target.source, target.associationId);
     if (
@@ -436,13 +460,14 @@ export class NativeExecutionControl {
       this.options.ledger.executionQueue(link.id).length
     )
       throw conflict("原生会话仍有运行或排队事项，请先处理后再变更会话设置。");
+    const controller = new AbortController();
     const pending = Promise.resolve()
-      .then(operation)
+      .then(() => operation(controller.signal))
       .finally(() => {
         this.exclusive.delete(link.id);
         this.pump(fixedTarget(link));
       });
-    this.exclusive.set(link.id, pending);
+    this.exclusive.set(link.id, { operation: pending, controller });
     return pending;
   }
 
@@ -466,13 +491,18 @@ export class NativeExecutionControl {
 
   seal() {
     this.sealed = true;
+    for (const { controller } of this.exclusive.values()) controller.abort();
     this.listeners.clear();
     this.approvedRisk.clear();
     this.oneTimeModes.clear();
   }
 
   async drained() {
-    await Promise.allSettled([...this.starting, ...this.pumping.values(), ...this.exclusive.values()]);
+    await Promise.allSettled([
+      ...this.starting,
+      ...this.pumping.values(),
+      ...Array.from(this.exclusive.values(), ({ operation }) => operation),
+    ]);
   }
 
   private assertWritable() {
@@ -480,9 +510,10 @@ export class NativeExecutionControl {
     this.options.assertWritable();
   }
 
-  private validate({ requestId, input }: Send) {
-    if (!id(requestId) || typeof input !== "string" || !input.trim() || input.length > 1_000_000)
+  private validate({ requestId, input }: Send, skill = false) {
+    if (!id(requestId) || typeof input !== "string" || (!skill && !input.trim()) || input.length > 1_000_000)
       throw bad("原生会话请求参数无效。");
+    if (!skill && parseNativeCommand(input).kind !== "message") throw bad("原生控制命令需通过命令入口处理。");
   }
 
   private permission(engine: NativeSessionEngine, value: unknown, confirmDangerous?: true) {
@@ -510,6 +541,28 @@ export class NativeExecutionControl {
     const { model, effort } = input;
     if (model === undefined && effort === undefined) return;
     return { model, effort };
+  }
+
+  private queuedIntent(input: Queued) {
+    if (input.skillId !== undefined && (typeof input.skillId !== "string" || !/^[a-f0-9]{64}$/.test(input.skillId)))
+      throw bad("原生 Skill 标识无效。");
+    this.validate(input, input.skillId !== undefined);
+    if (input.acknowledgeRisk !== undefined && typeof input.acknowledgeRisk !== "boolean")
+      throw bad("原生会话风险确认参数无效。");
+    const link = this.options.links.read(input.source, input.associationId);
+    const preferences = this.choice(link.engine, input.preferences);
+    if (link.engine === "codex" && preferences) throw bad("请先更新当前 Codex 原生会话的模型与推理档位。");
+    const permissionMode = this.permission(link.engine, input.permissionMode, input.confirmDangerous);
+    const fingerprint = digest([
+      "continue",
+      fixedTarget(link),
+      input.input,
+      input.acknowledgeRisk === true,
+      preferences,
+      permissionMode,
+      input.skillId,
+    ]);
+    return { link, preferences, permissionMode, fingerprint };
   }
 
   private prior(requestId: string, fingerprint: string) {
@@ -655,7 +708,7 @@ export class NativeExecutionControl {
       const queue = ledger.executionQueue(associationId);
       if (checkpoint?.pause || queue.some((item) => item.state === "active")) return;
       const row = queue.find((item) => item.state === "queued");
-      if (!row?.input) return;
+      if (!row || row.input == null) return;
       const link = this.options.links.read(target.source, associationId);
       const before = await this.latest(target);
       const occupancy = await this.options.history.occupancy(target);
@@ -681,6 +734,7 @@ export class NativeExecutionControl {
             ...target,
             requestId: live.driverId,
             input: row.input!,
+            ...(choice?.skillId ? { skillId: choice.skillId } : {}),
             ...(preferences ? { preferences } : {}),
             ...(permissionMode
               ? {
@@ -715,10 +769,17 @@ export class NativeExecutionControl {
       if (!submitted) {
         if (ledger.executionRequest(row.requestId)?.state === "cancelled") continue;
         this.approvedRisk.delete(row.requestId);
+        if (result.reason === "skill") {
+          this.oneTimeModes.delete(row.requestId);
+          this.options.write(() => ledger.rejectQueuedExecution(row.requestId, result.message));
+          continue;
+        }
         this.options.write(() => ledger.recordQueuedExecutionMessage(row.requestId, result.message));
         return this.pause(
           associationId,
-          pause ?? result.reason ?? (result.state === "read-only" ? "occupied" : "unavailable"),
+          pause ??
+            (result.reason === "configuration" ? "configuration" : undefined) ??
+            (result.state === "read-only" ? "occupied" : "unavailable"),
           baseline,
         );
       }

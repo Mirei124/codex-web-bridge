@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,9 @@ const server = createServer(async (request, response) => {
   let raw = "";
   for await (const chunk of request) raw += chunk;
   const body = JSON.parse(raw);
-  const markers = [...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)/g)].map(([text]) => text);
+  const markers = [...JSON.stringify(body.input).matchAll(/NS06_(?:WORKBENCH|CLI|HOLD)|NS10_SKILL/g)].map(
+    ([text]) => text,
+  );
   requests.push({ markers, body, authorized: request.headers.authorization === "Bearer synthetic-ns06" });
   const last = markers.at(-1);
   if (last === "NS06_HOLD") {
@@ -223,8 +225,6 @@ stream_max_retries = 0
   assert.equal(configChanged.reason, "configuration", JSON.stringify(configChanged));
   assert.equal(requests.length, 3);
   await writeFile(configPath, configuration);
-  const removed = runtime.nativeSessions.remove(removeDuring);
-  assert.deepEqual(runtime.nativeSessions.remove(removeDuring), removed);
   assert(requests[1].markers.includes("NS06_WORKBENCH"));
   assert(requests[2].markers.includes("NS06_CLI"));
   for (const { body, authorized } of requests) {
@@ -235,6 +235,34 @@ stream_max_retries = 0
     assert(!nativeInput.includes("NS06 ordinary private prompt"));
     assert(!nativeInput.includes("cwb_internal_"));
   }
+  const skillRoot = join(cwd, ".agents", "skills", "status");
+  await mkdir(skillRoot, { recursive: true });
+  await writeFile(
+    join(skillRoot, "SKILL.md"),
+    "---\nname: status\ndescription: NS10 isolated fixture.\n---\nNS10_SELECTED_SKILL_BODY",
+  );
+  const invoke = (requestId, command) => runtime.nativeCommands.execute({ ...target, requestId, revision: 0, command });
+  const choices = await runtime.nativeCommands.resolveInput(target, "/status NS10_SKILL");
+  assert.equal(choices.kind, "choice");
+  const selected = choices.entries.find((choice) => choice.type === "skill");
+  assert(selected && runtime.nativeCommands.describe(target).skills.some((skill) => skill.id === selected.skillId));
+  const skillCommand = { type: "skill", skillId: selected.skillId, args: "NS10_SKILL" };
+  await invoke("chosen-skill", skillCommand);
+  await runtime.nativeExecution.drained();
+  const skillReceipt = runtime.nativeExecution.lookup("codex", "chosen-skill");
+  assert.equal(skillReceipt.state, "completed", JSON.stringify(skillReceipt));
+  assert(JSON.stringify(requests.at(-1).body.input).includes("NS10_SELECTED_SKILL_BODY"));
+  await rm(join(skillRoot, "SKILL.md"));
+  assert.equal((await invoke("chosen-skill", skillCommand)).receipt.state, "completed");
+  await assert.rejects(invoke("stale-skill", skillCommand), /失效/);
+  const beforeCompact = requests.length;
+  const compact = await invoke("explicit-compact", { type: "compact" });
+  assert.equal(compact.state, "completed", JSON.stringify(compact));
+  assert.deepEqual(await invoke("explicit-compact", { type: "compact" }), compact);
+  assert.equal(requests.length, beforeCompact + 1);
+  assert(!JSON.stringify(requests.at(-1).body.input).includes("/compact"));
+  const removed = runtime.nativeSessions.remove(removeDuring);
+  assert.deepEqual(runtime.nativeSessions.remove(removeDuring), removed);
   assert.equal(await readFile(configPath, "utf8"), configuration);
   assert.deepEqual(
     store.agents().map(({ id }) => id),

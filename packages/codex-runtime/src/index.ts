@@ -14,3 +14,7 @@ export type {
 export { CodexNativeHistory } from "./native-history.js";
 
 export type { CodexNativeUpdate, CodexNativeUpdateResult } from "./native-settings.js";
+
+export type { CodexSkillCandidate } from "./skills.js";
+
+export type { CodexCompactResult } from "./native-compact.js";

@@ -22,6 +22,9 @@ type Row = Record<string, unknown>;
 import { CodexNativeWriterBusy } from "./local-codex.js";
 import { codexNativeSettings, updateCodexNativeSettings, type CodexNativeUpdate } from "./native-settings.js";
 
+import { compactCodexThread } from "./native-compact.js";
+import { listCodexNativeSkills } from "./skills.js";
+
 const row = (value: unknown): value is Row => !!value && typeof value === "object" && !Array.isArray(value);
 const string = (value: unknown): value is string => typeof value === "string";
 const tools: Record<string, string> = {
@@ -187,6 +190,42 @@ export class CodexNativeHistory implements NativeHistoryReader {
     input: { nativeId: string; cwd: string; provider: string; change: CodexNativeUpdate },
     verify: () => Promise<void>,
   ) {
+    return this.withWritableThread(input, verify, (client) =>
+      updateCodexNativeSettings(client, input.nativeId, input.change),
+    );
+  }
+
+  compact(
+    input: { nativeId: string; cwd: string; provider: string },
+    verify: () => Promise<void>,
+    signal: AbortSignal,
+  ) {
+    return this.withWritableThread(input, verify, (client) => compactCodexThread(client, input.nativeId, signal));
+  }
+
+  skills(cwd: string) {
+    return this.rpc((client) => listCodexNativeSkills(client, cwd));
+  }
+
+  mcpNames(cwd: string) {
+    return this.rpc(async (client) => {
+      const answer = await client.request<{ config?: unknown }>("config/read", { cwd });
+      const servers = row(answer.config) && row(answer.config.mcp_servers) ? answer.config.mcp_servers : {};
+      return Object.entries(servers)
+        .flatMap(([value, entry]) => {
+          const name = nativeHistoryLabel(value, 100);
+          if (!name || !row(entry)) return [];
+          return [{ name, status: entry.enabled === false ? ("disabled" as const) : ("configured" as const) }];
+        })
+        .slice(0, 100);
+    });
+  }
+
+  private async withWritableThread<T>(
+    input: { nativeId: string; cwd: string; provider: string },
+    verify: () => Promise<void>,
+    operation: (client: CodexClient) => Promise<T>,
+  ) {
     return this.rpc(async (client) => {
       const checked = await client.request<{ thread: unknown }>("thread/read", { threadId: input.nativeId });
       const matches = (thread: unknown) =>
@@ -210,7 +249,7 @@ export class CodexNativeHistory implements NativeHistoryReader {
       }
       if (!matches(resumed.thread)) throw Error("Native Codex settings resumed a different target");
       await verify();
-      return updateCodexNativeSettings(client, input.nativeId, input.change);
+      return operation(client);
     });
   }
 

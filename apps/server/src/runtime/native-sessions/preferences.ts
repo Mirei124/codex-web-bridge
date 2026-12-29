@@ -61,7 +61,35 @@ export class NativeSessionPreferences {
     };
   }
 
-  async refresh(target: NativeSessionCacheTarget): Promise<RefreshView> {
+  async inspectRefresh(target: NativeSessionCacheTarget) {
+    const link = this.options.links.read(target.source, target.associationId);
+    const records = await this.options.history.readAssociated(target);
+    const current = await this.options.history.readDefaults(target.source, link.cwd, records.session.provider);
+    const previous = this.options.ledger.preferences(link.id)?.endpointFingerprint;
+    if (previous && !current.endpointFingerprint) throw new NativeEndpointChanged();
+    if (this.options.links.read(target.source, target.associationId).revision !== link.revision)
+      throw conflict("原生关联已改变，请重新核对。");
+    const { endpointFingerprint, ...defaults } = current;
+    return {
+      revision: link.revision,
+      changedSource: !!endpointFingerprint && previous !== endpointFingerprint,
+      fingerprint: refreshFingerprint(link.id, link.revision, current),
+      defaults,
+    };
+  }
+
+  async verifySource(target: NativeSessionCacheTarget) {
+    const link = this.options.links.read(target.source, target.associationId);
+    const records = await this.options.history.readAssociated(target);
+    const current = await this.options.history.readDefaults(target.source, link.cwd, records.session.provider);
+    const previous = this.options.ledger.preferences(link.id)?.endpointFingerprint;
+    if (!previous && current.endpointFingerprint) throw new NativeEndpointChanged();
+    this.assertEndpoint(previous, current.endpointFingerprint);
+    if (this.options.links.read(target.source, target.associationId).revision !== link.revision)
+      throw conflict("原生关联已改变，请重新核对。");
+  }
+
+  async refresh(target: NativeSessionCacheTarget, expectedCandidate?: string): Promise<RefreshView> {
     this.options.assertWritable();
     const link = this.options.links.read(target.source, target.associationId);
     const latest = Symbol();
@@ -72,6 +100,11 @@ export class NativeSessionPreferences {
         .readDefaults(target.source, link.cwd, records.session.provider)
         .catch(() => undefined);
       const { endpointFingerprint, ...defaults } = current ?? {};
+      if (
+        expectedCandidate !== undefined &&
+        (!current || expectedCandidate !== refreshFingerprint(link.id, link.revision, current))
+      )
+        throw conflict("原生配置在确认前已改变，请重新刷新。");
       if (
         this.options.links.read(target.source, target.associationId).revision !== link.revision ||
         this.refreshes.get(link.id) !== latest
@@ -174,6 +207,12 @@ export class NativeSessionPreferences {
   private save(id: string, snapshot: NativeSessionPreferenceSnapshot) {
     this.options.write(() => this.options.ledger.savePreferences(id, snapshot));
   }
+}
+
+function refreshFingerprint(associationId: string, revision: number, configuration: NativeConfiguration) {
+  return createHash("sha256")
+    .update(JSON.stringify([associationId, revision, configuration]))
+    .digest("hex");
 }
 
 export function selectNativePreferences(

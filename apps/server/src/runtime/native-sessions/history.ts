@@ -4,16 +4,23 @@ import { access, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { parse } from "smol-toml";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { ClaudeNativeHistory, claudeNativeHistoryHome, readClaudeNativeDefaults } from "@cwb/claude-runtime";
-import { CodexNativeHistory, type CodexNativeUpdate } from "@cwb/codex-runtime";
+import {
+  ClaudeNativeHistory,
+  claudeNativeHistoryHome,
+  readClaudeNativeDefaults,
+  type ClaudeSkillCandidate,
+} from "@cwb/claude-runtime";
+import { CodexNativeHistory, type CodexNativeUpdate, type CodexSkillCandidate } from "@cwb/codex-runtime";
 import {
   nativeHistoryId,
+  NativeSkillUnavailable,
   type NativeHistoryReader,
   type NativeHistorySummary,
   type NativeSessionEngine,
   type NativeSessionSource,
   type NativeSessionCacheTarget,
   type NativeModelPreferences,
+  type NativeSkillChoice,
 } from "@cwb/runtime-core";
 import { selectRuntimeDirectory } from "../directories.js";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -82,7 +89,12 @@ const fields = (value: unknown, keys: readonly string[]) =>
   Object.keys(value).every((key) => keys.includes(key));
 const unavailable = new Set(["EACCES", "EPERM"]);
 
+export type VerifiedNativeSkill =
+  { engine: "codex"; choice: CodexSkillCandidate } | { engine: "claude"; choice: ClaudeSkillCandidate };
+
 export class NativeHistoryService {
+  private readonly observedCodexSkills = new Map<string, NativeSkillChoice[]>();
+  private readonly observedClaudeSkills = new Map<string, readonly ClaudeSkillCandidate[]>();
   private readonly cursors = new Map<string, ListCursor>();
   constructor(
     private readonly options: {
@@ -312,7 +324,96 @@ export class NativeHistoryService {
     return { ...defaults, endpointFingerprint: endpointFingerprint(source.engine, endpoint) };
   }
 
+  observeClaudeSkills(associationId: string, skills: readonly ClaudeSkillCandidate[]) {
+    this.observedClaudeSkills.delete(associationId);
+    if (this.observedClaudeSkills.size >= 128)
+      this.observedClaudeSkills.delete(this.observedClaudeSkills.keys().next().value!);
+    this.observedClaudeSkills.set(associationId, skills.slice(0, 300));
+  }
+
+  cachedSkills(target: NativeSessionCacheTarget): NativeSkillChoice[] | undefined {
+    const association = this.options.links.read(target.source, target.associationId);
+    if (association.engine === "codex") return this.observedCodexSkills.get(association.id);
+    return this.observedClaudeSkills
+      .get(association.id)
+      ?.map((choice) => this.skillChoice(association.id, { engine: "claude", choice }));
+  }
+
+  releaseSkills(associationId: string) {
+    this.observedClaudeSkills.delete(associationId);
+    this.observedCodexSkills.delete(associationId);
+  }
+
+  async skills(target: NativeSessionCacheTarget): Promise<NativeSkillChoice[] | undefined> {
+    if (target.source.engine === "claude") return this.cachedSkills(target);
+    const skills = (await this.codexSkills(target))
+      .slice(0, 300)
+      .map((choice) => this.skillChoice(target.associationId, { engine: "codex", choice }));
+    this.options.links.read(target.source, target.associationId);
+    this.observedCodexSkills.delete(target.associationId);
+    if (this.observedCodexSkills.size >= 128)
+      this.observedCodexSkills.delete(this.observedCodexSkills.keys().next().value!);
+    this.observedCodexSkills.set(target.associationId, skills);
+    return skills;
+  }
+
+  async resolveSkill(target: NativeSessionCacheTarget, skillId: string): Promise<VerifiedNativeSkill> {
+    const link = this.options.links.read(target.source, target.associationId);
+    const candidates: VerifiedNativeSkill[] =
+      link.engine === "codex"
+        ? (await this.codexSkills(target)).map((choice) => ({ engine: "codex", choice }))
+        : (this.observedClaudeSkills.get(link.id) ?? []).map((choice) => ({ engine: "claude", choice }));
+    const matches = candidates.filter((candidate) => this.skillChoice(link.id, candidate).id === skillId);
+    if (matches.length !== 1) throw new NativeSkillUnavailable();
+    return matches[0]!;
+  }
+
+  private skillChoice(associationId: string, skill: VerifiedNativeSkill): NativeSkillChoice {
+    const { name, scope } = skill.choice;
+    const id = hash([
+      associationId,
+      skill.engine,
+      name,
+      scope,
+      skill.engine === "codex" ? [skill.choice.path, skill.choice.stamp] : null,
+    ]);
+    return { id, name, scope, via: "native" };
+  }
+
+  private async codexSkills(target: NativeSessionCacheTarget) {
+    const link = this.options.links.read(target.source, target.associationId);
+    const reader = await this.codexReader(target.source);
+    return this.io(() => reader.skills(link.cwd));
+  }
+
+  async codexMcp(target: NativeSessionCacheTarget) {
+    const link = this.options.links.read(target.source, target.associationId);
+    const reader = await this.codexReader(target.source);
+    return this.io(() => reader.mcpNames(link.cwd));
+  }
+
+  private async codexReader(source: NativeSessionSource) {
+    if (source.engine !== "codex") throw invalid("需要原生 Codex 来源。");
+    const current = await this.environment("codex");
+    if (hash(sourceKey(current.source)) !== hash(sourceKey(source)) || !(current.reader instanceof CodexNativeHistory))
+      throw changed("当前原生来源不再可用。");
+    return current.reader;
+  }
+
+  async compactCodex(target: NativeSessionCacheTarget, verify: () => Promise<void>, signal: AbortSignal) {
+    const { reader, input } = await this.codexWriteTarget(target);
+    return reader.compact(input, verify, signal);
+  }
+
   async updateCodexSettings(target: NativeSessionCacheTarget, change: CodexNativeUpdate, verify: () => Promise<void>) {
+    const { reader, input } = await this.codexWriteTarget(target);
+    return reader.updateSettings({ ...input, change }, async () => {
+      if ((await selectRuntimeDirectory(input.cwd)).path !== input.cwd) throw changed("原生工作目录已改变。");
+      await verify();
+    });
+  }
+
+  private async codexWriteTarget(target: NativeSessionCacheTarget) {
     const link = this.options.links.read(target.source, target.associationId);
     const environment = await this.executionEnvironment("codex", false);
     if (hash(sourceKey(environment.source)) !== hash(sourceKey(target.source)))
@@ -325,13 +426,7 @@ export class NativeHistoryService {
       cwd: link.cwd,
       environment: environment.env,
     });
-    return reader.updateSettings(
-      { nativeId: link.nativeId, cwd: link.cwd, provider: records.session.provider, change },
-      async () => {
-        if ((await selectRuntimeDirectory(link.cwd)).path !== link.cwd) throw changed("原生工作目录已改变。");
-        await verify();
-      },
-    );
+    return { reader, input: { nativeId: link.nativeId, cwd: link.cwd, provider: records.session.provider } };
   }
 
   async occupancy({ source, associationId }: NativeSessionCacheTarget, ownedPid?: number) {

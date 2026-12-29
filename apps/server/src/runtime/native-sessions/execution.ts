@@ -8,6 +8,8 @@ import {
 } from "@cwb/claude-runtime";
 import {
   EngineOutcomeUnknown,
+  NativeSkillUnavailable,
+  parseNativeCommand,
   type EngineExecution,
   type NativeApprovalDecision,
   type NativeClaudePermission,
@@ -33,6 +35,7 @@ interface UserTurn {
   readonly preferences?: NativeModelPreferences;
   readonly permissionMode?: NativeClaudePermission;
   readonly confirmDangerous?: true;
+  readonly skillId?: string;
 }
 type NewTurn = UserTurn & { readonly cwd: string; readonly projectId: string | null };
 type AssociatedTurn = UserTurn & NativeSessionCacheTarget;
@@ -47,7 +50,7 @@ export type NativeTurnResult = {
   };
   readonly nativeTurnId?: string;
   readonly message?: string;
-  readonly reason?: "configuration";
+  readonly reason?: "configuration" | "skill";
 };
 export type NativeExecutionNotice =
   | { type: "linked"; association: NativeSessionAssociation }
@@ -130,7 +133,7 @@ export class NativeSessionExecutionService {
     const frozen = { ...input };
     return this.begin(
       frozen,
-      ["start", frozen.cwd, frozen.projectId, frozen.input, frozen.preferences, frozen.permissionMode],
+      ["start", frozen.cwd, frozen.projectId, frozen.input, frozen.preferences, frozen.permissionMode, frozen.skillId],
       listener,
     );
   }
@@ -148,6 +151,7 @@ export class NativeSessionExecutionService {
       "preferences",
       "permissionMode",
       "confirmDangerous",
+      "skillId",
     ]);
     if (!id(input.associationId) || !input.source || input.source.engine !== this.engine)
       throw bad("继续会话要求同一原生引擎的原关联。");
@@ -161,6 +165,7 @@ export class NativeSessionExecutionService {
         frozen.input,
         frozen.preferences,
         frozen.permissionMode,
+        frozen.skillId,
       ],
       listener,
       admission,
@@ -203,6 +208,18 @@ export class NativeSessionExecutionService {
     const adapter = this.owned(requestId, { requestId, nativeTurnId });
     if (!(adapter instanceof LocalCodexAdapter)) throw bad("当前原生引擎不支持插话。");
     return adapter.steerExecution(requestId, 1, nativeTurnId, input);
+  }
+
+  nativeMcp(associationId: string) {
+    for (const [requestId, entry] of this.entries) {
+      if (
+        entry.association?.id === associationId &&
+        !entry.done &&
+        !entry.stopping &&
+        entry.adapter instanceof LocalClaudeAdapter
+      )
+        return entry.adapter.nativeMcp(requestId);
+    }
   }
 
   setClaudePermission(requestId: string, nativeTurnId: string, mode: NativeClaudePermission) {
@@ -265,7 +282,8 @@ export class NativeSessionExecutionService {
       Object.keys(input).some((key) => !allowed.includes(key)) ||
       !id(input.requestId) ||
       typeof input.input !== "string" ||
-      !input.input.trim() ||
+      (!input.input.trim() && !input.skillId) ||
+      (!input.skillId && parseNativeCommand(input.input).kind !== "message") ||
       input.input.length > 1_000_000
     )
       throw bad("原生会话请求参数无效。");
@@ -380,6 +398,14 @@ export class NativeSessionExecutionService {
       }
       if (entry.stopping || this.closed) return { state: "cancelled", ...(linked ? { association: linked } : {}) };
 
+      const chosenSkill =
+        input.skillId && linked && "source" in input
+          ? await this.options.history.resolveSkill(
+              { source: input.source, associationId: input.associationId },
+              input.skillId,
+            )
+          : undefined;
+      let skills: Parameters<NativeHistoryService["observeClaudeSkills"]>[1] | undefined;
       const lifecycle = {
         purpose: "native" as const,
         executable: environment.executable,
@@ -463,6 +489,7 @@ export class NativeSessionExecutionService {
               },
             );
             entry.association = this.options.links.read(environment.source, receipt.associationId);
+            if (skills) this.options.history.observeClaudeSkills(entry.association.id, skills);
             this.notify(entry, { type: "linked", association: entry.association });
           }
           this.notify(entry, { type: "started", nativeId, nativeTurnId });
@@ -482,18 +509,27 @@ export class NativeSessionExecutionService {
         const adapter = new LocalCodexAdapter(lifecycle);
         entry.adapter = adapter;
         entry.execution = adapter.startNative(
-          { ...turn, ...(linked && provider ? { existing: { nativeId: linked.nativeId, provider } } : {}) },
+          {
+            ...turn,
+            ...(chosenSkill?.engine === "codex" ? { skill: chosenSkill.choice } : {}),
+            ...(linked && provider ? { existing: { nativeId: linked.nativeId, provider } } : {}),
+          },
           onOutput,
         );
       } else {
         const adapter = new LocalClaudeAdapter({
           ...lifecycle,
           onPermission: (mode: NativeClaudePermission) => this.notify(entry, { type: "permission", mode }),
+          onNativeSkills: (observed: Parameters<NativeHistoryService["observeClaudeSkills"]>[1]) => {
+            skills = observed;
+            if (entry.association) this.options.history.observeClaudeSkills(entry.association.id, observed);
+          },
         });
         entry.adapter = adapter;
         entry.execution = adapter.startNative(
           {
             ...turn,
+            ...(chosenSkill?.engine === "claude" ? { skill: chosenSkill.choice } : {}),
             explicitlySelected: !!input.preferences,
             permissionMode: input.permissionMode,
             ...(linked ? { existing: linked.nativeId } : {}),
@@ -507,6 +543,9 @@ export class NativeSessionExecutionService {
       if (error instanceof NativeEndpointChanged || reason === "configuration") {
         reason = "configuration";
         message = new NativeEndpointChanged().message;
+      } else if (error instanceof NativeSkillUnavailable) {
+        reason = "skill";
+        message = error.message;
       } else if (error instanceof CodexNativeWriterBusy) {
         state = "read-only";
         message = error.message;

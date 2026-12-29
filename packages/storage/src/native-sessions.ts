@@ -24,7 +24,10 @@ export interface NativeExecutionRequest {
   deviceId?: string | null;
   message?: string | null;
 }
-export type NativeExecutionChoice = NativeModelPreferences & { readonly needsPermission?: true };
+export type NativeExecutionChoice = NativeModelPreferences & {
+  readonly needsPermission?: true;
+  readonly skillId?: string;
+};
 export interface NativeQueueCheckpoint {
   baseline: string | null;
   pause: NativeQueuePause | null;
@@ -269,6 +272,13 @@ export class NativeSessionLedger {
         )
         .run(requestId).changes === 1
     );
+  }
+  rejectQueuedExecution(requestId: string, message: string | undefined) {
+    this.db
+      .prepare(
+        "UPDATE runtime_native_execution_requests SET state='failed',input=NULL,message=? WHERE request_id=? AND state='queued'",
+      )
+      .run(message ?? null, requestId);
   }
   recordQueuedExecutionMessage(requestId: string, message: string | undefined) {
     this.db

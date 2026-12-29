@@ -16,9 +16,14 @@ const model = "claude-sonnet-4-6";
 const settingsKey = "ns07-key-only-in-native-settings";
 const settings = JSON.stringify({ model, permissions: { defaultMode: "acceptEdits" } });
 const settingsPath = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
-await Promise.all([mkdir(join(cwd, ".claude"), { recursive: true }), mkdir(process.env.CLAUDE_CONFIG_DIR)]);
+const skillDir = join(process.env.CLAUDE_CONFIG_DIR, "skills", "status");
+await Promise.all([mkdir(join(cwd, ".claude"), { recursive: true }), mkdir(skillDir, { recursive: true })]);
 await Promise.all([
   writeFile(settingsPath, settings),
+  writeFile(
+    join(skillDir, "SKILL.md"),
+    "---\nname: status\ndescription: NS10 isolated native Skill.\n---\nNS10_CLAUDE_SELECTED_SKILL_BODY",
+  ),
   writeFile(join(process.env.CLAUDE_CONFIG_DIR, "CLAUDE.md"), "NS07 user native instruction"),
   writeFile(join(cwd, "CLAUDE.md"), "NS07 project native instruction"),
 ]);
@@ -226,6 +231,39 @@ try {
   assert.equal(runtime.nativeClaude.hasOwnedAttempts, true);
   await held.cancel();
   assert.equal((await held.completion).state, "cancelled");
+  const parsed = await runtime.nativeCommands.resolveInput(target, "/status NS10_CLAUDE_SKILL");
+  assert.equal(parsed.kind, "choice", JSON.stringify(parsed));
+  const selected = parsed.entries.find(({ type }) => type === "skill");
+  assert(selected);
+  const command = { type: "skill", skillId: selected.skillId, args: "NS10_CLAUDE_SKILL" };
+  await assert.rejects(
+    runtime.nativeCommands.execute({
+      ...target,
+      revision: 0,
+      requestId: "unconfirmed-bypass",
+      command,
+      acknowledgeRisk: true,
+      nextTurn: { permissionMode: "bypassPermissions" },
+    }),
+  );
+  const events = [];
+  const unsub = runtime.nativeExecution.subscribe(target, (notice) => events.push(notice));
+  await runtime.nativeCommands.execute({
+    ...target,
+    revision: 0,
+    requestId: "chosen-claude-skill",
+    command,
+    acknowledgeRisk: true,
+    nextTurn: { preferences: { model: "claude-opus-4-6", effort: "low" }, permissionMode: "plan" },
+  });
+  await runtime.nativeExecution.drained();
+  unsub();
+  const skillReceipt = runtime.nativeExecution.lookup("claude", "chosen-claude-skill");
+  assert.equal(skillReceipt.state, "completed", JSON.stringify(skillReceipt));
+  assert(events.some(({ type, mode }) => type === "permission" && mode === "plan"));
+  assert.equal(requests.at(-1).model, "claude-opus-4-6");
+  assert.equal(requests.at(-1).output_config?.effort, "low");
+  assert(JSON.stringify(requests.at(-1).messages).includes("NS10_CLAUDE_SELECTED_SKILL_BODY"));
   delete process.env.ANTHROPIC_API_KEY;
   await writeFile(settingsPath, JSON.stringify({ model, env: { ANTHROPIC_AUTH_TOKEN: settingsKey } }));
   const errorNotices = [];

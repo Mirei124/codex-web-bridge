@@ -13,6 +13,7 @@ import {
 } from "@cwb/codex-client";
 import {
   EngineFailure,
+  NativeSkillUnavailable,
   AuxiliaryIsolationRefused,
   NativeActionRejected,
   EngineOutcomeUnknown,
@@ -31,7 +32,7 @@ import {
 import { StdioCodexTransport } from "./stdio-transport.js";
 import { codexTopLevelSources } from "./native-sources.js";
 import { assertMcpReady, mcpThreadConfiguration } from "./mcp.js";
-import { skillThreadConfiguration } from "./skills.js";
+import { listCodexNativeSkills, skillThreadConfiguration, type CodexSkillCandidate } from "./skills.js";
 
 /** Only native tool approval forms with no user-supplied form fields are supported. */
 export function isMcpToolApproval(value: unknown): boolean {
@@ -121,6 +122,7 @@ export interface CodexNativeTurnInput {
   readonly text: string;
   readonly existing?: { nativeId: string; provider: string };
   readonly preferences?: NativeModelPreferences;
+  readonly skill?: CodexSkillCandidate;
 }
 
 export interface CodexNativeThread {
@@ -153,6 +155,7 @@ interface CodexAttempt {
   readonly emitOutput: (text: string) => void;
   readonly existingNative?: CodexNativeTurnInput["existing"];
   readonly nativePreferences?: NativeModelPreferences;
+  readonly nativeSkill?: CodexSkillCandidate;
 }
 
 const nativeArgs = [
@@ -244,6 +247,7 @@ export class LocalCodexAdapter implements EngineAdapter {
       attempt: 1,
       existingNative: request.existing,
       nativePreferences: request.preferences,
+      nativeSkill: request.skill,
       imageCount: 0,
       emitOutput,
     });
@@ -754,6 +758,19 @@ export class LocalCodexAdapter implements EngineAdapter {
         const thread = await this.openNativeThread(client, request);
         if (stopping()) return;
         nativeThreadId = thread.nativeId;
+        if (request.nativeSkill) {
+          const catalog = await listCodexNativeSkills(client, request.cwd);
+          if (
+            !catalog.some(
+              ({ name, path, stamp }) =>
+                name === request.nativeSkill!.name &&
+                path === request.nativeSkill!.path &&
+                stamp === request.nativeSkill!.stamp,
+            )
+          )
+            throw new NativeSkillUnavailable();
+          if (stopping()) return;
+        }
         await native.onThreadReady(thread);
         if (stopping()) return;
       } else {
@@ -822,6 +839,7 @@ export class LocalCodexAdapter implements EngineAdapter {
               ? { model: request.nativePreferences?.model, effort: request.nativePreferences?.effort }
               : undefined,
           images?.map(({ mimeType, data }) => ({ type: "image", url: `data:${mimeType};base64,${data}` })),
+          request.nativeSkill && { type: "skill", name: request.nativeSkill.name, path: request.nativeSkill.path },
         )
         .catch((error: unknown) => {
           if (native && error instanceof CodexRpcError) turnSubmitted = false;
