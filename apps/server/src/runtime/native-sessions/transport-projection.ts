@@ -141,7 +141,13 @@ export function displayNativeCache(view: NativeSessionCacheView): NativeSessionC
     watching: view.watching,
     ...(cache
       ? {
-          cache: { session: cache.session, turns: cache.turns, version: cache.version, confirmedAt: cache.confirmedAt },
+          cache: {
+            session: cache.session,
+            turns: cache.turns,
+            version: cache.version,
+            confirmedAt: cache.confirmedAt,
+            ...(cache.hasOtherBranches ? { hasOtherBranches: true as const } : {}),
+          },
         }
       : {}),
   };

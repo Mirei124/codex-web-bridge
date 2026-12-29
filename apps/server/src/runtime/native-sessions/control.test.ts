@@ -204,6 +204,7 @@ async function setup(engine: "codex" | "claude" = "codex") {
   const { associationId } = runtime.nativeSessions.associate({ source, proof, requestId: "link", projectId: null });
   const target = { source, associationId };
   const turns = [{ id: "original", digest: "external baseline" }];
+  const branches: typeof turns = [];
   const called: string[] = [];
   const modes: (string | undefined)[] = [];
   const pending: ((result: NativeTurnResult) => void)[] = [];
@@ -233,6 +234,7 @@ async function setup(engine: "codex" | "claude" = "codex") {
       session: { nativeId: "original", cwd: root, archived: false, title: "test", firstPrompt: "" },
       turns: [],
       controlTurns: [...turns],
+      branchEvidence: [...branches],
     });
     return { associationId, state: "ready" };
   });
@@ -255,6 +257,7 @@ async function setup(engine: "codex" | "claude" = "codex") {
     modes,
     target,
     turns,
+    branches,
     called,
     pending,
     storage,
@@ -286,6 +289,44 @@ it("can start a new queue after cancelling the last paused item, while still che
     control.enqueue({ ...target, requestId: "third", input: "new draft" });
     await eventually(() => expect(control.activity(target).pause).toBe("occupied"));
     expect(called).toEqual([]);
+  } finally {
+    await harness.close();
+  }
+});
+
+it("pauses for unseen Claude branch changes despite accepted risk and continues after fresh confirmation", async () => {
+  const harness = await setup("claude");
+  const { control, target, turns, branches, called, pending, occupancy } = harness;
+  try {
+    occupancy.mockResolvedValue("uncertain");
+    for (const requestId of ["first", "second", "third"]) {
+      control.enqueue({ ...target, requestId, input: requestId, acknowledgeRisk: true });
+      if (requestId === "first") await eventually(() => expect(called).toEqual(["first"]));
+    }
+    turns.push({ id: "own-first", digest: "first shown" });
+    branches.push({ id: "external", digest: "unseen user" });
+    pending.shift()!({ state: "completed", nativeTurnId: "own-first" });
+    await control.drained();
+    const original = await control.read(target);
+    expect(original.pause).toBe("history");
+    expect(called).toEqual(["first"]);
+
+    const confirmation = { ...target, requestId: "second", revision: original.revision, acknowledgeRisk: true };
+    branches.push({ id: "external", digest: "unseen reply" });
+    await expect(control.confirm({ ...confirmation, historyVersion: original.historyVersion! })).rejects.toThrow(
+      /历史或队列已改变/,
+    );
+    expect(called).toEqual(["first"]);
+    const updated = await control.read(target);
+    await control.confirm({ ...confirmation, historyVersion: updated.historyVersion! });
+    await eventually(() => expect(called).toEqual(["first", "second"]));
+    turns.push({ id: "own-second", digest: "second shown" });
+    pending.shift()!({ state: "completed", nativeTurnId: "own-second" });
+    await eventually(() => expect(called).toEqual(["first", "second", "third"]));
+    turns.push({ id: "own-third", digest: "third shown" });
+    pending.shift()!({ state: "completed", nativeTurnId: "own-third" });
+    await control.drained();
+    expect((await control.read(target)).pause).toBeUndefined();
   } finally {
     await harness.close();
   }

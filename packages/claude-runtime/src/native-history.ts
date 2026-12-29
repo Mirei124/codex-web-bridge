@@ -1,3 +1,4 @@
+import { claudeBranchEvidence, claudeBranchNode } from "./native-branches.js";
 import { createHash } from "node:crypto";
 import {
   getSessionInfo,
@@ -110,6 +111,7 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
     const errors = new Set<string>();
     const ids = new Set(messages.map(({ uuid }) => uuid));
     const times = new Map<string, string>();
+    const graph = new Map<string, NonNullable<ReturnType<typeof claudeBranchNode>>["node"]>();
     const settings = new Map<string, NativeModelPreferences>();
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
@@ -120,7 +122,8 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
         !line.includes('"<synthetic>"') &&
         !line.includes('"requestedModel"') &&
         !line.includes('"effort"') &&
-        !line.includes('"timestamp"')
+        !line.includes('"timestamp"') &&
+        !line.includes('"parentUuid"')
       )
         continue;
       let entry: unknown;
@@ -128,6 +131,10 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
         entry = JSON.parse(line);
       } catch {
         continue;
+      }
+      if (row(entry)) {
+        const branch = claudeBranchNode(entry, nativeId);
+        if (branch) graph.set(branch.uuid, branch.node);
       }
       if (
         row(entry) &&
@@ -178,7 +185,7 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
         effort: actual.effort ?? (model === previous?.model ? previous?.effort : undefined),
       };
     }
-    return { visible, nativePreferences, times };
+    return { visible, nativePreferences, times, branchEvidence: claudeBranchEvidence(graph, errors) };
   } finally {
     await file.close();
   }
@@ -328,12 +335,19 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       visible: messages,
       nativePreferences,
       times,
+      branchEvidence,
     } = await transcriptErrors(watchPath, nativeId, () => getSessionMessages(nativeId));
     if (!messages.length) {
       if (strict && (await lstat(watchPath)).size > 0)
         throw Error("Existing Claude transcript content could not be verified");
       return;
     }
-    return { session, ...projectTurns(messages, nativeId, times), watchPath, nativePreferences };
+    return {
+      session,
+      ...projectTurns(messages, nativeId, times),
+      watchPath,
+      nativePreferences,
+      ...(branchEvidence.length ? { branchEvidence, hasOtherBranches: true as const } : {}),
+    };
   }
 }

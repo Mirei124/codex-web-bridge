@@ -67,6 +67,7 @@ type Live = {
   permission?: NativeClaudePermission;
 };
 type Evidence = NonNullable<NativeHistoryRecords["controlTurns"]>;
+const reviewedEvidence = (turns: Evidence, branches?: Evidence) => digest(branches?.length ? [turns, branches] : turns);
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 const conflict = (message: string) => new RuntimeServiceError(message, 409);
@@ -750,10 +751,17 @@ export class NativeExecutionControl {
   private async refreshHistory(target: NativeSessionCacheTarget) {
     const refresh = async () => {
       let evidence: Evidence | undefined;
+      let branches: Evidence | undefined;
       const history = await this.options.cache.refresh(target, (records) => {
         evidence = records.controlTurns;
+        branches = records.branchEvidence;
       });
-      return { history, evidence, version: history.state === "ready" && evidence ? digest(evidence) : undefined };
+      return {
+        history,
+        evidence,
+        branches,
+        version: history.state === "ready" && evidence ? reviewedEvidence(evidence, branches) : undefined,
+      };
     };
     const first = await refresh();
     return first.history.state === "unverified" && !this.sealed ? refresh() : first;
@@ -907,7 +915,11 @@ export class NativeExecutionControl {
     }
     const own = result.nativeTurnId;
     const prior = own ? after.evidence.filter(({ id }) => id !== own) : after.evidence;
-    if (digest(prior) !== baseline || (result.state === "completed" && !after.evidence.some(({ id }) => id === own))) {
+    const priorBranches = own ? after.branches?.filter(({ id }) => id !== own) : after.branches;
+    if (
+      reviewedEvidence(prior, priorBranches) !== baseline ||
+      (result.state === "completed" && !after.evidence.some(({ id }) => id === own))
+    ) {
       this.pause(associationId, "history", baseline);
       return false;
     }

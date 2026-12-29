@@ -129,9 +129,11 @@ export interface NativeHistoryRecords {
   readonly session: NativeHistorySummary;
   readonly turns: readonly NativeHistoryTurn[];
   readonly traceTimes?: readonly NativeTraceTime[];
+  readonly hasOtherBranches?: true;
   /** Private verification evidence. Excluded from history DTOs and display caches. */
   readonly nativePreferences?: NativeCodexSettings;
   readonly controlTurns?: readonly { readonly id: string; readonly digest: string }[];
+  readonly branchEvidence?: NativeHistoryRecords["controlTurns"];
 }
 export interface NativeHistoryReader {
   list(input: { cwd?: string; archived: boolean; limit: number; cursor?: string }): Promise<NativeHistoryPage>;

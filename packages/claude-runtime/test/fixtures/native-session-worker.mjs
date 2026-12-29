@@ -2,7 +2,7 @@ import { getSessionMessages, listSessions, query, resolveSettings } from "@anthr
 
 const [action, executable, cwd, sessionId, message] = process.argv.slice(2);
 const log = (value) => process.stdout.write(JSON.stringify(value) + "\n");
-if (action === "read") {
+if (action === "read" || action === "branch-read") {
   const { effective, provenance, sources } = await resolveSettings({ cwd });
   log({
     settings: {
@@ -12,9 +12,10 @@ if (action === "read") {
     },
     sessions: await listSessions({ dir: cwd, includeWorktrees: false }),
     messages: await getSessionMessages(sessionId, { dir: cwd }),
+    ...(action === "branch-read" ? { defaultMessages: await getSessionMessages(sessionId) } : {}),
   });
 } else if (action === "history") {
-  const { ClaudeNativeHistory } = await import("../../src/native-history.ts");
+  const { ClaudeNativeHistory } = await import("@cwb/claude-runtime");
   const history = new ClaudeNativeHistory(process.env.CLAUDE_CONFIG_DIR);
   log({ listed: await history.list({ cwd, archived: false, limit: 10 }), preview: await history.read(sessionId, cwd) });
 } else if (action === "resume" || action === "observe") {

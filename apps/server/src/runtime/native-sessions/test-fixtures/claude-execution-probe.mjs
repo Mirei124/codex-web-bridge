@@ -1,3 +1,5 @@
+import { branchPrompt, branchProvider, verifyClaudeBranches } from "./claude-branch-rounds.mjs";
+import { fileURLToPath } from "node:url";
 import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
 import { verifyAttachmentRounds } from "./attachment-rounds.mjs";
@@ -31,6 +33,7 @@ await Promise.all([
   writeFile(join(cwd, "CLAUDE.md"), "NS07 project native instruction"),
 ]);
 const requests = [];
+const branches = branchProvider();
 let finishStream;
 const streaming = new Promise((resolve) => (finishStream = resolve));
 let notifyHolding;
@@ -76,6 +79,8 @@ const server = createServer(async (request, response) => {
     notifyHolding();
     return;
   }
+  const branch = branchPrompt(input.messages);
+  const branchAnswer = branch ? await branches.reply(branch, input) : undefined;
   response.writeHead(200, { "content-type": "text/event-stream" });
   const emit = (type, value = {}) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`);
   emit("message_start", {
@@ -91,8 +96,8 @@ const server = createServer(async (request, response) => {
     },
   });
   emit("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-  const text = `ns07-answer-${requests.length}`;
-  if (requests.length === 1) {
+  const text = branchAnswer ?? `ns07-answer-${requests.length}`;
+  if (!branch && requests.length === 1) {
     emit("content_block_delta", { index: 0, delta: { type: "text_delta", text: `${text} ${key.slice(0, 7)}` } });
     await streaming;
     emit("content_block_delta", { index: 0, delta: { type: "text_delta", text: key.slice(7) } });
@@ -121,6 +126,17 @@ try {
     ALL_PROXY: origin,
     NO_PROXY: "127.0.0.1",
   });
+  if (process.env.CWB_CLAUDE_BRANCH_PROBE === "1") await verifyCompetingSessions();
+  else await verifyNativeExecution(origin);
+} finally {
+  finishStream();
+  server.closeAllConnections();
+  await runtime.stopOwnedExecutions();
+  store.close();
+  await new Promise((resolve) => server.close(resolve));
+}
+
+async function verifyNativeExecution(origin) {
   const environment = await runtime.nativeHistory.executionEnvironment("claude", false);
   assert.equal(environment.env.CWB_SYNTHETIC_PRIVATE, undefined);
   const unauth = await runtime.nativeClaude.start({ requestId: "no-auth", cwd, projectId: null, input: "NS07_UNAUTH" })
@@ -316,10 +332,43 @@ try {
     },
   });
   assert.equal(await readFile(settingsPath, "utf8"), interopSettings);
-} finally {
-  finishStream();
-  server.closeAllConnections();
-  await runtime.stopOwnedExecutions();
-  store.close();
-  await new Promise((resolve) => server.close(resolve));
+}
+
+async function verifyCompetingSessions() {
+  process.env.ANTHROPIC_API_KEY = rotatedKey;
+  await writeFile(settingsPath, JSON.stringify({ ...JSON.parse(settings), effortLevel: "high" }));
+  const sdkWorker = fileURLToPath(
+    new URL("../../../../../../packages/claude-runtime/test/fixtures/native-session-worker.mjs", import.meta.url),
+  );
+  await verifyClaudeBranches({
+    runtime,
+    cwd,
+    provider: branches,
+    async cli(prompt, nativeId) {
+      const flags = ["--print", "--output-format", "stream-json", "--verbose"];
+      if (nativeId) flags.push("--resume", nativeId);
+      const { stdout } = await promisify(execFile)(executable, [...flags, prompt], {
+        cwd,
+        env: process.env,
+        timeout: 10000,
+      });
+      return stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+        .find((event) => event.type === "system" && event.subtype === "init")?.session_id;
+    },
+    async sdkRead(nativeId) {
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [sdkWorker, "branch-read", executable, cwd, nativeId],
+        {
+          cwd,
+          env: process.env,
+          timeout: 10000,
+        },
+      );
+      return JSON.parse(stdout);
+    },
+  });
 }

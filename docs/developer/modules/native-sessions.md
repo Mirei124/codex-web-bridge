@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `apps/web/src/workbench/features/native-sessions`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/native-index.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `apps/web/src/workbench/features/native-sessions`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/native-index.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/native-branches.ts`, `packages/claude-runtime/src/local-claude.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
@@ -190,6 +190,15 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 - [执行记录](../../../packages/storage/src/native-sessions.ts)只在等待派发时保存待发正文。进入执行或取消即清空该字段。服务重启时，未发消息保留并暂停，失去终态的执行标为结果未知。核对后只放行尚未发出的队列项。已提交的执行保留原回执，不能因核对而再次发出。
 - 发送前读取原生历史。检查依据是引擎提供的回合身份和内容摘要，独立于界面缓存。上一轮正常产生的问答不应挡住下一条。若排队期间终端新增问答，即使监听已经刷新缓存，也要暂停队首与后续消息。
 - 使用 `read` 展示最新历史后，`confirm` 要带上执行来源、关联、队首请求 ID、关联版本 `revision` 和历史版本 `historyVersion`。历史再次变化、关联变更或队首已换都需重新核对。历史无法核实时不能继续。
+
+### Claude 并发分支
+
+终端与栖台同时续写一个 ID 时，Claude 可能把两次回答写在不同分支。SDK 读取结果可能只含其中一条，也可能出现两边的消息。不能用展示内容推断下一次续聊会带上哪些消息。
+
+- [分支核对](../../../packages/claude-runtime/src/native-branches.ts)复用历史读取时已核实的原件。沿父消息关系查找同一会话内的分叉，只有至少两条子链都有对话内容时才增加证据。工具返回、附件、错误标记和子代理消息本身不构成另一组问答。缺少父链时不猜测，也不根据进程退出次序选择分支。
+- 历史核对版本纳入执行设备上的分支证据。即使界面中的对话没变，排队期间另一分支新增问答也会暂停派发，旧的确认失效。提前确认占用风险不能放行这次变化。按最新历史继续后，原有分支不再单独导致重复暂停。
+- 展示缓存和传输只为此增加可选的 `hasOtherBranches: true`。核对队列时提醒用户，Claude 恢复的分支可能与展示内容不同，包括带入此处没有显示的问答。分支比对所用的标识与摘要不传给客户端。栖台保持 SDK 正常返回的历史，不从原件补入分支正文，不修改原始记录。这里没有分支切换或合并功能。
+- [响应校验](../../../packages/runtime-core/src/native-session-wire.ts)对缓存字段有严格限制。旧客户端可能拒绝带有新增标志的响应，跨设备使用时建议一起更新工作台、主服务和 Worker。没有分支证据时不发送此字段。
 
 ### 占用、插话和停止
 

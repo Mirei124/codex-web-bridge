@@ -684,7 +684,7 @@ const historyView = shape(
   { associationId: nativeHistoryId, state: historyState },
   {
     watching: oneOf("active", "unavailable"),
-    cache: shape({ session: historySummary, turns, version: hash, confirmedAt: count }),
+    cache: shape({ session: historySummary, turns, version: hash, confirmedAt: count }, { hasOtherBranches: yes }),
   },
 );
 const decisions = oneOf("accept", "decline", "cancel");

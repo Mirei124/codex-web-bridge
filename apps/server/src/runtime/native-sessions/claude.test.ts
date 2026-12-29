@@ -37,36 +37,46 @@ it("refuses unavailable native execution without creating an Agent, conversation
   }
 });
 
-it.skipIf(process.env.CWB_CLAUDE_NATIVE_SESSION_PROBE !== "1" || process.platform !== "linux")(
+const linux = process.platform === "linux";
+it.skipIf(!linux || process.env.CWB_CLAUDE_NATIVE_SESSION_PROBE !== "1")(
   "runs and resumes an isolated original Claude session, then releases it to the CLI",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "cwb-ns07-native-"));
-    try {
-      const executable = await resolveClaudeExecutable(process.env.CWB_CLAUDE_EXECUTABLE);
-      const helper = fileURLToPath(new URL("./test-fixtures/claude-execution-probe.mjs", import.meta.url));
-      await mkdir(join(root, "home"));
-      await promisify(execFile)(
-        process.execPath,
-        ["--import", createRequire(import.meta.url).resolve("tsx"), helper, root, executable],
-        {
-          cwd: root,
-          env: {
-            HOME: join(root, "home"),
-            CLAUDE_CONFIG_DIR: join(root, "native"),
-            PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
-            DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(root, "no-user-bus")}`,
-            XDG_CONFIG_HOME: join(root, "home", ".config"),
-            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-            DISABLE_AUTOUPDATER: "1",
-            DISABLE_TELEMETRY: "1",
-            CWB_SYNTHETIC_PRIVATE: "isolated test marker",
-          },
-          timeout: 55000,
-        },
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
+  () => runNativeClaudeProbe(false),
   60000,
 );
+it.skipIf(!linux || process.env.CWB_CLAUDE_BRANCH_PROBE !== "1")(
+  "detects concurrent Claude branches before continuing the queued turn",
+  () => runNativeClaudeProbe(true),
+  120000,
+);
+
+async function runNativeClaudeProbe(branches: boolean) {
+  const root = await mkdtemp(join(tmpdir(), "cwb-ns07-native-"));
+  try {
+    const executable = await resolveClaudeExecutable(process.env.CWB_CLAUDE_EXECUTABLE);
+    const helper = fileURLToPath(new URL("./test-fixtures/claude-execution-probe.mjs", import.meta.url));
+    await mkdir(join(root, "home"));
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ["--import", createRequire(import.meta.url).resolve("tsx"), helper, root, executable],
+      {
+        cwd: root,
+        env: {
+          HOME: join(root, "home"),
+          CLAUDE_CONFIG_DIR: join(root, "native"),
+          PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
+          DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(root, "no-user-bus")}`,
+          XDG_CONFIG_HOME: join(root, "home", ".config"),
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+          DISABLE_AUTOUPDATER: "1",
+          DISABLE_TELEMETRY: "1",
+          CWB_SYNTHETIC_PRIVATE: "isolated test marker",
+          CWB_CLAUDE_BRANCH_PROBE: branches ? "1" : undefined,
+        },
+        timeout: branches ? 110000 : 55000,
+      },
+    );
+    if (stdout) process.stdout.write(stdout);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}

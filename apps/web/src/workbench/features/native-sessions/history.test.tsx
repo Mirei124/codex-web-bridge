@@ -271,6 +271,19 @@ it.each(["configuration", "permission"] as const)("requires an independent risk 
   };
   const invocations: string[] = [];
   const token = "00000000-0000-4000-8000-000000000009";
+  const reviewed =
+    pause === "configuration"
+      ? {
+          ...history,
+          cache: {
+            version: "a".repeat(64),
+            confirmedAt: 0,
+            session: { nativeId: "native", cwd: "/fixture", title: "可读历史", firstPrompt: "原问题", archived: false },
+            turns: [],
+            hasOtherBranches: true as const,
+          },
+        }
+      : history;
   bridge.nativeSession.mockImplementation(async (input) => {
     if (!("request" in input)) return identity;
     const { request } = input;
@@ -284,7 +297,7 @@ it.each(["configuration", "permission"] as const)("requires an independent risk 
       case "watch":
         return { identity, operation: "watch", value: { sequence: 0, gap: false, events: [], activity } };
       case "state":
-        return { identity, operation: "state", value: { ...activity, history, historyVersion: token } };
+        return { identity, operation: "state", value: { ...activity, history: reviewed, historyVersion: token } };
       case "describe":
         return { identity, operation: "describe", value: { revision: 0, commands: [], skills: [] } };
       case "command":
@@ -326,6 +339,8 @@ it.each(["configuration", "permission"] as const)("requires an independent risk 
   await waitFor(() => expect(screen.getByRole("button", { name: "读取最新原生历史" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "读取最新原生历史" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: /了解可能有其他进程写入/ }));
+  if (pause === "configuration") expect(screen.getByText(/Claude 记录中有其他对话分支/)).toBeVisible();
+  else expect(screen.queryByText(/Claude 记录中有其他对话分支/)).not.toBeInTheDocument();
   if (pause === "permission") {
     fireEvent.change(screen.getByRole("combobox", { name: "该条消息的临时权限" }), {
       target: { value: "bypassPermissions" },

@@ -114,6 +114,11 @@ export function NativeActivity({
           <Confirmation>
             <ConfirmationText>{pauseLabels[pause]}</ConfirmationText>
             {thread.review && <ConfirmationText>已读取最新历史。请查看上方会话记录后确认。</ConfirmationText>}
+            {thread.review?.history.cache?.hasOtherBranches && (
+              <ConfirmationText>
+                Claude 记录中有其他对话分支。继续时，Claude 选择的分支可能与这里显示的不同。
+              </ConfirmationText>
+            )}
             {(pause === "risk" ||
               (target.source.engine === "claude" && (pause !== "configuration" || thread.sourceReady))) &&
               thread.review &&

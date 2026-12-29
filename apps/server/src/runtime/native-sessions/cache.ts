@@ -44,7 +44,7 @@ function displayItem(value: NativeHistoryItem): NativeHistoryItem {
     ...(value.truncated ? { truncated: true } : {}),
   };
 }
-function displayRecords({ session, turns, traceTimes }: NativeHistoryRecords): NativeHistoryRecords {
+function displayRecords({ session, turns, traceTimes, hasOtherBranches }: NativeHistoryRecords): NativeHistoryRecords {
   const { nativeId, cwd, title, firstPrompt, updatedAt, provider, archived } = session;
   return {
     session: {
@@ -57,6 +57,7 @@ function displayRecords({ session, turns, traceTimes }: NativeHistoryRecords): N
       ...(provider !== undefined ? { provider } : {}),
     },
     turns: turns.map(({ items }) => ({ items: items.map(displayItem) })),
+    ...(hasOtherBranches ? { hasOtherBranches } : {}),
     ...(traceTimes?.length ? { traceTimes: traceTimes.slice(-10_000) } : {}),
   };
 }
@@ -297,7 +298,7 @@ export class NativeSessionCacheService {
           const body = displayRecords(records);
           const { updatedAt: _, ...stableSession } = body.session;
           const version = createHash("sha256")
-            .update(JSON.stringify([stableSession, body.turns]))
+            .update(JSON.stringify([stableSession, body.turns, ...(body.hasOtherBranches ? [true] : [])]))
             .digest("hex");
           const sameTiming = JSON.stringify(previous.cache?.traceTimes) === JSON.stringify(body.traceTimes);
           if (previous.cache?.version === version && sameTiming)
