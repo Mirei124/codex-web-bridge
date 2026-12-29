@@ -164,9 +164,10 @@
 | [NS20 Claude 并发写入后的历史分支](docs/developer/requirements/NS20.md)    | 已关闭 | 并发分支使旧确认失效，双端可核对，继续时由 Claude 选择分支 |
 | [NS21 损坏的图片与原生执行](docs/developer/requirements/NS21.md)           | 已关闭 | 截断及关键块 CRC 损坏时整条拒绝并保留草稿，压缩流另见 NS25 |
 | [NS22 原生会话标签的布局恢复](docs/developer/requirements/NS22.md)         | 已关闭 | 同库重启恢复标签，离线保留位置，重连核对设备与原关联       |
-| [NS23 原生历史图片回看](docs/developer/requirements/NS23.md)               | 待决策 | 现有历史仅标记图片，待定原生内嵌图片和本地路径的读取范围   |
+| [NS23 原生历史图片回看](docs/developer/requirements/NS23.md)               | 已关闭 | 已关联对话和轨迹可按需回看内嵌图片，路径和外链仍占位       |
 | [NS24 原生会话导航名称同步](docs/developer/requirements/NS24.md)           | 待开发 | 已复现打开的标题已更新，左侧目录仍显示旧名称               |
 | [NS25 PNG 内部压缩流损坏](docs/developer/requirements/NS25.md)             | 待核对 | 块长度和 CRC 已重算仍可能漏图，评估有界解码方案            |
+| [NS26 Claude 大记录的导入搜索](docs/developer/requirements/NS26.md)        | 待核对 | 合成超大首轮未返回首句，清空搜索后仍可查看                 |
 
 ## 旧清单原文（历史勾选，不作为当前验收）
 

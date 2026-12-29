@@ -908,3 +908,80 @@ it.each(["start", "enqueue"] as const)(
     );
   },
 );
+
+it("opens only the selected embedded image on demand and ignores a reply after its dialog closes", async () => {
+  const { bridge } = makeBridge();
+  const version = "b".repeat(64);
+  const cache = {
+    version,
+    confirmedAt: 1,
+    session: { nativeId: "native-a", cwd: "/project", title: "已有历史", firstPrompt: "", archived: false },
+    turns: [
+      { items: [{ kind: "user" as const, text: "旧路径图片", hasImage: true as const }] },
+      { items: [{ kind: "user" as const, text: "内嵌图文", hasImage: true as const }] },
+    ],
+  };
+  const second = deferred<NativeSessionBridgeResult>();
+  const picture = (image: number): NativeSessionBridgeResult => ({
+    identity,
+    operation: "historyImage",
+    value: {
+      associationId: target.associationId,
+      version,
+      turn: 1,
+      item: 0,
+      image,
+      mimeType: "image/png",
+      data: "AAAA",
+    },
+  });
+  bridge.nativeSession.mockImplementation(async (input) => {
+    if (!("request" in input)) return identity;
+    switch (input.request.operation) {
+      case "open":
+        return {
+          identity,
+          operation: "open",
+          value: {
+            watchId: "viewer",
+            leaseMs: 90_000,
+            state: { revision: 0, history: { ...history, cache }, queue: [], pending: [] },
+          },
+        };
+      case "historyImages":
+        return {
+          identity,
+          operation: "historyImages",
+          value: { associationId: target.associationId, version, entries: [{ turn: 1, item: 0, count: 2 }] },
+        };
+      case "historyImage":
+        return input.request.input.image === 1 ? second.promise : picture(0);
+      case "close":
+        return { identity, operation: "close", value: { accepted: true } };
+      default:
+        throw Error("unexpected operation " + input.request.operation);
+    }
+  });
+  const client = new NativeSessionsClient(bridge);
+  await client.connect();
+  render(<OpenNativeHistory client={client} target={target} onBack={() => {}} />);
+  const first = await screen.findByRole("button", { name: "查看图片 1" });
+  expect(screen.getAllByRole("button", { name: /查看图片/ })).toHaveLength(2);
+  const reads = () =>
+    bridge.nativeSession.mock.calls.flatMap(([input]) =>
+      "request" in input && input.request.operation === "historyImage" ? [input.request.input] : [],
+    );
+  expect(reads()).toEqual([]);
+  fireEvent.click(first);
+  expect(await screen.findByRole("img", { name: "历史图片" })).toHaveAttribute("src", "data:image/png;base64,AAAA");
+  fireEvent.click(screen.getByRole("button", { name: "关闭历史图片" }));
+  fireEvent.click(screen.getByRole("button", { name: "查看图片 2" }));
+  expect(screen.getByRole("dialog", { name: "历史图片" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "关闭历史图片" }));
+  await act(async () => second.resolve(picture(1)));
+  expect(screen.queryByRole("img", { name: "历史图片" })).toBeNull();
+  expect(reads()).toEqual([
+    { ...target, version, turn: 1, item: 0, image: 0 },
+    { ...target, version, turn: 1, item: 0, image: 1 },
+  ]);
+});

@@ -8,6 +8,9 @@ import {
   nativeHistoryId,
   nativeHistoryLabel,
   nativeHistoryText,
+  nativeEmbeddedImage,
+  conversationImageCountLimit,
+  type NativeHistoryImageReceiver,
   nativeRecordedTime,
   type NativeTraceTime,
   nativeCodexApproval,
@@ -48,7 +51,43 @@ function codexHistoryTool(item: Row & { type: string }) {
   return tools[item.type]!;
 }
 
-function projectTurns(value: unknown, started: Map<string, string>) {
+type CodexImage = { digest: string; data?: string };
+type ImageTarget = { turn: number; paths: string[]; text: string[] };
+function userInput(item: Row) {
+  const content = Array.isArray(item.content) ? item.content.filter(row) : [];
+  const text = content.filter((part) => part.type === "text").map((part) => String(part.text ?? ""));
+  const hasImages = content.some(({ type }) => type === "image" || type === "localImage");
+  return { content, text, hasImages };
+}
+function localImageTargets(value: unknown) {
+  const result = new Map<string, ImageTarget>();
+  if (!Array.isArray(value)) return result;
+  let index = 0;
+  for (const turn of value) {
+    if (!row(turn) || !string(turn.id) || !Array.isArray(turn.items)) continue;
+    for (const item of turn.items) {
+      if (!row(item) || item.type !== "userMessage") continue;
+      const { content, text, hasImages } = userInput(item);
+      if (!nativeHistoryText("user", text.join("\n"), hasImages)) continue;
+      const paths = content.filter((part) => part.type === "localImage").map((part) => part.path);
+      if (
+        string(item.id) &&
+        paths.length &&
+        paths.every(string) &&
+        content.every((part) => part.type === "text" || part.type === "localImage")
+      )
+        result.set(JSON.stringify([turn.id, item.id]), { turn: index, paths, text });
+      index++;
+    }
+  }
+  return result;
+}
+function projectTurns(
+  value: unknown,
+  started: Map<string, string>,
+  localImages: Map<string, CodexImage[]>,
+  receiveImage?: NativeHistoryImageReceiver,
+) {
   if (!Array.isArray(value)) throw Error("Codex did not return native turns");
   const turns: Array<{ items: NativeHistoryItem[] }> = [];
   const traceTimes: NativeTraceTime[] = [];
@@ -58,15 +97,19 @@ function projectTurns(value: unknown, started: Map<string, string>) {
     for (const item of turn.items) {
       if (!row(item)) continue;
       if (item.type === "userMessage" && Array.isArray(item.content)) {
-        const content = item.content.filter(row);
-        const input = nativeHistoryText(
-          "user",
-          content
-            .filter((part) => part.type === "text")
-            .map(({ text }) => text)
-            .join("\n"),
-          content.some(({ type }) => type === "image" || type === "localImage"),
-        );
+        const { content, text, hasImages } = userInput(item);
+        const embedded = content.flatMap((part) => {
+          const data = part.type === "image" ? nativeEmbeddedImage(part.url) : undefined;
+          return data ? [{ digest: createHash("sha256").update(data).digest("hex"), data }] : [];
+        });
+        const images = (localImages.get(JSON.stringify([turn.id, item.id])) ?? embedded)
+          .slice(0, conversationImageCountLimit)
+          .map(({ digest, data }, image) => {
+            if (data && receiveImage?.turn === turns.length && receiveImage.item === 0 && receiveImage.image === image)
+              receiveImage.receive(data);
+            return digest;
+          });
+        const input = nativeHistoryText("user", text.join("\n"), hasImages, images);
         if (input) {
           const startedAt = string(turn.id) ? started.get(turn.id) : undefined;
           if (startedAt && !startedWritten) traceTimes.push({ turn: turns.length, startedAt });
@@ -126,17 +169,71 @@ function observedSandbox(value: unknown): Permissions["sandbox"] {
 
 export class CodexHistoryIndexMismatch extends Error {}
 
-async function recordedPermissions(path: string) {
+function localRecordedImages(
+  target: ImageTarget,
+  event: unknown,
+  response: unknown,
+  selection?: NativeHistoryImageReceiver,
+) {
+  if (!Array.isArray(event) || !Array.isArray(response) || !event.every(row) || !response.every(row)) return;
+  if (!event.every((block) => block.type === "local_image" || block.type === "text")) return;
+  const { paths, text } = target;
+  if (
+    JSON.stringify(event.filter(({ type }) => type === "local_image").map(({ path }) => path)) !==
+      JSON.stringify(paths) ||
+    JSON.stringify(event.filter(({ type }) => type === "text").map((block) => block.text)) !== JSON.stringify(text) ||
+    response.length !== paths.length * 3 + text.length
+  )
+    return;
+  if (
+    !text.every((value, index) => {
+      const block = response[paths.length * 3 + index];
+      return block?.type === "input_text" && block.text === value;
+    })
+  )
+    return;
+  const images: CodexImage[] = [];
+  for (const [index, path] of paths.entries()) {
+    const [open, picture, close] = response.slice(index * 3, index * 3 + 3);
+    if (
+      open?.type !== "input_text" ||
+      open.text !== `<image name=[Image #${index + 1}] path="${path}">` ||
+      picture?.type !== "input_image" ||
+      close?.type !== "input_text" ||
+      close.text !== "</image>"
+    )
+      return;
+    const data = nativeEmbeddedImage(picture.image_url);
+    if (!data || images.length >= conversationImageCountLimit) continue;
+    const selected = selection?.turn === target.turn && selection.item === 0 && selection.image === images.length;
+    images.push({ digest: createHash("sha256").update(data).digest("hex"), ...(selected ? { data } : {}) });
+  }
+  return images;
+}
+
+async function recordedPermissions(
+  path: string,
+  nativeId: string,
+  targets: Map<string, ImageTarget>,
+  receiveImage?: NativeHistoryImageReceiver,
+) {
   const started = new Map<string, string>();
+  const localImages = new Map<string, CodexImage[]>();
+  const seenImages = new Set<string>();
+  let previousResponse: Row | undefined;
   const userTurns = new Set<string>();
   let legacyUsers = 0;
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    if (!(await file.stat()).isFile()) return { started, actual: {} as Permissions, hasUserTurns: false };
+    if (!(await file.stat()).isFile()) return { started, actual: {} as Permissions, hasUserTurns: false, localImages };
     let actual: Permissions = {};
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
+      const previous = previousResponse;
+      previousResponse = undefined;
+      const candidate = targets.size && line.includes('"response_item"') && line.includes('"input_image"');
       if (
+        !candidate &&
         !line.includes('"turn_context"') &&
         !line.includes('"thread_settings_applied"') &&
         !line.includes('"task_started"') &&
@@ -152,6 +249,15 @@ async function recordedPermissions(path: string) {
         continue;
       }
       if (!row(entry) || !row(entry.payload)) continue;
+      if (
+        candidate &&
+        entry.type === "response_item" &&
+        entry.payload.type === "message" &&
+        entry.payload.role === "user"
+      ) {
+        previousResponse = entry.payload;
+        continue;
+      }
       if (entry.type === "event_msg" && entry.payload.type === "task_started") {
         const id =
           entry.payload.turn_id ?? (row(entry.payload.turn_attribution) && entry.payload.turn_attribution.turn_id);
@@ -160,6 +266,23 @@ async function recordedPermissions(path: string) {
       }
       if (entry.type === "event_msg") {
         const { type, turn_id, item, num_turns } = entry.payload;
+        if (
+          type === "item_completed" &&
+          entry.payload.thread_id === nativeId &&
+          row(item) &&
+          item.type === "UserMessage"
+        ) {
+          const key = JSON.stringify([turn_id, item.id]);
+          const target = targets.get(key);
+          if (target) {
+            if (seenImages.has(key)) localImages.delete(key);
+            else {
+              seenImages.add(key);
+              const recovered = previous && localRecordedImages(target, item.content, previous.content, receiveImage);
+              if (recovered?.length) localImages.set(key, recovered);
+            }
+          }
+        }
         if (type === "item_completed" && string(turn_id) && row(item) && item.type === "UserMessage")
           userTurns.add(turn_id);
         if (type === "user_message") legacyUsers++;
@@ -187,7 +310,7 @@ async function recordedPermissions(path: string) {
           sandbox: observedSandbox(payload.sandbox_policy ?? payload.permission_profile),
         };
     }
-    return { actual, started, hasUserTurns: userTurns.size > 0 || legacyUsers > 0 };
+    return { actual, started, hasUserTurns: userTurns.size > 0 || legacyUsers > 0, localImages };
   } finally {
     await file.close();
   }
@@ -429,7 +552,7 @@ export class CodexNativeHistory implements NativeHistoryReader {
     });
   }
 
-  async read(nativeId: string, cwd: string) {
+  async read(nativeId: string, cwd: string, _strict?: boolean, receiveImage?: NativeHistoryImageReceiver) {
     if (!nativeHistoryId(nativeId)) return;
     await Promise.all([this.assertHistoryDirectory("sessions"), this.assertHistoryDirectory("archived_sessions")]);
     return this.rpc(async (client) => {
@@ -463,10 +586,17 @@ export class CodexNativeHistory implements NativeHistoryReader {
           : [],
       );
       const settings = codexNativeSettings(history.thread);
-      const recorded = watchPath ? await recordedPermissions(watchPath) : undefined;
+      const recorded = watchPath
+        ? await recordedPermissions(watchPath, nativeId, localImageTargets(history.thread.turns), receiveImage)
+        : undefined;
       if (!controlTurns.length && recorded?.hasUserTurns)
         throw new CodexHistoryIndexMismatch("Native Codex index did not return recorded user turns");
-      const projected = projectTurns(history.thread.turns, recorded?.started ?? new Map());
+      const projected = projectTurns(
+        history.thread.turns,
+        recorded?.started ?? new Map(),
+        recorded?.localImages ?? new Map(),
+        receiveImage,
+      );
       return {
         session: checked,
         ...projected,

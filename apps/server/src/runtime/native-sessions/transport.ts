@@ -3,6 +3,7 @@ import {
   nativeAttachmentScope,
   nativePathSearch,
   nativeReferenceText,
+  parseNativeImage,
 } from "./attachments.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -18,6 +19,7 @@ import {
   type NativeWireEvent,
   type NativeWireReceipt,
 } from "@cwb/runtime-core";
+import { displayRecords, nativeCacheVersion } from "./cache.js";
 import { selectRuntimeDirectory } from "../directories.js";
 import type { RuntimeService } from "../service.js";
 import { RuntimeServiceError } from "../service-errors.js";
@@ -228,6 +230,47 @@ export class NativeSessionTransport {
         if (entry && entry.target !== associationKey(request.input)) throw missing("原生会话订阅不存在。");
         this.removeLease(request.input.watchId);
         return { accepted: true };
+      }
+      case "historyImages": {
+        const { associationId, version } = request.input;
+        const current = runtime.nativeSessionCache.read(request.input);
+        if (current.state !== "ready" || current.cache?.version !== version)
+          throw conflict("原生历史已变化或不可用，请重新读取后再查看图片。");
+        const entries = current.cache.turns.flatMap(({ items }, turn) =>
+          items.flatMap((message, item) =>
+            message.kind === "user" && message.embeddedImages?.length
+              ? [{ turn, item, count: message.embeddedImages.length }]
+              : [],
+          ),
+        );
+        return { associationId, version, entries };
+      }
+      case "historyImage": {
+        const { associationId, version, turn, item, image } = request.input;
+        const unavailable = () => conflict("原生历史已变化或不可用，请重新读取后再查看图片。");
+        const current = runtime.nativeSessionCache.read(request.input);
+        if (current.state !== "ready" || current.cache?.version !== version) throw unavailable();
+        const selected = current.cache.turns[turn]?.items[item];
+        if (!selected || selected.kind !== "user" || !selected.embeddedImages?.[image])
+          throw missing("该历史消息没有可查看的内嵌图片。");
+        let picture: string | undefined;
+        const records = await runtime.nativeHistory.readAssociated(request.input, {
+          turn,
+          item,
+          image,
+          receive: (dataUrl) => {
+            picture = dataUrl;
+          },
+        });
+        if (nativeCacheVersion(displayRecords(records)) !== version) throw unavailable();
+        const latest = runtime.nativeSessionCache.read(request.input);
+        if (latest.state !== "ready" || latest.cache?.version !== version) throw unavailable();
+        if (!picture) throw missing("该历史消息没有可查看的内嵌图片。");
+        const data = picture.slice(picture.indexOf(",") + 1);
+        const { mimeType } = parseNativeImage(data);
+        if (!picture.startsWith(`data:${mimeType};base64,`))
+          throw new RuntimeServiceError("内嵌图片格式与原生记录不一致。", 415);
+        return { associationId, version, turn, item, image, mimeType, data };
       }
       case "traceTiming": {
         const current = runtime.nativeSessionCache.read(request.input);

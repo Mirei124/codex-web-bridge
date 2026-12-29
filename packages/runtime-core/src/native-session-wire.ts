@@ -1,4 +1,4 @@
-import { conversationImageCountLimit, isImageUploadId } from "./conversation-images.js";
+import { conversationImageByteLimit, conversationImageCountLimit, isImageUploadId } from "./conversation-images.js";
 import type {
   WorkspacePathSearch,
   WorkspaceScope,
@@ -101,6 +101,8 @@ export type NativeSessionInputs = {
   managementReceipt: Association & Identifier;
   associationReceipt: Identifier & Source;
   history: Association;
+  historyImages: Association & { version: string };
+  historyImage: Association & { version: string; turn: number; item: number; image: number };
   traceTiming: Association & { version: string };
   refreshHistory: Association;
   open: Association;
@@ -268,6 +270,16 @@ export type NativeSessionOutputs = {
   open: { watchId: string; leaseMs: number; state: NativeWireState };
   watch: NativeWireBatch;
   close: { accepted: true };
+  historyImages: { associationId: string; version: string; entries: { turn: number; item: number; count: number }[] };
+  historyImage: {
+    associationId: string;
+    version: string;
+    turn: number;
+    item: number;
+    image: number;
+    mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+    data: string;
+  };
   workspaceRead: NativeWorkspaceReply;
   searchPaths: Pick<WorkspacePathSearch, "entries" | "partial"> & { scopeId: string };
   uploadImage: { accepted: true };
@@ -501,6 +513,8 @@ const checks: Record<NativeSessionOperation, Check> = {
   managementReceipt: shape({ ...association, requestId: id }),
   associationReceipt: shape({ source, requestId: id }),
   history: shape(association),
+  historyImages: shape({ ...association, version: workspaceScopeId }),
+  historyImage: shape({ ...association, version: workspaceScopeId, turn: count, item: count, image: count }),
   traceTiming: shape({ ...association, version: workspaceScopeId }),
   refreshHistory: shape(association),
   open: shape(association),
@@ -584,6 +598,8 @@ export function nativeSessionReadOnly(request: NativeSessionRequest) {
     case "unlinkState":
     case "managementReceipt":
     case "history":
+    case "historyImages":
+    case "historyImage":
     case "traceTiming":
     case "refreshHistory":
     case "open":
@@ -952,6 +968,27 @@ const outputChecks: Record<NativeSessionOperation, Check> = {
       10_000,
     ),
   }),
+  historyImages: shape({
+    associationId: nativeHistoryId,
+    version: hash,
+    entries: array(
+      shape({
+        turn: count,
+        item: count,
+        count: (value) => count(value) && (value as number) >= 1 && (value as number) <= conversationImageCountLimit,
+      }),
+    ),
+  }),
+  historyImage: shape({
+    associationId: nativeHistoryId,
+    version: hash,
+    turn: count,
+    item: count,
+    image: count,
+    mimeType: oneOf("image/png", "image/jpeg", "image/gif", "image/webp"),
+    data: (value) =>
+      text(Math.ceil(conversationImageByteLimit / 3) * 4)(value) && match(/^[A-Za-z0-9+/]+={0,2}$/)(value),
+  }),
   refreshHistory: historyView,
   open: shape({ watchId: nativeHistoryId, leaseMs: count, state: stateView }),
   watch: batch,
@@ -1064,9 +1101,19 @@ export function isNativeSessionResponse(value: unknown, request: NativeSessionRe
         current.queue.every((entry) => entry.associationId === input.associationId)
       );
     }
+    case "historyImage":
+      return (
+        request.operation === "historyImage" &&
+        response.value.associationId === request.input.associationId &&
+        response.value.version === request.input.version &&
+        response.value.turn === request.input.turn &&
+        response.value.item === request.input.item &&
+        response.value.image === request.input.image
+      );
+    case "historyImages":
     case "traceTiming":
       return (
-        request.operation === "traceTiming" &&
+        request.operation === response.operation &&
         response.value.version === request.input.version &&
         response.value.associationId === request.input.associationId
       );

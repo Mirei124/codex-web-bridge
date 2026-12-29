@@ -48,7 +48,7 @@ function hasIntactPngChunks(bytes: Buffer) {
   return false;
 }
 
-function parseNativeImage(data: string) {
+export function parseNativeImage(data: string) {
   const image = parseUploadedImage(data);
   if (image.mimeType === "image/png" && !hasIntactPngChunks(image.bytes))
     throw new RuntimeServiceError("图片已损坏或格式无效。", 415);

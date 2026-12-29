@@ -21,6 +21,7 @@ import {
   nativeHistoryId,
   NativeSkillUnavailable,
   type NativeHistoryReader,
+  type NativeHistoryImageReceiver,
   type NativeHistorySummary,
   type NativeSessionEngine,
   type NativeSessionSource,
@@ -340,7 +341,12 @@ export class NativeHistoryService {
     return { source, entries, nextCursor };
   }
 
-  private async verified({ source, nativeId, cwd }: Target, strict = false, associationId?: string) {
+  private async verified(
+    { source, nativeId, cwd }: Target,
+    strict = false,
+    associationId?: string,
+    receiveImage?: NativeHistoryImageReceiver,
+  ) {
     if (!fields(source, ["deviceId", "engine", "environmentId"]) || !nativeHistoryId(nativeId) || !directoryPath(cwd))
       throw invalid("原生会话读取目标无效。");
     if (source.engine === "codex" && (await selectRuntimeDirectory(cwd)).path !== cwd)
@@ -353,7 +359,7 @@ export class NativeHistoryService {
       this.options.links.checkIndex(source, associationId ?? existing!.id, current.indexFingerprint);
     const raw =
       current.reader && !this.options.managedNativeIds(source.engine).has(nativeId)
-        ? await this.io(() => current.reader!.read(nativeId, cwd, strict))
+        ? await this.io(() => current.reader!.read(nativeId, cwd, strict, receiveImage))
         : undefined;
     if (!raw || raw.session.cwd !== cwd || raw.session.nativeId !== nativeId)
       throw new RuntimeServiceError("当前目录的原生会话不存在或元数据无法核实。", 404);
@@ -362,9 +368,9 @@ export class NativeHistoryService {
     return { ...raw, ...(current.indexFingerprint ? { indexFingerprint: current.indexFingerprint } : {}) };
   }
   /** The cache supplies only an association identity; the reader takes its target from the ledger. */
-  readAssociated({ source, associationId }: NativeSessionCacheTarget) {
+  readAssociated({ source, associationId }: NativeSessionCacheTarget, receiveImage?: NativeHistoryImageReceiver) {
     const { nativeId, cwd } = this.options.links.read(source, associationId);
-    return this.verified({ source, nativeId, cwd }, true, associationId);
+    return this.verified({ source, nativeId, cwd }, true, associationId, receiveImage);
   }
 
   async readDefaults(source: NativeSessionSource, cwd: string, provider?: string): Promise<NativeConfiguration> {
@@ -557,7 +563,13 @@ export class NativeHistoryService {
     return {
       source,
       session,
-      turns: turns.slice(start, end),
+      turns: turns.slice(start, end).map(({ items }) => ({
+        items: items.map((item) => {
+          if (item.kind === "tool") return item;
+          const { embeddedImages: _, ...preview } = item;
+          return preview;
+        }),
+      })),
       ...(start
         ? { before: `${start}.${hash([sourceKey(source), nativeId, cwd, start, turns.slice(0, start)])}` }
         : {}),

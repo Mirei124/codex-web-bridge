@@ -17,11 +17,17 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  WindowScrollableDialog,
 } from "../../components/ui/dialog";
 import { PanelHeader } from "../../components/ui/panel";
 import { useNativeHistoryAnchor } from "./scroll-anchor";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type ReactNode } from "react";
-import type { NativeHistoryTurn, NativeSessionCacheTarget } from "@cwb/runtime-core";
+import type {
+  NativeHistoryImagePosition,
+  NativeHistoryTurn,
+  NativeSessionCacheTarget,
+  NativeSessionOutputs,
+} from "@cwb/runtime-core";
 import { Button } from "../../components/ui/button";
 import {
   Bubble,
@@ -68,11 +74,17 @@ export function NativeHistoryMessages({
   region,
   traceFrom,
   traceTimes,
+  turnFrom = traceFrom ?? 0,
+  imageCount,
+  onImage,
 }: {
   turns: readonly NativeHistoryTurn[];
   region?: Ref<HTMLDivElement>;
   traceFrom?: number;
   traceTimes?: readonly NativeTraceTime[];
+  turnFrom?: number;
+  imageCount?(turn: number, item: number): number;
+  onImage?(position: NativeHistoryImagePosition, trigger: HTMLButtonElement): void;
 }) {
   const timing = new Map(traceTimes?.map((entry) => [`${entry.turn}:${"item" in entry ? entry.item : ""}`, entry]));
   const itemTime = (turn: number, item: number) => timing.get(`${(traceFrom ?? 0) + turn}:${item}`);
@@ -124,6 +136,23 @@ export function NativeHistoryMessages({
                         {recorded(index, itemIndex)}
                         <MessageMarkdown text={item.text} truncated={item.truncated} />
                         {item.hasImage && item.text !== "〔图片〕" && <FieldDescription>〔图片〕</FieldDescription>}
+                        {item.kind === "user" && item.hasImage && !!imageCount?.(turnFrom + index, itemIndex) && (
+                          <div className="flex flex-wrap gap-2">
+                            {Array.from({ length: imageCount?.(turnFrom + index, itemIndex) ?? 0 }, (_, image) => (
+                              <Button
+                                key={image}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={(event) =>
+                                  onImage?.({ turn: turnFrom + index, item: itemIndex, image }, event.currentTarget)
+                                }
+                              >
+                                {imageCount?.(turnFrom + index, itemIndex) === 1 ? "查看图片" : `查看图片 ${image + 1}`}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
                         {item.truncated && <FieldDescription>内容已截断</FieldDescription>}
                       </BubbleContent>
                     </Bubble>
@@ -135,6 +164,74 @@ export function NativeHistoryMessages({
         );
       })}
     </div>
+  );
+}
+
+function NativeHistoryImage({
+  client,
+  target,
+  version,
+  position,
+  trigger,
+  onClose,
+}: {
+  client: NativeSessionsClient;
+  target: NativeSessionCacheTarget;
+  version: string;
+  position: NativeHistoryImagePosition;
+  trigger: HTMLButtonElement;
+  onClose(): void;
+}) {
+  const [picture, setPicture] = useState<NativeSessionOutputs["historyImage"]>();
+  const [failure, setFailure] = useState(false);
+  const { turn, item, image } = position;
+  useEffect(() => {
+    let current = true;
+    void nativeOutput(client, { ...target, version, turn, item, image }, "historyImage").then(
+      (result) => {
+        if (current) setPicture(result);
+      },
+      () => {
+        if (current) setFailure(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, target, version, turn, item, image]);
+  const content = useRef<HTMLDivElement>(null);
+  return (
+    <WindowScrollableDialog
+      owner={trigger.ownerDocument}
+      open
+      title="历史图片"
+      closeLabel="关闭历史图片"
+      onRequestClose={() => {
+        onClose();
+        trigger.ownerDocument.defaultView?.requestAnimationFrame(() => {
+          if (trigger.isConnected) trigger.focus();
+        });
+      }}
+      onOpen={() => content.current?.focus()}
+      onClosed={() => {
+        if (trigger.isConnected) trigger.focus();
+      }}
+    >
+      <div ref={content} tabIndex={-1}>
+        {picture && !failure ? (
+          <img
+            className="mx-auto max-w-full"
+            src={`data:${picture.mimeType};base64,${picture.data}`}
+            alt="历史图片"
+            onError={() => setFailure(true)}
+          />
+        ) : failure ? (
+          <FormError>无法查看历史图片，请刷新原生历史后重试。</FormError>
+        ) : (
+          <ListStatus loading empty="暂无可显示的图片。" />
+        )}
+      </div>
+    </WindowScrollableDialog>
   );
 }
 
@@ -239,6 +336,38 @@ export function OpenNativeHistory({
   const historyReady = view?.state === "ready";
   const all = view?.cache?.turns ?? [];
   const version = view?.cache?.version;
+  const [manifest, setManifest] = useState<NativeSessionOutputs["historyImages"]>();
+  const [openedImage, setOpenedImage] = useState<{
+    version: string;
+    position: NativeHistoryImagePosition;
+    trigger: HTMLButtonElement;
+  }>();
+  const hasImageMarkers = all.some(({ items }) => items.some((item) => item.kind === "user" && item.hasImage));
+  const canReadImages = active && thread.online && historyReady && hasImageMarkers;
+  useEffect(() => {
+    if (!canReadImages || !version) return;
+    let current = true;
+    void nativeOutput(client, { ...target, version }, "historyImages")
+      .then((result) => {
+        if (current) setManifest(result);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [canReadImages, client, target, version]);
+  useEffect(() => {
+    if (!canReadImages || openedImage?.version !== version) setOpenedImage(undefined);
+  }, [canReadImages, openedImage, version]);
+  const imagePositions = new Map(
+    canReadImages && manifest && manifest.version === version && manifest.associationId === target.associationId
+      ? manifest.entries.map(({ turn, item, count }) => [`${turn}:${item}`, count])
+      : [],
+  );
+  const imageCount = (turn: number, item: number) => imagePositions.get(`${turn}:${item}`) ?? 0;
+  const openImage = (position: NativeHistoryImagePosition, trigger: HTMLButtonElement) => {
+    if (version && canReadImages) setOpenedImage({ version, position, trigger });
+  };
   useEffect(() => {
     if (!active || !thread.online || viewTab !== "traces" || !version) return;
     let current = true;
@@ -389,7 +518,13 @@ export function OpenNativeHistory({
               >
                 <MessageReading>
                   {view?.cache ? (
-                    <NativeHistoryMessages turns={all.slice(-limit)} region={history} />
+                    <NativeHistoryMessages
+                      turns={all.slice(-limit)}
+                      turnFrom={Math.max(all.length - limit, 0)}
+                      imageCount={imageCount}
+                      onImage={openImage}
+                      region={history}
+                    />
                   ) : (
                     !thread.failure && <ListStatus loading={!view} empty="此会话没有可显示的历史。" />
                   )}
@@ -491,6 +626,8 @@ export function OpenNativeHistory({
                         turns={all.slice(-traceLimit)}
                         traceFrom={Math.max(all.length - traceLimit, 0)}
                         traceTimes={timing?.version === version ? timing?.entries : undefined}
+                        imageCount={imageCount}
+                        onImage={openImage}
                         region={trace}
                       />
                     ) : (
@@ -502,6 +639,16 @@ export function OpenNativeHistory({
           </TabsContent>
         </div>
       </Tabs>
+      {canReadImages && openedImage && openedImage.version === version && (
+        <NativeHistoryImage
+          client={client}
+          target={target}
+          version={openedImage.version}
+          position={openedImage.position}
+          trigger={openedImage.trigger}
+          onClose={() => setOpenedImage(undefined)}
+        />
+      )}
       {viewTab === "messages" && attachments.overlay}
       {viewTab === "messages" && !archived && slash.render}
       <Dialog

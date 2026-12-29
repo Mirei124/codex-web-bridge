@@ -1,6 +1,6 @@
 import { verifyInteropRounds } from "./interop-rounds.mjs";
 import { verifyManagementRounds } from "./management-rounds.mjs";
-import { inspectDamagedAttachmentRounds, verifyAttachmentRounds } from "./attachment-rounds.mjs";
+import { inspectDamagedAttachmentRounds, pngCases, verifyAttachmentRounds } from "./attachment-rounds.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -112,9 +112,67 @@ stream_max_retries = 0
   assert.notDeepEqual(environment.source, defaultSource);
   assert.equal(environment.env.CODEX_SQLITE_HOME, index);
   assert(!JSON.stringify(environment.source).includes(index));
-  if (process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE === "1")
+  if (process.env.CWB_NATIVE_DAMAGED_IMAGE_PROBE === "1") {
     await inspectDamagedAttachmentRounds(runtime, cwd, "codex", requests);
-  else await verifyNativeExecution({ configPath, configuration, environment, index, managed });
+    const file = join(cwd, "original image.png");
+    const original = pngCases().valid;
+    await writeFile(file, original);
+    const terminal = promisify(execFile)(
+      executable,
+      ["--no-daemon", "exec", "--json", "--skip-git-repo-check", "-i", file, "--", "NS23_TERMINAL_PICTURE"],
+      { cwd, env: environment.env, timeout: 10000 },
+    );
+    terminal.child.stdin.end();
+    await terminal;
+    // Replace the current file before reading. Only the image stored in the transcript may be returned.
+    await writeFile(file, "this content must never be used");
+    const found = await runtime.nativeHistory.list({ engine: "codex", cwd, query: "NS23_TERMINAL_PICTURE" });
+    const foundEntry = found.entries.find(({ firstPrompt }) => firstPrompt.includes("NS23_TERMINAL_PICTURE"));
+    assert(foundEntry);
+    const discovery = { source: found.source, nativeId: foundEntry.nativeId, cwd };
+    const preview = await runtime.nativeHistory.preview(discovery);
+    assert(preview.turns.some(({ items }) => items.some((item) => item.kind === "user" && item.hasImage)));
+    assert(!JSON.stringify(preview).includes("embeddedImages"));
+    const receipt = await runtime.nativeHistory.associate({ ...discovery, requestId: randomUUID(), projectId: null });
+    const linked = { source: found.source, associationId: receipt.associationId };
+    const call = async (operation, input) =>
+      (
+        await runtime.nativeTransport.execute({
+          target: runtime.nativeTransport.identity(),
+          operation,
+          input,
+        })
+      ).value;
+    const history = await call("refreshHistory", linked);
+    const version = history.cache.version;
+    const manifest = await call("historyImages", { ...linked, version });
+    assert.equal(manifest.entries.length, 1);
+    const { turn, item } = manifest.entries[0];
+    const picture = await call("historyImage", { ...linked, version, turn, item, image: 0 });
+    assert.equal(picture.data, original.toString("base64"));
+    const recording = (await runtime.nativeHistory.readAssociated(linked)).watchPath;
+    assert(recording);
+    const transcript = await readFile(recording, "utf8");
+    const replacedData = Buffer.concat([original, Buffer.of(32)]).toString("base64");
+    assert(transcript.includes(original.toString("base64")));
+    await writeFile(recording, transcript.replaceAll(original.toString("base64"), replacedData));
+    await assert.rejects(call("historyImage", { ...linked, version, turn, item, image: 0 }), { statusCode: 409 });
+    const updated = await call("refreshHistory", linked);
+    assert.notEqual(updated.cache.version, version);
+    assert.deepEqual(updated.cache.turns, history.cache.turns);
+    assert.equal(
+      (
+        await call("historyImage", {
+          ...linked,
+          version: updated.cache.version,
+          turn,
+          item,
+          image: 0,
+        })
+      ).data,
+      replacedData,
+    );
+  } else await verifyNativeExecution({ configPath, configuration, environment, index, managed });
 } finally {
   held?.destroy();
   await transport?.stop();

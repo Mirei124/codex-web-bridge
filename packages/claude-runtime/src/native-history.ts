@@ -18,6 +18,10 @@ import {
   nativeHistoryId,
   nativeHistoryLabel,
   nativeHistoryText,
+  nativeEmbeddedImage,
+  conversationImageCountLimit,
+  nativeHistoryImageBase64Limit,
+  type NativeHistoryImageReceiver,
   nativeRecordedTime,
   type NativeTraceTime,
   nativePreferenceName,
@@ -191,7 +195,12 @@ async function transcriptErrors(path: string, nativeId: string, read: () => Prom
   }
 }
 
-function projectTurns(records: SessionMessage[], nativeId: string, times: ReadonlyMap<string, string>) {
+function projectTurns(
+  records: SessionMessage[],
+  nativeId: string,
+  times: ReadonlyMap<string, string>,
+  receiveImage?: NativeHistoryImageReceiver,
+) {
   const turns: Array<{ items: NativeHistoryItem[] }> = [];
   const evidence: { id: string; hash: ReturnType<typeof createHash> }[] = [];
   const tools = new Map<string, number | undefined>();
@@ -218,6 +227,24 @@ function projectTurns(records: SessionMessage[], nativeId: string, times: Readon
         }
         continue;
       }
+      const embedded = parts.flatMap((part) => {
+        const source = part.source;
+        const data =
+          part.type === "image" &&
+          row(source) &&
+          source.type === "base64" &&
+          typeof source.media_type === "string" &&
+          typeof source.data === "string" &&
+          source.data.length <= nativeHistoryImageBase64Limit
+            ? nativeEmbeddedImage(`data:${source.media_type};base64,${source.data}`)
+            : undefined;
+        return data ? [data] : [];
+      });
+      const images = embedded.slice(0, conversationImageCountLimit).map((data, image) => {
+        if (receiveImage?.turn === turns.length && receiveImage.item === 0 && receiveImage.image === image)
+          receiveImage.receive(data);
+        return createHash("sha256").update(data).digest("hex");
+      });
       const input = nativeHistoryText(
         "user",
         typeof message.content === "string"
@@ -227,6 +254,7 @@ function projectTurns(records: SessionMessage[], nativeId: string, times: Readon
               .map(({ text }) => text)
               .join("\n"),
         parts.some((part) => part.type === "image"),
+        images,
       );
       if (input) {
         tools.clear();
@@ -320,7 +348,7 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     await renameSession(nativeId, title, { dir: cwd });
   }
 
-  async read(nativeId: string, cwd: string, strict = false) {
+  async read(nativeId: string, cwd: string, strict = false, receiveImage?: NativeHistoryImageReceiver) {
     if (!nativeHistoryId(nativeId)) return;
     const watchPath = await this.assertLocalStore(nativeId);
     if (typeof watchPath !== "string") return;
@@ -344,7 +372,7 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
     }
     return {
       session,
-      ...projectTurns(messages, nativeId, times),
+      ...projectTurns(messages, nativeId, times, receiveImage),
       watchPath,
       nativePreferences,
       ...(branchEvidence.length ? { branchEvidence, hasOtherBranches: true as const } : {}),

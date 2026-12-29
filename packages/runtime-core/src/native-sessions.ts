@@ -1,3 +1,4 @@
+import { conversationImageByteLimit } from "./conversation-images.js";
 export type NativeSessionEngine = "codex" | "claude";
 
 /** Stable database owner and an opaque native environment label, never credentials or environment values. */
@@ -48,7 +49,13 @@ export interface NativeHistorySummary {
   readonly archived: boolean;
 }
 export type NativeHistoryItem =
-  | { readonly kind: "user" | "assistant"; readonly text: string; readonly hasImage?: true; readonly truncated?: true }
+  | {
+      readonly kind: "user" | "assistant";
+      readonly text: string;
+      readonly hasImage?: true;
+      readonly embeddedImages?: readonly string[];
+      readonly truncated?: true;
+    }
   | { readonly kind: "tool"; readonly tool: string; readonly status?: string };
 export interface NativeHistoryTurn {
   readonly items: readonly NativeHistoryItem[];
@@ -135,12 +142,25 @@ export interface NativeHistoryRecords {
   readonly controlTurns?: readonly { readonly id: string; readonly digest: string }[];
   readonly branchEvidence?: NativeHistoryRecords["controlTurns"];
 }
+export type NativeHistoryImagePosition = { turn: number; item: number; image: number };
+export type NativeHistoryImageReceiver = NativeHistoryImagePosition & { receive(dataUrl: string): void };
+
+/** Accept only inline image bytes supplied by the original history record. */
+export const nativeHistoryImageBase64Limit = Math.ceil(conversationImageByteLimit / 3) * 4;
+export function nativeEmbeddedImage(dataUrl: unknown): string | undefined {
+  return typeof dataUrl === "string" &&
+    dataUrl.length <= nativeHistoryImageBase64Limit + "data:image/webp;base64,".length &&
+    /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(dataUrl)
+    ? dataUrl
+    : undefined;
+}
 export interface NativeHistoryReader {
   list(input: { cwd?: string; archived: boolean; limit: number; cursor?: string }): Promise<NativeHistoryPage>;
   read(
     nativeId: string,
     cwd: string,
     strict?: boolean,
+    receiveImage?: NativeHistoryImageReceiver,
   ): Promise<(NativeHistoryRecords & { watchPath?: string }) | undefined>;
 }
 
@@ -157,6 +177,7 @@ export function nativeHistoryText(
   kind: "user" | "assistant",
   value: unknown,
   hasImage = false,
+  embeddedImages?: readonly string[],
 ): Extract<NativeHistoryItem, { kind: "user" | "assistant" }> | undefined {
   const raw = typeof value === "string" ? value : "";
   const text = raw.slice(0, 64_000).replace(/\0/g, "");
@@ -165,6 +186,7 @@ export function nativeHistoryText(
     kind,
     text: text || "〔图片〕",
     ...(hasImage ? { hasImage: true } : {}),
+    ...(embeddedImages?.length ? { embeddedImages } : {}),
     ...(raw.length > 64_000 ? { truncated: true } : {}),
   };
 }

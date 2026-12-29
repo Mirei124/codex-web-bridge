@@ -41,10 +41,16 @@ function displayItem(value: NativeHistoryItem): NativeHistoryItem {
     kind: value.kind,
     text: value.text,
     ...(value.hasImage ? { hasImage: true } : {}),
+    ...(value.embeddedImages?.length ? { embeddedImages: value.embeddedImages } : {}),
     ...(value.truncated ? { truncated: true } : {}),
   };
 }
-function displayRecords({ session, turns, traceTimes, hasOtherBranches }: NativeHistoryRecords): NativeHistoryRecords {
+export function displayRecords({
+  session,
+  turns,
+  traceTimes,
+  hasOtherBranches,
+}: NativeHistoryRecords): NativeHistoryRecords {
   const { nativeId, cwd, title, firstPrompt, updatedAt, provider, archived } = session;
   return {
     session: {
@@ -60,6 +66,13 @@ function displayRecords({ session, turns, traceTimes, hasOtherBranches }: Native
     ...(hasOtherBranches ? { hasOtherBranches } : {}),
     ...(traceTimes?.length ? { traceTimes: traceTimes.slice(-10_000) } : {}),
   };
+}
+
+export function nativeCacheVersion(body: NativeHistoryRecords) {
+  const { updatedAt: _, ...stableSession } = body.session;
+  return createHash("sha256")
+    .update(JSON.stringify([stableSession, body.turns, ...(body.hasOtherBranches ? [true] : [])]))
+    .digest("hex");
 }
 
 export class NativeSessionCacheService {
@@ -296,10 +309,7 @@ export class NativeSessionCacheService {
           status = "source-changed";
         else {
           const body = displayRecords(records);
-          const { updatedAt: _, ...stableSession } = body.session;
-          const version = createHash("sha256")
-            .update(JSON.stringify([stableSession, body.turns, ...(body.hasOtherBranches ? [true] : [])]))
-            .digest("hex");
+          const version = nativeCacheVersion(body);
           const sameTiming = JSON.stringify(previous.cache?.traceTimes) === JSON.stringify(body.traceTimes);
           if (previous.cache?.version === version && sameTiming)
             this.options.write(() => this.options.ledger.reconcileDirectoryTitle(associationId, body.session));

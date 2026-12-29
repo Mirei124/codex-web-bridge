@@ -143,7 +143,13 @@ export function displayNativeCache(view: NativeSessionCacheView): NativeSessionC
       ? {
           cache: {
             session: cache.session,
-            turns: cache.turns,
+            turns: cache.turns.map(({ items }) => ({
+              items: items.map((item) => {
+                if (item.kind === "tool" || !item.embeddedImages) return item;
+                const { embeddedImages: _, ...message } = item;
+                return message;
+              }),
+            })),
             version: cache.version,
             confirmedAt: cache.confirmedAt,
             ...(cache.hasOtherBranches ? { hasOtherBranches: true as const } : {}),

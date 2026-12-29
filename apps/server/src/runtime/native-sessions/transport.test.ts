@@ -479,3 +479,45 @@ it("reads only the linked original workspace and keeps Git scoped to its subdire
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("allows one bounded embedded image reply only for its requested association and history position", async () => {
+  const { isNativeSessionRequest, isNativeSessionResponse } = await import("@cwb/runtime-core");
+  const target = {
+    version: 1,
+    deviceId: "00000000-0000-4000-8000-000000000010",
+    instanceId: "00000000-0000-4000-8000-000000000020",
+  };
+  const input = {
+    source: { engine: "codex", deviceId: target.deviceId, environmentId: "a".repeat(64) },
+    associationId: "00000000-0000-4000-8000-000000000030",
+    version: "b".repeat(64),
+    turn: 2,
+    item: 0,
+    image: 1,
+  };
+  const request = { operation: "historyImage", input, target };
+  const value = {
+    associationId: input.associationId,
+    version: input.version,
+    turn: 2,
+    item: 0,
+    image: 1,
+    mimeType: "image/png",
+    data: "AAAA",
+  };
+  expect(isNativeSessionRequest(request)).toBe(true);
+  expect(isNativeSessionRequest({ ...request, input: { ...input, path: "/private" } })).toBe(false);
+  expect(isNativeSessionResponse({ identity: target, operation: "historyImage", value }, request as never)).toBe(true);
+  expect(
+    isNativeSessionResponse(
+      { identity: target, operation: "historyImage", value: { ...value, image: 0 } },
+      request as never,
+    ),
+  ).toBe(false);
+  expect(
+    isNativeSessionResponse(
+      { identity: target, operation: "historyImage", value: { ...value, data: "https://never.example/image" } },
+      request as never,
+    ),
+  ).toBe(false);
+});

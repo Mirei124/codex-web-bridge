@@ -155,6 +155,24 @@ export async function inspectDamagedAttachmentRounds(runtime, cwd, engine, reque
       }
       const history = await call("history", linked);
       assert(history.cache?.turns.at(-1)?.items.some(({ kind, hasImage }) => kind === "user" && hasImage));
+      assert(!JSON.stringify(history).includes(data));
+      assert(!JSON.stringify(history).includes("embeddedImages"));
+      const version = history.cache.version;
+      const manifest = await call("historyImages", { ...linked, version });
+      const position = manifest.entries.find(({ turn }) => turn === history.cache.turns.length - 1);
+      assert(position);
+      assert.equal(position.count, 1);
+      const image = await call("historyImage", {
+        ...linked,
+        version,
+        turn: position.turn,
+        item: position.item,
+        image: 0,
+      });
+      assert.equal(image.mimeType, "image/png");
+      assert.equal(image.data, data);
+      assert.equal(requests.length, before + 1);
+
       process.stdout.write(
         JSON.stringify({ probe: "NS21", engine, sample, mode, upload: "accepted", modelRequests: 1 }) + "\n",
       );
