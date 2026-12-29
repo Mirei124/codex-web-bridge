@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CodexClient, CodexRpcError } from "@cwb/codex-client";
 import { constants } from "node:fs";
 import { access, lstat, realpath } from "node:fs/promises";
@@ -197,7 +198,16 @@ export class CodexNativeHistory implements NativeHistoryReader {
       const checked = await this.summary(history.thread, true);
       if (!checked || checked.nativeId !== nativeId || checked.cwd !== cwd || !row(history.thread)) return;
       const watchPath = string(history.thread.path) ? history.thread.path : undefined;
-      return { session: checked, turns: projectTurns(history.thread.turns), watchPath };
+      const turns = projectTurns(history.thread.turns);
+      const controlTurns = (history.thread.turns as unknown[]).flatMap((turn) =>
+        row(turn) &&
+        string(turn.id) &&
+        Array.isArray(turn.items) &&
+        turn.items.some((item) => row(item) && item.type === "userMessage")
+          ? [{ id: turn.id, digest: createHash("sha256").update(JSON.stringify(turn.items)).digest("hex") }]
+          : [],
+      );
+      return { session: checked, turns, watchPath, controlTurns };
     });
   }
 }

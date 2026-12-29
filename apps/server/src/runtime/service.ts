@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeExecutionControl } from "./native-sessions/control.js";
 import { NativeSessionExecutionService } from "./native-sessions/execution.js";
 import { NativeSessionCacheService } from "./native-sessions/cache.js";
 import { NativeHistoryService } from "./native-sessions/history.js";
@@ -129,6 +130,7 @@ export class RuntimeService {
   readonly nativeSessionCache: NativeSessionCacheService;
   readonly nativeCodex: NativeSessionExecutionService;
   readonly nativeClaude: NativeSessionExecutionService;
+  readonly nativeExecution: NativeExecutionControl;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -233,7 +235,14 @@ export class RuntimeService {
       deviceId: this.store.groups.identity(),
       instanceId: this.instanceId,
       project: (id) => this.projects.read(id),
-      onRemove: (id) => this.nativeSessionCache.releaseAssociation(id),
+      beforeRemove: ({ id, engine }) => {
+        const driver = engine === "codex" ? this.nativeCodex : this.nativeClaude;
+        if (driver.holds(id)) throw new RuntimeServiceError("原生会话仍有本机回合，请先停止或等待本轮结束。", 409);
+      },
+      onRemove: (id, association) => {
+        this.nativeSessionCache.releaseAssociation(id);
+        if (association) this.nativeExecution.releaseAssociation(association);
+      },
       assertWritable: () => this.assertWritable(),
       write: (operation) => this.write(operation),
     });
@@ -261,6 +270,15 @@ export class RuntimeService {
     });
     this.nativeCodex = nativeExecution.codex;
     this.nativeClaude = nativeExecution.claude;
+    this.nativeExecution = new NativeExecutionControl({
+      drivers: nativeExecution,
+      links: this.nativeSessions,
+      cache: this.nativeSessionCache,
+      history: this.nativeHistory,
+      ledger: this.store.nativeSessions,
+      write: (operation) => this.write(operation),
+      assertWritable: () => this.assertWritable(),
+    });
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),
       (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
@@ -2093,8 +2111,10 @@ export class RuntimeService {
       if (!this.canDetachRemotes()) throw new RuntimeShutdownError([new Error("Local shutdown proof changed")], false);
       this.remoteDetachAllowed = false;
       this.closing = true;
+      this.nativeExecution.seal();
       this.nativeSessionCache.close();
       await Promise.all([this.nativeCodex.close(), this.nativeClaude.close()]);
+      await this.nativeExecution.drained();
       await this.workspaces.close();
       return;
     }
@@ -2111,11 +2131,14 @@ export class RuntimeService {
     const groupStop = this.groups.seal();
     for (const tools of [this.groupTools, this.browserTools, this.knowledgeTools]) tools.seal();
     this.closing = true;
+    this.nativeExecution.seal();
     this.nativeSessionCache.close();
     const failures: unknown[] = [];
+    let nativeShutdownConfirmed = true;
     const nativeStop = Promise.all(
       [this.nativeCodex, this.nativeClaude].map((engine) =>
         engine.close().catch((error: unknown) => {
+          nativeShutdownConfirmed = false;
           failures.push(error);
         }),
       ),
@@ -2139,6 +2162,7 @@ export class RuntimeService {
       failures.push(error);
     }
     await nativeStop;
+    if (nativeShutdownConfirmed) await this.nativeExecution.drained();
     const remoteStop = this.remotes.sealAndStop().then(
       () => undefined,
       (error) => error as unknown,

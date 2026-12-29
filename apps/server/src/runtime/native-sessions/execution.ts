@@ -24,7 +24,7 @@ interface UserTurn {
 }
 type NewTurn = UserTurn & { readonly cwd: string; readonly projectId: string | null };
 type AssociatedTurn = UserTurn & NativeSessionCacheTarget;
-type TurnResult = {
+export type NativeTurnResult = {
   readonly state: "completed" | "cancelled" | "failed" | "read-only" | "unknown";
   readonly association?: NativeSessionAssociation;
   readonly native?: {
@@ -36,29 +36,30 @@ type TurnResult = {
   readonly nativeTurnId?: string;
   readonly message?: string;
 };
-type Notice =
+export type NativeExecutionNotice =
   | { type: "linked"; association: NativeSessionAssociation }
   | { type: "started"; nativeId: string; nativeTurnId: string }
   | { type: "output"; delta: string }
   | { type: "permission"; mode: string }
   | { type: "request"; request: CodexPendingRequest | ClaudePendingRequest }
   | { type: "request-resolved"; requestId: string | number; nativeTurnId: string };
-type Listener = (notice: Notice) => void;
+type Listener = (notice: NativeExecutionNotice) => void;
 type RequestTarget = { requestId: string | number; nativeTurnId: string };
-type Handle = { readonly completion: Promise<TurnResult>; cancel(): Promise<void> };
+export type NativeExecutionHandle = { readonly completion: Promise<NativeTurnResult>; cancel(): Promise<void> };
 type Entry = {
   engine: NativeSessionEngine;
   fingerprint: string;
   listeners: Set<Listener>;
-  handle: Handle;
+  handle: NativeExecutionHandle;
   adapter?: LocalCodexAdapter | LocalClaudeAdapter;
   execution?: EngineExecution;
   stopping: boolean;
   done: boolean;
   association?: NativeSessionAssociation;
-  native?: TurnResult["native"];
+  native?: NativeTurnResult["native"];
   nativeTurnId?: string;
   lock?: string;
+  admission?: { verify(ownedPid?: number): Promise<void>; commit(): void };
 };
 const id = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 const sourceKey = (source: NativeSessionSource) => [source.deviceId, source.engine, source.environmentId];
@@ -99,7 +100,7 @@ export class NativeSessionExecutionService {
     return [...this.entries.values()].some((value) => value.engine === this.engine && !value.done);
   }
 
-  start(input: NewTurn, listener?: Listener): Handle {
+  start(input: NewTurn, listener?: Listener): NativeExecutionHandle {
     this.validate(input, ["requestId", "input", "cwd", "projectId"]);
     if (typeof input.cwd !== "string" || (input.projectId !== null && !id(input.projectId)))
       throw bad("原生会话的工作目录或项目无效。");
@@ -107,12 +108,21 @@ export class NativeSessionExecutionService {
     return this.begin(frozen, ["start", frozen.cwd, frozen.projectId, frozen.input], listener);
   }
 
-  continue(input: AssociatedTurn, listener?: Listener): Handle {
+  continue(
+    input: AssociatedTurn,
+    listener?: Listener,
+    admission?: { verify(ownedPid?: number): Promise<void>; commit(): void },
+  ): NativeExecutionHandle {
     this.validate(input, ["requestId", "input", "associationId", "source"]);
     if (!id(input.associationId) || !input.source || input.source.engine !== this.engine)
       throw bad("继续会话要求同一原生引擎的原关联。");
     const frozen = { ...input, source: { ...input.source } };
-    return this.begin(frozen, ["continue", sourceKey(frozen.source), frozen.associationId, frozen.input], listener);
+    return this.begin(
+      frozen,
+      ["continue", sourceKey(frozen.source), frozen.associationId, frozen.input],
+      listener,
+      admission,
+    );
   }
 
   async stop(requestId: string) {
@@ -145,6 +155,34 @@ export class NativeSessionExecutionService {
       attempt: 1,
       nativeTurnId: target.nativeTurnId,
     });
+  }
+
+  steer(requestId: string, nativeTurnId: string, input: string) {
+    const adapter = this.owned(requestId, { requestId, nativeTurnId });
+    if (!(adapter instanceof LocalCodexAdapter)) throw bad("当前原生引擎不支持插话。");
+    return adapter.steerExecution(requestId, 1, nativeTurnId, input);
+  }
+
+  holds(associationId: string) {
+    return [...this.entries.values()].some(
+      (entry) =>
+        entry.engine === this.engine && entry.association?.id === associationId && !!entry.execution && !entry.done,
+    );
+  }
+
+  releaseAssociation(association: NativeSessionAssociation) {
+    this.uncertainLinks.delete(nativeKey(association, association.nativeId));
+  }
+
+  confirmUnknown(target: NativeSessionCacheTarget) {
+    const link = this.options.links.read(target.source, target.associationId);
+    if (link.engine !== this.engine) throw conflict("原生会话属于不同引擎。");
+    this.uncertainLinks.delete(nativeKey(target.source, link.nativeId));
+  }
+
+  forget(requestId: string) {
+    const entry = this.entries.get(requestId);
+    if (entry?.engine === this.engine && entry.done) this.entries.delete(requestId);
   }
 
   async close() {
@@ -183,7 +221,12 @@ export class NativeSessionExecutionService {
       throw bad("原生会话请求参数无效。");
   }
 
-  private begin(input: NewTurn | AssociatedTurn, intent: unknown, listener?: Listener) {
+  private begin(
+    input: NewTurn | AssociatedTurn,
+    intent: unknown,
+    listener?: Listener,
+    admission?: { verify(ownedPid?: number): Promise<void>; commit(): void },
+  ) {
     const { requestId } = input;
     const fingerprint = createHash("sha256").update(JSON.stringify(intent)).digest("hex");
     const previous = this.entries.get(input.requestId);
@@ -213,6 +256,7 @@ export class NativeSessionExecutionService {
       done: false,
       association,
       lock,
+      admission,
       handle: {
         completion: Promise.resolve()
           .then(() => this.execute(input, entry))
@@ -230,7 +274,7 @@ export class NativeSessionExecutionService {
     return entry.handle;
   }
 
-  private notify(entry: Entry, notice: Notice) {
+  private notify(entry: Entry, notice: NativeExecutionNotice) {
     for (const listener of entry.listeners) {
       try {
         listener(notice);
@@ -245,8 +289,8 @@ export class NativeSessionExecutionService {
       throw conflict("不能把新原生会话关联到已归档的项目。");
   }
 
-  private async execute(input: NewTurn | AssociatedTurn, entry: Entry): Promise<TurnResult> {
-    let state: TurnResult["state"] = "failed";
+  private async execute(input: NewTurn | AssociatedTurn, entry: Entry): Promise<NativeTurnResult> {
+    let state: NativeTurnResult["state"] = "failed";
     let message: string | undefined;
     const linked = entry.association;
     try {
@@ -270,7 +314,7 @@ export class NativeSessionExecutionService {
         purpose: "native" as const,
         executable: environment.executable,
         environment: environment.env,
-        onThreadReady: async (thread: { nativeId: string; cwd: string; provider?: string }) => {
+        onThreadReady: async (thread: { nativeId: string; cwd: string; provider?: string }, ownedPid?: number) => {
           if (!linked && !entry.lock) {
             const lock = nativeKey(environment.source, thread.nativeId);
             if (
@@ -290,12 +334,15 @@ export class NativeSessionExecutionService {
             (await selectRuntimeDirectory(directory.path)).path !== directory.path
           )
             throw conflict("原生会话来源或工作目录在发送前已改变。");
-          if (linked && "source" in input) this.options.links.read(input.source, linked.id);
-          else if ("cwd" in input) this.validateProject(input.projectId);
+          if (linked && "source" in input) {
+            this.options.links.read(input.source, linked.id);
+            await entry.admission?.verify(ownedPid);
+          } else if ("cwd" in input) this.validateProject(input.projectId);
         },
         beforeTurn: () => {
           if (entry.stopping || this.closed) throw conflict("本轮已取消，尚未提交原生回合。");
           this.options.assertWritable();
+          entry.admission?.commit();
         },
         onTurnStarted: async (_executionId: string, nativeId: string, nativeTurnId: string) => {
           entry.nativeTurnId = nativeTurnId;

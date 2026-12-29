@@ -78,12 +78,15 @@ export class NativeSessionCacheService {
     return this.view(target.associationId);
   }
 
-  refresh(target: NativeSessionCacheTarget): Promise<NativeSessionCacheView> {
+  refresh(
+    target: NativeSessionCacheTarget,
+    verified?: (records: Awaited<ReturnType<NativeHistoryService["readAssociated"]>>) => void,
+  ): Promise<NativeSessionCacheView> {
     const association = this.options.links.read(target.source, target.associationId);
     const tracking = this.tracking(association.id);
     const fixed = this.target(association);
     if (tracking.listeners.size) void this.install(fixed, tracking);
-    return this.load(fixed, tracking);
+    return this.load(fixed, tracking, undefined, undefined, verified);
   }
 
   open(target: NativeSessionCacheTarget, onChange: Listener) {
@@ -267,6 +270,7 @@ export class NativeSessionCacheService {
     tracking: Tracking,
     observation?: number,
     reason?: RefreshReason,
+    verified?: (records: Awaited<ReturnType<NativeHistoryService["readAssociated"]>>) => void,
   ): Promise<NativeSessionCacheView> {
     const { associationId } = target;
     const generation = ++tracking.generation;
@@ -319,6 +323,7 @@ export class NativeSessionCacheService {
       if (!this.active(target, tracking, observation) || generation !== tracking.generation)
         return { associationId, state: "unverified" };
       const current = this.view(associationId);
+      if (status === "ready" && records) verified?.(records);
       if (previous.state !== current.state || previous.cache?.version !== current.cache?.version)
         this.publish(tracking, current);
       return current;

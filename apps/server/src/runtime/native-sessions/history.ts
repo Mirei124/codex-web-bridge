@@ -17,6 +17,7 @@ import {
 import { selectRuntimeDirectory } from "../directories.js";
 import { RuntimeServiceError } from "../service-errors.js";
 import { inside } from "../workspaces/files.js";
+import { claudeOccupancy } from "./occupancy.js";
 import { watchNativeHistory, type NativeHistoryChange } from "./watch.js";
 import type { NativeSessionService } from "./service.js";
 
@@ -270,6 +271,14 @@ export class NativeHistoryService {
   readAssociated({ source, associationId }: NativeSessionCacheTarget) {
     const { nativeId, cwd } = this.options.links.read(source, associationId);
     return this.verified({ source, nativeId, cwd }, true);
+  }
+
+  async occupancy({ source, associationId }: NativeSessionCacheTarget, ownedPid?: number) {
+    const association = this.options.links.read(source, associationId);
+    if (source.engine === "codex") return "available" as const;
+    const current = await this.environment(source.engine);
+    if (!current.root || current.source.environmentId !== source.environmentId) throw changed("当前原生来源不再可用。");
+    return claudeOccupancy(current.root, association.nativeId, ownedPid);
   }
 
   async watchAssociated(

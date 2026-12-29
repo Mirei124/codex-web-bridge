@@ -183,9 +183,13 @@ stream_max_retries = 0
     }),
   ]);
   assert.throws(() => runtime.nativeCodex.continue({ ...target, requestId: randomUUID(), input: "another" }), /在途/);
+  const removeDuring = { ...target, requestId: "remove-holding", expectedRevision: 0 };
+  assert.throws(() => runtime.nativeSessions.remove(removeDuring), /先停止或等待/);
   await holding.cancel();
   assert.equal((await holding.completion).state, "cancelled");
   assert.equal(requests.length, 3);
+  const removed = runtime.nativeSessions.remove(removeDuring);
+  assert.deepEqual(runtime.nativeSessions.remove(removeDuring), removed);
   assert(requests[1].markers.includes("NS06_WORKBENCH"));
   assert(requests[2].markers.includes("NS06_CLI"));
   for (const { body, authorized } of requests) {

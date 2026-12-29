@@ -1181,3 +1181,5 @@ export class RuntimeStorage {
     );
   }
 }
+
+export type { NativeSessionLedger, NativeExecutionRequest, NativeQueuePause } from "./native-sessions.js";

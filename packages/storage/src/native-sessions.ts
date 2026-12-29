@@ -6,6 +6,27 @@ import type {
 } from "@cwb/runtime-core";
 import type { DatabaseConnection } from "./sqlite.js";
 
+export type NativeExecutionState = "queued" | "active" | "completed" | "cancelled" | "failed" | "read-only" | "unknown";
+export type NativeQueuePause = "restart" | "history" | "unknown" | "occupied" | "risk" | "unavailable";
+export interface NativeExecutionRequest {
+  requestId: string;
+  fingerprint: string;
+  engine: NativeSessionSource["engine"];
+  associationId?: string | null;
+  input?: string | null;
+  state: NativeExecutionState;
+  nativeTurnId?: string | null;
+  nativeId?: string | null;
+  environmentId?: string | null;
+  deviceId?: string | null;
+  message?: string | null;
+}
+export interface NativeQueueCheckpoint {
+  baseline: string | null;
+  pause: NativeQueuePause | null;
+}
+const executionFields =
+  "request_id AS requestId,fingerprint,engine,association_id AS associationId,input,state,native_turn_id AS nativeTurnId,message,native_id AS nativeId,environment_id AS environmentId,device_id AS deviceId";
 type StoredReceipt = NativeSessionReceipt & { requestHash: string };
 const associationFields =
   "id, device_id AS deviceId, engine, environment_id AS environmentId, native_id AS nativeId, cwd, project_id AS projectId, revision";
@@ -40,6 +61,28 @@ export class NativeSessionLedger {
         association_id TEXT NOT NULL,
         revision INTEGER NOT NULL CHECK(revision >= 0)
       );
+      CREATE TABLE IF NOT EXISTS runtime_native_execution_requests(
+        sequence INTEGER PRIMARY KEY,
+        request_id TEXT NOT NULL UNIQUE, fingerprint TEXT NOT NULL, engine TEXT NOT NULL,
+        association_id TEXT REFERENCES runtime_native_sessions(id) ON DELETE SET NULL,
+        input TEXT, state TEXT NOT NULL, native_turn_id TEXT, message TEXT,
+        native_id TEXT, environment_id TEXT, device_id TEXT,
+        reviewed INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS runtime_native_execution_lane
+        ON runtime_native_execution_requests(association_id, state, sequence);
+      CREATE TABLE IF NOT EXISTS runtime_native_execution_checkpoints(
+        association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
+        baseline TEXT, pause TEXT
+      );
+      CREATE TRIGGER IF NOT EXISTS runtime_native_association_clear_execution
+      BEFORE DELETE ON runtime_native_sessions
+      BEGIN
+        UPDATE runtime_native_execution_requests
+        SET input=NULL, message=NULL, native_turn_id=NULL, native_id=NULL, environment_id=NULL, device_id=NULL,
+            state=CASE state WHEN 'queued' THEN 'cancelled' WHEN 'active' THEN 'unknown' ELSE state END
+        WHERE association_id=OLD.id;
+      END;
     `);
   }
   list(deviceId: string, source?: NativeSessionSource): NativeSessionAssociation[] {
@@ -109,6 +152,126 @@ export class NativeSessionLedger {
         )
         .run(JSON.stringify(history), associationId).changes === 1
     );
+  }
+  executionRequest(requestId: string): NativeExecutionRequest | undefined {
+    return this.db
+      .prepare(`SELECT ${executionFields} FROM runtime_native_execution_requests WHERE request_id=?`)
+      .get(requestId) as NativeExecutionRequest | undefined;
+  }
+  addExecutionRequest(request: NativeExecutionRequest): void {
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_native_execution_requests(request_id,fingerprint,engine,association_id,input,state)
+      VALUES(?,?,?,?,?,?)
+    `,
+      )
+      .run(
+        request.requestId,
+        request.fingerprint,
+        request.engine,
+        request.associationId ?? null,
+        request.input ?? null,
+        request.state,
+      );
+  }
+  executionQueue(associationId: string): NativeExecutionRequest[] {
+    return this.db
+      .prepare(
+        `
+      SELECT ${executionFields} FROM runtime_native_execution_requests
+      WHERE association_id=? AND (state IN ('queued','active') OR (state='unknown' AND reviewed=0))
+      ORDER BY sequence
+    `,
+      )
+      .all(associationId) as NativeExecutionRequest[];
+  }
+  beginExecutionRequest(requestId: string) {
+    return (
+      this.db
+        .prepare(
+          `
+      UPDATE runtime_native_execution_requests SET state='active', input=NULL WHERE request_id=? AND state='queued'
+    `,
+        )
+        .run(requestId).changes === 1
+    );
+  }
+  settleExecutionRequest(
+    requestId: string,
+    result: Pick<
+      NativeExecutionRequest,
+      "state" | "message" | "nativeTurnId" | "nativeId" | "environmentId" | "deviceId"
+    >,
+  ) {
+    const live = result.state === "cancelled" ? ["queued", "active"] : ["active", "active"];
+    this.db
+      .prepare(
+        `
+      UPDATE runtime_native_execution_requests SET state=?, input=NULL, native_turn_id=COALESCE(?,native_turn_id), message=?, native_id=?, environment_id=?, device_id=?
+      WHERE request_id=? AND state IN (?,?)
+    `,
+      )
+      .run(
+        result.state,
+        result.nativeTurnId ?? null,
+        result.message ?? null,
+        result.nativeId ?? null,
+        result.environmentId ?? null,
+        result.deviceId ?? null,
+        requestId,
+        ...live,
+      );
+  }
+  recordExecutionStart(requestId: string, associationId: string, nativeTurnId?: string) {
+    this.db
+      .prepare(
+        `
+      UPDATE runtime_native_execution_requests SET association_id=?, native_turn_id=COALESCE(?, native_turn_id)
+      WHERE request_id=? AND state='active'
+    `,
+      )
+      .run(associationId, nativeTurnId ?? null, requestId);
+  }
+  executionCheckpoint(associationId: string): NativeQueueCheckpoint | undefined {
+    return this.db
+      .prepare(
+        `
+      SELECT baseline,pause FROM runtime_native_execution_checkpoints WHERE association_id=?
+    `,
+      )
+      .get(associationId) as NativeQueueCheckpoint | undefined;
+  }
+  saveExecutionCheckpoint(associationId: string, checkpoint: NativeQueueCheckpoint) {
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_native_execution_checkpoints(association_id,baseline,pause)
+      SELECT id,?,? FROM runtime_native_sessions WHERE id=?
+      ON CONFLICT(association_id) DO UPDATE SET baseline=excluded.baseline,pause=excluded.pause
+    `,
+      )
+      .run(checkpoint.baseline, checkpoint.pause, associationId);
+  }
+  reviewUnknownExecutions(associationId: string) {
+    this.db
+      .prepare(
+        `
+      UPDATE runtime_native_execution_requests SET reviewed=1 WHERE association_id=? AND state='unknown'
+    `,
+      )
+      .run(associationId);
+  }
+  pauseExecutionQueues() {
+    this.atomic(() => {
+      this.db.exec(`
+        UPDATE runtime_native_execution_requests SET state='unknown', input=NULL WHERE state='active';
+        INSERT INTO runtime_native_execution_checkpoints(association_id,baseline,pause)
+        SELECT DISTINCT association_id,NULL,'restart'
+        FROM runtime_native_execution_requests WHERE association_id IS NOT NULL AND (state='queued' OR (state='unknown' AND reviewed=0))
+        ON CONFLICT(association_id) DO UPDATE SET pause='restart';
+      `);
+    });
   }
   receipt(requestId: string): StoredReceipt | undefined {
     return this.db

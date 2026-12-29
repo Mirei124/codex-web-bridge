@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   getSessionInfo,
   getSessionMessages,
@@ -45,6 +46,18 @@ function summary(value: SDKSessionInfo): NativeHistorySummary | undefined {
   };
 }
 
+function hasMarker(message: unknown, text: string, model?: string) {
+  return (
+    row(message) &&
+    (!model || message.model === model) &&
+    Array.isArray(message.content) &&
+    message.content.length === 1 &&
+    row(message.content[0]) &&
+    message.content[0].type === "text" &&
+    message.content[0].text === text
+  );
+}
+
 async function transcriptErrors(path: string, read: () => Promise<SessionMessage[]>) {
   // The SDK's public history projection drops the transcript-level API error flag.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -55,7 +68,13 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
     const errors = new Set<string>();
     const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
     for await (const line of lines) {
-      if (!line.includes('"isApiErrorMessage"') && !line.includes('"error"')) continue;
+      if (
+        !line.includes('"isApiErrorMessage"') &&
+        !line.includes('"error"') &&
+        !line.includes('"interruptedByCancel"') &&
+        !line.includes('"<synthetic>"')
+      )
+        continue;
       let entry: unknown;
       try {
         entry = JSON.parse(line);
@@ -64,9 +83,14 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
       }
       if (
         row(entry) &&
-        entry.type === "assistant" &&
-        (entry.isApiErrorMessage === true || typeof entry.error === "string") &&
-        typeof entry.uuid === "string"
+        typeof entry.uuid === "string" &&
+        ((entry.type === "assistant" &&
+          (entry.isApiErrorMessage === true ||
+            typeof entry.error === "string" ||
+            hasMarker(entry.message, "No response requested.", "<synthetic>"))) ||
+          (entry.type === "user" &&
+            entry.interruptedByCancel === true &&
+            hasMarker(entry.message, "[Request interrupted by user]")))
       )
         errors.add(entry.uuid);
     }
@@ -79,7 +103,7 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
       initial.size !== latest.size
     )
       throw Error("Claude transcript changed during safe projection");
-    return messages.filter(({ type, uuid }) => type !== "assistant" || !errors.has(uuid));
+    return messages.filter(({ uuid }) => !errors.has(uuid));
   } finally {
     await file.close();
   }
@@ -87,7 +111,8 @@ async function transcriptErrors(path: string, read: () => Promise<SessionMessage
 
 function projectTurns(records: SessionMessage[], nativeId: string) {
   const turns: Array<{ items: NativeHistoryItem[] }> = [];
-  for (const { session_id, message, type, parent_tool_use_id, parent_agent_id } of records) {
+  const evidence: { id: string; hash: ReturnType<typeof createHash> }[] = [];
+  for (const { session_id, message, type, uuid, parent_tool_use_id, parent_agent_id } of records) {
     if (session_id !== nativeId) throw Error("Claude transcript session identity mismatch");
     if (parent_tool_use_id || parent_agent_id || !row(message)) continue;
     const parts = Array.isArray(message.content) ? message.content.filter(row) : [];
@@ -103,9 +128,13 @@ function projectTurns(records: SessionMessage[], nativeId: string) {
               .join("\n"),
         parts.some((part) => part.type === "image"),
       );
-      if (input) turns.push({ items: [input] });
+      if (input) {
+        turns.push({ items: [input] });
+        evidence.push({ id: uuid, hash: createHash("sha256").update(JSON.stringify(message.content)) });
+      }
     } else if (type === "assistant" && turns.length) {
       const items = turns.at(-1)!.items;
+      evidence.at(-1)!.hash.update(JSON.stringify(message.content));
       const reply = nativeHistoryText("assistant", message.content);
       if (reply) items.push(reply);
       for (const part of parts) {
@@ -119,7 +148,7 @@ function projectTurns(records: SessionMessage[], nativeId: string) {
       }
     }
   }
-  return turns;
+  return { turns, controlTurns: evidence.map(({ id, hash }) => ({ id, digest: hash.digest("hex") })) };
 }
 
 export class ClaudeNativeHistory implements NativeHistoryReader {
@@ -191,6 +220,6 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
         throw Error("Existing Claude transcript content could not be verified");
       return;
     }
-    return { session, turns: projectTurns(messages, nativeId), watchPath };
+    return { session, ...projectTurns(messages, nativeId), watchPath };
   }
 }

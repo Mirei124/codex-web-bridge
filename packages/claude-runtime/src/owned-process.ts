@@ -27,6 +27,9 @@ export class OwnedClaudeProcess {
     child.stderr?.resume();
     return child;
   };
+  get pid() {
+    return this.child?.pid;
+  }
   private groupAlive(): boolean {
     const pid = this.child?.pid;
     if (!pid) return false;

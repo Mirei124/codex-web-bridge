@@ -60,6 +60,8 @@ export interface NativeHistoryPage {
 export interface NativeHistoryRecords {
   readonly session: NativeHistorySummary;
   readonly turns: readonly NativeHistoryTurn[];
+  /** Private verification evidence. Excluded from history DTOs and display caches. */
+  readonly controlTurns?: readonly { readonly id: string; readonly digest: string }[];
 }
 export interface NativeHistoryReader {
   list(input: { cwd?: string; archived: boolean; limit: number; cursor?: string }): Promise<NativeHistoryPage>;

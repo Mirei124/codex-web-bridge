@@ -63,7 +63,7 @@ export interface ClaudeNativeOptions extends Omit<
 > {
   readonly purpose: "native";
   readonly environment: NodeJS.ProcessEnv;
-  onThreadReady(thread: { nativeId: string; cwd: string }): Promise<void>;
+  onThreadReady(thread: { nativeId: string; cwd: string }, ownedPid?: number): Promise<void>;
   onPermission?(mode: string): void;
 }
 
@@ -544,7 +544,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
         if (native) {
           await handle.initializationResult();
           if (cancelled || closed || active.finishing) return;
-          await native.onThreadReady({ nativeId: sessionId, cwd: request.cwd });
+          await native.onThreadReady({ nativeId: sessionId, cwd: request.cwd }, owner.pid);
           this.options.beforeTurn?.(id);
         }
         admission.resolve();
