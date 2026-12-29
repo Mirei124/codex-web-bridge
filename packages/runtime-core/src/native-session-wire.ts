@@ -1,0 +1,753 @@
+import type { NativeApprovalDecision, NativeUserAnswers } from "./native-contracts.js";
+import type { NativeSlashCommand, NativeSkillChoice, NativeCommandParseResult } from "./native-commands.js";
+import {
+  nativeClaudePermission,
+  nativeHistoryId,
+  nativePreferenceName,
+  nativeReasoningEffort,
+  type NativeClaudePermission,
+  type NativeCodexSettings,
+  type NativeHistorySummary,
+  type NativeHistoryTurn,
+  type NativeModelPreferences,
+  type NativeSessionAssociation,
+  type NativeSessionCacheTarget,
+  type NativeSessionCacheView,
+  type NativeSessionEngine,
+  type NativeSessionMutation,
+  type NativeSessionReceipt,
+  type NativeSessionSource,
+} from "./native-sessions.js";
+
+export const nativeSessionProtocol = 1;
+export interface NativeSessionIdentity {
+  version: typeof nativeSessionProtocol;
+  deviceId: string;
+  instanceId: string;
+}
+type Engine = { engine: NativeSessionEngine };
+type Identifier = { requestId: string };
+type Source = { source: NativeSessionSource };
+type Association = NativeSessionCacheTarget;
+type Discovery = { discoveryId: string };
+type Ephemeral = {
+  preferences?: NativeModelPreferences;
+  permissionMode?: NativeClaudePermission;
+  confirmDangerous?: true;
+};
+type Turn = Association & Identifier & { nativeTurnId: string };
+export type NativeSessionInputs = {
+  selectDirectory: { path: string };
+  discover: Engine & { directoryId?: string; query?: string; archived?: boolean; limit?: number; cursor?: string };
+  preview: Discovery & { before?: string };
+  associations: { source?: NativeSessionSource };
+  offlineAssociations: { source?: NativeSessionSource };
+  associate: Discovery & Identifier & { projectId: string | null };
+  move: NativeSessionMutation & { projectId: string | null };
+  remove: NativeSessionMutation;
+  associationReceipt: Identifier & Source;
+  history: Association;
+  refreshHistory: Association;
+  open: Association;
+  watch: Association & { watchId: string; after: number };
+  close: Association & { watchId: string };
+  start: Engine & Identifier & Ephemeral & { directoryId: string; projectId: string | null; input: string };
+  enqueue: Association & Identifier & Ephemeral & { input: string; acknowledgeRisk?: boolean };
+  state: Association;
+  executionReceipt: Engine & Identifier & { association?: Association };
+  commandReceipt: Association & Identifier;
+  startEvents: Engine & Identifier & { after: number };
+  confirm: Association &
+    Identifier & {
+      revision: number;
+      historyVersion: string;
+      acknowledgeRisk?: boolean;
+      permissionMode?: NativeClaudePermission;
+      confirmDangerous?: true;
+    };
+  cancel: Association & Identifier;
+  stop: Turn;
+  stopNew: Engine & Identifier & { nativeTurnId?: string };
+  steer: Turn & { operationId: string; input: string };
+  approval: Turn & { pendingRequestId: string | number; decision: NativeApprovalDecision };
+  answer: Turn & { pendingRequestId: string | number; answers: NativeUserAnswers };
+  describe: Association;
+  resolveInput: Association & { text: string };
+  command: Association &
+    Identifier & {
+      revision: number;
+      command: NativeSlashCommand;
+      confirmDangerous?: true;
+      acknowledgeRisk?: true;
+      active?: Identifier & { nativeTurnId: string };
+      nextTurn?: Omit<Ephemeral, "confirmDangerous">;
+    };
+};
+export type NativeSessionOperation = keyof NativeSessionInputs;
+export type NativeSessionRequest<K extends NativeSessionOperation = NativeSessionOperation> = {
+  [P in K]: { operation: P; target: NativeSessionIdentity; input: NativeSessionInputs[P] };
+}[K];
+export type NativeSessionBridgeInput =
+  | { hostId?: string; capability: true; instanceId?: string }
+  | { hostId: string; offlineDirectory: true; instanceId?: string }
+  | { hostId?: string; connectionId?: string; request: NativeSessionRequest };
+
+export interface NativeWireReceipt {
+  requestId: string;
+  state: "queued" | "active" | "completed" | "cancelled" | "failed" | "read-only" | "unknown";
+  associationId?: string;
+  nativeTurnId?: string;
+  message?: string;
+  native?: { nativeId: string; source: NativeSessionSource };
+}
+
+export interface NativeWirePending {
+  executionRequestId: string;
+  requestId: string | number;
+  nativeTurnId: string;
+  kind: "approval" | "questions";
+  title: string;
+  questions?: readonly { id: string; question: string; options: readonly string[]; multiSelect?: boolean }[];
+  approval?: {
+    command?: string;
+    path?: string;
+    host?: string;
+    reason?: string;
+    decisions: readonly NativeApprovalDecision[];
+  };
+}
+export interface NativeWireState {
+  revision: number;
+  history: NativeSessionCacheView;
+  historyVersion?: string;
+  actualPermission?: NativeClaudePermission;
+  pause?: "restart" | "history" | "unknown" | "occupied" | "risk" | "unavailable" | "configuration" | "permission";
+  queue: readonly (NativeWireReceipt & { input?: string })[];
+  pending: readonly NativeWirePending[];
+}
+export type NativeWireEvent =
+  | { type: "linked"; association: NativeSessionAssociation }
+  | { type: "started"; nativeId: string; nativeTurnId: string }
+  | { type: "output"; delta: string }
+  | { type: "permission"; mode: NativeClaudePermission }
+  | { type: "settings"; actual: NativeCodexSettings }
+  | { type: "request"; request: NativeWirePending }
+  | { type: "request-resolved"; requestId: string | number; nativeTurnId: string }
+  | { type: "history"; state: NativeSessionCacheView["state"]; version?: string };
+export interface NativeWireBatch {
+  sequence: number;
+  gap: boolean;
+  events: readonly { sequence: number; requestId?: string; event: NativeWireEvent }[];
+}
+export type NativeCommandWireResult = {
+  state: string;
+  reason?: string;
+  settings?: {
+    defaults?: NativeModelPreferences;
+    session?: NativeCodexSettings;
+    revision: number;
+    defaultsStatus: "confirmed" | "unconfirmed" | "unavailable";
+  };
+  execution?: {
+    queued: number;
+    active: number;
+    unknown: number;
+    pending: number;
+    actualPermission?: NativeClaudePermission;
+    historyState: string;
+    pause?: string;
+  };
+  skills?: readonly NativeSkillChoice[];
+  servers?: readonly { name: string; status: string }[];
+  observed?: "configuration" | "running";
+  target?: Association;
+  revision?: number;
+  preferences?: NativeModelPreferences;
+  permissionMode?: NativeClaudePermission;
+  activeMode?: NativeClaudePermission;
+  confirmDangerous?: true;
+  confirmation?: string;
+  defaults?: NativeModelPreferences;
+  actual?: NativeCodexSettings | NativeClaudePermission;
+  nativeTurnId?: string;
+  receipt?: NativeWireReceipt;
+};
+export type NativeSessionOutputs = {
+  selectDirectory: { directoryId: string; cwd: string };
+  discover: {
+    source: NativeSessionSource;
+    entries: readonly (NativeHistorySummary & { discoveryId: string; associationId?: string })[];
+    nextCursor?: string;
+  };
+  preview: {
+    source: NativeSessionSource;
+    session: NativeHistorySummary;
+    turns: readonly NativeHistoryTurn[];
+    before?: string;
+  };
+  associations: { entries: readonly NativeSessionAssociation[] };
+  offlineAssociations: { entries: readonly NativeSessionAssociation[] };
+  associate: NativeSessionReceipt;
+  move: NativeSessionReceipt;
+  remove: NativeSessionReceipt;
+  associationReceipt: NativeSessionReceipt | null;
+  history: NativeSessionCacheView;
+  refreshHistory: NativeSessionCacheView;
+  open: { watchId: string; leaseMs: number; state: NativeWireState };
+  watch: NativeWireBatch;
+  close: { accepted: true };
+  start: NativeWireReceipt;
+  enqueue: NativeWireReceipt;
+  state: NativeWireState;
+  executionReceipt: NativeWireReceipt | null;
+  commandReceipt: NativeCommandWireResult | null;
+  startEvents: NativeWireBatch;
+  confirm: { accepted: true };
+  cancel: NativeWireReceipt;
+  stop: { accepted: true };
+  stopNew: { accepted: true };
+  steer: NativeWireReceipt;
+  approval: { accepted: true };
+  answer: { accepted: true };
+  describe: {
+    revision: number;
+    commands: readonly { name: string; via: "native" | "cli" }[];
+    skills: readonly NativeSkillChoice[];
+  };
+  resolveInput: NativeCommandParseResult;
+  command: NativeCommandWireResult;
+};
+export type NativeSessionResponse<K extends NativeSessionOperation = NativeSessionOperation> = {
+  [P in K]: { operation: P; identity: NativeSessionIdentity; value: NativeSessionOutputs[P] };
+}[K];
+export type NativeBridgeFailure = {
+  state: "unsupported" | "offline" | "instance-changed" | "unknown";
+  message: string;
+};
+export type NativeBridgeCapability = NativeSessionIdentity & { connectionId?: string };
+export type NativeSessionBridgeResult = NativeBridgeCapability | NativeSessionResponse | NativeBridgeFailure;
+
+type Check = (value: unknown) => boolean;
+export const nativeWireRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+const shape =
+  (required: Record<string, Check>, optional: Record<string, Check> = {}): Check =>
+  (value) =>
+    nativeWireRecord(value) &&
+    Object.keys(value).every((key) => Object.hasOwn(required, key) || Object.hasOwn(optional, key)) &&
+    Object.entries(required).every(([key, verify]) => Object.hasOwn(value, key) && verify(value[key])) &&
+    Object.entries(optional).every(
+      ([key, verify]) => !Object.hasOwn(value, key) || value[key] === undefined || verify(value[key]),
+    );
+const text =
+  (maximum: number, allowEmpty = false): Check =>
+  (value) =>
+    typeof value === "string" && value.length <= maximum && (allowEmpty || value.length > 0) && !value.includes("\0");
+const match =
+  (pattern: RegExp): Check =>
+  (value) =>
+    typeof value === "string" && pattern.test(value);
+const id = match(/^[a-zA-Z0-9_-]{1,100}$/);
+const hash = match(/^[a-f0-9]{64}$/);
+const version = (value: unknown) => value === nativeSessionProtocol;
+const bool = (value: unknown) => typeof value === "boolean";
+const yes = (value: unknown) => value === true;
+const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const nullableId = (value: unknown) => value === null || id(value);
+const engine = (value: unknown) => value === "codex" || value === "claude";
+const userPreferences = shape(
+  {},
+  {
+    model: (value) => !!nativePreferenceName(value),
+    effort: (value) => !!(nativeReasoningEffort("codex", value) ?? nativeReasoningEffort("claude", value)),
+  },
+);
+const mode = (value: unknown) => !!nativeClaudePermission(value);
+const ephemeral = { preferences: userPreferences, permissionMode: mode, confirmDangerous: yes };
+const source = shape({ engine, deviceId: nativeHistoryId, environmentId: hash });
+const association = { source, associationId: nativeHistoryId };
+const mutation = { ...association, requestId: id, expectedRevision: count };
+const turn = { ...association, requestId: id, nativeTurnId: id };
+const choice = (value: unknown) =>
+  shape({ kind: (value) => value === "claude", mode })(value) ||
+  shape({
+    kind: (value) => value === "codex",
+    approvalPolicy: (value) =>
+      value === "untrusted" || value === "on-failure" || value === "on-request" || value === "never",
+  })(value) ||
+  shape({
+    kind: (value) => value === "codex",
+    sandbox: (value) => value === "readOnly" || value === "workspaceWrite" || value === "dangerFullAccess",
+  })(value);
+const literal = (name: string) => (value: unknown) => value === name;
+const command: Check = (value) => {
+  if (!nativeWireRecord(value)) return false;
+  switch (value.type) {
+    case "permission":
+      return shape({ type: literal("permission") }, { choice })(value);
+    case "model":
+      return shape({ type: literal("model") }, { choice: userPreferences })(value);
+    case "refresh":
+      return shape({ type: literal("refresh") }, { confirmation: nativeHistoryId })(value);
+    case "skill":
+      return shape({ type: literal("skill"), skillId: hash, args: text(100000, true) })(value);
+    case "status":
+    case "compact":
+    case "mcp":
+    case "skills":
+      return Object.keys(value).length === 1;
+    default:
+      return false;
+  }
+};
+const pendingId = (value: unknown) => id(value) || count(value);
+const answers: Check = (value) =>
+  nativeWireRecord(value) &&
+  Object.keys(value).length <= 32 &&
+  Object.entries(value).every(
+    ([key, entries]) => id(key) && Array.isArray(entries) && entries.length <= 32 && entries.every(text(16_384, true)),
+  );
+const checks: Record<NativeSessionOperation, Check> = {
+  selectDirectory: shape({
+    path: (value) => text(4096)(value) && (value as string).startsWith("/") && !/[\r\n]/.test(value as string),
+  }),
+  discover: shape(
+    { engine },
+    {
+      directoryId: nativeHistoryId,
+      query: text(240, true),
+      archived: bool,
+      limit: (v) => count(v) && (v as number) >= 1 && (v as number) <= 40,
+      cursor: nativeHistoryId,
+    },
+  ),
+  preview: shape({ discoveryId: nativeHistoryId }, { before: match(/^\d{1,8}\.[a-f0-9]{64}$/) }),
+  associations: shape({}, { source }),
+  offlineAssociations: shape({}, { source }),
+  associate: shape({ discoveryId: nativeHistoryId, requestId: id, projectId: nullableId }),
+  move: shape({ ...mutation, projectId: nullableId }),
+  remove: shape(mutation),
+  associationReceipt: shape({ source, requestId: id }),
+  history: shape(association),
+  refreshHistory: shape(association),
+  open: shape(association),
+  watch: shape({ ...association, watchId: nativeHistoryId, after: count }),
+  close: shape({ ...association, watchId: nativeHistoryId }),
+  start: shape(
+    { engine, requestId: id, directoryId: nativeHistoryId, projectId: nullableId, input: text(1_000_000) },
+    ephemeral,
+  ),
+  enqueue: shape({ ...association, requestId: id, input: text(1_000_000) }, { ...ephemeral, acknowledgeRisk: bool }),
+  state: shape(association),
+  executionReceipt: shape({ engine, requestId: id }, { association: shape(association) }),
+  commandReceipt: shape({ ...association, requestId: id }),
+  startEvents: shape({ engine, requestId: id, after: count }),
+  confirm: shape(
+    { ...association, requestId: id, revision: count, historyVersion: nativeHistoryId },
+    { acknowledgeRisk: bool, permissionMode: mode, confirmDangerous: yes },
+  ),
+  cancel: shape({ ...association, requestId: id }),
+  stop: shape(turn),
+  stopNew: shape({ engine, requestId: id }, { nativeTurnId: id }),
+  steer: shape({ ...turn, operationId: id, input: text(1_000_000) }),
+  approval: shape({
+    ...turn,
+    pendingRequestId: pendingId,
+    decision: (value) => value === "accept" || value === "decline" || value === "cancel",
+  }),
+  answer: shape({ ...turn, pendingRequestId: pendingId, answers }),
+  describe: shape(association),
+  resolveInput: shape({ ...association, text: text(1_000_000, true) }),
+  command: shape(
+    { ...association, requestId: id, revision: count, command },
+    {
+      confirmDangerous: yes,
+      acknowledgeRisk: yes,
+      active: shape({ requestId: id, nativeTurnId: id }),
+      nextTurn: shape({}, { permissionMode: mode, preferences: userPreferences }),
+    },
+  ),
+};
+
+export const isNativeSessionIdentity = (value: unknown): value is NativeSessionIdentity =>
+  shape({ version, instanceId: nativeHistoryId, deviceId: nativeHistoryId })(value);
+export function isNativeSessionRequest(value: unknown): value is NativeSessionRequest {
+  return (
+    nativeWireRecord(value) &&
+    Object.keys(value).length === 3 &&
+    typeof value.operation === "string" &&
+    Object.hasOwn(checks, value.operation) &&
+    isNativeSessionIdentity(value.target) &&
+    checks[value.operation as NativeSessionOperation](value.input)
+  );
+}
+export function isNativeSessionBridgeInput(value: unknown): value is NativeSessionBridgeInput {
+  return (
+    shape({ capability: yes }, { hostId: nativeHistoryId, instanceId: nativeHistoryId })(value) ||
+    shape({ offlineDirectory: yes, hostId: nativeHistoryId }, { instanceId: nativeHistoryId })(value) ||
+    shape({ request: isNativeSessionRequest }, { hostId: nativeHistoryId, connectionId: nativeHistoryId })(value)
+  );
+}
+export function nativeSessionReadOnly(request: NativeSessionRequest) {
+  switch (request.operation) {
+    case "discover":
+    case "preview":
+    case "associations":
+    case "offlineAssociations":
+    case "associationReceipt":
+    case "history":
+    case "refreshHistory":
+    case "open":
+    case "watch":
+    case "close":
+    case "state":
+    case "executionReceipt":
+    case "commandReceipt":
+    case "startEvents":
+    case "describe":
+    case "resolveInput":
+      return true;
+    case "command": {
+      const command = request.input.command;
+      return (
+        ["status", "mcp", "skills"].includes(command.type) ||
+        ((command.type === "model" || command.type === "permission") && command.choice === undefined)
+      );
+    }
+    default:
+      return false;
+  }
+}
+export function sameNativeSessionIdentity(left: NativeSessionIdentity, right: NativeSessionIdentity) {
+  return left.version === right.version && left.deviceId === right.deviceId && left.instanceId === right.instanceId;
+}
+
+export const isNativeBridgeFailure = (value: unknown): value is NativeBridgeFailure =>
+  shape({
+    state: (status) => ["unsupported", "offline", "instance-changed", "unknown"].includes(String(status)),
+    message: text(2000),
+  })(value);
+export const isNativeBridgeCapability = (value: unknown): value is NativeBridgeCapability =>
+  shape({ version, instanceId: nativeHistoryId, deviceId: nativeHistoryId }, { connectionId: nativeHistoryId })(value);
+const directoryEntry = shape({
+  deviceId: nativeHistoryId,
+  engine,
+  environmentId: hash,
+  id: nativeHistoryId,
+  nativeId: nativeHistoryId,
+  cwd: text(4096),
+  projectId: nullableId,
+  revision: count,
+});
+const oneOf =
+  (...values: string[]): Check =>
+  (value) =>
+    typeof value === "string" && values.includes(value);
+const array =
+  (item: Check): Check =>
+  (value) =>
+    Array.isArray(value) && value.every(item);
+const accepted = shape({ accepted: yes });
+const receipt = shape(
+  {
+    requestId: id,
+    state: oneOf("queued", "active", "completed", "cancelled", "failed", "read-only", "unknown"),
+  },
+  {
+    associationId: nativeHistoryId,
+    nativeTurnId: nativeHistoryId,
+    message: text(8000),
+    input: text(1_000_000, true),
+    native: shape({ nativeId: nativeHistoryId, source }),
+  },
+);
+const associationReceipt = shape({
+  requestId: id,
+  kind: oneOf("associate", "move", "remove"),
+  associationId: nativeHistoryId,
+  revision: count,
+});
+const historyState = oneOf("unverified", "ready", "missing", "unavailable", "source-changed");
+const historyFields = {
+  nativeId: nativeHistoryId,
+  cwd: text(4096),
+  title: text(4096, true),
+  firstPrompt: text(64000, true),
+  archived: bool,
+};
+const historyOptional = { updatedAt: count, provider: text(1000) };
+const historySummary = shape(historyFields, historyOptional);
+const turns = array(
+  shape({
+    items: array(
+      (value) =>
+        shape(
+          { kind: oneOf("user", "assistant"), text: text(64000, true) },
+          { hasImage: yes, truncated: yes },
+        )(value) || shape({ kind: literal("tool"), tool: text(1000) }, { status: text(1000) })(value),
+    ),
+  }),
+);
+const historyView = shape(
+  { associationId: nativeHistoryId, state: historyState },
+  {
+    watching: oneOf("active", "unavailable"),
+    cache: shape({ session: historySummary, turns, version: hash, confirmedAt: count }),
+  },
+);
+const decisions = oneOf("accept", "decline", "cancel");
+const pending = shape(
+  {
+    executionRequestId: id,
+    requestId: pendingId,
+    nativeTurnId: nativeHistoryId,
+    kind: oneOf("approval", "questions"),
+    title: text(1000),
+  },
+  {
+    questions: array(shape({ id, question: text(1200), options: array(text(250)) }, { multiSelect: bool })),
+    approval: shape(
+      { decisions: array(decisions) },
+      { command: text(8192), path: text(4096), host: text(240), reason: text(1200) },
+    ),
+  },
+);
+const pause = oneOf("restart", "history", "unknown", "occupied", "risk", "unavailable", "configuration", "permission");
+const stateView = shape(
+  { revision: count, history: historyView, queue: array(receipt), pending: array(pending) },
+  {
+    historyVersion: nativeHistoryId,
+    actualPermission: mode,
+    pause,
+  },
+);
+const settingsFields = { model: text(300), effort: text(100), provider: text(300) };
+const settingsView = shape({}, { ...settingsFields, approvalPolicy: text(100), sandbox: text(100) });
+const event: Check = (value) => {
+  if (!nativeWireRecord(value)) return false;
+  switch (value.type) {
+    case "linked":
+      return shape({ type: literal("linked"), association: directoryEntry })(value);
+    case "started":
+      return shape({ type: literal("started"), nativeId: nativeHistoryId, nativeTurnId: nativeHistoryId })(value);
+    case "output":
+      return shape({ type: literal("output"), delta: (delta) => typeof delta === "string" && delta.length <= 256000 })(
+        value,
+      );
+    case "permission":
+      return shape({ type: literal("permission"), mode })(value);
+    case "settings":
+      return shape({ type: literal("settings"), actual: settingsView })(value);
+    case "request":
+      return shape({ type: literal("request"), request: pending })(value);
+    case "request-resolved":
+      return shape({ type: literal("request-resolved"), requestId: pendingId, nativeTurnId: nativeHistoryId })(value);
+    case "history":
+      return shape({ type: literal("history"), state: historyState }, { version: hash })(value);
+    default:
+      return false;
+  }
+};
+const batch = shape({
+  sequence: count,
+  gap: bool,
+  events: array(shape({ sequence: count, event }, { requestId: id })),
+});
+const skill = shape({ id: hash, name: text(200) }, { scope: text(200), via: oneOf("native", "cli") });
+const modelSettings = shape({}, settingsFields);
+const commandView = shape(
+  { state: text(100) },
+  {
+    reason: text(8000),
+    defaults: modelSettings,
+    preferences: modelSettings,
+    actual: (value) => mode(value) || settingsView(value),
+    permissionMode: mode,
+    activeMode: mode,
+    confirmDangerous: yes,
+    confirmation: nativeHistoryId,
+    observed: oneOf("configuration", "running"),
+    revision: count,
+    nativeTurnId: nativeHistoryId,
+    receipt,
+    target: shape({ associationId: nativeHistoryId, source }),
+    skills: array(skill),
+    servers: array(shape({ name: text(250), status: text(100) })),
+    settings: shape(
+      { revision: count, defaultsStatus: oneOf("confirmed", "unconfirmed", "unavailable") },
+      { defaults: modelSettings, session: settingsView },
+    ),
+    execution: shape(
+      { queued: count, active: count, unknown: count, pending: count, historyState },
+      { actualPermission: mode, pause },
+    ),
+  },
+);
+const parseView: Check = (value) => {
+  if (!nativeWireRecord(value)) return false;
+  switch (value.kind) {
+    case "message":
+      return shape({ kind: literal("message") })(value);
+    case "control":
+      return shape({ kind: literal("control"), command })(value);
+    case "invalid":
+      return shape({ kind: literal("invalid"), name: text(100) })(value);
+    case "skill":
+      return shape({ kind: literal("skill"), skillId: hash, args: text(1_000_000, true) })(value);
+    case "choice":
+      return shape({
+        kind: literal("choice"),
+        name: text(100),
+        args: text(1_000_000, true),
+        entries: array(
+          (item) =>
+            shape({ type: literal("control"), name: text(100) })(item) ||
+            shape({ type: literal("skill"), skillId: hash, name: text(100) })(item),
+        ),
+      })(value);
+    default:
+      return false;
+  }
+};
+const nullable =
+  (check: Check): Check =>
+  (value) =>
+    value === null || check(value);
+const outputChecks: Record<NativeSessionOperation, Check> = {
+  selectDirectory: shape({ directoryId: nativeHistoryId, cwd: text(4096) }),
+  discover: shape(
+    {
+      source,
+      entries: array(
+        shape(
+          { ...historyFields, discoveryId: nativeHistoryId },
+          { ...historyOptional, associationId: nativeHistoryId },
+        ),
+      ),
+    },
+    { nextCursor: text(8192) },
+  ),
+  preview: shape({ source, session: historySummary, turns }, { before: text(8192) }),
+  associations: shape({ entries: array(directoryEntry) }),
+  offlineAssociations: shape({ entries: array(directoryEntry) }),
+  associate: associationReceipt,
+  move: associationReceipt,
+  remove: associationReceipt,
+  associationReceipt: nullable(associationReceipt),
+  history: historyView,
+  refreshHistory: historyView,
+  open: shape({ watchId: nativeHistoryId, leaseMs: count, state: stateView }),
+  watch: batch,
+  close: accepted,
+  start: receipt,
+  enqueue: receipt,
+  state: stateView,
+  executionReceipt: nullable(receipt),
+  commandReceipt: nullable(commandView),
+  startEvents: batch,
+  confirm: accepted,
+  cancel: receipt,
+  stop: accepted,
+  stopNew: accepted,
+  steer: receipt,
+  approval: accepted,
+  answer: accepted,
+  describe: shape({
+    revision: count,
+    commands: array(shape({ name: text(100), via: oneOf("native", "cli") })),
+    skills: array(skill),
+  }),
+  resolveInput: parseView,
+  command: commandView,
+};
+function sameSource(value: Record<string, unknown>, expected: NativeSessionSource) {
+  return (
+    value.deviceId === expected.deviceId &&
+    value.engine === expected.engine &&
+    value.environmentId === expected.environmentId
+  );
+}
+export function isNativeSessionResponse(value: unknown, request: NativeSessionRequest): value is NativeSessionResponse {
+  if (
+    !nativeWireRecord(value) ||
+    Object.keys(value).length !== 3 ||
+    value.operation !== request.operation ||
+    !isNativeSessionIdentity(value.identity) ||
+    !sameNativeSessionIdentity(value.identity, request.target) ||
+    !outputChecks[request.operation](value.value)
+  )
+    return false;
+  const response = value as NativeSessionResponse;
+  const { input } = request;
+  switch (response.operation) {
+    case "associations":
+    case "offlineAssociations":
+      return response.value.entries.every(
+        (entry) =>
+          entry.deviceId === request.target.deviceId &&
+          (!("source" in input) || !input.source || sameSource({ ...entry }, input.source)),
+      );
+    case "discover":
+      return (
+        response.value.source.deviceId === request.target.deviceId &&
+        request.operation === "discover" &&
+        response.value.source.engine === request.input.engine
+      );
+    case "preview":
+      return response.value.source.deviceId === request.target.deviceId;
+    case "history":
+    case "refreshHistory":
+      return "associationId" in input && response.value.associationId === input.associationId;
+    case "state":
+    case "open": {
+      const current = response.operation === "open" ? response.value.state : response.value;
+      return (
+        "associationId" in input &&
+        current.history.associationId === input.associationId &&
+        current.queue.every((entry) => entry.associationId === input.associationId)
+      );
+    }
+    case "associate":
+    case "move":
+    case "remove":
+      return (
+        "requestId" in input &&
+        response.value.requestId === input.requestId &&
+        response.value.kind === response.operation &&
+        (!("associationId" in input) || response.value.associationId === input.associationId)
+      );
+    case "associationReceipt":
+      return response.value === null || ("requestId" in input && response.value.requestId === input.requestId);
+    case "start":
+    case "enqueue":
+    case "cancel":
+    case "steer":
+    case "executionReceipt": {
+      if (response.value === null) return true;
+      const expectedId =
+        request.operation === "steer" ? request.input.operationId : "requestId" in input ? input.requestId : undefined;
+      const associationId =
+        "associationId" in input
+          ? input.associationId
+          : "association" in input
+            ? input.association?.associationId
+            : undefined;
+      return (
+        response.value.requestId === expectedId &&
+        (associationId === undefined || response.value.associationId === associationId)
+      );
+    }
+    case "command":
+    case "commandReceipt":
+      return (
+        !response.value?.target ||
+        ("associationId" in input &&
+          "source" in input &&
+          !!input.source &&
+          response.value.target.associationId === input.associationId &&
+          sameSource({ ...response.value.target.source }, input.source))
+      );
+    default:
+      return true;
+  }
+}

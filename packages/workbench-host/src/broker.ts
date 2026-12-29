@@ -1,3 +1,4 @@
+import { isNativeSessionBridgeInput } from "@cwb/runtime-core";
 import { agentMemoryUndoInput } from "./remote-agent-documents-policy.js";
 import { isConversationProjectInput } from "@cwb/runtime-core";
 import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
@@ -393,6 +394,10 @@ export function createWorkbenchBroker(options: {
   handle("workbench:groups", () => host.groups());
   handle("workbench:group-sidebar", () => host.groupSidebar());
   handle("workbench:update-group-sidebar", (value) => host.updateGroupSidebar(groupSidebarInput(value)));
+  handle("workbench:native-session", (value) => {
+    if (!isNativeSessionBridgeInput(value)) throw Object.assign(Error("原生会话协议请求无效。"), { statusCode: 400 });
+    return host.nativeSession(value);
+  });
   handle("workbench:group-snapshot", (value) => host.groupSnapshot(groupId(value)));
   handle("workbench:group-profile", (value) => host.groupProfile(groupId(value)));
   handle("workbench:update-group-profile", (value) => host.updateGroupProfile(groupProfileInput(value)));

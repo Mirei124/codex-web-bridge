@@ -423,3 +423,56 @@ it("forwards all mentions consistently in group publication and proof without ac
     broker.close();
   }
 });
+
+it("checks native session operations before fixed forwarding and does not replay an unconfirmed write", async () => {
+  const host = new Host();
+  const broker = createWorkbenchBroker({ host, quit: vi.fn() });
+  const call = (input: unknown) => Promise.resolve().then(() => broker.actions.get("workbench:native-session")!(input));
+  const target = {
+    version: 1,
+    deviceId: "00000000-0000-4000-8000-000000000001",
+    instanceId: "00000000-0000-4000-8000-000000000002",
+  };
+  const request = {
+    operation: "start",
+    target,
+    input: {
+      engine: "codex",
+      requestId: "request",
+      directoryId: "00000000-0000-4000-8000-000000000003",
+      projectId: null,
+      input: "prompt",
+    },
+  };
+  try {
+    await expect(call({ request: { ...request, operation: "raw-rpc" } })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      call({ request: { ...request, input: { ...request.input, path: "/arbitrary" } } }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(host.request).not.toHaveBeenCalled();
+    host.request.mockResolvedValueOnce({
+      operation: "start",
+      identity: target,
+      value: { requestId: "unrelated", state: "queued" },
+    });
+    await expect(
+      call({
+        hostId: "00000000-0000-4000-8000-000000000004",
+        connectionId: "00000000-0000-4000-8000-000000000005",
+        request,
+      }),
+    ).resolves.toMatchObject({
+      state: "unknown",
+    });
+    expect(host.request).toHaveBeenCalledExactlyOnceWith(
+      "POST",
+      "/remote-hosts/00000000-0000-4000-8000-000000000004/runtime/native-sessions",
+      {
+        connectionId: "00000000-0000-4000-8000-000000000005",
+        request,
+      },
+    );
+  } finally {
+    broker.close();
+  }
+});

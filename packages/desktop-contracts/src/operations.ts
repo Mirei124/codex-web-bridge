@@ -191,6 +191,7 @@ export const workbenchOperations = {
   groups: "groups",
   groupSidebar: "group-sidebar",
   updateGroupSidebar: "update-group-sidebar",
+  nativeSession: "native-session",
   groupSnapshot: "group-snapshot",
   groupProfile: "group-profile",
   updateGroupProfile: "update-group-profile",

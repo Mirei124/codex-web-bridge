@@ -1,3 +1,4 @@
+import { registerNativeSessionTransport } from "./native-sessions/transport-api.js";
 import { isAgentMemoryUndoInput, runtimeRequestBodyLimit } from "@cwb/runtime-core";
 import { registerKnowledgeApi } from "./knowledge/api.js";
 import { registerConversationImageApi } from "./conversation-images/api.js";
@@ -310,6 +311,7 @@ export function buildRuntimeApi({
     steering: service.store.steering(),
     sequence: service.store.latestSequence(),
   }));
+  registerNativeSessionTransport(app, service);
   registerKnowledgeApi(app, service);
   app.post<{ Body: { id?: string; engine?: string; name?: string } }>(
     "/agents",

@@ -1,3 +1,4 @@
+import type { NativeSessionBridgeInput, NativeSessionBridgeResult } from "@cwb/runtime-core";
 import type { ClientSettingsBridge } from "./client-settings.js";
 export type { DesktopClientSettings, DesktopClientSettingsChange, DesktopCloseBehavior } from "./client-settings.js";
 import type { KnowledgeHistoryRequest, KnowledgeHistoryResult } from "@cwb/runtime-core";
@@ -166,6 +167,7 @@ export interface DesktopBridge
     groupId: string;
     patch: import("@cwb/runtime-core").GroupSidebarPreferencesPatch;
   }): Promise<{ saved: true }>;
+  nativeSession(input: NativeSessionBridgeInput): Promise<NativeSessionBridgeResult>;
   groupSnapshot(id: string): Promise<GroupSnapshot>;
   groupProfile(id: string): Promise<import("@cwb/runtime-core").GroupProfile>;
   updateGroupProfile(input: {

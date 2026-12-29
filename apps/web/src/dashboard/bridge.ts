@@ -1,3 +1,4 @@
+import { isNativeSessionBridgeInput, nativeSessionReadOnly } from "@cwb/runtime-core";
 import {
   workbenchOperations,
   type DesktopBridgeWire,
@@ -55,6 +56,9 @@ const sourceReadOperations = new Set<string>([
 function isReadOperation(operation: string, input: unknown) {
   return (
     sourceReadOperations.has(operation) ||
+    (operation === workbenchOperations.nativeSession &&
+      isNativeSessionBridgeInput(input) &&
+      (!("request" in input) || nativeSessionReadOnly(input.request))) ||
     (operation === workbenchOperations.knowledgeHistory &&
       isKnowledgeHistoryRequest(input) &&
       isKnowledgeHistoryRead(input))

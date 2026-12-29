@@ -150,8 +150,8 @@
 | [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 已关闭 | 四轮同 ID、原生权限与错误回显隔离通过           |
 | [NS08 占用检测与执行控制](docs/developer/requirements/NS08.md)             | 已关闭 | 重启和外部新增问答暂停，Mac 占用见 NS19         |
 | [NS09 模型、配置与权限](docs/developer/requirements/NS09.md)               | 已关闭 | 原生模型、权限与来源变化暂停已验收，交互见 NS10 |
-| [NS10 斜杠命令](docs/developer/requirements/NS10.md)                       | 开发中 | 服务与解析已验收，待 NS11 接线和正式输入框联调  |
-| [NS11 Worker 与客户端协议](docs/developer/requirements/NS11.md)            | 待开发 | 跨设备和断线                                    |
+| [NS10 斜杠命令](docs/developer/requirements/NS10.md)                       | 开发中 | 服务、解析和协议已接线，待正式输入框联调        |
+| [NS11 Worker 与客户端协议](docs/developer/requirements/NS11.md)            | 已关闭 | 双端协议、断线只读、目录恢复和回执核对通过      |
 | [NS12 导入与历史预览](docs/developer/requirements/NS12.md)                 | 待开发 | 手动导入和项目匹配                              |
 | [NS13 新建、导航和项目关联](docs/developer/requirements/NS13.md)           | 待开发 | 创建和分类                                      |
 | [NS14 会话界面、工作区与轨迹](docs/developer/requirements/NS14.md)         | 待开发 | 复用聊天及工作区                                |

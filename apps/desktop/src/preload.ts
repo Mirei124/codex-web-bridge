@@ -205,6 +205,7 @@ const bridge: DesktopBridgeWire = {
   groups: () => invoke("workbench:groups"),
   groupSidebar: () => invoke("workbench:group-sidebar"),
   updateGroupSidebar: (input) => invoke("workbench:update-group-sidebar", input),
+  nativeSession: (input) => invoke("workbench:native-session", input),
   groupSnapshot: (input) => invoke("workbench:group-snapshot", input),
   groupProfile: (input) => invoke("workbench:group-profile", input),
   updateGroupProfile: (input) => invoke("workbench:update-group-profile", input),

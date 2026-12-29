@@ -52,3 +52,5 @@ export { confirmProcessGroupPermissionRace } from "./native-process-stop.js";
 export * from "./native-sessions.js";
 
 export * from "./native-commands.js";
+
+export * from "./native-session-wire.js";

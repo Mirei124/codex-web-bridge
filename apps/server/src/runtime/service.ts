@@ -8,6 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
+import { NativeSessionTransport } from "./native-sessions/transport.js";
 import { NativeCommands } from "./native-sessions/commands.js";
 import { NativeSessionPreferences } from "./native-sessions/preferences.js";
 import { NativeExecutionControl } from "./native-sessions/control.js";
@@ -135,6 +136,7 @@ export class RuntimeService {
   readonly nativeExecution: NativeExecutionControl;
   readonly nativePreferences: NativeSessionPreferences;
   readonly nativeCommands: NativeCommands;
+  readonly nativeTransport: NativeSessionTransport;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -187,7 +189,9 @@ export class RuntimeService {
       (id) => this.store.agents().find((agent) => agent.id === id),
       (engine) => this.available.has(engine),
     );
-    this.remotes = new RemoteHostService(options.remoteDirectory ?? resolve(options.agentDataDirectory, "../remotes"));
+    this.remotes = new RemoteHostService(options.remoteDirectory ?? resolve(options.agentDataDirectory, "../remotes"), {
+      saveNativeDirectory: (...args) => this.store.nativeSessions.saveRemoteNativeDirectory(...args),
+    });
     this.store.initializeOwnedEngineConfiguration();
     this.claudeHomeDirectory = options.claudeHomeDirectory ?? resolve(options.agentDataDirectory, "../claude-homes");
     this.codexHomeDirectory = options.codexHomeDirectory ?? resolve(options.agentDataDirectory, "../codex-homes");
@@ -248,6 +252,7 @@ export class RuntimeService {
         this.nativeSessionCache.releaseAssociation(id);
         this.nativeHistory.releaseSkills(id);
         this.nativeCommands.release(id);
+        this.nativeTransport.releaseAssociation(id);
         if (association) this.nativeExecution.releaseAssociation(association);
       },
       assertWritable: () => this.assertWritable(),
@@ -303,6 +308,7 @@ export class RuntimeService {
       ledger: this.store.nativeSessions,
       write: (operation) => this.write(operation),
     });
+    this.nativeTransport = new NativeSessionTransport(this);
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),
       (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
@@ -2135,10 +2141,12 @@ export class RuntimeService {
       if (!this.canDetachRemotes()) throw new RuntimeShutdownError([new Error("Local shutdown proof changed")], false);
       this.remoteDetachAllowed = false;
       this.closing = true;
+      this.nativeTransport.close();
       this.nativeExecution.seal();
       this.nativeSessionCache.close();
       await Promise.all([this.nativeCodex.close(), this.nativeClaude.close()]);
       await this.nativeExecution.drained();
+      await this.nativeTransport.drained();
       await this.workspaces.close();
       return;
     }
@@ -2155,6 +2163,7 @@ export class RuntimeService {
     const groupStop = this.groups.seal();
     for (const tools of [this.groupTools, this.browserTools, this.knowledgeTools]) tools.seal();
     this.closing = true;
+    this.nativeTransport.close();
     this.nativeExecution.seal();
     this.nativeSessionCache.close();
     const failures: unknown[] = [];
@@ -2186,7 +2195,10 @@ export class RuntimeService {
       failures.push(error);
     }
     await nativeStop;
-    if (nativeShutdownConfirmed) await this.nativeExecution.drained();
+    if (nativeShutdownConfirmed) {
+      await this.nativeExecution.drained();
+      await this.nativeTransport.drained();
+    }
     const remoteStop = this.remotes.sealAndStop().then(
       () => undefined,
       (error) => error as unknown,

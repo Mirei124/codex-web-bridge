@@ -94,6 +94,14 @@ export class NativeSessionLedger {
         association_id TEXT PRIMARY KEY REFERENCES runtime_native_sessions(id) ON DELETE CASCADE,
         payload TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS runtime_native_transport_receipts(
+        request_id TEXT PRIMARY KEY, scope TEXT NOT NULL, fingerprint TEXT NOT NULL,
+        kind TEXT NOT NULL, response TEXT
+      );
+      CREATE TABLE IF NOT EXISTS runtime_native_remote_directory(
+        host_id TEXT NOT NULL, device_id TEXT NOT NULL, instance_id TEXT NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(host_id, device_id)
+      );
       CREATE TABLE IF NOT EXISTS runtime_native_settings_requests(
         request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
         association_id TEXT REFERENCES runtime_native_sessions(id) ON DELETE SET NULL,
@@ -199,6 +207,59 @@ export class NativeSessionLedger {
     `,
       )
       .run(JSON.stringify(snapshot), associationId);
+  }
+  transportReceipt(requestId: string) {
+    return this.db
+      .prepare("SELECT scope,fingerprint,kind,response FROM runtime_native_transport_receipts WHERE request_id=?")
+      .get(requestId) as { scope: string; fingerprint: string; kind: string; response: string | null } | undefined;
+  }
+  reserveTransportReceipt(requestId: string, scope: string, fingerprint: string, kind: string) {
+    this.db
+      .prepare("INSERT INTO runtime_native_transport_receipts(request_id,scope,fingerprint,kind) VALUES(?,?,?,?)")
+      .run(requestId, scope, fingerprint, kind);
+  }
+  saveTransportReceipt(requestId: string, response: string) {
+    this.db
+      .prepare("UPDATE runtime_native_transport_receipts SET response=? WHERE request_id=?")
+      .run(response, requestId);
+  }
+  forgetTransportReceipt(requestId: string) {
+    this.db
+      .prepare("DELETE FROM runtime_native_transport_receipts WHERE request_id=? AND response IS NULL")
+      .run(requestId);
+  }
+  saveRemoteNativeDirectory(
+    hostId: string,
+    deviceId: string,
+    instanceId: string,
+    entries: readonly NativeSessionAssociation[],
+  ) {
+    this.db
+      .prepare(
+        `
+      INSERT INTO runtime_native_remote_directory(host_id,device_id,instance_id,payload) VALUES(?,?,?,?)
+      ON CONFLICT(host_id,device_id) DO UPDATE SET instance_id=excluded.instance_id,payload=excluded.payload
+    `,
+      )
+      .run(hostId, deviceId, instanceId, JSON.stringify(entries));
+  }
+  remoteNativeDirectoryIdentity(hostId: string, instanceId?: string) {
+    const rows = this.db
+      .prepare(
+        "SELECT device_id AS deviceId, instance_id AS instanceId FROM runtime_native_remote_directory WHERE host_id=? AND (? IS NULL OR instance_id=?) LIMIT 2",
+      )
+      .all(hostId, instanceId ?? null, instanceId ?? null) as { deviceId: string; instanceId: string }[];
+    return rows.length === 1 ? rows[0] : undefined;
+  }
+  remoteNativeDirectory(hostId: string, deviceId: string, instanceId: string): NativeSessionAssociation[] {
+    const row = this.db
+      .prepare(
+        `
+      SELECT payload FROM runtime_native_remote_directory WHERE host_id=? AND device_id=? AND instance_id=?
+    `,
+      )
+      .get(hostId, deviceId, instanceId) as { payload: string } | undefined;
+    return row ? JSON.parse(row.payload) : [];
   }
   settingsReceipt(requestId: string) {
     return this.db

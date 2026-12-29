@@ -59,7 +59,7 @@ See [Source Map](source-map.md) for file-level navigation. Use the linked module
 
 ## Execution and identity
 
-The Server and Worker keep [native CLI associations](modules/native-sessions.md) in separate SQLite tables. Linking a CLI session creates no managed Agent or queue entry. Native turns run on the execution device with the local CLI configuration, outside the managed Agent launch pipeline. The service owns only the processes it starts for those turns.
+The Server and Worker keep [native CLI associations](modules/native-sessions.md) in separate SQLite tables. Linking a CLI session creates no managed Agent or queue entry. Native turns run on the execution device with the local CLI configuration, outside the managed Agent launch pipeline. The service owns only the processes it starts for those turns. Electron and Dashboard share the `nativeSession` bridge. The primary Server forwards requests to the selected Worker and stores a directory of remote associations. Only the execution device persists native history. An open client may retain the last loaded messages in memory while offline.
 
 Each Agent has a fixed engine. An existing managed conversation keeps its Agent and working directory. Selecting another directory opens a local draft on the same execution device and keeps its project assignment. The first accepted message creates a separate conversation. Agent documents belong to the execution device, independent of cwd.
 Configuration is application-owned, with explicit native config import and no native write-back.

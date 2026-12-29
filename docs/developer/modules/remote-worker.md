@@ -48,6 +48,14 @@ Worker 记下的[全员提及](group.md#全员提及)需要主服务确认。主
 
 远端会话选择框按 Agent 分组选项。项目页中的「未指定项目」只列本设备的普通会话，从此新建不会继承当前项目。普通和项目首发共用[新会话设置](conversations.md)。[远端工作区](../../../apps/web/src/workbench/features/devices/workspace.tsx)让设备详情整体滚动，避免短窗内目录、Agent 和错误提示被挤进狭小的内层滚动区。
 
+## 远端原生 CLI 会话
+
+[传输路由](../../../apps/server/src/runtime/native-sessions/transport-api.ts)位于 `/remote-hosts/:id/runtime/native-sessions`。用 `GET` 读取其 `/capabilities` 子路径，取得协议版本、执行设备、运行实例和当前连接的 `connectionId`。在线操作用 `POST` 提交 `{ connectionId, request }`。连接更换后须重新探测和核对，不能拿旧连接上的目录选择、发现结果或待发送请求直接写入。
+
+[远端服务](../../../apps/server/src/runtime/remotes/service.ts)不把旧 Worker 的能力缺失解释为空列表。设备不支持、离线、实例变化、写入结果未知分别处理。不从主服务查找同名原生 ID。出现失联或迟到回执，先查[原请求的结果](native-sessions.md#原生会话协议)。
+
+主服务的[离线目录](../../../packages/storage/src/native-sessions.ts)只保留已关联的条目，正文由执行设备保存。冷启动读取 `GET /remote-hosts/:id/runtime/native-sessions/directory`，可带 `instanceId`。打开过的正文只留在当前窗口内存，重启后须重新连接执行设备才能读取。
+
 ## 远端 Agent 管理
 
 从远端工作区进入左栏「Agent 设置」时，按设备和实例定位远端工作区的管理视图。主服务与 Worker 共用 [Agent 设置页](../../../apps/web/src/workbench/features/agent-settings-directory.tsx)，可在「Agent 配置」和「引擎配置」间切换。远端详情与连接列表都从当前设备读取，读写仍走各自客户端。相同的 Agent ID 不能作为跨设备定位依据。会话工具栏不常驻配置动作，保留首次创建与异常修复入口。

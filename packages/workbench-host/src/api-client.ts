@@ -1,3 +1,12 @@
+import {
+  isNativeBridgeFailure,
+  isNativeBridgeCapability,
+  isNativeSessionResponse,
+  isNativeSessionIdentity,
+  nativeWireRecord,
+  nativeSessionReadOnly,
+} from "@cwb/runtime-core";
+import { operationStatus } from "./operation-errors.js";
 import { CronApiClient } from "./cron-api-client.js";
 import type { Agent, Conversation, StoredExecution } from "@cwb/runtime-core";
 import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/desktop-contracts";
@@ -5,6 +14,52 @@ import type { DesktopBridge, NativeResponse, RuntimeSnapshot } from "@cwb/deskto
 export abstract class WorkbenchApiClient extends CronApiClient {
   protected callBrowserControl<T>(_path: string, _body?: unknown): Promise<T> {
     return Promise.reject(Object.assign(Error("浏览器人工操作仅允许可信同机 Electron 宿主。"), { statusCode: 403 }));
+  }
+  async nativeSession(
+    input: Parameters<DesktopBridge["nativeSession"]>[0],
+  ): ReturnType<DesktopBridge["nativeSession"]> {
+    const base = input.hostId
+      ? `/remote-hosts/${encodeURIComponent(input.hostId)}/runtime/native-sessions`
+      : "/native-sessions";
+    if (!("request" in input)) {
+      const query = input.hostId && input.instanceId ? `?instanceId=${encodeURIComponent(input.instanceId)}` : "";
+      const directory = "offlineDirectory" in input;
+      const value = await this.call<unknown>(
+        "GET",
+        `${base}/${directory ? "directory" : "capabilities"}${query}`,
+      ).catch((error: unknown) => {
+        if (!directory && operationStatus(error) === 404)
+          return { state: "unsupported", message: "服务尚不支持原生会话，请升级。" };
+        throw error;
+      });
+      if (isNativeBridgeFailure(value)) return value;
+      if (
+        !directory &&
+        isNativeBridgeCapability(value) &&
+        (!input.instanceId || value.instanceId === input.instanceId) &&
+        !!input.hostId === !!value.connectionId
+      )
+        return value;
+      if (
+        directory &&
+        nativeWireRecord(value) &&
+        isNativeSessionIdentity(value.identity) &&
+        (!input.instanceId || value.identity.instanceId === input.instanceId) &&
+        isNativeSessionResponse(value, { operation: "offlineAssociations", target: value.identity, input: {} })
+      )
+        return value;
+      return { state: "offline", message: "无法核对原生会话来源。" };
+    }
+    const { request } = input;
+    const value = await this.call<unknown>(
+      "POST",
+      base,
+      input.hostId ? { request, connectionId: input.connectionId } : request,
+    );
+    if (isNativeBridgeFailure(value) || isNativeSessionResponse(value, request)) return value;
+    return nativeSessionReadOnly(request)
+      ? { state: "offline", message: "无法核对原生会话读取结果。" }
+      : { state: "unknown", message: "原生会话回执未确认，请只读核对原请求。" };
   }
   serverPackageSource(
     path: string,

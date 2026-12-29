@@ -2,13 +2,13 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `apps/web/src/workbench/native-sessions-client.ts`, `packages/runtime-core/src/native-session-wire.ts`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
 ## 服务边界
 
-主服务与 Worker 各自在 [RuntimeService](../../../apps/server/src/runtime/service.ts) 创建 `nativeSessions`。它只管理栖台与 CLI 原生 ID 的关联，不创建 Agent、托管会话或执行，也不准备提示词、工具或凭据。这里是进程内接口。引擎的[恢复试验](engines.md#原生会话互操作验证)与[后续应用接入](../requirements/native-sessions.md)单独追踪。
+主服务与 Worker 各自在 [RuntimeService](../../../apps/server/src/runtime/service.ts) 创建 `nativeSessions`。它只管理栖台与 CLI 原生 ID 的关联，不创建 Agent、托管会话或执行，也不准备提示词、工具或凭据。客户端通过[原生会话协议](#原生会话协议)访问。引擎的[恢复试验](engines.md#原生会话互操作验证)与[后续应用接入](../requirements/native-sessions.md)单独追踪。
 
 ## 身份与目录
 
@@ -101,7 +101,7 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 
 ## 排队和核对
 
-主服务和 Worker 上的调用方统一使用 [RuntimeService.nativeExecution](../../../apps/server/src/runtime/native-sessions/control.ts)。上面的两个驱动负责一轮执行。直接调用驱动会跳过队列和跨重启保护。当前仍为进程内接口，客户端协议见 [NS11](../requirements/NS11.md)。
+主服务和 Worker 上的调用方统一使用 [RuntimeService.nativeExecution](../../../apps/server/src/runtime/native-sessions/control.ts)。上面的两个驱动负责一轮执行。直接调用驱动会跳过队列和跨重启保护。客户端只通过[原生会话协议](#原生会话协议)访问这些能力。
 
 - 用 `start` 新建，用 `enqueue` 提交已关联会话的消息。同一关联按入队顺序串行执行，其他关联可以并行。调用方为每条消息提供唯一的 `requestId`。重复提交相同请求返回已有回执，换内容复用 ID 会被拒绝。断线后先用 `lookup` 核实原请求。
 - `subscribe` 只观察执行事件。断开订阅不会停止进程。重新连接用 `read` 取得历史、队列、暂停原因与仍待处理的原生请求。答复审批和提问时必须匹配当前执行请求、原生回合和待办 ID。用 `cancel` 取消未发消息，用 `stop` 停止当前回合，尚未建立关联的新建请求用 `stopNew`。
@@ -160,3 +160,29 @@ Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读�
 
 - 实际选中的 Skill 走原生会话队列。本窗口准备的单次模型、推理与权限选择可随这次手动发送的 `nextTurn` 交付，最高权限仍须对本次操作单独确认。[Codex](../../../packages/codex-runtime/src/skills.ts) 在执行端根据本次发现的名称和路径创建结构化输入；[Claude](../../../packages/claude-runtime/src/native-commands.ts) 在原生进程内重新核实命令名称与来源。不能把会话 A 的选择交给会话 B。等待期间已删除的 Skill 单项失败，不回退到普通发送。
 - 压缩可能触发模型调用。执行前核对来源、目录、会话与写锁。仅当同一回合产生压缩完成事件且回合成功时才报告完成。收到空回执、发现 `task_complete` 或进程退出都不足以认定成功。已提交后失联返回未知，原请求重放只读取回执。
+
+## 原生会话协议
+
+[窗口客户端](../../../apps/web/src/workbench/native-sessions-client.ts)通过 [DesktopBridge.nativeSession](../../../packages/desktop-contracts/src/index.ts) 调用同一套协议。Electron 使用 [`workbench:native-session`](ipc.md)，Dashboard 使用 [`native-session`](dashboard.md)。请求入口只接受能力查询、离线目录和明确列出的操作。导入页和对话输入框的接入进度见[工作单](../../../TODO.md#2026-12-29-原生会话)。
+
+[HTTP 入口](../../../apps/server/src/runtime/native-sessions/transport-api.ts)沿用运行时的请求认证。先用 `GET /native-sessions/capabilities` 获取版本、设备和服务实例，再用 `POST /native-sessions` 发送 [NativeSessionRequest](../../../packages/runtime-core/src/native-session-wire.ts)。`target` 绑定探测到的身份，`operation` 决定 `input` 的结构。返回的 `identity`、`operation` 必须匹配请求。相同的原生 ID 可能存在于不同设备和原生环境中，不能用 ID 单独确定来源。
+
+[执行设备上的分派](../../../apps/server/src/runtime/native-sessions/transport.ts)分为以下几组。
+
+| 使用场景             | 操作与约束                                                                                                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 选择目录、查找与预览 | `selectDirectory` 返回短期 `directoryId`。`discover` 的每条结果带 `discoveryId`，`preview` 和 `associate` 使用该标识。过期后重新选择或查询。                                                                          |
+| 已关联会话           | `associations`、`move`、`remove` 读取列表、修改归属、解除关联。写入失联后用原请求 ID 和来源查询 `associationReceipt`。                                                                                                |
+| 首发与续聊           | `start`、`startEvents` 在建立关联前以引擎和请求 ID 跟踪首轮。已有会话用 `enqueue`，用 `executionReceipt` 核对执行。`state` 返回当前历史、队列与待处理项，`confirm` 需要本次核对的版本凭据。                           |
+| 交互                 | 未启动的消息用 `cancel`，正在运行的用 `stop` 或 `stopNew`。`steer`、`approval`、`answer` 针对具体回合。审批和提问只返回[供界面展示的字段](../../../apps/server/src/runtime/native-sessions/transport-projection.ts)。 |
+| 原生命令             | `describe`、`resolveInput`、`command` 分别列出候选、解析输入和执行明确选择的命令。压缩任务接受后用 `commandReceipt` 核对，不在设备连接上等待模型完成。                                                                |
+
+`history` 读取缓存，`refreshHistory` 与原生来源同步。打开已关联会话时，`open` 返回初始状态、`watchId` 与有效期。用 `watch` 按 `after` 序号短查询并续期。事件只在执行设备内存中短期保留，`gap: true` 需要重读状态和历史。窗口不再查看时调用 `close`，断线后服务会回收过期监听。关闭监听不取消执行。
+
+远端请求需要[本次连接的标识](remote-worker.md#远端原生-cli-会话)。窗口客户端按设备、实例、引擎、原生环境和关联区分已读正文。断线只保留本窗口已加载的内容，释放窗口时清空。主服务的目录只含关联标识、原生 ID、来源、工作目录、项目和版本，不保存远端首句、历史或工具记录。目录反映最近一次成功同步，网络中断时可能滞后。重连后先核对来源和最新状态，结果未知时查回执，不自动重发。
+
+### 原生提问和审批
+
+Claude 问题按顺序使用 `q0`、`q1` 等回答标识，保留多选标记。Codex 使用原生问题 ID。不能完整表示的问题无法通过 `answer` 响应。审批只允许提交 `approval.decisions` 中的选择，执行端提交前再核对一次。Codex 提供 `availableDecisions` 时只保留双方均支持的选项。
+
+无法确认网络目标、请求会话目录授权或无法完整说明批准范围时，不提供批准选项。Claude 的 MCP 工具确有完整名称且调用参数为空时，支持批准本次调用。对有参数的 Claude MCP 或仅有工具名的 Codex MCP 请求，当前协议不开放批准。回归见[投影与请求分派测试](../../../apps/server/src/runtime/native-sessions/transport.test.ts)。

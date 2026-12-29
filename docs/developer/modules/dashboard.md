@@ -22,6 +22,8 @@
 
 群图片通过[网页桥](../../../apps/web/src/dashboard/bridge.ts)的 `POST /api/rpc/upload-group-image` 逐张提交。[网关](../../../apps/dashboard/src/gateway.ts)核对操作名并单独使用 `groupImageRequestBodyLimit`，普通 RPC 沿用原限制。群消息通过图片标识关联已上传内容，预览通过 `group-image-thumbnail` 读取。
 
+[原生 CLI 会话](native-sessions.md#原生会话协议)通过 `POST /api/rpc` 的 `native-session` 操作进入[共用处理器](../../../packages/workbench-host/src/broker.ts)。沿用登录、控制权和 CSRF 校验。浏览器不直连 Worker 或 CLI。事件通过同一操作分批读取，不在工作台通用事件流广播原生会话正文。[浏览器桥](../../../apps/web/src/dashboard/bridge.ts)按内部操作区分读取失败和写入结果未知，失联后不能自动重发。
+
 ## 边界与故障处理
 
 本机默认发现使用私有连接文件。开放网络访问需显式配置对外 origin；反代负责 HTTPS。浏览器里的目录选择、任务和资料属于执行设备；网页人工接管需要同机 Electron。

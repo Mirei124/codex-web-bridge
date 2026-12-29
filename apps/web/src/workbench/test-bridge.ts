@@ -247,6 +247,10 @@ export function makeBridge(snapshot = emptySnapshot()) {
     updateGroupProfile: vi.fn<DesktopBridge["updateGroupProfile"]>(async () => {
       throw Error("not mocked");
     }),
+    nativeSession: vi.fn<DesktopBridge["nativeSession"]>(async () => ({
+      state: "unsupported",
+      message: "原生会话暂不可用。",
+    })),
     groupSnapshot: vi.fn(
       async (..._args: Parameters<DesktopBridge["groupSnapshot"]>): ReturnType<DesktopBridge["groupSnapshot"]> => {
         throw new Error("not configured");

@@ -1,3 +1,14 @@
+import {
+  isNativeSessionIdentity,
+  isNativeSessionResponse,
+  nativeSessionReadOnly,
+  sameNativeSessionIdentity,
+  type NativeBridgeCapability,
+  type NativeBridgeFailure,
+  type NativeSessionRequest,
+  type NativeSessionResponse,
+  type NativeSessionAssociation,
+} from "@cwb/runtime-core";
 import { validFirstConversationPathSearch } from "@cwb/runtime-core";
 import { validAttachmentFrame, type AttachmentFrame } from "../groups/attachment-files.js";
 import { tracePrefix } from "@cwb/storage/runtime";
@@ -112,6 +123,15 @@ interface Session {
   password?: string;
   generation: string;
   instanceBound?: boolean;
+  native?: {
+    capability: NativeBridgeCapability;
+    reconciled: Set<string>;
+    directories: Set<string>;
+    discoveries: Set<string>;
+    executions: Set<string>;
+    directoryRead: number;
+    directorySaved: number;
+  };
   unsubscribe: () => void;
 }
 interface Owned {
@@ -128,6 +148,12 @@ interface RemoteOptions {
   sshFactory?: (config: ConstructorParameters<typeof SshConnection>[0]) => SshConnection;
   hostVerifier?: typeof verifyHostKey;
   clock?: () => number;
+  saveNativeDirectory?: (
+    hostId: string,
+    deviceId: string,
+    instanceId: string,
+    entries: readonly NativeSessionAssociation[],
+  ) => void;
 }
 /** Server-side only: public state never includes SSH credentials, bearer tokens. */
 export class RemoteHostService {
@@ -1214,6 +1240,150 @@ export class RemoteHostService {
       throw new RemoteError("远端服务版本尚不支持实例绑定，请明确升级并重新启动远端服务。", 422);
     return session;
   }
+  async nativeSessionCapability(
+    hostId: string,
+    expected?: string,
+  ): Promise<NativeBridgeCapability | NativeBridgeFailure> {
+    this.store.host(hostId);
+    const current = this.sessions.get(hostId);
+    if (!current?.runtime || this.states.get(hostId)?.phase !== "connected")
+      return { state: "offline", message: "设备离线，可查看已保存的目录。" };
+    const instanceId = current.runtime.instanceId;
+    if (expected && expected !== instanceId)
+      return { state: "instance-changed", message: "设备运行实例已变化，请重新核对原生会话。" };
+    if (!current.instanceBound) return { state: "unsupported", message: "远端服务版本尚不支持原生会话，请升级。" };
+    if (current.native) return current.native.capability;
+    try {
+      const result = await this.requestRemote(current, instanceId, "/native-sessions/capabilities");
+      if (current !== this.sessions.get(hostId) || this.states.get(hostId)?.phase !== "connected")
+        return { state: "instance-changed", message: "设备连接已变化，请重新核对。" };
+      if (result.response.status === 404)
+        return { state: "unsupported", message: "远端服务版本尚不支持原生会话，请升级。" };
+      if (!result.response.ok || !isNativeSessionIdentity(result.value) || result.value.instanceId !== instanceId)
+        return { state: "offline", message: "无法核对远端原生会话能力。" };
+      current.native ??= {
+        capability: { ...result.value, connectionId: current.generation },
+        reconciled: new Set(),
+        directories: new Set(),
+        discoveries: new Set(),
+        executions: new Set(),
+        directoryRead: 0,
+        directorySaved: 0,
+      };
+      return current.native.capability;
+    } catch {
+      return { state: "offline", message: "无法连接远端原生会话服务。" };
+    }
+  }
+
+  async nativeSessionOperation(
+    hostId: string,
+    connectionId: string | undefined,
+    request: NativeSessionRequest,
+    directoryRefresh = false,
+  ): Promise<NativeSessionResponse | NativeBridgeFailure> {
+    this.store.host(hostId);
+    const session = this.sessions.get(hostId);
+    if (!session || this.states.get(hostId)?.phase !== "connected")
+      return { state: "offline", message: "设备离线，请重连后只读核对原请求。" };
+    const native = session.native;
+    if (!native || connectionId !== session.generation || !sameNativeSessionIdentity(native.capability, request.target))
+      return { state: "instance-changed", message: "连接或原生会话来源已变化，请重新核对。" };
+    const { input } = request;
+    const key =
+      "associationId" in input && "source" in input
+        ? JSON.stringify([input.associationId, input.source.deviceId, input.source.engine, input.source.environmentId])
+        : undefined;
+    const read = nativeSessionReadOnly(request);
+    if (
+      !read &&
+      ((key !== undefined && !native.reconciled.has(key)) ||
+        (request.operation === "start" && !native.directories.has(request.input.directoryId)) ||
+        (request.operation === "associate" && !native.discoveries.has(request.input.discoveryId)) ||
+        (request.operation === "stopNew" && !native.executions.has(request.input.requestId)))
+    )
+      throw new RemoteError("请在当前连接重新核对原生会话或目录。", 409);
+    const uncertain = (): NativeBridgeFailure =>
+      read
+        ? { state: "offline", message: "远端读取未确认，请重新连接核对。" }
+        : { state: "unknown", message: "远端操作结果未知，请只读核对原请求。" };
+    const directoryRead =
+      request.operation === "associations" && !request.input.source ? ++native.directoryRead : undefined;
+    const result = await this.requestRemote(
+      session,
+      request.target.instanceId,
+      "/native-sessions",
+      "POST",
+      request,
+      directoryRefresh,
+    ).catch(() => undefined);
+    if (!result || session !== this.sessions.get(hostId) || this.states.get(hostId)?.phase !== "connected")
+      return uncertain();
+    if (!result.response.ok) {
+      if (result.response.status >= 500) return uncertain();
+      throw new RemoteError("远端原生会话请求被拒绝，请核对当前会话和设备状态。", result.response.status);
+    }
+    const safe = redact(result.value, session.secrets);
+    if (!isNativeSessionResponse(safe, request) || !isNativeSessionResponse(result.value, request)) return uncertain();
+    // A replaced credential must never become a selectable answer or a misleading approval preview.
+    const pending = (response: NativeSessionResponse) => {
+      switch (response.operation) {
+        case "state":
+          return response.value.pending;
+        case "open":
+          return response.value.state.pending;
+        case "watch":
+        case "startEvents":
+          return response.value.events.flatMap(({ event }) => (event.type === "request" ? [event.request] : []));
+        default:
+          return [];
+      }
+    };
+    if (JSON.stringify(pending(safe)) !== JSON.stringify(pending(result.value))) return uncertain();
+    if (
+      key &&
+      (safe.operation === "state" ||
+        safe.operation === "open" ||
+        safe.operation === "history" ||
+        safe.operation === "refreshHistory")
+    )
+      native.reconciled.add(key);
+    if (safe.operation === "selectDirectory") native.directories.add(safe.value.directoryId);
+    if (safe.operation === "discover")
+      for (const entry of safe.value.entries) native.discoveries.add(entry.discoveryId);
+    if ((safe.operation === "start" || safe.operation === "executionReceipt") && safe.value)
+      native.executions.add(safe.value.requestId);
+    if (safe.operation === "remove" && key) native.reconciled.delete(key);
+    if (safe.operation === "associations" && directoryRead && directoryRead > native.directorySaved) {
+      this.options.saveNativeDirectory?.(hostId, safe.identity.deviceId, safe.identity.instanceId, safe.value.entries);
+      native.directorySaved = directoryRead;
+    }
+    if (
+      safe.operation === "associate" ||
+      safe.operation === "move" ||
+      safe.operation === "remove" ||
+      (safe.operation === "associationReceipt" && safe.value !== null) ||
+      (safe.operation === "start" && !!safe.value.associationId) ||
+      (safe.operation === "startEvents" && safe.value.events.some(({ event }) => event.type === "linked")) ||
+      (safe.operation === "executionReceipt" &&
+        !!safe.value?.associationId &&
+        request.operation === "executionReceipt" &&
+        !request.input.association)
+    ) {
+      await this.nativeSessionOperation(
+        hostId,
+        connectionId,
+        {
+          target: request.target,
+          operation: "associations",
+          input: {},
+        },
+        true,
+      ).catch(() => undefined);
+    }
+    if (session !== this.sessions.get(hostId) || this.states.get(hostId)?.phase !== "connected") return uncertain();
+    return safe;
+  }
   async runtimeSnapshot(hostId: string, instanceId: string) {
     this.connectedSession(hostId, instanceId);
     const value = await this.snapshot(hostId);
@@ -1227,6 +1397,7 @@ export class RemoteHostService {
     path: string,
     method: "GET" | "POST" | "DELETE" = "GET",
     body?: unknown,
+    directoryRefresh = false,
   ) {
     if (!session.token) throw new RemoteError("远端 API 连接尚未就绪。", 409);
     try {
@@ -1239,15 +1410,16 @@ export class RemoteHostService {
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(directoryRefresh ? 2_000 : 30_000),
       });
       return { response, value: await this.body(response, false) };
     } catch {
-      this.setState(session.hostId, {
-        phase: "unknown",
-        runtime: session.runtime,
-        error: "远端连接或回执失效，请重新连接核对。",
-      });
+      if (!directoryRefresh && this.sessions.get(session.hostId) === session)
+        this.setState(session.hostId, {
+          phase: "unknown",
+          runtime: session.runtime,
+          error: "远端连接或回执失效，请重新连接核对。",
+        });
       throw new RemoteError("远端连接或响应未确认，请只读核对。", 502);
     }
   }

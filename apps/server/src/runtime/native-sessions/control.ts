@@ -587,6 +587,10 @@ export class NativeExecutionControl {
     return live;
   }
 
+  currentPending(input: TurnAddress & { pendingRequestId: string | number }) {
+    return this.pending(input).requests.get(input.pendingRequestId)!;
+  }
+
   private pending(input: TurnAddress & { pendingRequestId: string | number }) {
     const live = this.active(input);
     if (!live.requests.has(input.pendingRequestId)) throw conflict("原生工具请求不再等待处理。");
