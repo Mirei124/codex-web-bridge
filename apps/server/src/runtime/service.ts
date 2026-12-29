@@ -8,7 +8,7 @@ import { fixedConversationDirectoryMessage } from "@cwb/runtime-core";
 import { startDurable } from "./execution-runner.js";
 import { effectiveConfiguration, persistResolvedExecutionEffort } from "./execution-preferences/effective.js";
 import { ConversationStarts } from "./conversation-start.js";
-import { NativeCodexService } from "./native-sessions/codex.js";
+import { NativeSessionExecutionService } from "./native-sessions/execution.js";
 import { NativeSessionCacheService } from "./native-sessions/cache.js";
 import { NativeHistoryService } from "./native-sessions/history.js";
 import { NativeSessionService } from "./native-sessions/service.js";
@@ -127,7 +127,8 @@ export class RuntimeService {
   readonly nativeSessions: NativeSessionService;
   readonly nativeHistory: NativeHistoryService;
   readonly nativeSessionCache: NativeSessionCacheService;
-  readonly nativeCodex: NativeCodexService;
+  readonly nativeCodex: NativeSessionExecutionService;
+  readonly nativeClaude: NativeSessionExecutionService;
   readonly workspaces: WorkspaceService;
   readonly conversationImages: ConversationImages;
   readonly cron: CronService;
@@ -250,14 +251,16 @@ export class RuntimeService {
       ledger: this.store.nativeSessions,
       write: (operation) => this.write(operation),
     });
-    this.nativeCodex = new NativeCodexService({
+    const nativeExecution = NativeSessionExecutionService.forRuntime({
       links: this.nativeSessions,
       history: this.nativeHistory,
       cache: this.nativeSessionCache,
       instanceId: this.instanceId,
-      project: (id) => this.projects.read(id),
+      project: (id: string) => this.projects.read(id),
       assertWritable: () => this.assertWritable(),
     });
+    this.nativeCodex = nativeExecution.codex;
+    this.nativeClaude = nativeExecution.claude;
     this.workspaces = new WorkspaceService(
       () => this.conversationProjection(),
       (id, after, limit) => this.store.workspaceToolEvents(id, after, limit),
@@ -2091,7 +2094,7 @@ export class RuntimeService {
       this.remoteDetachAllowed = false;
       this.closing = true;
       this.nativeSessionCache.close();
-      await this.nativeCodex.close();
+      await Promise.all([this.nativeCodex.close(), this.nativeClaude.close()]);
       await this.workspaces.close();
       return;
     }
@@ -2110,9 +2113,13 @@ export class RuntimeService {
     this.closing = true;
     this.nativeSessionCache.close();
     const failures: unknown[] = [];
-    const nativeStop = this.nativeCodex.close().catch((error: unknown) => {
-      failures.push(error);
-    });
+    const nativeStop = Promise.all(
+      [this.nativeCodex, this.nativeClaude].map((engine) =>
+        engine.close().catch((error: unknown) => {
+          failures.push(error);
+        }),
+      ),
+    );
     const bashFailure = await bashStop;
     if (bashFailure) failures.push(bashFailure.error);
     try {
@@ -2232,6 +2239,7 @@ export class RuntimeService {
       !this.fault &&
       !this.titles.hasOwnedJobs &&
       !this.nativeCodex.hasOwnedAttempts &&
+      !this.nativeClaude.hasOwnedAttempts &&
       ![...this.liveIds].some(
         (id) =>
           !["completed", "failed", "cancelled", "configuration-blocked"].includes(

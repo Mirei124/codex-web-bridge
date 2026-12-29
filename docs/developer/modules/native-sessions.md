@@ -2,7 +2,7 @@
 
 > 状态：现行 | 最后核对：2026-12-29
 >
-> 对应代码：`apps/server/src/runtime/native-sessions`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`
+> 对应代码：`apps/server/src/runtime/native-sessions`, `packages/runtime-core/src/native-sessions.ts`, `packages/storage/src/native-sessions.ts`, `packages/codex-runtime/src/native-history.ts`, `packages/codex-runtime/src/local-codex.ts`, `packages/claude-runtime/src/native-history.ts`, `packages/claude-runtime/src/local-claude.ts`
 >
 > 历史记录：[托管会话与本机存储的早期设计](../archive/implementation/local-runtime.md)
 
@@ -68,7 +68,7 @@
 
 ## Codex 原生执行
 
-[NativeCodexService](../../../apps/server/src/runtime/native-sessions/codex.ts) 通过 `RuntimeService.nativeCodex` 提供进程内操作。调用方为每轮生成请求 ID。普通 Agent 和原生会话复用 [LocalCodexAdapter](../../../packages/codex-runtime/src/local-codex.ts) 的传输、通知、原生审批和提问处理，分开处理启动参数。
+[原生执行服务](../../../apps/server/src/runtime/native-sessions/execution.ts) 通过 `RuntimeService.nativeCodex` 提供进程内操作。调用方为每轮生成请求 ID。普通 Agent 和原生会话复用 [LocalCodexAdapter](../../../packages/codex-runtime/src/local-codex.ts) 的传输、通知、原生审批和提问处理，分开处理启动参数。
 
 - `start` 接受工作目录、可空的项目 ID 和本轮文字。独立进程以 `thread/start` 创建非临时线程，核对返回的原生身份、目录和 Provider。收到 `turn/start` 的回合身份后建立关联。不能从单独的建线程响应推断首发已成功。
 - `continue` 接受来源、关联 ID 和本轮文字。发送前显式刷新历史，拒绝未核实、已归档或缺少 Provider 的记录。通过 `thread/read` 核实状态，`thread/resume` 只指定原 ID。实际恢复的身份、目录或 Provider 不符时不发起模型回合。遇到写锁返回 `read-only`，等原持有者释放后才能用新请求继续。
@@ -82,3 +82,19 @@
 [执行端来源](../../../apps/server/src/runtime/native-sessions/history.ts) 核对用户级 `config.toml` 顶层 `sqlite_home`，未指定时看 `CODEX_SQLITE_HOME`。用户配置中的普通相对路径以该配置所在目录为基准，`~` 和 `~/…` 从用户主目录展开。独立索引目录的规范路径参与来源摘要，使用默认索引或指定同一目录时保留原关联标识。读取、执行和索引监听共用此位置，拒绝指向托管目录。
 
 仅受信任项目的 `.codex/config.toml` 指定另一套索引时，原生执行与列表读取可能分开，缓存可能显示零轮。已复现，见 [NS18](../requirements/NS18.md)。
+
+## Claude 原生执行
+
+`RuntimeService.nativeClaude` 与 `nativeCodex` 共用[执行服务](../../../apps/server/src/runtime/native-sessions/execution.ts)，在执行设备上使用不同的引擎实例。两者都在关联目录核对、请求去重和执行状态检查之后交给适配器。通过 `start` 新建，通过 `continue` 继续已关联的普通顶层历史。审批、提问与停止按原请求和当前原生回合定位。
+
+[Claude 适配器](../../../packages/claude-runtime/src/local-claude.ts) 使用原生 `claude_code` 预设及用户、项目、本地三层设置。使用现有会话时指定 `resume`，不创建副本。使用执行端本人的原生环境，工作台不传入托管的认证配置或自建 MCP 清单。项目里的原生指令、权限、工具和 Hooks 仍按 Claude 的实际配置生效。
+
+权限来自本次 CLI 报告。上一轮的手动选择不保存、不写回配置，也不会自动应用到下一个进程。重连时需重新核对。SDK 初始化成功不能证明外部终端没有同时打开同一记录，外部占用仍由 [NS08](../requirements/NS08.md) 跟踪。
+
+### 回合事件与错误
+
+两引擎在同一个服务实例中共享请求 ID 检查。相同请求原样重放复用原句柄，跨引擎使用同一请求 ID 会在提交前拒绝。不能从另一引擎回应或停止原请求。当前内部接口接收文字，图片与路径在[界面与工作区工单](../requirements/NS14.md)接入。
+
+Claude 的 `system/init` 须与 SDK 指定的会话 ID 及工作目录相符，权限通过 `permission` 事件传出。普通回答通过 `output` 分段到达。明确的认证失败提示到原执行设备处理。错误正文不能作为回答或诊断原文传递，部分供应商会在错误里回显请求头。
+
+Claude SDK 的历史消息可能缺少原日志中的错误标记。[历史读取](../../../packages/claude-runtime/src/native-history.ts)额外扫描已核实的记录，按 UUID 排除有 API 错误标记的助手消息。扫描中途文件被替换或写入时，本次读取失败，保留上一次确认内容。成功刷新后替换旧展示内容。此规则不改写原生日志，不清除用户或模型在普通对话正文中主动写入的敏感内容。

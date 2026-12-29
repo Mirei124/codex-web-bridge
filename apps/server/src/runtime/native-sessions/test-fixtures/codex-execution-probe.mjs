@@ -63,22 +63,22 @@ const server = createServer(async (request, response) => {
 let transport;
 try {
   await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
-  const defaultSource = (await runtime.nativeHistory.codexExecutionEnvironment(true)).source;
+  const defaultSource = (await runtime.nativeHistory.executionEnvironment("codex", true)).source;
   process.env.CODEX_SQLITE_HOME = process.env.CODEX_HOME;
-  assert.deepEqual((await runtime.nativeHistory.codexExecutionEnvironment(false)).source, defaultSource);
+  assert.deepEqual((await runtime.nativeHistory.executionEnvironment("codex", false)).source, defaultSource);
   const alias = join(root, "managed-alias");
   const managed = join(owned, "codex-homes");
   await mkdir(managed, { recursive: true });
   await symlink(managed, alias);
   process.env.CODEX_SQLITE_HOME = join(alias, "absent");
-  await assert.rejects(runtime.nativeHistory.codexExecutionEnvironment(true), /托管 Agent 目录/);
+  await assert.rejects(runtime.nativeHistory.executionEnvironment("codex", true), /托管 Agent 目录/);
   const configPath = join(process.env.CODEX_HOME, "config.toml");
   await writeFile(configPath, `sqlite_home = ${JSON.stringify(join(alias, "absent"))}\n`);
   delete process.env.CODEX_SQLITE_HOME;
-  await assert.rejects(runtime.nativeHistory.codexExecutionEnvironment(true), /托管 Agent 目录/);
+  await assert.rejects(runtime.nativeHistory.executionEnvironment("codex", true), /托管 Agent 目录/);
   await symlink(managed, join(homedir(), "managed-alias"));
   await writeFile(configPath, 'sqlite_home = "~/managed-alias/absent"\n');
-  await assert.rejects(runtime.nativeHistory.codexExecutionEnvironment(true), /托管 Agent 目录/);
+  await assert.rejects(runtime.nativeHistory.executionEnvironment("codex", true), /托管 Agent 目录/);
   const index = join(homedir(), "private-index");
   await mkdir(index);
   process.env.CODEX_SQLITE_HOME = process.env.CODEX_HOME;
@@ -101,9 +101,9 @@ request_max_retries = 0
 stream_max_retries = 0
 `;
   await writeFile(configPath, configuration);
-  const environment = await runtime.nativeHistory.codexExecutionEnvironment(true);
+  const environment = await runtime.nativeHistory.executionEnvironment("codex", true);
   assert.equal(environment.env.CWB_SYNTHETIC_PRIVATE, undefined);
-  assert.deepEqual((await runtime.nativeHistory.codexExecutionEnvironment(false)).source, environment.source);
+  assert.deepEqual((await runtime.nativeHistory.executionEnvironment("codex", false)).source, environment.source);
   assert.notDeepEqual(environment.source, defaultSource);
   assert.equal(environment.env.CODEX_SQLITE_HOME, index);
   assert(!JSON.stringify(environment.source).includes(index));

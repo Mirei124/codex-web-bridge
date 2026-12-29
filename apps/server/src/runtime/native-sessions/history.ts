@@ -159,17 +159,18 @@ export class NativeHistoryService {
         : new ClaudeNativeHistory(root);
     return { source, reader, root, indexRoot, executable };
   }
-  async codexExecutionEnvironment(create: boolean) {
-    const current = await this.environment("codex", create);
-    if (!current.root) throw new RuntimeServiceError("原生 Codex 配置目录不可用。", 409);
+  async executionEnvironment(engine: NativeSessionEngine, create: boolean) {
+    const current = await this.environment(engine, create);
+    if (!current.root) throw new RuntimeServiceError("原生引擎配置目录不可用。", 409);
     return {
       source: current.source,
       executable: current.executable,
       env: {
         ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CWB_"))),
         HOME: homedir(),
-        CODEX_HOME: current.root,
-        CODEX_SQLITE_HOME: current.indexRoot,
+        ...(engine === "codex"
+          ? { CODEX_HOME: current.root, CODEX_SQLITE_HOME: current.indexRoot }
+          : { CLAUDE_CONFIG_DIR: current.root }),
       },
     };
   }

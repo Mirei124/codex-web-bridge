@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { RuntimeStorage } from "@cwb/storage/runtime";
+import { RuntimeService } from "../../service.ts";
+
+const [root, executable] = process.argv.slice(2);
+const cwd = join(root, "project");
+const key = "ns07-isolated-key";
+const model = "claude-sonnet-4-6";
+const settingsKey = "ns07-key-only-in-native-settings";
+const settings = JSON.stringify({ model, permissions: { defaultMode: "acceptEdits" } });
+const settingsPath = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
+await Promise.all([mkdir(join(cwd, ".claude"), { recursive: true }), mkdir(process.env.CLAUDE_CONFIG_DIR)]);
+await Promise.all([
+  writeFile(settingsPath, settings),
+  writeFile(join(process.env.CLAUDE_CONFIG_DIR, "CLAUDE.md"), "NS07 user native instruction"),
+  writeFile(join(cwd, "CLAUDE.md"), "NS07 project native instruction"),
+]);
+const requests = [];
+let finishStream;
+const streaming = new Promise((resolve) => (finishStream = resolve));
+let notifyHolding;
+const holding = new Promise((resolve) => (notifyHolding = resolve));
+const server = createServer(async (request, response) => {
+  if (request.method !== "POST" || !request.url?.startsWith("/v1/messages")) {
+    response.writeHead(404).end("{}");
+    return;
+  }
+  if (request.headers["x-api-key"] !== key && request.headers.authorization !== `Bearer ${settingsKey}`) {
+    response
+      .writeHead(401, { "content-type": "application/json" })
+      .end(
+        '{"type":"error","error":{"type":"authentication_error","message":"Isolated fixture credentials required"}}',
+      );
+    return;
+  }
+  if (request.url.includes("count_tokens")) {
+    response.writeHead(200, { "content-type": "application/json" }).end('{"input_tokens":5}');
+    return;
+  }
+  let raw = "";
+  for await (const part of request) raw += String(part);
+  const input = JSON.parse(raw);
+  const latest = JSON.stringify(input.messages.at(-1));
+  if (latest.includes("NS07_ERROR")) {
+    assert.equal(request.headers.authorization, `Bearer ${settingsKey}`);
+    response.writeHead(400, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        type: "error",
+        error: { type: "invalid_request_error", message: `Invalid authorization: ${request.headers.authorization}` },
+      }),
+    );
+    return;
+  }
+  requests.push(input);
+  if (latest.includes("NS07_HOLD")) {
+    notifyHolding();
+    return;
+  }
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  const emit = (type, value = {}) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`);
+  emit("message_start", {
+    message: {
+      id: `msg_ns07_${requests.length}`,
+      type: "message",
+      role: "assistant",
+      model,
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 5, output_tokens: 0 },
+    },
+  });
+  emit("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+  const text = `ns07-answer-${requests.length}`;
+  if (requests.length === 1) {
+    emit("content_block_delta", { index: 0, delta: { type: "text_delta", text: `${text} ${key.slice(0, 7)}` } });
+    await streaming;
+    emit("content_block_delta", { index: 0, delta: { type: "text_delta", text: key.slice(7) } });
+  } else {
+    emit("content_block_delta", { index: 0, delta: { type: "text_delta", text } });
+  }
+  emit("content_block_stop", { index: 0 });
+  emit("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } });
+  emit("message_stop");
+  response.end();
+});
+const store = new RuntimeStorage(join(root, "runtime.sqlite"));
+const runtime = new RuntimeService({
+  store,
+  claudeExecutable: executable,
+  agentDataDirectory: join(root, "owned", "agents"),
+  groupCoordinator: false,
+});
+try {
+  await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  Object.assign(process.env, {
+    ANTHROPIC_BASE_URL: origin,
+    HTTP_PROXY: origin,
+    HTTPS_PROXY: origin,
+    ALL_PROXY: origin,
+    NO_PROXY: "127.0.0.1",
+  });
+  const environment = await runtime.nativeHistory.executionEnvironment("claude", false);
+  assert.equal(environment.env.CWB_SYNTHETIC_PRIVATE, undefined);
+  const unauth = await runtime.nativeClaude.start({ requestId: "no-auth", cwd, projectId: null, input: "NS07_UNAUTH" })
+    .completion;
+  assert.equal(unauth.state, "failed", JSON.stringify(unauth));
+  assert.match(unauth.message, /认证不可用/);
+  process.env.ANTHROPIC_API_KEY = key;
+  const changes = [];
+  const start = { requestId: "launch", cwd, projectId: null, input: "NS07_START" };
+  const handle = runtime.nativeClaude.start(start, (event) => {
+    changes.push(event);
+    if (event.type === "output" && event.delta.includes("ns07-answer-1")) finishStream();
+  });
+  assert.equal(runtime.nativeClaude.start(start), handle);
+  const first = await handle.completion;
+  assert.equal(first.state, "completed", JSON.stringify(first));
+  assert(first.association);
+  assert(changes.some(({ type, mode }) => type === "permission" && mode === "acceptEdits"));
+  assert.equal(
+    changes
+      .filter(({ type }) => type === "output")
+      .map(({ delta }) => delta)
+      .join(""),
+    "ns07-answer-1 [redacted]",
+  );
+  const { deviceId, environmentId, engine, id: associationId, nativeId } = first.association;
+  const target = { source: { deviceId, engine, environmentId }, associationId };
+  const second = await runtime.nativeClaude.continue({ ...target, requestId: "continue", input: "NS07_CONTINUE" })
+    .completion;
+  assert.equal(second.state, "completed", JSON.stringify(second));
+  assert.equal(second.native.nativeId, nativeId);
+  const cli = await promisify(execFile)(
+    executable,
+    ["--print", "--output-format", "stream-json", "--verbose", "--resume", nativeId, "NS07_CLI"],
+    { cwd, env: process.env, timeout: 10000 },
+  );
+  assert(cli.stdout.includes(nativeId) && cli.stdout.includes("ns07-answer-3"));
+  const view = await runtime.nativeSessionCache.refresh(target);
+  assert.equal(view.state, "ready");
+  assert.match(JSON.stringify(view.cache), /NS07_CLI/);
+  const after = JSON.stringify(requests[2]);
+  for (const word of [
+    "NS07_START",
+    "NS07_CONTINUE",
+    "NS07_CLI",
+    "NS07 user native instruction",
+    "NS07 project native instruction",
+  ])
+    assert(after.includes(word), word);
+  assert(!/cwb_internal_|mcp__cwb_|Agent 参考背景/.test(after));
+  assert.equal(await readFile(settingsPath, "utf8"), settings);
+  assert.deepEqual(store.agents(), []);
+  assert.deepEqual(store.conversations(), []);
+  assert.deepEqual(store.executions(), []);
+  let started;
+  const activeTurn = new Promise((resolve) => (started = resolve));
+  const held = runtime.nativeClaude.continue({ ...target, requestId: "hold", input: "NS07_HOLD" }, (event) => {
+    if (event.type === "started") started(event.nativeTurnId);
+  });
+  await Promise.race([
+    holding,
+    held.completion.then((value) => {
+      throw Error(JSON.stringify(value));
+    }),
+  ]);
+  assert.throws(() => runtime.nativeClaude.continue({ ...target, requestId: "concurrent", input: "another" }));
+  const activeTurnId = await activeTurn;
+  assert.throws(() =>
+    runtime.nativeCodex.respondApproval("hold", { requestId: "synthetic", nativeTurnId: activeTurnId }, "accept"),
+  );
+  await assert.rejects(runtime.nativeCodex.stop("hold"), /请求不存在/);
+  assert.equal(runtime.nativeClaude.hasOwnedAttempts, true);
+  await held.cancel();
+  assert.equal((await held.completion).state, "cancelled");
+  delete process.env.ANTHROPIC_API_KEY;
+  await writeFile(settingsPath, JSON.stringify({ model, env: { ANTHROPIC_AUTH_TOKEN: settingsKey } }));
+  const errorNotices = [];
+  const failure = await runtime.nativeClaude.start(
+    { requestId: "provider-error", cwd, projectId: null, input: "NS07_ERROR" },
+    (event) => errorNotices.push(event),
+  ).completion;
+  assert.equal(failure.state, "failed");
+  assert(!JSON.stringify([failure, errorNotices]).includes(settingsKey));
+  assert(!errorNotices.some(({ type }) => type === "output"));
+  assert(failure.association);
+  const failedView = await runtime.nativeSessionCache.refresh({
+    source: target.source,
+    associationId: failure.association.id,
+  });
+  assert.equal(failedView.state, "ready");
+  assert.match(JSON.stringify(failedView.cache), /NS07_ERROR/);
+  assert(!JSON.stringify(failedView.cache).includes(settingsKey));
+  assert(!(await readFile(join(root, "runtime.sqlite"))).includes(settingsKey));
+  const previousProjection = structuredClone(failedView.cache);
+  previousProjection.version = "old-projection";
+  previousProjection.turns[0].items.push({ kind: "assistant", text: settingsKey });
+  assert(store.nativeSessions.saveCache(failure.association.id, previousProjection));
+  const refreshed = await runtime.nativeSessionCache.refresh({
+    source: target.source,
+    associationId: failure.association.id,
+  });
+  assert.equal(refreshed.state, "ready");
+  assert(!JSON.stringify(store.nativeSessions.cache(failure.association.id)).includes(settingsKey));
+  assert(!JSON.stringify(refreshed.cache).includes(settingsKey));
+} finally {
+  finishStream();
+  server.closeAllConnections();
+  await runtime.stopOwnedExecutions();
+  store.close();
+  await new Promise((resolve) => server.close(resolve));
+}

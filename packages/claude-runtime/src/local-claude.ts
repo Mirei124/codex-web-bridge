@@ -55,6 +55,28 @@ export interface LocalClaudeOptions {
   /** Controlled test seam; production uses the owned POSIX process group. */
   processFactory?: () => OwnedClaudeProcess;
 }
+export class ClaudeNativeAuthenticationError extends EngineFailure {}
+
+export interface ClaudeNativeOptions extends Omit<
+  LocalClaudeOptions,
+  "purpose" | "sessions" | "prepareLaunch" | "prepareImages"
+> {
+  readonly purpose: "native";
+  readonly environment: NodeJS.ProcessEnv;
+  onThreadReady(thread: { nativeId: string; cwd: string }): Promise<void>;
+  onPermission?(mode: string): void;
+}
+
+interface ClaudeAttempt {
+  requestId: string;
+  conversationId: string;
+  cwd: string;
+  text: string;
+  attempt: number;
+  emitOutput(delta: string): void;
+  managed?: EngineStartRequest;
+  existing?: string;
+}
 interface Pending {
   request: ClaudePendingRequest;
   ready: Promise<void>;
@@ -85,7 +107,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
     releaseExecutionWhileWaiting: false,
   });
   private readonly active = new Map<string, Active>();
-  constructor(private readonly options: LocalClaudeOptions) {
+  constructor(private readonly options: LocalClaudeOptions | ClaudeNativeOptions) {
     if (!options.executableForStart && !isAbsolute(options.executable))
       throw new Error("Claude executable must be absolute");
   }
@@ -207,7 +229,30 @@ export class LocalClaudeAdapter implements NativeAdapter {
     pending.resolve({ behavior: "allow", updatedInput: { ...pending.input, answers: native } });
   }
   start(request: EngineStartRequest): EngineExecution {
-    const id = request.execution.id;
+    if (this.options.purpose === "native") throw new EngineFailure("Managed Claude execution is unavailable");
+    return this.run({
+      requestId: request.execution.id,
+      conversationId: request.conversation.id,
+      cwd: request.conversation.cwd,
+      text: request.execution.input,
+      attempt: request.execution.attempts,
+      emitOutput: request.emitOutput,
+      managed: request,
+    });
+  }
+
+  startNative(
+    input: { requestId: string; cwd: string; text: string; existing?: string },
+    emitOutput: (delta: string) => void,
+  ) {
+    if (this.options.purpose !== "native") throw new EngineFailure("Native Claude execution is unavailable");
+    return this.run({ ...input, conversationId: input.existing ?? input.requestId, attempt: 1, emitOutput });
+  }
+
+  private run(request: ClaudeAttempt): EngineExecution {
+    const id = request.requestId;
+    const native = this.options.purpose === "native" ? this.options : undefined;
+    const managed = this.options.purpose === "native" ? undefined : this.options;
     if (this.active.has(id)) throw new EngineFailure("Execution is already active");
     const executable = this.options.executableForStart?.() ?? this.options.executable;
     const done = deferred<{ output?: string; cancelled?: boolean }>(),
@@ -215,7 +260,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
     const nativeTurnId = randomUUID();
     let cancelNative!: () => Promise<void>;
     const active: Active = {
-      target: { attempt: request.execution.attempts, nativeTurnId },
+      target: { attempt: request.attempt, nativeTurnId },
       pending: new Map(),
       finishing: false,
       cancel: () => cancelNative(),
@@ -241,10 +286,55 @@ export class LocalClaudeAdapter implements NativeAdapter {
         /* Observation cannot confirm a stop. */
       }
     };
+    const nativeSecrets =
+      native &&
+      Object.entries(native.environment)
+        .filter(([name, value]) => !!value && /(?:TOKEN|API_KEY|SECRET|PASSWORD|CREDENTIAL)(?:$|_)/i.test(name))
+        .map(([, value]) => value!)
+        .sort((a, b) => b.length - a.length);
+    const redact = (value: string) =>
+      launch
+        ? redactClaude(value, launch)
+        : (nativeSecrets?.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value) ?? value);
+    let pendingText = "";
+    let streamedCharacters = 0;
+    let emitted = false;
+    const streamText = (delta: string, complete = false) => {
+      pendingText += delta;
+      let cutoff = pendingText.length;
+      if (!complete) {
+        // Wait for the rest of a possible credential split across provider events.
+        for (const secret of nativeSecrets ?? []) {
+          for (let length = Math.min(secret.length - 1, pendingText.length); length > 0; length--) {
+            if (pendingText.endsWith(secret.slice(0, length))) {
+              cutoff = Math.min(cutoff, pendingText.length - length);
+              break;
+            }
+          }
+        }
+        let previousCutoff;
+        do {
+          previousCutoff = cutoff;
+          for (const secret of nativeSecrets ?? []) {
+            const start = pendingText.lastIndexOf(secret, cutoff - 1);
+            if (start >= 0 && start < cutoff && start + secret.length > cutoff) cutoff = start;
+          }
+        } while (cutoff < previousCutoff);
+      }
+      const deltaToEmit = redact(pendingText.slice(0, cutoff));
+      pendingText = pendingText.slice(cutoff);
+      if (deltaToEmit) {
+        emitted = true;
+        request.emitOutput(deltaToEmit);
+      }
+    };
     const safeFailure = (failure: unknown) => {
-      const message = launch
-        ? redactClaude(failure instanceof Error ? failure.message : "Claude execution failed", launch)
-        : "Claude configuration preparation failed";
+      if (failure instanceof ClaudeNativeAuthenticationError) return failure;
+      const message = native
+        ? "原生 Claude 未完成本轮，请核对原始会话与原生配置。"
+        : launch
+          ? redactClaude(failure instanceof Error ? failure.message : "Claude execution failed", launch)
+          : "Claude configuration preparation failed";
       return submitted && !terminal
         ? new EngineOutcomeUnknown(message)
         : new EngineFailure(message, failure instanceof EngineFailure && failure.safeToRetry);
@@ -293,25 +383,26 @@ export class LocalClaudeAdapter implements NativeAdapter {
     };
     void (async () => {
       try {
-        launch = await this.options.prepareLaunch(request);
+        if (managed && request.managed) launch = await managed.prepareLaunch(request.managed);
         if (cancelled || closed) return;
-        const expectedImages = request.execution.images?.length ?? 0;
-        const images = expectedImages ? await this.options.prepareImages?.(request) : undefined;
+        const expectedImages = request.managed?.execution.images?.length ?? 0;
+        const images = expectedImages && request.managed ? await managed?.prepareImages?.(request.managed) : undefined;
         if (expectedImages && images?.length !== expectedImages)
           throw new EngineFailure("图片未能完整准备，尚未发送模型请求。");
         if (cancelled || closed) return;
-        const resourcesControlled = launch.mcpServers !== undefined || launch.skills !== undefined;
-        const environment = claudeEnvironment(launch);
-        mcpFile = writeClaudeMcpFile(launch.homeDirectory, launch.mcpServers ?? {});
-        const previous = await this.options.sessions.load(request.conversation.id);
+        const resourcesControlled = launch?.mcpServers !== undefined || launch?.skills !== undefined;
+        const managedEnvironment = launch && claudeEnvironment(launch);
+        if (launch) mcpFile = writeClaudeMcpFile(launch.homeDirectory, launch.mcpServers ?? {});
+        const previous = native ? request.existing : await managed!.sessions.load(request.conversationId);
         if (cancelled || closed) return;
         const sessionId = previous ?? randomUUID();
-        if (!previous && !resourcesControlled && this.options.purpose !== "title")
-          await this.options.sessions.save(request.conversation.id, sessionId);
+        if (native) await native.onThreadReady({ nativeId: sessionId, cwd: request.cwd });
+        else if (!previous && !resourcesControlled && managed!.purpose !== "title")
+          await managed!.sessions.save(request.conversationId, sessionId);
         if (cancelled || closed) return;
-        if (!resourcesControlled) await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
+        if (!native && !resourcesControlled) await this.options.onTurnStarted(id, sessionId, nativeTurnId);
         if (cancelled || closed) return;
-        this.options.beforeTurn?.(id);
+        if (!native) this.options.beforeTurn?.(id);
         const admission = deferred<void>();
         releasePrompt = admission.resolve;
         async function* prompt(): AsyncGenerator<SDKUserMessage> {
@@ -327,13 +418,13 @@ export class LocalClaudeAdapter implements NativeAdapter {
               role: "user",
               content: images?.length
                 ? [
-                    ...(request.execution.input ? [{ type: "text" as const, text: request.execution.input }] : []),
+                    ...(request.text ? [{ type: "text" as const, text: request.text }] : []),
                     ...images.map(({ mimeType, data }) => ({
                       type: "image" as const,
                       source: { type: "base64" as const, media_type: mimeType, data },
                     })),
                   ]
-                : request.execution.input,
+                : request.text,
             },
           };
         }
@@ -341,40 +432,50 @@ export class LocalClaudeAdapter implements NativeAdapter {
           prompt: prompt(),
           options: {
             pathToClaudeCodeExecutable: executable,
-            cwd: request.conversation.cwd,
-            env: environment,
-            model: launch.model,
+            cwd: request.cwd,
             ...(previous ? { resume: sessionId } : { sessionId }),
-            systemPrompt:
-              this.options.purpose === "title"
-                ? (request.conversation.promptSnapshot?.text ?? "Return only a short conversation title.")
-                : {
-                    type: "preset",
-                    preset: "claude_code",
-                    append: request.conversation.promptSnapshot?.text ?? "",
-                  },
-            ...(this.options.purpose === "title" ? { persistSession: false, maxTurns: 1 } : {}),
-            settingSources: [],
-            strictMcpConfig: true,
-            mcpServers: {},
-            ...(mcpFile ? { extraArgs: { "mcp-config": mcpFile.path } } : {}),
-            plugins: (launch.skills ?? []).map((skill) => ({ type: "local", path: skill.pluginPath })),
-            skills: (launch.skills ?? []).map((skill) => skill.pluginName + ":" + skill.name),
-            tools:
-              this.options.purpose === "title"
-                ? []
-                : [
-                    "Bash",
-                    "Read",
-                    "Write",
-                    "Edit",
-                    "Glob",
-                    "Grep",
-                    "AskUserQuestion",
-                    ...(launch.skills?.length ? ["Skill"] : []),
-                  ],
-            enableFileCheckpointing: false,
-            settings: { disableAllHooks: true, autoMemoryEnabled: false },
+            ...(native
+              ? {
+                  env: native.environment,
+                  systemPrompt: { type: "preset" as const, preset: "claude_code" as const },
+                  settingSources: ["user" as const, "project" as const, "local" as const],
+                  includePartialMessages: true,
+                }
+              : {
+                  env: managedEnvironment,
+                  model: launch!.model,
+                  systemPrompt:
+                    managed!.purpose === "title"
+                      ? (request.managed?.conversation.promptSnapshot?.text ??
+                        "Return only a short conversation title.")
+                      : {
+                          type: "preset" as const,
+                          preset: "claude_code" as const,
+                          append: request.managed?.conversation.promptSnapshot?.text ?? "",
+                        },
+                  ...(managed!.purpose === "title" ? { persistSession: false, maxTurns: 1 } : {}),
+                  settingSources: [],
+                  strictMcpConfig: true,
+                  mcpServers: {},
+                  ...(mcpFile ? { extraArgs: { "mcp-config": mcpFile.path } } : {}),
+                  plugins: (launch!.skills ?? []).map((skill) => ({ type: "local" as const, path: skill.pluginPath })),
+                  skills: (launch!.skills ?? []).map((skill) => skill.pluginName + ":" + skill.name),
+                  tools:
+                    managed!.purpose === "title"
+                      ? []
+                      : [
+                          "Bash",
+                          "Read",
+                          "Write",
+                          "Edit",
+                          "Glob",
+                          "Grep",
+                          "AskUserQuestion",
+                          ...(launch!.skills?.length ? ["Skill"] : []),
+                        ],
+                  enableFileCheckpointing: false,
+                  settings: { disableAllHooks: true, autoMemoryEnabled: false },
+                }),
             spawnClaudeCodeProcess: owner.spawn,
             canUseTool: async (toolName, input, context) => {
               if (this.options.purpose === "title")
@@ -383,23 +484,18 @@ export class LocalClaudeAdapter implements NativeAdapter {
               const answer = deferred<PermissionResult>();
               const redactInput = (value: unknown): unknown =>
                 typeof value === "string"
-                  ? redactClaude(value, launch!)
+                  ? redact(value)
                   : Array.isArray(value)
                     ? value.map(redactInput)
                     : value && typeof value === "object"
-                      ? Object.fromEntries(
-                          Object.entries(value).map(([key, item]) => [redactClaude(key, launch!), redactInput(item)]),
-                        )
+                      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [redact(key), redactInput(item)]))
                       : value;
-              if (
-                context.toolUseID.includes(launch!.authentication.key) ||
-                toolName.includes(launch!.authentication.key)
-              )
+              if (redact(context.toolUseID) !== context.toolUseID || redact(toolName) !== toolName)
                 throw new EngineFailure("Invalid sensitive native request identity");
               const pendingRequest: ClaudePendingRequest = {
                 ...active.target,
                 executionId: id,
-                conversationId: request.conversation.id,
+                conversationId: request.conversationId,
                 requestId: context.toolUseID,
                 method: toolName === "AskUserQuestion" ? "user.questions" : "tool.approval",
                 toolName,
@@ -433,21 +529,60 @@ export class LocalClaudeAdapter implements NativeAdapter {
             },
           },
         });
-        if (resourcesControlled) {
+        if (resourcesControlled && managed && launch) {
           await assertClaudeMcpReady(handle, launch.mcpServers ?? {});
           if (cancelled || closed || active.finishing) return;
           await assertClaudeSkillsReady(handle, launch.skills ?? []);
           if (cancelled || closed || active.finishing) return;
           if (!previous && this.options.purpose !== "title")
-            await this.options.sessions.save(request.conversation.id, sessionId);
+            await managed.sessions.save(request.conversationId, sessionId);
           if (cancelled || closed || active.finishing) return;
           await this.options.onTurnStarted(id, sessionId, active.target.nativeTurnId);
           if (cancelled || closed || active.finishing) return;
           this.options.beforeTurn?.(id);
         }
+        if (native) {
+          await handle.initializationResult();
+          if (cancelled || closed || active.finishing) return;
+          await native.onThreadReady({ nativeId: sessionId, cwd: request.cwd });
+          this.options.beforeTurn?.(id);
+        }
         admission.resolve();
+        let nativeInitialized = false;
         let recordedContext = false;
         for await (const message of handle) {
+          if (native) {
+            if (message.session_id !== sessionId) throw new EngineFailure("Claude returned a different native session");
+            if (message.type === "system" && message.subtype === "init") {
+              if (message.cwd !== request.cwd) throw new EngineFailure("Claude returned a different native directory");
+              if (!nativeInitialized) {
+                nativeInitialized = true;
+                await native.onTurnStarted(id, sessionId, nativeTurnId);
+                if (message.permissionMode) native.onPermission?.(message.permissionMode);
+              }
+            }
+            if (
+              nativeInitialized &&
+              !cancelled &&
+              !active.finishing &&
+              message.type === "stream_event" &&
+              !message.parent_tool_use_id &&
+              message.event.type === "content_block_delta" &&
+              message.event.delta.type === "text_delta"
+            ) {
+              streamedCharacters += message.event.delta.text.length;
+              streamText(message.event.delta.text);
+            }
+            if (message.type === "assistant" && message.error) {
+              terminal = true;
+              if (message.error === "authentication_failed" || message.error === "cloud_credential_error")
+                throw new ClaudeNativeAuthenticationError("原生 Claude 认证不可用，请在原执行设备登录或检查认证配置。");
+              // An upstream error body can echo credentials from native settings outside this process.
+              throw new EngineFailure("Claude reported a failed execution");
+            }
+            if (message.type === "result" && !nativeInitialized)
+              throw new EngineFailure("Claude did not confirm the native session");
+          }
           if (
             !recordedContext &&
             this.options.purpose !== "title" &&
@@ -466,13 +601,13 @@ export class LocalClaudeAdapter implements NativeAdapter {
             try {
               this.options.onTraceContext?.({
                 executionId: id,
-                attempt: request.execution.attempts,
+                attempt: request.attempt,
                 nativeThreadId: sessionId,
                 nativeTurnId: active.target.nativeTurnId,
                 ...(names ? { tools: [...new Set(names)].map((name) => ({ name, source: "claude-init" })) } : {}),
                 ...(resourcesControlled
                   ? {
-                      verifiedSkills: (launch.skills ?? [])
+                      verifiedSkills: (launch?.skills ?? [])
                         .slice(0, traceToolLimit)
                         .map((skill) => skill.name)
                         .filter(traceToolName),
@@ -495,7 +630,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
             traces ??= new ClaudeTraceCollector(
               {
                 executionId: id,
-                attempt: request.execution.attempts,
+                attempt: request.attempt,
                 nativeThreadId: sessionId,
                 nativeTurnId: active.target.nativeTurnId,
               },
@@ -505,7 +640,13 @@ export class LocalClaudeAdapter implements NativeAdapter {
           }
           if (message.type === "assistant")
             for (const block of message.message.content) {
-              if (block.type === "text") output += block.text;
+              if (block.type === "text") {
+                if (!native || !message.parent_tool_use_id) output += block.text;
+                if (native && nativeInitialized && !message.parent_tool_use_id) {
+                  streamText(block.text.slice(streamedCharacters), true);
+                  streamedCharacters = 0;
+                }
+              }
               if (
                 !cancelled &&
                 !closed &&
@@ -532,7 +673,7 @@ export class LocalClaudeAdapter implements NativeAdapter {
                 )
                   this.options.onToolCompleted?.({
                     executionId: id,
-                    attempt: request.execution.attempts,
+                    attempt: request.attempt,
                     nativeThreadId: sessionId,
                     nativeTurnId: active.target.nativeTurnId,
                     toolId: block.tool_use_id,
@@ -545,8 +686,11 @@ export class LocalClaudeAdapter implements NativeAdapter {
             terminal = true;
             if (message.subtype !== "success" || message.is_error)
               throw new EngineFailure("Claude reported a failed execution");
-            const text = redactClaude(output || message.result, launch);
-            if (text) request.emitOutput(text);
+            const text = redact(output || message.result);
+            if (native) {
+              streamText("", true);
+              if (!emitted && text) request.emitOutput(text);
+            } else if (text) request.emitOutput(text);
             await finish({ output: text });
             return;
           }

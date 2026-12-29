@@ -1,15 +1,12 @@
 import { createHash } from "node:crypto";
-import {
-  LocalCodexAdapter,
-  CodexNativeWriterBusy,
-  type CodexNativeThread,
-  type CodexPendingRequest,
-} from "@cwb/codex-runtime";
+import { LocalCodexAdapter, CodexNativeWriterBusy, type CodexPendingRequest } from "@cwb/codex-runtime";
+import { ClaudeNativeAuthenticationError, LocalClaudeAdapter, type ClaudePendingRequest } from "@cwb/claude-runtime";
 import {
   EngineOutcomeUnknown,
   type EngineExecution,
   type NativeApprovalDecision,
   type NativeSessionAssociation,
+  type NativeSessionEngine,
   type NativeSessionCacheTarget,
   type NativeSessionSource,
   type NativeUserAnswers,
@@ -30,7 +27,12 @@ type AssociatedTurn = UserTurn & NativeSessionCacheTarget;
 type TurnResult = {
   readonly state: "completed" | "cancelled" | "failed" | "read-only" | "unknown";
   readonly association?: NativeSessionAssociation;
-  readonly native?: CodexNativeThread & { readonly source: NativeSessionSource };
+  readonly native?: {
+    readonly nativeId: string;
+    readonly cwd: string;
+    readonly provider?: string;
+    readonly source: NativeSessionSource;
+  };
   readonly nativeTurnId?: string;
   readonly message?: string;
 };
@@ -38,16 +40,18 @@ type Notice =
   | { type: "linked"; association: NativeSessionAssociation }
   | { type: "started"; nativeId: string; nativeTurnId: string }
   | { type: "output"; delta: string }
-  | { type: "request"; request: CodexPendingRequest }
+  | { type: "permission"; mode: string }
+  | { type: "request"; request: CodexPendingRequest | ClaudePendingRequest }
   | { type: "request-resolved"; requestId: string | number; nativeTurnId: string };
 type Listener = (notice: Notice) => void;
 type RequestTarget = { requestId: string | number; nativeTurnId: string };
 type Handle = { readonly completion: Promise<TurnResult>; cancel(): Promise<void> };
 type Entry = {
+  engine: NativeSessionEngine;
   fingerprint: string;
   listeners: Set<Listener>;
   handle: Handle;
-  adapter?: LocalCodexAdapter;
+  adapter?: LocalCodexAdapter | LocalClaudeAdapter;
   execution?: EngineExecution;
   stopping: boolean;
   done: boolean;
@@ -62,26 +66,37 @@ const nativeKey = (source: NativeSessionSource, nativeId: string) => JSON.string
 const bad = (message: string) => new RuntimeServiceError(message, 400);
 const conflict = (message: string) => new RuntimeServiceError(message, 409);
 
+interface ExecutionOptions {
+  links: NativeSessionService;
+  history: NativeHistoryService;
+  cache: NativeSessionCacheService;
+  instanceId: string;
+  project(id: string): Project;
+  assertWritable(): void;
+}
+
 /** Independent native attempts. Their state never enters the managed Agent runtime. */
-export class NativeCodexService {
-  private readonly entries = new Map<string, Entry>();
+export class NativeSessionExecutionService {
   private readonly activeLinks = new Set<string>();
   private readonly uncertainLinks = new Set<string>();
   private closed = false;
 
-  constructor(
-    private readonly options: {
-      links: NativeSessionService;
-      history: NativeHistoryService;
-      cache: NativeSessionCacheService;
-      instanceId: string;
-      project(id: string): Project;
-      assertWritable(): void;
-    },
+  static forRuntime(options: ExecutionOptions) {
+    const entries = new Map<string, Entry>();
+    return {
+      codex: new NativeSessionExecutionService("codex", options, entries),
+      claude: new NativeSessionExecutionService("claude", options, entries),
+    };
+  }
+
+  private constructor(
+    private readonly engine: NativeSessionEngine,
+    private readonly options: ExecutionOptions,
+    private readonly entries: Map<string, Entry>,
   ) {}
 
   get hasOwnedAttempts() {
-    return [...this.entries.values()].some((value) => !value.done);
+    return [...this.entries.values()].some((value) => value.engine === this.engine && !value.done);
   }
 
   start(input: NewTurn, listener?: Listener): Handle {
@@ -94,15 +109,15 @@ export class NativeCodexService {
 
   continue(input: AssociatedTurn, listener?: Listener): Handle {
     this.validate(input, ["requestId", "input", "associationId", "source"]);
-    if (!id(input.associationId) || !input.source || input.source.engine !== "codex")
-      throw bad("继续会话要求原 Codex 关联。");
+    if (!id(input.associationId) || !input.source || input.source.engine !== this.engine)
+      throw bad("继续会话要求同一原生引擎的原关联。");
     const frozen = { ...input, source: { ...input.source } };
     return this.begin(frozen, ["continue", sourceKey(frozen.source), frozen.associationId, frozen.input], listener);
   }
 
   async stop(requestId: string) {
     const entry = this.entries.get(requestId);
-    if (!entry) throw new RuntimeServiceError("原生 Codex 请求不存在。", 404);
+    if (entry?.engine !== this.engine) throw new RuntimeServiceError("原生会话请求不存在。", 404);
     if (entry.done) return;
     entry.stopping = true;
     if (entry.execution) {
@@ -110,7 +125,8 @@ export class NativeCodexService {
         await entry.execution.cancel();
       } catch {
         // Interrupt may have lost its ACK. Release only the owned process and retain the unknown result.
-        await entry.adapter!.releaseNative(requestId);
+        if (entry.adapter instanceof LocalCodexAdapter) await entry.adapter.releaseNative(requestId);
+        else await entry.execution.cancel();
       }
     }
     await entry.handle.completion;
@@ -134,15 +150,21 @@ export class NativeCodexService {
   async close() {
     this.closed = true;
     const settled = await Promise.allSettled(
-      [...this.entries].flatMap(([id, entry]) => (entry.done ? [] : [this.stop(id)])),
+      [...this.entries].flatMap(([id, entry]) => (entry.engine !== this.engine || entry.done ? [] : [this.stop(id)])),
     );
     const failures = settled.flatMap((value) => (value.status === "rejected" ? [value.reason] : []));
-    if (failures.length) throw new AggregateError(failures, "Native Codex owned attempts could not be stopped");
+    if (failures.length) throw new AggregateError(failures, "Native session owned attempts could not be stopped");
   }
 
   private owned(requestId: string, target: RequestTarget) {
     const entry = this.entries.get(requestId);
-    if (!entry?.adapter || !entry.nativeTurnId || target.nativeTurnId !== entry.nativeTurnId || entry.stopping)
+    if (
+      entry?.engine !== this.engine ||
+      !entry.adapter ||
+      !entry.nativeTurnId ||
+      target.nativeTurnId !== entry.nativeTurnId ||
+      entry.stopping
+    )
       throw conflict("原生请求不再属于当前回合。");
     return entry.adapter;
   }
@@ -158,7 +180,7 @@ export class NativeCodexService {
       !input.input.trim() ||
       input.input.length > 1_000_000
     )
-      throw bad("原生 Codex 请求参数无效。");
+      throw bad("原生会话请求参数无效。");
   }
 
   private begin(input: NewTurn | AssociatedTurn, intent: unknown, listener?: Listener) {
@@ -166,11 +188,12 @@ export class NativeCodexService {
     const fingerprint = createHash("sha256").update(JSON.stringify(intent)).digest("hex");
     const previous = this.entries.get(input.requestId);
     if (previous) {
-      if (previous.fingerprint !== fingerprint) throw conflict("原生 Codex 请求 ID 已用于不同内容。");
+      if (previous.engine !== this.engine || previous.fingerprint !== fingerprint)
+        throw conflict("原生会话请求 ID 已用于不同内容。");
       if (listener && !previous.done) previous.listeners.add(listener);
       return previous.handle;
     }
-    if (this.closed) throw new RuntimeServiceError("原生 Codex 服务正在关闭。", 503);
+    if (this.closed) throw new RuntimeServiceError("原生会话服务正在关闭。", 503);
     this.options.assertWritable();
     if (this.options.links.receipt(input.requestId)) throw conflict("原请求已有关联回执，请只读核对。");
     let lock: string | undefined;
@@ -183,6 +206,7 @@ export class NativeCodexService {
       this.activeLinks.add(lock);
     }
     const entry: Entry = {
+      engine: this.engine,
       fingerprint,
       listeners: new Set(listener ? [listener] : []),
       stopping: false,
@@ -230,41 +254,42 @@ export class NativeCodexService {
       const directory = await selectRuntimeDirectory(cwd);
       if (linked && directory.path !== cwd) throw conflict("原生会话工作目录已改变。");
       if ("cwd" in input) this.validateProject(input.projectId);
-      const environment = await this.options.history.codexExecutionEnvironment(!linked);
+      const environment = await this.options.history.executionEnvironment(this.engine, !linked);
       let provider: string | undefined;
       if (linked && "source" in input) {
         const view = await this.options.cache.refresh({ source: input.source, associationId: input.associationId });
-        if (view.state !== "ready" || !view.cache || view.cache.session.archived || !view.cache.session.provider)
-          throw conflict("无法确认可继续的原生会话与 Provider，请先重新核对。");
+        if (view.state !== "ready" || !view.cache || view.cache.session.archived)
+          throw conflict("无法确认可继续的原生会话，请先重新核对。");
         provider = view.cache.session.provider;
-        if (linked.environmentId !== environment.source.environmentId) throw conflict("原生 Codex 来源已改变。");
+        if (this.engine === "codex" && !provider) throw conflict("无法确认原生 Codex 会话的 Provider，请先重新核对。");
+        if (linked.environmentId !== environment.source.environmentId) throw conflict("原生会话来源已改变。");
       }
       if (entry.stopping || this.closed) return { state: "cancelled", ...(linked ? { association: linked } : {}) };
 
-      const adapter = new LocalCodexAdapter({
-        purpose: "native",
+      const lifecycle = {
+        purpose: "native" as const,
         executable: environment.executable,
         environment: environment.env,
-        onThreadReady: async (thread) => {
-          if (!linked) {
+        onThreadReady: async (thread: { nativeId: string; cwd: string; provider?: string }) => {
+          if (!linked && !entry.lock) {
             const lock = nativeKey(environment.source, thread.nativeId);
             if (
               this.activeLinks.has(lock) ||
               this.uncertainLinks.has(lock) ||
               this.options.links.list(environment.source).some(({ nativeId }) => nativeId === thread.nativeId)
             )
-              throw conflict("新建原生 Codex 返回了已经使用的会话身份。");
+              throw conflict("新建原生会话返回了已经使用的会话身份。");
             entry.lock = lock;
             this.activeLinks.add(lock);
           }
           entry.native = { ...thread, source: environment.source };
-          const latest = await this.options.history.codexExecutionEnvironment(false);
+          const latest = await this.options.history.executionEnvironment(this.engine, false);
           if (
             latest.source.environmentId !== environment.source.environmentId ||
             latest.executable !== environment.executable ||
             (await selectRuntimeDirectory(directory.path)).path !== directory.path
           )
-            throw conflict("原生 Codex 来源或工作目录在发送前已改变。");
+            throw conflict("原生会话来源或工作目录在发送前已改变。");
           if (linked && "source" in input) this.options.links.read(input.source, linked.id);
           else if ("cwd" in input) this.validateProject(input.projectId);
         },
@@ -272,7 +297,7 @@ export class NativeCodexService {
           if (entry.stopping || this.closed) throw conflict("本轮已取消，尚未提交原生回合。");
           this.options.assertWritable();
         },
-        onTurnStarted: async (_executionId, nativeId, nativeTurnId) => {
+        onTurnStarted: async (_executionId: string, nativeId: string, nativeTurnId: string) => {
           entry.nativeTurnId = nativeTurnId;
           if (!linked && "cwd" in input) {
             const proof = await this.options.links.confirmDiscovered({
@@ -293,37 +318,47 @@ export class NativeCodexService {
           }
           this.notify(entry, { type: "started", nativeId, nativeTurnId });
         },
-        onPendingRequest: async (request) => this.notify(entry, { type: "request", request }),
-        onRequestResolved: async (_id, requestId, target) =>
+        onPendingRequest: async (request: CodexPendingRequest | ClaudePendingRequest) =>
+          this.notify(entry, { type: "request", request }),
+        onRequestResolved: async (_id: string, requestId: string | number, target: { nativeTurnId: string }) =>
           this.notify(entry, {
             type: "request-resolved",
             requestId,
             nativeTurnId: target.nativeTurnId,
           }),
-      });
-      entry.adapter = adapter;
-      entry.execution = adapter.startNative(
-        {
-          requestId: input.requestId,
-          cwd: directory.path,
-          text: input.input,
-          ...(linked && provider ? { existing: { nativeId: linked.nativeId, provider } } : {}),
-        },
-        (delta) => this.notify(entry, { type: "output", delta }),
-      );
+      };
+      const turn = { requestId: input.requestId, cwd: directory.path, text: input.input };
+      const onOutput = (delta: string) => this.notify(entry, { type: "output", delta });
+      if (this.engine === "codex") {
+        const adapter = new LocalCodexAdapter(lifecycle);
+        entry.adapter = adapter;
+        entry.execution = adapter.startNative(
+          { ...turn, ...(linked && provider ? { existing: { nativeId: linked.nativeId, provider } } : {}) },
+          onOutput,
+        );
+      } else {
+        const adapter = new LocalClaudeAdapter({
+          ...lifecycle,
+          onPermission: (mode: string) => this.notify(entry, { type: "permission", mode }),
+        });
+        entry.adapter = adapter;
+        entry.execution = adapter.startNative({ ...turn, ...(linked ? { existing: linked.nativeId } : {}) }, onOutput);
+      }
       const result = await entry.execution.completion;
       state = result.cancelled ? "cancelled" : "completed";
     } catch (error) {
       if (error instanceof CodexNativeWriterBusy) {
         state = "read-only";
         message = error.message;
+      } else if (error instanceof ClaudeNativeAuthenticationError) {
+        message = error.message;
       } else if (error instanceof EngineOutcomeUnknown) {
         state = "unknown";
-        message = "原生 Codex 原回合结果未知，请先核对原记录。";
+        message = "原生会话原回合结果未知，请先核对原记录。";
         if (entry.lock) this.uncertainLinks.add(entry.lock);
       } else {
         message =
-          error instanceof RuntimeServiceError ? error.message : "原生 Codex 未完成本轮，请核对原始会话与原生配置。";
+          error instanceof RuntimeServiceError ? error.message : "原生引擎未完成本轮，请核对原始会话与原生配置。";
       }
     }
     if (!this.closed && entry.association) {

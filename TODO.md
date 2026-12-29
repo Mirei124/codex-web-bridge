@@ -147,7 +147,7 @@
 | [NS04 原生历史发现与读取](docs/developer/requirements/NS04.md)             | 已关闭 | 独立进程持锁可读，按十轮分页与显式关联通过   |
 | [NS05 持久化缓存与同步](docs/developer/requirements/NS05.md)               | 已关闭 | 缓存、同步及释放已验收，连续改名跟踪 NS17    |
 | [NS06 Codex 原生执行](docs/developer/requirements/NS06.md)                 | 已关闭 | 独立进程四轮同 ID 通过，项目索引另见 NS18    |
-| [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 开发中 | 接入 Claude 原生会话执行                     |
+| [NS07 Claude 原生执行](docs/developer/requirements/NS07.md)                | 已关闭 | 四轮同 ID、原生权限与错误回显隔离通过        |
 | [NS08 占用检测与执行控制](docs/developer/requirements/NS08.md)             | 待开发 | 并发、排队和中断                             |
 | [NS09 模型、配置与权限](docs/developer/requirements/NS09.md)               | 待开发 | 默认冻结和会话同步                           |
 | [NS10 斜杠命令](docs/developer/requirements/NS10.md)                       | 待开发 | 按引擎能力执行                               |

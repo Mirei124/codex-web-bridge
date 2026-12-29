@@ -5,8 +5,9 @@ import {
   type SDKSessionInfo,
   type SessionMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { access, lstat, readdir, realpath } from "node:fs/promises";
+import { access, lstat, open, readdir, realpath } from "node:fs/promises";
 import { constants } from "node:fs";
+import { createInterface } from "node:readline";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
@@ -42,6 +43,46 @@ function summary(value: SDKSessionInfo): NativeHistorySummary | undefined {
     archived: false,
     ...(Number.isSafeInteger(value.lastModified) ? { updatedAt: value.lastModified } : {}),
   };
+}
+
+async function transcriptErrors(path: string, read: () => Promise<SessionMessage[]>) {
+  // The SDK's public history projection drops the transcript-level API error flag.
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const initial = await file.stat({ bigint: true });
+    if (!initial.isFile()) throw restricted();
+    const messages = await read();
+    const errors = new Set<string>();
+    const lines = createInterface({ input: file.createReadStream({ autoClose: false }), crlfDelay: Infinity });
+    for await (const line of lines) {
+      if (!line.includes('"isApiErrorMessage"') && !line.includes('"error"')) continue;
+      let entry: unknown;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (
+        row(entry) &&
+        entry.type === "assistant" &&
+        (entry.isApiErrorMessage === true || typeof entry.error === "string") &&
+        typeof entry.uuid === "string"
+      )
+        errors.add(entry.uuid);
+    }
+    const latest = await lstat(path, { bigint: true });
+    if (
+      initial.dev !== latest.dev ||
+      initial.ino !== latest.ino ||
+      initial.mtimeNs !== latest.mtimeNs ||
+      initial.ctimeNs !== latest.ctimeNs ||
+      initial.size !== latest.size
+    )
+      throw Error("Claude transcript changed during safe projection");
+    return messages.filter(({ type, uuid }) => type !== "assistant" || !errors.has(uuid));
+  } finally {
+    await file.close();
+  }
 }
 
 function projectTurns(records: SessionMessage[], nativeId: string) {
@@ -144,7 +185,7 @@ export class ClaudeNativeHistory implements NativeHistoryReader {
       return;
     }
     if (cwd !== session.cwd || nativeId !== session.nativeId) return;
-    const messages = await getSessionMessages(nativeId);
+    const messages = await transcriptErrors(watchPath, () => getSessionMessages(nativeId));
     if (!messages.length) {
       if (strict && (await lstat(watchPath)).size > 0)
         throw Error("Existing Claude transcript content could not be verified");
