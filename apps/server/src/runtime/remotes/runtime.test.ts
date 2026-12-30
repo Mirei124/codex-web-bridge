@@ -14,6 +14,14 @@ import { HostKeyError } from "./host-key.js";
 import { RemoteHostService } from "./service.js";
 import { RemoteHostStore } from "./store.js";
 import { RemoteError } from "./types.js";
+async function waitForHostIdle(manager: RemoteHostService, hostId: string) {
+  await vi.waitFor(async () => {
+    // Let the poll queued by the successful tick reach the host before checking its lock.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(manager["tasks"].has(hostId)).toBe(false);
+  });
+}
+
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -2775,6 +2783,7 @@ it("keeps a Worker task on its original binding after an authenticated group mem
 
   const source = group.snapshot("g").deliveries.find((item) => item.triggerMessageId === "old-task")!;
   const remote = added.remote!;
+  await waitForHostIdle(f.manager, f.hostId);
   const originalBinding = await f.manager.groupBinding(f.hostId, f.instanceId, remote.bindingId, remote.coordinatorId);
   await group.manage("g", {
     action: "remove",
@@ -2991,6 +3000,7 @@ it("reads a Worker group response and a lost steering acknowledgement without re
     group.tick();
     expect(group.snapshot("group").deliveries[0].requests).toMatchObject({ pendingInput: true });
   });
+  await waitForHostIdle(f.manager, f.hostId);
   const respond = await f.manager.mutateRuntime(f.hostId, f.instanceId, randomUUID(), "respond", {
     response: {
       executionId: delivery.executionId,
@@ -3008,6 +3018,8 @@ it("reads a Worker group response and a lost steering acknowledgement without re
     expect(group.snapshot("group").deliveries[0].requests).toMatchObject({ answeredInput: true, pendingInput: false });
   });
   expect(JSON.stringify(group.snapshot("group"))).not.toContain("private-worker-answer");
+
+  await waitForHostIdle(f.manager, f.hostId);
 
   const remoteSteering = f.manager.groupSteering.bind(f.manager);
   vi.spyOn(f.manager, "groupSteering").mockImplementation(async (...args) => {

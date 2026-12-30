@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -29,6 +30,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
+    maxWorkers: Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2))),
     environment: "jsdom",
     environmentOptions: { jsdom: { url: "https://bridge.test/" } },
     setupFiles: "./src/test-setup.ts",

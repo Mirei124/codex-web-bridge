@@ -111,6 +111,8 @@ Electron，保留 Server 待核对记录与其他任务。
 
 ## 检查与文档
 
+`pnpm test` 调用 `pnpm -r test`。Web 与 Server 会同时运行，两者各自默认使用可用逻辑核数的一半（向下取整，最少 1 个、最多 3 个测试进程），避免两个测试池争抢 CPU。定向复现时可显式覆盖，例如 `pnpm --filter @cwb/web exec vitest run --maxWorkers=1`。完整回归仍用根目录原命令。各包使用仓库统一的 Vitest 版本。
+
 ```sh
 pnpm test
 pnpm typecheck
